@@ -12,3 +12,9 @@
 - 首版临时审计把 `RequireFunction=0` 当成缺失引用；X3 标量 FK 的 `0` 与空值都可能表示未绑定，应跳过。
 - 首版文本索引只拿整格 key，没有按 `|` 拆 alias，因而把 `TXT_ActvOnline_ActvName_100599` 等共享文本行误报为缺 key。
 - 修正后：所有 `|` alias 分键建索引，标量 `0/空` 跳过；22 个马戏节 AO 的通用 FK、嵌套 ChainPack→Pack→Reward、AO 名称/描述 16 语检查均无 block。
+
+- 再犯 2026-08-14：按 ActvType 过滤 ActvOnline 时列索引为空并重复报 Index operation failed
+
+- 再犯 2026-08-17：外部字节解析ActvBpFund时用2255索引，KeyNotFound
+
+- 再犯 2026-08-18：将用户所说马戏大富翁高级卡/BP参照直接映射到RewardGroup 152，未先证明该组就是马戏节航海玩法自身BP

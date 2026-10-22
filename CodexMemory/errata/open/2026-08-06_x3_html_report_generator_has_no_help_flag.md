@@ -6,3 +6,7 @@
 - 根因：该脚本是单位置参数入口，没有 argparse/help 分支。
 - 处理：读取样例 spec，直接以 `<spec.json> [output.html]` 方式调用。
 - 状态：open。
+
+- 再犯 2026-08-14：merge_tsv_audit.py 将 --help 当提交参数并输出无意义审计
+
+- 再犯 2026-08-19：对jolt_verify.py传--help后进程进入实际交互流程并挂起，需Ctrl+C终止

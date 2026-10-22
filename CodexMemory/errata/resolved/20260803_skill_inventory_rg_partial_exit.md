@@ -9,3 +9,5 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 同族归并 feedback_shell_composite_exitcode.md
 - 状态：resolved
+
+- 再犯 2026-08-17：用rg --files按CActvOnline.cs等猜测文件名搜索，返回exit1

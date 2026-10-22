@@ -6,3 +6,9 @@
 - 根因：只按玩家操作顺序串联两个模块，没有识别抽奖页同时承担至尊价值展示与售卖解释职责；晋升页也被误做成表现预览页，缺少规则说明。
 - 处理：停止原流程制作。新 Demo 将把形态切换与预览放入抽奖模块，并把晋升条件、资源、继承和进度展示作为晋升模块核心。
 - 状态：open，待新版 Demo 验收。
+
+- 再犯（由 2026-08-06_supreme_preview_and_locked_interaction_flow.md 合并，2026-08-11）
+
+- 再犯（由 2026-08-07_locked_supreme_preview_should_remain_clickable.md 合并，2026-08-11）
+
+- 再犯（由 2026-08-10_supreme_demo_gacha_screenshot_used_as_wallpaper.md 合并，2026-08-11）

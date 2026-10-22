@@ -6,3 +6,5 @@
 - 结果：Windows os error 123；仅另一个明确文件返回命中。
 - 正确做法：先 `rg --files Module | rg 'CrossActivityMgr'` 得到明确文件列表，再逐个传入内容搜索。
 - 防复发：路径通配符问题已重复多次，任何 `rg <pattern> <path*>` 都应先改成文件清单管道。
+
+- 再犯（由 2026-08-10_rg_windows_wildcard_path_error.md 合并，2026-08-11）

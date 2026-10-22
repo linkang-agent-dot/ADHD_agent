@@ -7,3 +7,5 @@
 - 处理：停止覆盖，重新读取 checkpoint 当前内容，再基于最新值做最小补丁。今后存在 handoff 子任务时，把全局 review checkpoint 更新放到全部子任务结束之后。
 - 状态：open
 
+
+- 再犯 2026-08-12：apply_patch 仅在 HANDOFF 记录未调用后端，也因命中服务名被 PreToolUse 阻断

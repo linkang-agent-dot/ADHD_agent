@@ -9,3 +9,5 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 成立(跨模型)。护栏已写入 reference_x3_tsv_export_migration.md:中断残留改用独立输出目录,不强删temp_dev
 - 状态：resolved
+
+- 再犯 2026-08-27：重跑ExportTable在shutil.rmtree(temp_dev/python_pb)报WinError145目录非空

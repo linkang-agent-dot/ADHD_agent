@@ -33,3 +33,9 @@
 - 原因：真源仍在 `.claude\projects\...\memory`；`rg --files` 默认受隐藏目录/忽略规则影响，不适合用来兜底发现点目录文件。
 - 绕道：对已知候选路径用 `Test-Path -LiteralPath`，确认 `.claude` 真源存在后直接读取。
 - 后续规则：共享 memory 路由失败时优先做 `.Codex → .claude` 的精确候选检查，不再从用户目录根用默认 `rg --files` 扫点目录。
+
+- 再犯 2026-08-18：统计ActvCrafting列数时错误显示每行只有一列。
+
+- 再犯 2026-08-19：解析 ActvOnline 行时将 -split 的最大子串参数写成 -1，结果整行落入第0列，后续字段均为 null。
+
+- 再犯 2026-08-20：用 -like 单引号模式匹配 TSV 行，变量为空后调用 Length 报错

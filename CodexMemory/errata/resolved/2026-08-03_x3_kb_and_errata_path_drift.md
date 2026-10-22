@@ -57,3 +57,33 @@
 - 现象：用 `GITLAB_TAP4FUN_TOKEN` + URL 编码项目路径调用 API，查询返回 `404 Project Not Found`，创建返回 `401 Unauthorized`，结果字段全空。
 - 影响：修复分支已成功推送，仅 MR 尚未创建。
 - 处理：先检查 token 是否实际注入（只看存在性/长度，不输出值）和仓库现有 GitLab CLI 认证；优先用已认证 `glab mr create`，或解析仓库 numeric project id 后再调 API。
+
+- 再犯 2026-08-12：读取openai-docs skill后，首个实质动作先执行了codex本地help，之后才检索官方文档。
+
+- 再犯 2026-08-12：ExportTable.py 以短超时启动，工具在5秒后中止，无法形成有效验收证据
+
+- 再犯 2026-08-13：从gdconfig仓库根目录执行Tools/table_exporter/ExportTable.py --help，脚本不解析help且把输入路径算成C:\tsv后直接退出。
+
+- 再犯 2026-08-13：传 --help 被当分支名并触发无效 Jenkins #2709
+
+- 再犯 2026-08-14：在隔离worktree根目录执行 python ExportTable.py，文件不存在
+
+- 再犯 2026-08-15：用户要求评估口播带货视频替换产品，已存在相关Skill但先尝试通用浏览器抓取
+
+- 再犯 2026-08-18：从gdconfig根目录执行stdin脚本 import prepare_voyage_anniv_nile 报ModuleNotFoundError，后续验证仍见旧背景
+
+- 再犯 2026-08-18：记录TSV分割问题时，现象和处理参数里的制表符代码片段被PowerShell解释，errata_add收到多余参数。
+
+- 再犯 2026-08-18：为查看用法执行jolt_verify.py --help，脚本实际触发了branch=--help的Jenkins构建2759
+
+- 再犯 2026-08-19：直接将origin/dev合入功能分支，导致Text.tsv出现大量无关行序差异
+
+- 再犯 2026-08-19：执行jolt_verify.py --help时，脚本把--help当branch并触发Jenkins #2791失败
+
+- 再犯 2026-08-19：在gdconfig仓根直接执行python ExportTable.py，文件不存在。
+
+- 再犯 2026-08-19：对 jolt_verify.py 执行 --help 时脚本把 --help 当成分支并启动 Jenkins，必须中断
+
+- 再犯 2026-08-20：whisper --help 输出含特殊字符时触发 UnicodeEncodeError gbk
+
+- 再犯 2026-08-27：在gdconfig工作区执行 scripts\\tsv_edit.py --help 报文件不存在

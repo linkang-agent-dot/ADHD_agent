@@ -20,6 +20,10 @@ from typing import Any, Iterator
 
 DEFAULT_ROOT = Path(r"C:\ADHD_agent\CodexMemory\handoffs")
 SCRIPT_PATH = Path(__file__).resolve()
+# Raw transcript snapshots are pure backup (recovery context never reads them);
+# they dominate disk usage, so age them out. Distilled files (state.json,
+# final-handoff.md, checkpoints.md, user-prompts.md, main.json) are kept forever.
+SNAPSHOT_RETENTION_DAYS = float(os.environ.get("CODEX_HANDOFF_SNAPSHOT_DAYS", "7"))
 
 
 def now_iso() -> str:
@@ -287,11 +291,53 @@ def recovery_context(folder: Path, max_chars: int = 10000) -> tuple[str, list[Pa
         return "", []
     text = (
         "[SUBAGENT_HANDOFF_RECOVERY]\n"
-        "以下是 BTW/sub-agent 未接管备份。先吸收用户判断、已完成改动和未决项，再继续主任务；"
-        "接管后运行 handoff claim 命令。\n\n"
+        "以下是 BTW/sub-agent 未接管备份。先吸收用户判断、已完成改动和未决项，再继续主任务。"
+        "（本备份注入一次后自动 claim，不会重复出现，无需手动运行 claim 命令。）\n\n"
         + "\n\n".join(sections)
     )
     return text[:max_chars], records
+
+
+def auto_claim(records: list[Path]) -> None:
+    """Mark injected records claimed immediately.
+
+    Injection IS delivery: the content is now in the conversation context, so
+    re-injecting on every subsequent UserPromptSubmit only spams stale
+    checkpoints (observed 2026-08-11: the same failed-task checkpoint was
+    re-injected after every user message because the model never runs the
+    manual claim command).
+    """
+    for record in records:
+        update_state(record, status="claimed", claimed_at=now_iso(), claimed_via="auto-inject")
+
+
+def prune_handoffs(root: Path) -> None:
+    """Retention pass, run once per SessionStart (inside the ledger lock).
+
+    - Deletes transcript-snapshot.jsonl files older than SNAPSHOT_RETENTION_DAYS.
+    - Removes conversation folders that contain no files at all (residue of the
+      historical stdin-encoding bug that produced duplicate mojibake folders).
+    Never touches distilled handoff files. Fail-open: errors are swallowed.
+    """
+    cutoff = time.time() - SNAPSHOT_RETENTION_DAYS * 86400
+    try:
+        entries = [p for p in root.iterdir() if p.is_dir() and p.name != "_index"]
+    except OSError:
+        return
+    for folder in entries:
+        try:
+            for snap in folder.rglob("transcript-snapshot.jsonl"):
+                try:
+                    if snap.stat().st_mtime < cutoff:
+                        snap.unlink()
+                except OSError:
+                    continue
+            # Drop folders with no files (empty dirs only; anything with real
+            # handoff content is kept indefinitely).
+            if not any(p.is_file() for p in folder.rglob("*")):
+                shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            continue
 
 
 def hook_output(additional_context: str = "", *, decision_block: str | None = None) -> dict[str, Any]:
@@ -319,13 +365,15 @@ def handle_event(event: dict[str, Any], root: Path | None = None) -> dict[str, A
         idx = load_index(root, session_id)
 
         if name == "SessionStart":
+            prune_handoffs(root)
             if transcript:
                 idx["main_transcript_path"] = transcript
                 save_index(root, session_id, idx)
             if idx.get("folder"):
                 folder = root / idx["folder"]
-                context, _ = recovery_context(folder)
+                context, records = recovery_context(folder)
                 if context:
+                    auto_claim(records)
                     return {
                         "continue": True,
                         "hookSpecificOutput": {
@@ -364,7 +412,9 @@ def handle_event(event: dict[str, Any], root: Path | None = None) -> dict[str, A
                     + "\n结束前必须写明结论、改动、未决项和主对话下一步。"
                 )
                 return hook_output(context)
-            context, _ = recovery_context(folder)
+            context, records = recovery_context(folder)
+            if context:
+                auto_claim(records)
             return hook_output(context)
 
         folder, _ = ensure_conversation(root, session_id, transcript)
@@ -511,11 +561,17 @@ def cmd_claim(args: argparse.Namespace) -> int:
 
 def cmd_hook() -> int:
     try:
-        event = json.load(sys.stdin)
+        # The runtime sends UTF-8 JSON; on Chinese Windows the default stdin
+        # codec is GBK, which garbles prompts and produced duplicate mojibake
+        # folder names. Decode the raw bytes explicitly.
+        raw = sys.stdin.buffer.read()
+        event = json.loads(raw.decode("utf-8", errors="replace"))
         result = handle_event(event)
     except Exception as exc:  # Hooks must not break the user's task.
         result = {"continue": True, "systemMessage": f"handoff hook warning: {exc}"}
-    json.dump(result, sys.stdout, ensure_ascii=False)
+    # ensure_ascii=True: stdout may be GBK on Chinese Windows while the runtime
+    # decodes UTF-8; ASCII-escaped JSON survives any codec.
+    json.dump(result, sys.stdout)
     sys.stdout.write("\n")
     return 0
 

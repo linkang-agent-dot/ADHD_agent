@@ -56,6 +56,12 @@
 - 根因：复核时客户端当前会话对象或活动上下文已变化，未先重取当前玩家、服务器及最新活动实例就复用旧实例入口。
 - 处理：先逐项探测 `Logic.G.Player` 与活动实例，再决定重登/重开；旧实例 ID 只作服务端证据，不盲目复用。
 
+### 2026-08-11 纪念卡编译后直接调用玩家态再犯
+
+- 现象：Unity 脚本重编译完成后，直接执行 `G.Player.GetMeta<MemorialCardMeta>()` 打开 85 卡，MCP 返回 `NullReferenceException`。
+- 根因：Domain Reload 已令 Play Mode / 登录玩家态失效，未先验证 `EditorApplication.isPlaying` 与 `G.Player != null`。
+- 处理：先恢复 Play Mode 并等待玩家登录，再调用纪念卡测试入口；运行态调用前固定做玩家对象前置探测。
+
 ## 登录轮询使用未加载类型导致 TypeAccessException
 
 - 现象：重新进入 Play 后等待 45 秒执行 `Logic.LLogin.I.IsLogin`，MCP 报无法解析类型起点。
@@ -67,6 +73,7 @@
 - 现象：`editor_reload.py reload --project C:\x3-project\client` 未命中已发现的 `C:/x3-project/client/Assets`。
 - 根因：工具的 project 子串匹配未归一化 Windows 反斜杠与 discovery 返回的正斜杠。
 - 处理：改传稳定短子串 `x3-project/client`（或显式端口，如脚本支持），避免整条 Windows 路径。
+- 2026-08-11 再犯：纪念卡 Play 状态复核又传了 `C:\x3-project\client`；已改回固定参数 `--project x3-project/client`。
 
 ## Select-String 扫完整 Editor.log 超时
 
@@ -165,3 +172,47 @@
 - 处理：停止在路径参数中使用任何 `*`；固定把搜索根限定为真实目录 `GameServer\Modules`，仅用 `-g 'PlayerMgr*.cs'` 过滤文件。
 - 补充：改用 `-g` 后模式零匹配又直接返回 exit 1；探索性查询仍应捕获并输出 `NO_MATCH`，不能把“无此命名 API”留成工具失败。
 - 再补充：读取 `ServerPlayer.cs` 与后续方法搜索组合调用时，前者已成功输出、后者零匹配仍让整体 exit 1。后续不再把确定性读取与探索性 `rg` 放进同一 shell 命令。
+
+- 再犯 2026-08-12：在已打开Unity Editor且指定--platform editor时，bootstrap.py持续超过124秒未返回端点，被shell timeout终止。
+
+- 再犯 2026-08-12：用中文‘Unity运行时’描述执行bootstrap返回platform unknown且ambiguous=true，尽管紧接着client.py editors已发现唯一Editor。
+
+- 再犯 2026-08-13：准备将客户端提交接入dev_festival时，复用了上下文中的旧工作树路径，shell返回目录名称无效
+
+- 再犯 2026-08-13：rg --files 管道筛选 ResourceMgr 候选零命中，exit 1 被工具标记为失败
+
+- 再犯 2026-08-14：在配置worktree根目录直接运行 GenCSharp.py 失败，文件不在根目录。
+
+- 再犯 2026-08-14：git rev-list --objects --all 在12秒超时，未返回结果
+
+- 再犯 2026-08-14：10秒进程+日志探测超时，紧接的errata_add也在13秒被工具超时杀掉
+
+- 再犯 2026-08-17：unity open完整X3工作树在124秒被工具终止，未返回启动完成证据
+
+- 再犯 2026-08-18：确认x3memclient链接信息后又读取其client目录下git文件，因该文件不存在使只读探查退出一。
+
+- 再犯 2026-08-18：同一条命令虽打印ProjectVersion=2022.3.61f1c1，却硬编码启动了2022.3.62f1c1，Editor随后退出。
+
+- 再犯 2026-08-18：查询Unity实时状态的单行PowerShell在字符串拼接处解析失败
+
+- 再犯 2026-08-18：用 rg --files 查 TFWText 无匹配时 exit 1 被工具标为失败。
+
+- 再犯 2026-08-18：bootstrap中的check_deps和log_collector在Unity全量导入期间分别15秒和10秒超时
+
+- 再犯 2026-08-18：Unity导入结束后bootstrap的check_deps与log_collector仍分别超时，未列出Editor实例
+
+- 再犯 2026-08-19：按空行分组后的worktree块在数组累加中被压平，后续pathLine为空并产生N/A假结果
+
+- 再犯 2026-08-20：unity open 提示 2022.3.61f1c1 未安装，但该版本实际位于 Unity Hub Editor 目录且当前工程正在使用
+
+- 再犯 2026-08-20：旧节日 worktree 目录和 Library 仍在，但 .git worktree 注册已消失；Unity 继续导入并弹出缺失旧资源 modal，目录无法作为可信分支使用。
+
+- 再犯 2026-08-25：git show读取猜测的TimeCycleConst.cs路径失败。
+
+- 再犯 2026-08-26：按记忆拼出 Assets/Editor/Config/Path/Path_Video.asset，实际目录不存在。
+
+- 再犯 2026-08-26：审计worktree命令的数组元素之间被join插入分号，形成逗号后分号并报Missing expression
+
+- 再犯 2026-08-26：git stash apply stash@{0} 报 unknown switch e
+
+- 再犯 2026-08-26：尝试 Resolve-Path 用户点名的失败 worktree 时路径已不存在，命令报错

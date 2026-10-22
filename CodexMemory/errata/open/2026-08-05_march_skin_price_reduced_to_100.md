@@ -6,3 +6,7 @@
 - 根因：商业化分层继续调整，行军皮肤需要比原方案更低的兑换门槛。
 - 处理：行军皮肤在航海之路的统一兑换价由$200改为$100；同步更新HTML生成器、决策记录和目录索引。
 - 状态：resolved
+
+- 再犯（由 2026-08-05_march_skin_vs_effect_pricing_final.md 合并，2026-08-11）
+
+- 再犯（由 2026-08-10_x3_siren_skin_trail_misrouted_as_x2_march_effect.md 合并，2026-08-11）

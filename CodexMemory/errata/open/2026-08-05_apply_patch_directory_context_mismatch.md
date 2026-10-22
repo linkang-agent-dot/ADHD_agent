@@ -6,3 +6,13 @@
 - 根因：未先读取现有目录说明的真实标题结构，使用了臆测上下文。
 - 处理：确认实际标题为“FINAL / 当前有效”，后续拆分新增文件与索引更新补丁，并使用真实上下文。
 - 状态：resolved
+
+- 再犯（由 2026-08-06_interaction_video_patch_context_mismatch.md 合并，2026-08-11）
+
+- 再犯（由 2026-08-07_large_html_patch_context_mismatch.md 合并，2026-08-11）
+
+- 再犯（由 2026-08-10_ui05_board_patch_context_mismatch.md 合并，2026-08-11）
+
+- 再犯（由 2026-08-11_apply_patch_zero_context_append_failed.md 合并，2026-08-11）
+
+- 再犯（由 2026-08-11_i18n_header_patch_context_mismatch.md 合并，2026-08-11）

@@ -14,8 +14,9 @@
 | 抠图 | ✅ remove_background | ✅ generate_2d.py RemoveBg |
 | 超分 | ✅ upscale_image | ✅ generate_2d.py Upscale / generate_video.py VideoUpscale |
 | 扩图 | ✅ image_extend | ✅ generate_2d.py Outpaint |
-| 视频抠背景 | ✅ video_remove_background | ❌ |
-| 视频SBS导出 | ✅ export_sbs_video | ❌ |
+| 视频抠背景 | ✅ video_remove_background（**7 档抠像模型；绿幕源片用 `model=chroma` 零成本**） | ❌ |
+| 视频SBS导出 | ✅ 同上加 `export_platform="sbs"` **一次调用搞定**（旧法单独调 `export_sbs_video`，禁并发、参数是 `input_videos`） | ❌ |
+| 图片绿幕抠像 | ✅ chroma_key（确定性色键，保半透明；`remove_background` 是 AI 抠主体会删光效） | ❌ |
 | 视频变速 | ✅ video_speed | ❌ |
 | 口型同步 | ✅ video_lipsync | ❌ |
 | 3D 模型 | ✅ generate_3d | ✅ generate_3d.py (混元3D/Seed3D/Hitem3D) |

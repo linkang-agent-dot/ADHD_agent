@@ -9,3 +9,7 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 非坑:删除被策略拦截=删中间产物需确认的规矩在生效,预期行为
 - 状态：resolved
+
+- 再犯 2026-08-13：复制最终HTML到临时目录做自包含检查时，命令包含 Remove-Item -Recurse -Force，被策略拒绝。
+
+- 再犯 2026-08-20：对已审计 worktree 残留使用数组循环 Remove-Item -Recurse -Force，被执行策略拒绝，未执行删除

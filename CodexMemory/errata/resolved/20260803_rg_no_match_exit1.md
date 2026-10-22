@@ -13,3 +13,7 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 成立(Codex运行时)。已归并入 CodexMemory feedback_shell_composite_exitcode.md
 - 状态：resolved
+
+- 再犯 2026-08-11：查询86/87开头Dialogue行时本应允许零匹配，但rg返回1让shell_command标为失败。
+
+- 再犯 2026-08-15：rg零匹配返回exit 1，工具报告Script failed

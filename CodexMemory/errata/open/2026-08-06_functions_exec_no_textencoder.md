@@ -10,3 +10,9 @@
 
 - 2026-08-06：马戏节 dev 文案定向校验脚本再次误用了 `TextEncoder`，在执行 shell 前即失败；后续统一改用 `btoa(unescape(encodeURIComponent(text)))` 兼容编码。
 - 同次绕道确认该 isolate 也没有 `btoa`；可靠做法改为 `encodeURIComponent`，再由 PowerShell `[Uri]::UnescapeDataString()` 还原 UTF-8 脚本。
+
+- 再犯 2026-08-13：为动态构造apply_patch锚点调用atob解Base64时报ReferenceError
+
+- 再犯 2026-08-26：Promise.allSettled 结果保存为 results，输出循环误写 checks，触发 ReferenceError 丢失工具输出。
+
+- 再犯 2026-08-27：新的 functions.exec 调用引用上一调用中的 JavaScript client 常量，触发 ReferenceError，实际子命令均未执行

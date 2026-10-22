@@ -9,3 +9,5 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 成立(跨模型,高价值)。护栏已写入 workflow_x3_merge_conflict_audit.md:单提交传播后必须按目标分支基线审计最终diff
 - 状态：resolved
+
+- 再犯 2026-08-18：基于最新dev直接cherry-pick dev_festival旧提交，纪念卡与i18n TSV出现225项冲突和内容守恒失败。

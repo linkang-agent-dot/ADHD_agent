@@ -73,21 +73,56 @@ py "<grfal脚本路径>/call_grfal.py" --tool video_reframe --params-file _param
 
 | 情况 | 判断依据 | 操作 |
 |------|----------|------|
-| 需要抠背景 | prompt 包含：黑色/白色背景、绿幕、纯色、单色、透明背景 | 抠背景 + 导出 SBS |
+| 需要抠背景 | prompt 包含：黑色/白色背景、绿幕、纯色、单色、透明背景 | 走下方「抠背景」 |
 | 不需要 | prompt 描述具体场景（森林、城堡、战场） | 直接使用原视频 |
 | 无法判断 | 无明确背景描述 | 询问用户 |
 
-### 抠背景（直接使用 URL）
+### 🔴 抠之前先验源片是不是「真绿幕」（2026-08-26 起强制）
 
 ```powershell
-py "<grfal脚本路径>/call_grfal.py" --tool video_remove_background --params-file _params.json --timeout 600
+py "C:\ADHD_agent\KB\方法论\tools\greenscreen_check.py" <源片>
 ```
 
-### 导出 SBS（默认 CRF 18）
+**AI 出的所谓「绿幕」经常是低饱和淡薄荷绿，色键根本吃不了。** 判据 = 背景饱和度 ≥80%
+且色相落在绿(100-150°)/蓝(200-250°)。凌霜至尊案实证（同一角色两版源片）：
+
+| 源片背景 | 抠法 | 结果 |
+|---|---|---|
+| `#7CB986` 饱和 **33%** | chroma | ❌ 全废：背景 alpha 仍 241（等于没抠），alpha 退化成亮度图 |
+| `#7CB986` 饱和 **33%** | veed | 主体干净，但**薄纱抠成实心**，全帧半透明像素仅 3.81% |
+| `#7CB986` 饱和 **33%** | birefnet | 更差：**金色光环被删掉近八成**（保留率 21.8%），半透明 2.03% |
+| `#0ED20D` 饱和 **94%** | chroma | ✅ 纯绿区 alpha 均值 **4.5**、残绿 **0.19%**、光环镂空完整、薄纱真半透明（14.83%） |
+
+**⚠️ 别信 UI 给 birefnet 打的「半透明」标签**——实测它是这批里对半透明最差的一档。
+**真半透明只有色键给得出，AI 抠像天生给不了**（它是二值分割主体，不是解 alpha 方程）。
+
+不合格怎么办：① 重出源片，prompt 钉死 `isolated on solid chroma green #00B140`（见
+`video-model-routing` §3.9）；② 或认了走 `veed`，但**明确告诉用户薄纱/光效会变实心**，别默默交付。
+
+### 抠背景 + 出 SBS（一次调用，别再跑两步）
 
 ```powershell
-py "<grfal脚本路径>/call_grfal.py" --tool export_sbs_video --params-file _params.json --timeout 600
+py "<grfal脚本路径>/call_grfal.py" --tool video_remove_background --params-file _params.json --timeout 900
 ```
+
+`_params.json`（绿幕合格时的标准配方）：
+```json
+{"model":"chroma","key_color":"auto","export_platform":"sbs","export_quality":12}
+```
+
+| 参数 | 说明 |
+|---|---|
+| `model` | `chroma`(绿幕合格·零成本·唯一保半透明) / `veed`(杂背景兜底) / `veed_fast`(省一半) / `bria`(实拍) / `pixelcut`(单镜头) / `birefnet`(**别用**) / `ben`(UI写BEN2·卡通) |
+| `export_platform` | `sbs` 直接出 Unity 左右分屏；`none` 只出透明 WebM |
+| `export_quality` | **CRF，越低越清晰。实测甜点 12**（工具默认 18，别用默认） |
+| `key_color`/`keep_soft` | 仅 chroma 用。`keep_soft` 默认 30；**别乱调到 90**，实测会把 alpha 拉成亮度图 |
+
+> **旧两步链路（`video_remove_background` → `export_sbs_video`）已废**，一次调用即可，
+> 顺带消掉两条老坑：`export_sbs_video` 禁并发、它的参数是 `input_videos` 不是 `video_path`。
+
+> ☠️ **色键链路禁并发**：服务端输出文件名按**源片 hash** 命名，**同一源片跑不同参数会互相覆盖**
+> （2026-08-26 实测：chroma keep_soft=30 与 =90 两个任务返回了同一个 URL、同一份 md5）。
+> 要对比参数：串行跑，或先把源片改一下（trim/改时长）让 hash 不同。
 
 ## Step 7: 确认保存地址
 

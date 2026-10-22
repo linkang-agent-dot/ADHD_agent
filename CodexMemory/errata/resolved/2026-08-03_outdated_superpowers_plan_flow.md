@@ -11,3 +11,9 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 用户已裁决:旧superpowers流程让位Codex原生流程;半成品worktree已清理
 - 状态：resolved
+
+- 再犯 2026-08-12：git worktree add检出X3大仓库时在124秒超时，但worktree实际已创建并处于locked initializing
+
+- 再犯 2026-08-14：git worktree add 完整检出 x3-project 超过工具时间窗被终止，目录显示 locked initializing 且大量文件呈删除；--no-checkout 新worktree初始索引为空时直接 sparse-checkout 也会把HEAD文件显示为删除。
+
+- 再犯 2026-08-18：x3-project worktree add 超过120秒被外层超时杀死，worktree 显示 locked initializing，status 出现大量D

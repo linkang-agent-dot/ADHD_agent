@@ -6,3 +6,9 @@
 - 根因：生成器把整段HTML压在单行，降低了小范围补丁的可维护性。
 - 处理：在写出HTML前做明确的错字替换；后续生成器应将正文HTML拆成多行，便于局部补丁。
 - 状态：resolved
+
+- 再犯（由 2026-08-06_anniversary_spec_patch_context_and_rg_quote.md 合并，2026-08-11）
+
+- 再犯（由 2026-08-06_native_ui_override_patch_context.md 合并，2026-08-11）
+
+- 再犯（由 2026-08-07_embedded_data_uri_patch_context.md 合并，2026-08-11）

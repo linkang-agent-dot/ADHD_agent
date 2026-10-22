@@ -11,3 +11,5 @@
 - 解决方案：查询前从 User scope 显式加载到进程环境（不回显密钥）。
 - 写入位置：`datain-skill/SKILL.md` 「配置与鉴权」节尾新增护栏（Junction 一处改两边生效）。
 - 状态：resolved
+
+- 再犯 2026-08-24：直接调用query_trino.py提示未检测到DATAIN_API_KEY

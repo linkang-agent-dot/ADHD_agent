@@ -6,3 +6,5 @@
 - 根因：Windows 完整路径本身含 `C:`，冒号分隔位置与 POSIX 输出不同。
 - 处理：PowerShell 中使用 `Select-String` 返回的结构化 `LineNumber`，或限制分割次数并显式处理盘符。
 - 状态：open
+
+- 再犯 2026-08-26：执行 magick -version 报命令不存在。

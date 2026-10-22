@@ -6,3 +6,5 @@
 - 根因：当前 collaboration 子代理运行时与本机 Codex CLI hooks 是两套生命周期；本地 `SubagentStart` / `SubagentStop` hook 不会拦截 collaboration 工具事件。
 - 处理：保留原生 CLI hook 覆盖，同时补充由主 agent 显式执行的 start/message/final 落盘命令，作为运行时无关的接力层。
 - 状态：open
+
+- 再犯（由 2026-08-03_subagent_handoff_e2e_timeout.md 合并，2026-08-11）

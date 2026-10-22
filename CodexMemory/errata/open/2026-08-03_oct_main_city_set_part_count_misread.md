@@ -8,3 +8,5 @@
 - 处理：HTML、决策记录和唯一入口统一改为 5 个部位；逐张附上 5 个部位及终极效果参考图，仍归为同一个搬运美需。
 - 状态：open
 
+
+- 再犯（由 2026-08-03_x3_main_city_set_misclassified_as_two_requirements.md 合并，2026-08-11）

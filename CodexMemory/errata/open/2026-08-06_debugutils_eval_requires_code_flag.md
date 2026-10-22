@@ -6,3 +6,5 @@
 - 原因：该客户端的 `eval` 子命令只接受显式 `--code CODE`，不是位置参数。
 - 正确做法：使用 `python client.py --port <port> eval --code "<C# expression>"`。
 - 防复发：发起第一次 MCP eval 前先按 SKILL 示例核对子命令参数；后续统一使用 `--code`。
+
+- 再犯（由 2026-08-12_DebugUtils_eval参数名误用.md 合并，2026-08-12）

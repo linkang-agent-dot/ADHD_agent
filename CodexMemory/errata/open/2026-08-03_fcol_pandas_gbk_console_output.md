@@ -6,3 +6,5 @@
 - 根因：Windows PowerShell 子进程标准输出沿用GBK，而球员名包含GBK不可编码字符。
 - 处理：重跑前显式设置 `$env:PYTHONIOENCODING='utf-8'`，随后五位置共54张正式位置卡、36张有时刻对照卡均成功汇总。
 - 状态：open
+
+- 再犯 2026-08-19：批量生成 Git 相对路径时使用 -replace 单反斜杠，正则非法，git mv 收到空源路径并退出。

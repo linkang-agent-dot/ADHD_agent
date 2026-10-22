@@ -9,3 +9,5 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 同族归并 feedback_shell_composite_exitcode.md
 - 状态：resolved
+
+- 再犯 2026-08-13：直接猜测UIMemorialCardUpgrade.cs位于UI/Date目录，Select-String报文件不存在。

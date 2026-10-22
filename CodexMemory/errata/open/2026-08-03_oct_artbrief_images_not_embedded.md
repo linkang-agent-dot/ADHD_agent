@@ -7,3 +7,5 @@
 - 根因：验证只检查了本地路径存在与本机渲染，没有按“可单文件转发”场景检查 HTML 的资源自包含性。
 - 处理：把全部 PNG 转成 `data:image/png;base64,...` 内嵌；已将“HTML 图片默认 Base64 内嵌 + 隔离目录复验”写入 `C:\Users\linkang\CLAUDE.md` 全局铁律，后续默认执行。
 - 状态：open
+
+- 再犯（由 2026-08-10_gantt_embedded_thumbnail_blurry_at_110_percent.md 合并，2026-08-11）

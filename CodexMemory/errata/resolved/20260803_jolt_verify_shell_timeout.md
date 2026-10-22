@@ -9,3 +9,11 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 成立(跨模型)。护栏已写入 workflow_x3_auto_jolt_export.md:jolt_verify 一律后台跑/超时≥20min,exit124≠FAILURE
 - 状态：resolved
+
+- 再犯 2026-08-13：在定位硬编码本地化文本时将两个rg搜索串在同一条shell_command中，零匹配返回exit 1导致工具标记失败。
+
+- 再犯 2026-08-14：用 1 秒 timeout 启动 jolt_verify，shell 在 5 秒后将进程杀掉，未进入可 wait 的异步 cell。
+
+- 再犯 2026-08-14：同一 shell_command 串联 AGENTS 查找、候选文件查找和翻译缓存精确检索，最后 rg 无匹配返回 exit 1，导致整次调用显示失败。
+
+- 再犯 2026-08-14：按 LocalizationMgr 文件名筛选候选时零匹配导致 shell_command 标记失败。
