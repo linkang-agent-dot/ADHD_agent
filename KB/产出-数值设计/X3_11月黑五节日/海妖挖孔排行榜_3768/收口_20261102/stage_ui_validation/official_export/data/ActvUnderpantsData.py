@@ -1,0 +1,17 @@
+
+tableData = {
+	'CfgCount': 10,
+	'Configs': {
+		1001:{'ID': 1001, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23001, 'Parameter2': 0, 'PreTrace': 1, 'Order': 10, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1001', 'UnderpantsID': 210001, 'HeroID': 1006, 'ShowOrder': 10, 'SuccessTalk': 1404, 'FailTalk': 1408},
+		1002:{'ID': 1002, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23002, 'Parameter2': 0, 'PreTrace': 1, 'Order': 9, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1002', 'UnderpantsID': 210002, 'HeroID': 1024, 'ShowOrder': 1, 'SuccessTalk': 1413, 'FailTalk': 1417},
+		1003:{'ID': 1003, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23003, 'Parameter2': 0, 'PreTrace': 1, 'Order': 8, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1003', 'UnderpantsID': 210003, 'HeroID': 1012, 'ShowOrder': 7, 'SuccessTalk': 1420, 'FailTalk': 1425},
+		1004:{'ID': 1004, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23004, 'Parameter2': 0, 'PreTrace': 1, 'Order': 7, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1004', 'UnderpantsID': 210004, 'HeroID': 1011, 'ShowOrder': 3, 'SuccessTalk': 1428, 'FailTalk': 1433},
+		1005:{'ID': 1005, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23005, 'Parameter2': 0, 'PreTrace': 1, 'Order': 6, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1005', 'UnderpantsID': 210005, 'HeroID': 1013, 'ShowOrder': 5, 'SuccessTalk': 1438, 'FailTalk': 1443},
+		1006:{'ID': 1006, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23006, 'Parameter2': 0, 'PreTrace': 1, 'Order': 5, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1006', 'UnderpantsID': 210006, 'HeroID': 1020, 'ShowOrder': 8, 'SuccessTalk': 1448, 'FailTalk': 1452},
+		1007:{'ID': 1007, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23007, 'Parameter2': 0, 'PreTrace': 1, 'Order': 4, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1007', 'UnderpantsID': 210007, 'HeroID': 1021, 'ShowOrder': 4, 'SuccessTalk': 1455, 'FailTalk': 1459},
+		1008:{'ID': 1008, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23008, 'Parameter2': 0, 'PreTrace': 1, 'Order': 3, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1008', 'UnderpantsID': 210008, 'HeroID': 1002, 'ShowOrder': 9, 'SuccessTalk': 1462, 'FailTalk': 1467},
+		1009:{'ID': 1009, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23009, 'Parameter2': 0, 'PreTrace': 1, 'Order': 2, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1009', 'UnderpantsID': 210009, 'HeroID': 1017, 'ShowOrder': 6, 'SuccessTalk': 1472, 'FailTalk': 1478},
+		1010:{'ID': 1010, 'ContentID': 4901, 'TaskType': 400, 'Count': 1, 'Parameter1': 23010, 'Parameter2': 0, 'PreTrace': 1, 'Order': 1, 'Reward': 4024324, 'OpenIntel': True, 'CustomTaskText': 'TXT_ActvUnderpants_CustomTaskText_1010', 'UnderpantsID': 210010, 'HeroID': 1029, 'ShowOrder': 2, 'SuccessTalk': 1481, 'FailTalk': 1486},
+	},
+	'GroupInfos': {4901: {'Vals': [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010]}},
+}

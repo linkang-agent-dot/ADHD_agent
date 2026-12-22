@@ -12,7 +12,8 @@ CTimeCycleCfg proto 字段号（2026-07-15 实测，见 client/Assets/Res/Config
 外层 CTimeCycle.Configs = map<int,CTimeCycleCfg> at field2；每个 cfg 以 0x08+varint(ID) 开头。
 
 毫秒回换速查：26d00:00:01=2246401000 / 5d23h59m59s=518399000 / 48h=172800000 / 21d=1814400000。
-TT=6 "第N周周M" 导表按 (N-1)*7+M 天线性转毫秒(仅为占位)，真实开窗由运行时按开服周历重算到真正的周M。
+TT=6 "第N周周M" 导表按 (N-1)*7+M 天转毫秒，运行时**不重算**，直接加到「开服周 UTC 周日 00:00」锚上
+  （TimeCycleMgr.cs OnInit，2026-09-23 读代码定案；M 取 0~7，0=锚周日本身）。算绝对日期用 KB\方法论\tools\x3_tt6_week_calc.py。
 
 用法：
   python decode_protogen_timecycle.py <TimeCycle.bytes 路径> <ID> [<ID> ...]

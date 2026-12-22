@@ -1,0 +1,5 @@
+WITH u(server_id,user_id,rnk) AS (VALUES ('2510','2377261',1),('2560','2475733',2),('2550','2458023',3),('2510','2402557',4),('1620','1029009',5),('1420','2693694',6),('2730','2669473',7),('2740','2670375',8),('2820','2742497',9),('2690','2623769',10),('1710','1282444',11),('2000','1812761',12),('2790','2721153',13),('2650','2542610',14),('2760','2685662',15),('1420','691897',16),('1910','1687265',17),('2480','2361074',18),('2360','2144680',19),('1910','1674626',20))
+SELECT try(json_extract_scalar(o.attribute1,'$.activityCfgID')) cfg,o.activity_type,sum(t.qty) qty,count(distinct u.rnk) people,count(*) n
+FROM v1090.ods_user_activity_result o JOIN u ON u.server_id=o.server_id AND u.user_id=o.user_id
+CROSS JOIN UNNEST(try(cast(json_parse(o.reward) AS map(varchar,bigint)))) t(z,qty)
+WHERE o.partition_date BETWEEN '2026-11-24' AND '2026-11-27' AND o.created_at >= TIMESTAMP '2026-11-25 08:00:00' AND o.created_at < TIMESTAMP '2026-11-26 08:00:00' AND split_part(t.z,'_',2)='9201070' GROUP BY 1,2 ORDER BY 3 DESC

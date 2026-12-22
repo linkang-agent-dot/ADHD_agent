@@ -1,0 +1,1 @@
+SELECT * FROM v1090.dim_iap WHERE iap_id IN ('208501','208562','800055') 

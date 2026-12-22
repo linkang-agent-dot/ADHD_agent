@@ -12,3 +12,5 @@
 - 再犯 2026-08-15：input[type=file]存在且唯一，但Playwright click等待超时
 
 - 再犯 2026-08-20：按发布时间检索最新 Chalice 阿雅切片时页面 evaluate 超过截止时间
+
+- 再犯 2026-11-12：边界脚本evaluate(renderHarvest=originalRenderHarvest)恢复函数后，被Playwright当返回函数自动调用，空参数newIds报错。

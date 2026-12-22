@@ -11,3 +11,9 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 一次性认知:exec子命令参数集与交互CLI不同,用--help核对即可
 - 状态：resolved
+
+- 再犯 2026-08-31：用户明确授权清理且已校验目标为C:\\x3-wt-paysignfix，递归Remove-Item仍被执行策略拒绝
+
+- 再犯 2026-08-31：daily_worktree_cleanup dry-run 报 unexpected argument --ask-for-approval
+
+- 再犯 2026-11-12：读取scope-report-ledger-resume.json报路径不存在；该文件仅条件触发才会生成。

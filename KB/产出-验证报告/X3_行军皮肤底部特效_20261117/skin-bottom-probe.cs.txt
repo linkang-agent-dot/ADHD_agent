@@ -1,0 +1,24 @@
+if (UnityEngine.Application.dataPath.Replace((char)92, (char)47) != "C:/x3-project/client/Assets") throw new System.Exception("Wrong shared project");
+if (Logic.G.PlayerID != 32693L || Logic.G.ServerID != 3080) throw new System.Exception("Wrong QA; do not alter login");
+var w = UI.WndMgr.Get<UI.UISkinPreview>();
+if (w == null || !w.IsActive) throw new System.Exception("Open the real preview first; probe does not open windows");
+var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+System.Func<object, string, object> field = (o, name) => { for (var t = o.GetType(); t != null; t = t.BaseType) { var f = t.GetField(name, flags | System.Reflection.BindingFlags.DeclaredOnly); if (f != null) return f.GetValue(o); } throw new System.Exception("Missing field " + name); };
+var display = (UI.ModelDisplayConfig)field(w, "mModelDisplayConfigShipModel");
+var model = display.RefModelManager?.mCurModel;
+if (model == null) throw new System.Exception("Model not loaded");
+var camera = UI.UIModelDisplayManager.Instance.CurCamera;
+var planes = UnityEngine.GeometryUtility.CalculateFrustumPlanes(camera);
+System.Func<UnityEngine.Transform, string> path = t => { var names = new System.Collections.Generic.List<string>(); for (var p = t; p != null; p = p.parent) { names.Add(p.name); if (p == model.transform) break; } names.Reverse(); return string.Join("/", names); };
+var systems = new System.Collections.Generic.List<object>();
+foreach (var ps in model.GetComponentsInChildren<UnityEngine.ParticleSystem>(true)) {
+    var renderer = ps.GetComponent<UnityEngine.ParticleSystemRenderer>();
+    var materials = new System.Collections.Generic.List<object>();
+    if (renderer != null) foreach (var m in renderer.sharedMaterials) {
+        if (m == null) { materials.Add(new { missing = true }); continue; }
+        materials.Add(new { name = m.name, shader = m.shader == null ? null : m.shader.name, supported = m.shader != null && m.shader.isSupported, queue = m.renderQueue, zTest = m.HasProperty("_ZTest") ? m.GetFloat("_ZTest") : -1, zWritePropertyOnly = m.HasProperty("_ZWrite") ? m.GetFloat("_ZWrite") : -1 });
+    }
+    var center = renderer == null ? ps.transform.position : renderer.bounds.center;
+    systems.Add(new { path = path(ps.transform), self = ps.gameObject.activeSelf, hierarchy = ps.gameObject.activeInHierarchy, layer = ps.gameObject.layer, includedByCamera = (camera.cullingMask & (1 << ps.gameObject.layer)) != 0, playing = ps.isPlaying, paused = ps.isPaused, stopped = ps.isStopped, particles = ps.particleCount, loop = ps.main.loop, playOnAwake = ps.main.playOnAwake, rendererEnabled = renderer != null && renderer.enabled, rendererVisible = renderer != null && renderer.isVisible, bounds = renderer == null ? new UnityEngine.Bounds() : renderer.bounds, inFrustum = renderer != null && UnityEngine.GeometryUtility.TestPlanesAABB(planes, renderer.bounds), viewport = camera.WorldToViewportPoint(center), materials });
+}
+return new { dk = display.DisplayKey, model = model.name, lookDistance = display.lookDistance, lookAtAngle = display.lookAtAngle, lookAtOffset = display.lookAtOffset, needWater = display.needWater, modelScale = model.transform.lossyScale, cameraMask = camera.cullingMask, cameraEnabled = camera.enabled, source = "read-only existing-preview probe; no toggles/claims/network mutations", systems };

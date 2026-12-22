@@ -1,0 +1,31 @@
+var BF = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+var dkt = System.AppDomain.CurrentDomain.GetAssemblies().SelectMany(a => { try { return a.GetTypes(); } catch { return new System.Type[0]; } }).First(t => t.Name == "DisplayKeyExtension" && t.GetMethod("MarkDisplayKeyAsValid") != null);
+var dict = (System.Collections.IDictionary)dkt.GetProperty("DisplayKeyAsset", BF).GetValue(null);
+var pathType = dict.GetType().GetGenericArguments()[1];
+var map = new System.Collections.Generic.Dictionary<string, string> {
+  {"DK_Furniture_Door_Skin14", "Assets/Res/Furniture/Prefabs/Door/Skin14/Furniture_Door_Skin14.prefab"},
+  {"DK_Furniture_Column_Skin14", "Assets/Res/Furniture/Prefabs/Door/Skin14/Furniture_Column_Skin14.prefab"},
+  {"DK_Furniture_Wall_Skin14", "Assets/Res/Furniture/Prefabs/Door/Skin14/Furniture_Wall_Skin14.prefab"},
+  {"DK_FurnitureFloor_14", "Assets/Res/Furniture/Prefabs/Floor/FurnitureFloor_14.prefab"},
+  {"DK_Wallpaper_14", "Assets/Res/Furniture/Prefabs/Wallpaper/Wallpaper_14.prefab"} };
+foreach (var kv in map) {
+  var p = System.Activator.CreateInstance(pathType); pathType.GetField("key").SetValue(p, kv.Key); pathType.GetField("objPath").SetValue(p, kv.Value);
+  dict[kv.Key] = p; dkt.GetMethod("MarkDisplayKeyAsValid").Invoke(null, new object[] { kv.Key });
+}
+var sb = new System.Text.StringBuilder();
+foreach (var kv in map) sb.Append(kv.Key + "->" + dkt.GetMethod("ToDisplayKeyAssetPath").Invoke(null, new object[] { kv.Key }) + "; ");
+var bm = typeof(EasyBuildSystem.Features.BuildManager);
+var internalObj = (bm.GetProperty("Internal", BF) != null) ? bm.GetProperty("Internal", BF).GetValue(null) : bm.GetField("Internal", BF).GetValue(null);
+sb.Append(" | BuildManager.Internal=" + (internalObj == null ? "null" : "ok"));
+if (internalObj != null) {
+  var pmT = System.AppDomain.CurrentDomain.GetAssemblies().SelectMany(a => { try { return a.GetTypes(); } catch { return new System.Type[0]; } }).First(t => t.Name == "PieceManager" && t.Namespace != null && t.Namespace.StartsWith("EasyBuildSystem"));
+  var gm = internalObj.GetType().GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic).First(m => m.Name == "GetManager" && m.IsGenericMethod);
+  var pm = gm.MakeGenericMethod(pmT).Invoke(internalObj, null);
+  foreach (var cat in new string[] { "door", "wall", "pillar" }) {
+    var lst = System.Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(System.AppDomain.CurrentDomain.GetAssemblies().SelectMany(a => { try { return a.GetTypes(); } catch { return new System.Type[0]; } }).First(t => t.Name == "PieceBehaviour" && t.Namespace != null && t.Namespace.StartsWith("EasyBuildSystem"))));
+    var catVal = System.AppDomain.CurrentDomain.GetAssemblies().SelectMany(a => { try { return a.GetTypes(); } catch { return new System.Type[0]; } }).First(t => t.Name == "FurnitureCategory").GetField(cat, BF).GetValue(null);
+    pmT.GetMethods().First(m => m.Name == "GetPiecesByCategory" && m.GetParameters().Length == 2).Invoke(pm, new object[] { catVal.ToString(), lst });
+    sb.Append(" | " + cat + "=" + ((System.Collections.IList)lst).Count);
+  }
+}
+return sb.ToString();

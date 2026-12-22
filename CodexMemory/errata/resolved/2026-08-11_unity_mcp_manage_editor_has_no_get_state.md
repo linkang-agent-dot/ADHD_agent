@@ -8,3 +8,5 @@
 - 状态：已修正
 
 - 复核：已提炼进 LESSONS 新规则（2026-08-14 周蒸馏）
+
+- 再犯 2026-08-31：为立即补调试入口时在Play状态修改C#，随后editor_reload stop返回EditorNotFound

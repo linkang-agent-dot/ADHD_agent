@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: reference
   originSessionId: 42ce653e-2e7b-416e-a7f6-25cb4ac83e33
-  modified: 2026-07-31T09:57:56.788Z
+  modified: 2026-08-03T12:18:10.942Z
 ---
 
 # P2→X3 Unity 3D 资产搬运手法（2026-07-10 马戏节主城皮肤实战沉淀）
@@ -103,9 +103,53 @@ Unpack Completely **只在断链路线要做**（见下方「路A 内部两条�
 **落地前必算「X3 已有 vs 必须拷」**：X2/X3 同源，同 guid 资产原地解析零拷贝；整包倒进去会造出一堆重复副本（后续 X3 公共件改版你这套不跟着走）。限时抢购 160 guid 里 **108 已有、只需拷 52**。
 **🔑 落点别照 X2 路径平移**（2026-07-31 拿 108 个已有件实证：`Assets/{P2,x2}/Res/…`→`Assets/Res/…` 只有 **68%** 命中，7% 仅大小写差，**26% 真不同**）。两条 X3 真实约定：① `Effect/Material` 在 X3 叫 **`Materials`**（复数）② **换皮带进来的公共件塞进本活动自己的目录**（先例 `UIActvCircusGacha/Images`、`UIActvLaborGacha/{,Textures}`、`UIMonopolyPigBanck/Images`）。⚠️ 同 guid 资产在 X3 可能**被改过名**（`Glow_043.PNG`→`ui_glow01.PNG`、`Glow_2002.png`→`.../Common_Ship/tex/Glow_004.png`）——按 guid 判存在，别按文件名。
 **⚠️ 同名不同 guid 碰撞必查**：X3 可能已有同名但不同 guid 的件，平铺进去会**覆盖 X3 原件**。实例：`BoxReward.anim` X3 有**两份**（`Res/Ani/` + `Res/UI/Animation/`，都 8048B，guid 各异），X2 那份是第三变体 8360B ⇒ 落进**活动专属子目录** `Res/UI/Animation/<活动名>/`（先例：X3 自己的 `Res/UI/Animation/HeroClub/`）。guid 决定引用，目录随便放不影响链路。
-**🔴🔴 换皮无忧清理面板会删光共享目录（2026-07-31 真事故：删掉 143 个 X3 原生 prefab / 286 文件）**：白名单＝`GetDependencies(根prefab,true)`，目录里不在白名单的**一律删**。断链路线（Unpack）的 prefab `[Prefabs 0]`＝不引用任何 prefab ⇒ **同目录所有 prefab 全成"未引用"全灭**。铁律：①「资源目录」只填**本次搬运专属新目录**（`Res/UI/Sprite/UIActvXxx/`），**禁填** `Res/UI/Prefab/Activity`、`Res/UI/Animation`、`Res/Shader/Effect` 等共享目录 ②**必须先点「预览」看 `将删 N`**，N 远大于本次搬入件数＝立刻停手（本次 `将删 143` vs 搬入 4）③走断链路线时该工具对 prefab 目录基本不可用。恢复＝`git checkout -- <目录>`（被删的是 tracked 可完整复原）＋根 prefab 被 PatchGuid 改写过要从导出包重拷（先另存备份再 checkout）。
+**🔴🔴🔴 审计基准必须取「prefab 引用了什么」，不能取「导出包里有什么」（2026-08-03 实证，这个错会整类漏搬）**
+导出包是**已被过滤的**：路A 的分类表只认 图/anim/prefab/mat/shader，**字体/`.ttf`/TMP FontAsset/`.asset` 静默跳过**（连 manifest 都不列）。所以拿导出包 `.meta` 的 guid 当全集＝把这些依赖整类排除在视野外。实测：`FlashSale` 四件套 prefab **实际引用 181 个唯一 guid**（5127 处），而导出包只给出 **160 个** —— 差的 21 个我完全没看见。
+⇒ **收口必跑「断链 GUID 自检」**（＝换皮无忧结尾那个 `断链 GUID：M`，M 必须为 0）：正则扫落地 prefab 全部 `guid: [0-9a-f]{32}`，逐个对 X3 **`Assets` + `Packages` + `Library/PackageCache`** 的 `.meta` 索引求解析（约 4.9 万个 meta，python walk 分钟级）。这是**唯一能兜住"审计范围取错"这类错误**的检查，别省。
+⚠️ 白名单：`0000000000000000f000000000000000`（及 `…e000000000000000`）＝ Unity **内置资源**，永远解析得到，**不算断链**。
+**🔑 断链报出来要按三类判读，别一律当自己漏搬（2026-08-03 实证：报 7 个，真漏搬只 1 个）**：
+- **① 真漏搬**：X2 **原版**（未 Unpack）prefab 里就有该引用 **且** x2client 能反查到文件 → 补。实例＝`naozhong_SkeletonData.asset`（字段 `skeletonDataAsset`，Spine 骨骼数据）—— 搬了 `naozhong.png`+`naozhong_Material.mat` 却漏了它，**闹钟动画不动但不报错不白图，肉眼验收查不出**。**Spine 是三件套（`.asset`+atlas+png），路A 只搬到 png/mat。**
+- **② X2 自己就断**：X2 原版 prefab 里**没有**该引用（藏在嵌套件内部，**Unpack 展平后才浮到表面**）＋ x2client 全仓（17 万个 meta）也反查不到 → **不管**，X2 线上就这么跑。实例＝5 个 `m_Mesh`（粒子网格），全来自 `Fx_Ui_BoxAnim_Rotate.prefab` 这个开箱特效件的历史遗留。
+- **③ Unity 内置** → 白名单。
+**⚠️ 断链路线（Unpack）会把嵌套件内部的历史断链"浮"到表面** —— 原 prefab 只有 `!u!1001` 块看起来干净，展平后嵌套件内容内联进来，连它的陈年断链一起带出。所以走这条路时断链数会虚高，必须按上面三类判读，别当成自己的锅。
+**判读手段**：a) 拿 guid 去 X2 原版 prefab 文本里搜 b) x2client 全仓反查 `.meta` c) **看引用它的字段名反推类型**（`skeletonDataAsset`=Spine骨骼 / `m_Mesh`=粒子网格 / `m_Sprite`=图 / `m_FontAsset`=字体 / `m_Script`=脚本）。
+**🔑 换皮无忧的正确心智模型＝三个动作防三个风险**，别只看成"清理工具"：①删未引用（防包里带多余资源）②去重（防工程出现重复副本）③**断链自检（防漏搬资源）**。走"先算 guid 差集再精确拷"这条路时，①和②的同guid那半在源头消解了，但**②的同名+MD5那半和③完全没被替代**——③尤其容易被忽略且后果最重。
+
+**⚠️ 按 guid 算差集有盲区：漏掉「同内容不同 guid」的重复件（2026-07-31 限时抢购实证）**。guid 差集只挡住同 guid 的；X3 里可能存在**同文件名、MD5 完全相同、但 guid 不同**的原件（跨项目搬运历史留下的），这类才是换皮无忧 `REPLACE` 那一半负责的。⇒ **落地后必须补一道「同名件」检查**：对拷进去的每个文件名，在 X3 全仓找同名件，比 MD5：相同＝真重复（改 prefab 引用指向 X3 原件 + 删副本）／不同＝各自保留。实测 53 件里 4 件有同名件，其中 2 件真重复（`Common_icon_FrequencyBg1.png`、`Mask_009.tga`），2 件同名不同内容（`BoxReward.anim`、`FX_AddBlend...shader`）。**删前先查引用**：`Mask_009.tga` 无人引用（依赖它的材质 X3 本来就有、指向 X3 自己那份）⇒ 直接删不用改引用。
+**🔴 换皮无忧对 `.shader` 只比文件名不比内容**（源码注释「shader 换皮场景：同名即替换」）⇒ **同名但内部 `Shader "..."` 声明不同的会被误替换**。实测 `FX_AddBlend_DistortionDissolve_Flow_New_UI.shader` 两份：`Res/Shader/Effect/` 声明 `TFW/Effect/**UI**/…`（UI 变体）vs `Res/Shader/X3/Effect/` 声明 `TFW/Effect/…`（通用版）——文件同名、内容不同、**都要留**；跑那工具会把 UI 变体换成通用版，特效渲染直接变。判据＝比 `.shader` 里的 `Shader "路径名"` 声明，不是比文件名。
+**🔴🔴 换皮无忧清理面板会删光共享目录（2026-07-31 真事故：删掉 143 个 X3 原生 prefab / 286 文件）**：白名单＝`GetDependencies(根prefab,true)`，目录里不在白名单的**一律删**。断链路线（Unpack）的 prefab `[Prefabs 0]`＝不引用任何 prefab ⇒ **同目录所有 prefab 全成"未引用"全灭**。铁律：①「资源目录」只填**本次搬运专属新目录**（`Res/UI/Sprite/UIActvXxx/`），**禁填** `Res/UI/Prefab/Activity`、`Res/UI/Animation`、`Res/Shader/Effect` 等共享目录 ②**必须先点「预览」看 `将删 N`**，N 远大于本次搬入件数＝立刻停手（本次 `将删 143` vs 搬入 4）③断链路线下**只有 prefab 目录不能交给它**（`[Prefabs 0]` 会让同目录 prefab 全成"未引用"）。
+**⚠️ 纠正（2026-08-03）：别因此得出"整个工具不能用"——危险的是「资源目录」这个字段填了共享目录，不是工具本身。** 它的删除范围**只限该字段指向的目录内**，填本次搬运的**专属目录**就是安全的，而且正是收掉「同名+MD5 重复」和「孤儿文件」的正解，该跑就跑（用户既定流程里有这一环，别擅自绕开——见 [[feedback_dont_deviate_from_user_prepared_assets]]）。
+实操＝**按专属目录分多次跑**，每次只换「资源目录」；每次**先点「预览」看 `将删 N`**：N=0~2 正常，N 几十/几百＝目录填错立刻停手。禁填清单＝`Res/UI/Prefab/Activity`（共享，143 件事故）、`Res/Shader/Effect`（共享 + shader 只比名会误换）。限时抢购实操＝跑 3 次（`Sprite/UIActvFlashSale/Images` / `Materials/UIActvFlashSale` / `Animation/UIActvFlashSale`）。
+它结尾的 `断链 GUID：M` 可当独立交叉验证（**M≠0 常常是正常的**，按上面三类判读，别当点错了）。恢复＝`git checkout -- <目录>`（被删的是 tracked 可完整复原）＋根 prefab 被 PatchGuid 改写过要从导出包重拷（先另存备份再 checkout）。
 **🔑 算 missing script 必须扫三处**（否则误报，2026-07-31 连踩两次）：`Assets/`（项目脚本）+ `Packages/`（内嵌包，UGUI 的 `LayoutElement`/`ContentSizeFitter`/`Shadow`/`Mask` 都在这）+ `Library/PackageCache/`（注册表包实际落地处，Spine `SkeletonGraphic`、UIEffect `Bevel`/`UIParticleSystem` 在这）。只扫 Assets 误报 19 个缺失、漏 PackageCache 误报 4 个，**真实答案 0 个**——X2/X3 UI 框架层脚本 guid 几乎全共享（`TFWImage` 1284 实例等）。
 **拷法**：**Explorer 拷 + 目标工程 Unity 关闭**，`.meta` 必须一起拷。拖进 Unity Project 窗口 = Import，**Unity 忽略你的 .meta 重新生成 guid** ⇒ 引用全断满屏白图；Unity 开着拷 = 导入缓存吃中间态（白模/糊图）。
+**🔴🔴 跑 `Tools ▸ X2 Migration` 各替换工具前，先解两个阻断（2026-08-03 从官方文档 `AIDocs\X2_to_X3_Migration\13_Migration_Tools.md` §3.5 + `15_Localization.md` 挖出）**
+1. **层级里有 missing script ⇒ `PrefabUtility.SaveAsPrefabAsset` 直接拒绝保存 ⇒ 替换卡在存盘、全部回滚**（含**嵌套子 prefab 内部**的 missing）。所以搬完必先把 missing 清零。⚠️ **别用 `RemoveMonoBehavioursWithMissingScript` 一把梭**（文档 §4 反例：会误伤"X3 有等价、只是 guid 链断了、该修不该删"的组件，如 `ExOutlineMix`），要**按 guid 精确删**或 1:1 搬入脚本。判断搬还是删：看它的**继承链在 X3 有没有**——实例 `LoopHorizontalScrollRectMulti : LoopScrollRectMulti`，X3 的 `com.tfw.loopscrollrect` 版本连基类都没有 ⇒ 搬要连带 3+ 文件跨包版本、API 漂移风险大 ⇒ **精确删 + 客户端重写时用 X3 等价件**（`Assets/Scripts/UI/Tools/LoopScroll/LoopScrollHelperMuti.cs`）。
+2. **TFWText 的多语言 key 字段被改名：X2 `m_Key` → X3 `languageKey`**。Unity 按 C# 字段名匹配 YAML，改名后若无 `[FormerlySerializedAs("m_Key")]`，**加载时当未知字段忽略、保存时永久丢弃** ⇒ 搬来的 prefab 一被重存就丢光所有 key（集卡册 7 个 prefab 曾丢 80 个节点）。**修复已落地在 `TFWText.cs:507`**，但**搬 X2 prefab 后必须自查一次**：
+   `grep -c "^  m_Key:"` vs `grep -c "^  languageKey:"` —— 还显示 `m_Key` 的＝没被 Unity 重存过（靠 FormerlySerializedAs 兜住，安全）；两者都 0＝可能已丢。实测限时抢购 4 个 prefab：FlashSale/Pop/RewardGet 已迁移（`languageKey` 306/12/14），**FlashSaleItem 仍 `m_Key=8` 未重存**。
+   ⚠️ 另注意 `languageKey` 里会混**字面中文当 key**（实测 `限购：2222` / `剩余：` / `试用`）＝X2 占位残留，查不到就原样上屏，要逐个接管或隐藏。
+**⚠️ 工具输入模式别选「整文件夹批量扫」**：`Res/UI/Prefab/Activity` 下有 256 个别人的 prefab 会一起被扫。用「List 粘贴清单」逐条列本次的 prefab。
+**⚠️ `多语言键回填（按 fileID）` 这个菜单项没登记在 `13_Migration_Tools.md`**（该文档自己有"新增工具必须回来登记"的约定，被违反了）⇒ 交接时要专门交代，用前先看它界面要什么输入。
+**🔴🔴 跑完 `CommonItemShow → UIItemTemplate` 后 prefab 节点数/体积会暴跌 —— 这是正常的，别当事故（2026-08-03 我自己先误判成"删多了"）**
+实测 `FlashSale.prefab` GameObject **2108 → 714**、**29.5MB → 6.86MB（-77%）**；`FlashSaleItem.prefab` 74 → 17、994KB → 47KB。
+原因：X2 的 `CommonItemShow` 是**完全展开的大子树**（每个道具框几十个节点带特效），X3 的 `UIItemTemplate` 是**嵌套 prefab 实例**（1 个 `PrefabInstance` 块顶掉整棵子树）—— 官方文档 §3.1 形态②：`InstantiatePrefab` + `DestroyImmediate` 旧节点。
+**✅ 正确判据不是节点数，是**：`CommonItemShow` guid 计数 **归 0** + `UIItemTemplate.prefab` guid 引用**出现**（实测 FlashSale 625 / RewardGet 26 / Item 23）。
+**⚠️ 连带效应**：`X2BetterOutline` 可能"全没了但没新增"——那些实例就在被销毁的 `CommonItemShow` 子树里，跟着走了，不是描边工具删错。描边工具本身 Phase 3 **只销毁组件不删 GameObject**，且挂**非 Text** Graphic 上的按设计 `[SKIP]` 保留（实测 FlashSalePop 剩 3 个＝对的）。
+**⚠️ `ItemUnitView` 在外层 prefab grep 不到是正常的**（它在嵌套的 `UIItemTemplate.prefab` 内部，同文档 §3.4 对 UIPlayerAvatar 的说明）。
+**🔑 判「工具到底跑没跑成」看 prefab 的 mtime**：没变＝被 missing script 卡在存盘、静默回滚（实测 FlashSaleItem 停在 7-31 而其余三个是 19:55-19:56，一眼看出它没跑成）。
+🛠️ **清 missing 组件已固化**：`x2x3_asset_port.py stripcomp --prefab X.prefab --guid <脚本guid>`（默认预览，`--go` 写盘）。**两处都摘**：组件块整块 + 宿主 GameObject 的 `- component: {fileID: X}` 引用条目（只删块不删引用 ⇒ Unity 报 missing component reference）。
+
+**替换后要改业务代码**（工具只改 prefab 不改 `.cs`/`Auto_`，报告里的节点路径是改 call site 的依据）：`CommonItemShow → ItemUnitView` 的 `Init(item,cb)` → `Refresh(item)` + `.onClick = lambda`；**🪤双弹陷阱：不要把 `UIHelper.ShowItemDetailInfoByCfgID` 塞进 onClick 的 lambda** —— X3 `ItemUnitView` 默认 `ShowTips` 已接管 Tips，会 Tips + 详情弹窗**同时弹两个**。
+
+**🔑🔑 换皮无忧「资源目录」的正确心智模型＝本次搬进来的新资产的「暂存目录」**（2026-08-03 用户点破）。它敢在里面无差别删，就是假设「这个目录里的东西都是你刚搬进来的」。⇒ **录屏范式的正确顺序是：整包倒进一个暂存目录（如 `Assets/Res/UI/<模块>_tmp/`）→ 跑工具收敛 → 【然后才】挪到规范目录 `Res/UI/{Sprite,Prefab}/<模块>/`**（方法论「清理完还剩的活」第一条就是「移到规范目录」，说明暂存是临时的）。
+**⚠️ 「算 guid 差集 → 直接拷进规范目录」这条路把顺序反了**，代价要提前知道：省了拷重复件，但**没有一个「新资产暂存目录」可填** ⇒ 只能按几个专属子目录分多次跑；且 prefab 目录、Shader 目录是**共享**的根本没法交给工具，那部分检查（尤其**断链自检**）必须自己补。**两条路都行，但要选完再动手，别做到一半才发现工具用不上。**
+**🔑 纠正我一处错误推理（2026-08-03）：「根 Prefab」和「资源目录」是两个独立字段，prefab 不需要待在资源目录里。** 证据＝「推断」按钮去猜 `Assets/Res/UI/<prefab名>`，而 prefab 自己在 `Assets/Res/UI/Prefab/Activity/`，两者本就不同目录。⇒ 我此前"prefab 路径代码硬编码 ⇒ 进不了暂存目录 ⇒ 走暂存范式做不到一次管全"的论证**是错的**：prefab 压根不用动，资源目录随便指哪儿。
+**🔴 但把「多个 prefab」一起放进资源目录会出事**：白名单＝`GetDependencies(根prefab)`，而断链路线的根 prefab `[Prefabs 0]` **不引用**同族的其它 prefab（`FlashSaleItem/Pop/RewardGet` 是**代码按 assetPath 运行时加载**的，工具看不出来）⇒ 那几个会被判"未引用"**全删**。同理 shader 放进去会被误换（只比文件名）。**资源目录里只放"纯资产"（图/anim/材质/贴图），prefab 和 shader 别放。**
+**限时抢购裁决（2026-08-03）**：工具剩余价值已收窄为「收掉 2 个同名+MD5 重复件」，而这 2 件的身份/引用点/处置都已查清（`Common_icon_FrequencyBg1.png` 改 9 处 guid + 删副本；`Mask_009.tga` 无人引用直接删）⇒ **手工精确处理即可，不必为 2 个文件跑工具**（跑工具还得防填错目录）。删未引用＝按差集拷本就没多余的；断链自检＝已用脚本独立跑过。
+
+**⚠️ 落地后 prefab 跟源包 MD5 不一致是正常的，别当损坏**：Unity 导入时会**重新序列化**（排版/属性顺序规整），本例 `FlashSale.prefab` 因此小了 149,403 字节、MD5 变。**判据不是 MD5，是「脚本种类数 + 组件实例数」**——实测源包与 Unity 重序列化版都是 35 种脚本 / 2724 个组件实例，**组件零丢失**。
+**⚠️ 自己的教训：比对 prefab 组件数必须固定范围**。我曾拿「四个 prefab 合并」的 43 种/3018 实例 去比「单个 FlashSale.prefab」的 35 种/2724 实例，误判成「Unity 剥掉了 8 个脚本」而虚报警。**先说清是单个还是合并，再报数。**
+**⚠️ 归档文件命名要按证据来**：曾把那个备份命名成「被换皮无忧改写过」，但证据（重复图 guid 在里面仍是 9 处未替换）表明 PatchGuid 从没动它，实为 Unity 重序列化 ⇒ 已改名 `FlashSale_Unity重序列化版`。**误导性文件名会让接手人误判**，产物目录要配 `README_产物说明.md` 标 FINAL/存档/废弃。
 **校验坑**：`shutil.copy2` 保留源 mtime（可能是几个月前），用 `find -newermt` 数落地文件会得 **0**，要用 `git status --porcelain | grep '^??'`（目录会折叠，需展开再计数）。落地全是 untracked ⇒ 回退 = `git clean -fd <那几个目录>`。
 ⇒ **最优＝两条都跑、产物摆一起 diff**（路A 导到 `..\Copy\<名字>_manualA\` 别覆盖 B 包）：路A 消灭 UNRESOLVED+拿译文，路B 补字体+看真实嵌套。实证代价：限时抢购只走路B → 52 个 UNRESOLVED + 无译文 → 落地"满屏 LC_ 裸 key"。
 **🔑 路A 内部还分两条线，先定目标再选，别把其中一条当"坑"（2026-07-31 FlashSale 实测）**：
@@ -124,3 +168,15 @@ X2 界面没有 X3 节日活动页标配的左上角信息区（标题+时钟倒
 - ✅**正解=从 X3 标准界面整棵移植 Top 组**：`UIActvLaborGacha.prefab` 的 `CentreOther/Animation/Top`（仅 9 节点：txt_title / Time(bg+Icon+txt) / btn_info(bg) / ActvDesc），YAML 手术=BFS 收集子树全部块（GameObject/RectTransform/组件）→ 新 fileID 全量重映射（内部引用 remap、m_Script/sprite 等外部 guid 原样保留、遇 !u!1001 PrefabInstance 中止）→ 顶层 tf 的 m_Father 指到目标根 + 根 m_Children 追加（放最后=渲染最上层）→ 验证=路径树 + component/children 引用无悬空（⚠️验证正则块尾要 `(?=\n--- |\Z)` 含 \Z，否则文件尾块漏解析误报丢节点）。
 - 代码：Auto_ 引用 `Top/txt_title`、`Top/ActvDesc`、`Top/Time/txt`、`Top/Time`，btn_info 加监听；主 cs 一行 `UIHelper.SetActivityBaseInfo(activityId, title, desc, time, goTime:, ruleInfo:)`（UIHelper.Activity.cs:202，title=cfg.ActvName/desc=ActvDesc/time 自动倒计时+到期隐藏/ruleInfo 按 ActvRule 配置显隐）。X2 骨架容器照旧整体 SetActive(false)。
 配套坑：新写活动行的 TXT_ActvOnline_ActvName/ActvDesc 只填 cn+en 时，繁中客户端 tab 显英文——克隆行 16 语全带 vs 新写行只有 cn/en，收口时至少补 zh。
+
+## 流程层两道闸门（2026-09-23 借自 GitLab `skills/x3/agent_skill` 的 `x3-port-system`，源自一次 30 小时推币机搬运复盘）
+本文只管 Unity 资产搬运；整案流程层我们没有，借这两条：
+1. **「X2 现状摸底结论」没写完不许拆子系统**——X2 代码在哪/涉及哪些表哪些 sheet/有没有策划案，一段话写清「X2 现在到底是啥样」。
+2. **每个子系统一张四栏卡，一个子系统一个 session**：源头坐标 / 换算倍率+依据 / 待确认机制**先读 X3 代码**再照搬 / X3 落点。
+它的换算锚点表（1$=500 钻、VIP 点=美元×500、价位档 115=$99.99 与 116=$49.99 顺序反）只当起点，每个子系统回 X2 源表查实值；ROI 口径以 [[reference_x3_roi_valuation]] 为准。
+
+## 🆕 主城套装(CitySuit)款的搬法（2026-10-22 鲸鱼船案固化）
+照 zhangli 星际穿越（74b43c0f697）：P2 **Low** prefab → `Res/Unit/WorldMap/Homeland/Homeland_<Skin>/`，特效 → `Res/Effect/<Skin>/Common/`；根只留 Transform+EventTriggerListener(1da2a900)+补 CapsuleCollider，根下补 SelectPoint/uiMountPoint(Head,Name)/EffectRoot（从星际穿越同档 prefab 原样拷，fileID 不撞），根缩放 0.4。部件不是独立 prefab，是 FBX 内子网格/嵌套特效，按 P2 `city_suit_decoration.code_effect` 节点名配 X3 CitySuit 的 Wing/Cannon/EffectNodes。现成脚本四件套在 `KB\产出-本地化与美术\X3\主城套装_鲸鱼船搬运_20261022\tools\`（闭包/落盘/自检）。☠P2 套装是否接过套装系统要先查（巨龙 Mayskin2026 在 P2 根本没挂 CitySuitModule，见 517c01a100d）。
+- 🆕10-23 **主城版 → 船只版（行军）**：P2 套装族根节点结构/fileID 同模板，可按节点名把星际穿越船版（`Ship/ScienceSuit2025/Prefab/`，zhangli 7ff44c75761/52ae8e889a6）的 rot/pos/scale 照抄，补 MoveEffectRoot/SpeedUpEffectRoot/BuffPoint 挂点 + NavMeshAgent + BattleUnitConfig；缩放/旋转只能挂在根下（根会被 DisplayCtrl 覆盖）。脚本=`KB\产出-本地化与美术\X3\主城套装_鲸鱼船搬运_20261022\tools\make_ship.py`。☠船头朝向只能实机定（zhangli 第一次就反了）；照抄前先比 P2 图标两船头朝向是否一致。
+- 🆕11-04 **搬好的 P2 资源晚几周才合 = 必查 GUID 撞号**：鲸鱼船 10-22 搬好、11-04 才进 df11，中间 zhangli 的 P2CityEffect/FishingGame 搬了同一批 P2 依赖（同 GUID），撞 7 个。两份同 GUID 进 Unity 会随机重分配 → 引用断。查法=`KB\产出-本地化与美术\X3\主城套装_鲸鱼船搬运_20261022\tools\guidcheck.py`（我方新 .meta GUID × 目标分支全部 .meta，cat-file --batch 一次扫完约 1 分钟；改顶部 SRC/DF/paths.txt）。处置：字节相同→丢我方、引用按 GUID 自动落到现有件；内容不同→看差异（本次只差 shader 已被换成 X3 版，用对方的）。
+- 🆕11-04 **船只套装配置全套**（df11 !5050）：ShipSkin 6 行（克隆 1001 的 30/25/26/27/28/29）+ ShipSkinSuit 1 行 + UnitConfigTroop 3 行 + 部件永久道具（克隆 15165，UseEffect=9，参数=`船皮ID|-1`，合体不配道具）+ Text（套装名 key=`TXT_ShipSkinSuit_Name_<ID>`）。**翅膀/炮台对应照 P2 `city_suit_decoration`（type1=翅膀 code_effect + display_key 图标），别按外形猜**——鲸鱼船按外形猜反了一次（蝠鲼像翅膀，P2 实际翅膀位是刺豚）。

@@ -14,8 +14,9 @@
 | 抠图 | ✅ remove_background | ✅ generate_2d.py RemoveBg |
 | 超分 | ✅ upscale_image | ✅ generate_2d.py Upscale / generate_video.py VideoUpscale |
 | 扩图 | ✅ image_extend | ✅ generate_2d.py Outpaint |
-| 视频抠背景 | ✅ video_remove_background | ❌ |
-| 视频SBS导出 | ✅ export_sbs_video | ❌ |
+| 视频抠背景 | ✅ video_remove_background（**7 档抠像模型；绿幕源片用 `model=chroma` 零成本**） | ❌ |
+| 视频SBS导出 | ✅ 同上加 `export_platform="sbs"` **一次调用搞定**（旧法单独调 `export_sbs_video`，禁并发、参数是 `input_videos`） | ❌ |
+| 图片绿幕抠像 | ✅ chroma_key（确定性色键，保半透明；`remove_background` 是 AI 抠主体会删光效） | ❌ |
 | 视频变速 | ✅ video_speed | ❌ |
 | 口型同步 | ✅ video_lipsync | ❌ |
 | 3D 模型 | ✅ generate_3d | ✅ generate_3d.py (混元3D/Seed3D/Hitem3D) |
@@ -173,3 +174,6 @@ GRFal 调用
 2. **Cookie/Token 持久化**：首次获取后写入 `config.json` 对应字段
 3. **超时设置**：参考 SKILL.md 工具速查表中的建议值
 4. **结果展示**：下载完成后告知用户完整保存路径；若仅返回 URL 则以 markdown 链接展示
+
+### remove_background 传参（2026-09-15 worker 实测，全局 call_grfal.py）
+`remove_background` 的参数键是 `{"image_paths": [<base64>]}`（数组），**不是** `{"image": ...}`；传错返回参数错误，不是认证问题。

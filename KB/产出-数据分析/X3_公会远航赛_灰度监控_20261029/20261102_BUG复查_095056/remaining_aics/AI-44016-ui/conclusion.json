@@ -1,0 +1,55 @@
+{
+  "case_id": "AI-44016-ui",
+  "aics_id": "6ae77bd5f46a0266109d55c5",
+  "player_id": "2531305",
+  "server_id": "2580",
+  "phase": "原话与静态布局已核；共享Editor只读检查完成；运行时遮挡未复现",
+  "classification": "独立UI遮挡反馈，保留待复现；目前不足以列为已确诊UI BUG",
+  "player_report_is_real": true,
+  "runtime_overlap_confirmed": false,
+  "diagnosis": "玩家确实说中奖跑马灯持续遮住远航计数区域，导致无法截图。真实组件的默认位置及Floats叠层支持该风险，但跑马灯有每帧资源栏/安全区避让逻辑，尚缺两窗同时运行的最终矩形或画面，不能仅凭静态叠层定BUG。",
+  "confirmed": [
+    "原玩家俄文明确说“屏幕这部分持续被滚动消息遮挡，显示谁赢了多少海上旅行代币，我无法截图”；无附件不构成反证。购买次数上限正常与此项UI可读性反馈应分开分类。",
+    "计数及加号真实绑定为UIActvGuildRegattaBoard/Root/Img_ChanceBg/Txt_Chance及BtnBuy；计数背景顶锚点、y=-177、415x64，加号位于其内x=169。",
+    "UIMarqueeRuntip注册Floats层起始6000；远航任务板注册Window层起始100。普通跑马灯Root默认顶锚点、y=-160、700x80，其默认区域与计数区有相交风险。",
+    "MarqueeMgr接收消息后排队显示并ShowNext逐条连续播放；当前所查显示策略只见海誓仪式延迟，未见远航任务板专属抑制。",
+    "存在实际布局控制者UIMarqueeRuntip.Layout.cs：每帧对普通跑马灯调用PositionRunTip，避让UITopResourcePanel当前头像/Buff或资源区域及安全区，间隔10；无header时按90高默认资源行。该逻辑不能跳过。",
+    "当前固定master有MarqueeSafeAreaOverlapTests，已有真实prefab+RectTransform夹具，但断言对象是资源栏/魔海代币1122/技能时间，不含远航任务计数或BtnBuy，不能拿它的既有测试替本案验收。",
+    "共享Editor PID74472、project C:/x3-project/client、端口21891可用；本轮只读结果isPlaying=false、Logic.G.PlayerID=0、UIRoot=null，现场没有可直接观察的两窗。主仓远航多个prefab/代码有WIP，本轮未启动Play、切场景、开窗、改分辨率或编译。"
+  ],
+  "unconfirmed": [
+    "实际分辨率/安全区/资源栏显示状态下，经PositionRunTip后的跑马灯BG/Viewport是否与Txt_Chance、BtnBuy相交；视觉遮挡面积、持续时间及点击命中未实测。",
+    "玩家当时播的具体跑马灯cfgID、队列长度、是否持续刷入；不能用静态ShowNext推定该玩家每一帧都被挡。",
+    "生产客户端实际布局版本与本地master是否一致；本地工作区稀疏且有在途改动，固定ref源码不等于当前已加载程序集/线上包证明。"
+  ],
+  "plan": "在独立前端测试工程或获得独占的测试Editor中，用真实远航板、跑马灯和资源栏prefab做隔离夹具；复用现有MarqueeSafeAreaOverlapTests的加载/世界矩形与安全区方法，把断言目标扩为计数文本和BtnBuy。当前不抢占共享Editor。",
+  "next_step": [
+    "先固定与玩家包对应的prefab/代码版本，在独立测试现场使用真实组件，设置1080x1920和长屏/刘海屏两档，含资源栏显隐；不调用生产/不改共享场景。",
+    "通过MarqueeMgr真实队列播放一条及多条代表性中奖消息，运行每帧避让；记录Canvas排序、BG/Viewport和Txt_Chance/BtnBuy世界角点、交集面积及GraphicRaycaster命中。",
+    "交付同一现场连续画面与矩形证据。若确有遮挡，优先为任务板定义受保护区域并让提示避让/延后；若无交集，按玩家原布局版本补证，不能用无截图直接驳回。"
+  ],
+  "evidence": [
+    "player_quotes_original.json",
+    "source_evidence.json",
+    "prefab_geometry.json",
+    "UIMarqueeRuntip.prefab.txt",
+    "UIActvGuildRegattaBoard.prefab.txt",
+    "editor_readonly_state.json"
+  ],
+  "validation": {
+    "source_ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "source_files": 8,
+    "quote_messages": 2,
+    "quote_attachments": 0,
+    "shared_editor_readonly_success": true,
+    "editor_isPlaying": false,
+    "player_id_in_editor": 0,
+    "uiroot": null,
+    "runtime_test_executed": false,
+    "screenshot_or_video_captured": false,
+    "unity_test_run": false,
+    "product_files_changed": 0,
+    "shared_scene_mutations": 0
+  },
+  "actual_changes": "仅新调查目录保存原话、固定版本源码/Prefab证据和报告；无产品、共享场景、生产、Jira或外部消息改动。"
+}

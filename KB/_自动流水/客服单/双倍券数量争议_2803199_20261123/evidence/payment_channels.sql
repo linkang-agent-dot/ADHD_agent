@@ -1,0 +1,1 @@
+SELECT currency_type,pay_channel,shop_type,count(*) n,round(sum(pay_price),2) amount_usd,min(created_at) first_at,max(created_at) last_at FROM iceberg.v1090.ods_user_order WHERE partition_date BETWEEN '2026-01-01' AND '2026-11-23' AND user_id='2803199' AND pay_status=1 AND actual_charge>0 GROUP BY 1,2,3 ORDER BY 4 DESC

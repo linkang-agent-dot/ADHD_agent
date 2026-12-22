@@ -1,0 +1,1 @@
+SELECT iap_id,iap_id_name,iap_price,iap_type,iap_type2,iap_type3,iap_type4,iap_type5,iap_type6 FROM iceberg.v1090.dim_iap

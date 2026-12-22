@@ -10,3 +10,5 @@
 - 再犯 2026-08-14：merge_tsv_audit.py 将 --help 当提交参数并输出无意义审计
 
 - 再犯 2026-08-19：对jolt_verify.py传--help后进程进入实际交互流程并挂起，需Ctrl+C终止
+
+- 再犯 2026-11-24：dispatch report命令的msg内含中文双引号，argparse报额外参数；报告未发出。

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><script src="/index/comments/c.js" defer></script>
+<script>
+(function () {
+  var VERIFY = "https://demo.tap4fun.com/demo-auth/verify";
+  var LOGIN  = "https://demo.tap4fun.com/demo-auth/login";
+  fetch(VERIFY, { credentials: "include" })
+    .then(function (r) { return r.json(); })
+    .then(function (info) {
+      if (!info.loggedIn) {
+        window.location.href = LOGIN + "?returnUrl=" + encodeURIComponent(window.location.href);
+      }
+    })
+    .catch(function () {
+      window.location.href = LOGIN + "?returnUrl=" + encodeURIComponent(window.location.href);
+    });
+})();
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X3 素材传送台</title>
+<style>
+:root{
+  --paper:#F7F8F6; --card:#FFFFFF; --ink:#1B2A2E; --soft:#5D6E72; --mute:#96A4A7;
+  --line:#E4E9E7; --tide:#2E7D74; --tide-soft:#A8CFC8; --tide-pale:#EDF4F2;
+  --amber:#C4761F; --amber-pale:#FBF2E7; --coral:#C4453F;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#12191B; --card:#1A2325; --ink:#E8EFEC; --soft:#A3B3B4; --mute:#6F8083;
+  --line:#25322F; --tide:#5FB8A8; --tide-soft:#2E5B54; --tide-pale:#182523;
+  --amber:#D9944A; --amber-pale:#2A2118; --coral:#E0736C;
+}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;
+  line-height:1.6;-webkit-font-smoothing:antialiased;padding:34px 16px 60px}
+.wrap{max-width:860px;margin:0 auto}
+.top{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:2px solid var(--ink);margin-bottom:22px}
+h1{font-size:26px;font-weight:800;letter-spacing:-1px}
+.lead{font-size:13px;color:var(--soft);font-weight:600}
+.me{margin-left:auto;font-size:12px;color:var(--mute)}
+.me b{color:var(--ink)}
+.drop{display:block;width:100%;background:var(--card);border:2px dashed var(--tide-soft);border-radius:14px;padding:34px 18px;text-align:center;cursor:pointer;transition:.15s}
+.drop:hover,.drop.on{border-color:var(--tide);background:var(--tide-pale)}
+.drop strong{display:block;font-size:17px;color:var(--tide);margin-bottom:4px}
+.drop span{font-size:12.5px;color:var(--soft)}
+.drop input{display:none}
+.queue{margin-top:12px;display:grid;gap:8px}
+.q{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+.q .row{display:flex;gap:10px;align-items:center}
+.q .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
+.q .st{font-size:12px;color:var(--soft);white-space:nowrap}
+.q .st.ok{color:var(--tide)} .q .st.bad{color:var(--coral)}
+.bar{height:4px;background:var(--line);border-radius:4px;margin-top:7px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--tide);transition:width .2s}
+h2{font-size:14px;font-weight:750;margin:30px 0 10px;display:flex;align-items:center;gap:8px}
+h2 small{font-weight:600;color:var(--mute);font-size:12px}
+.day{font-size:12px;font-weight:700;color:var(--soft);margin:16px 0 6px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;color:var(--mute);font-weight:650;background:var(--tide-pale)}
+tr:last-child td{border-bottom:none}
+td.t{white-space:nowrap;color:var(--soft);font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px}
+td.n{word-break:break-all}
+td.n a{color:var(--ink);text-decoration:none} td.n a:hover{color:var(--tide)}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;border-radius:20px;padding:1px 9px;white-space:nowrap}
+.pill.wait{color:var(--amber);background:var(--amber-pale)}
+.pill.done{color:var(--tide);background:var(--tide-pale)}
+.pill.doing{color:var(--soft);background:var(--line)}
+.empty{font-size:13px;color:var(--mute);padding:14px 0}
+.del{margin-left:6px;font:inherit;font-size:11.5px;font-weight:650;color:var(--coral);background:none;border:1px solid var(--line);border-radius:20px;padding:0 8px;cursor:pointer}
+.del:hover{border-color:var(--coral)}
+.del:disabled{opacity:.5;cursor:default}
+@media (max-width:560px){ th.sz,td.sz{display:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>X3 素材传送台</h1>
+    <div class="lead">把成片拖进来，每天 21:00 统一收走送第 0 关。状态：待收 → 处理中（审片、做问卷页）→ 已送第0关</div>
+    <div class="me" id="me">正在确认登录…</div>
+  </div>
+
+  <label class="drop" id="drop">
+    <strong>拖入或点击选择视频</strong>
+    <span>MP4 / MOV，可一次多条。作者按你登录的账号自动记，上传时间自动记</span>
+    <input type="file" id="pick" accept="video/mp4,video/quicktime,.mp4,.mov" multiple>
+  </label>
+  <div class="queue" id="queue"></div>
+
+  <h2>已传的片子 <small id="count"></small></h2>
+  <div id="list"><div class="empty">读取中…</div></div>
+</div>
+
+<script>
+(function(){
+  var BASE = "/x3-creative-inbox/";
+  var UPLOAD = "/upload/Demo-tap4fun/x3-creative-inbox";
+  var me = null;
+
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]; }); }
+  function pad(n){ return (n < 10 ? "0" : "") + n; }
+  function stamp(d){ return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"-"+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds()); }
+  function fmtTime(iso){ var d = new Date(iso); return pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+":"+pad(d.getMinutes()); }
+  function dayKey(iso){ var d = new Date(iso); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+  function mb(n){ return (n/1048576).toFixed(1)+" MB"; }
+
+  function getJSON(path){
+    return fetch(BASE + path + "?t=" + Date.now(), {cache:"no-store"}).then(function(r){
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
+  function putBlob(sub, name, blob, onProgress){
+    return new Promise(function(resolve, reject){
+      var fd = new FormData(); fd.append("file", blob, name);
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", UPLOAD + (sub ? "/" + sub : ""));
+      if (onProgress) xhr.upload.onprogress = function(e){ if (e.lengthComputable) onProgress(e.loaded/e.total); };
+      xhr.onload = function(){ xhr.status === 200 ? resolve() : reject(new Error("上传失败 HTTP " + xhr.status)); };
+      xhr.onerror = function(){ reject(new Error("网络错误")); };
+      xhr.send(fd);
+    });
+  }
+  function putJSON(sub, name, obj){
+    return putBlob(sub, name, new Blob([JSON.stringify(obj, null, 1)], {type:"application/json"}));
+  }
+
+  // 登录身份：作者取账号邮箱前缀，显示名取姓名
+  fetch("https://demo.tap4fun.com/demo-auth/verify", {credentials:"include"})
+    .then(function(r){ return r.json(); })
+    .then(function(info){
+      if (!info || !info.loggedIn) return;
+      var u = info.info || info.user || info;
+      var email = u.email || "";
+      me = { name: u.name || email || "未知", email: email, userId: u.userId || "", handle: (email.split("@")[0] || u.name || "unknown") };
+      document.getElementById("me").innerHTML = "已登录 <b></b>";
+      document.querySelector("#me b").textContent = me.name;
+      if (lastItems.length) render(lastItems);
+    })
+    .catch(function(){});
+
+  function render(items){
+    var box = document.getElementById("list");
+    items = items.filter(function(it){ return it.status !== "已删除"; });
+    lastItems = items;
+    document.getElementById("count").textContent = items.length ? "共 " + items.length + " 条" : "";
+    if (!items.length){ box.innerHTML = '<div class="empty">还没有片子</div>'; return; }
+    items.sort(function(a,b){ return b.uploadedAt < a.uploadedAt ? -1 : 1; });
+    var html = "", cur = "";
+    items.forEach(function(it){
+      var k = dayKey(it.uploadedAt);
+      if (k !== cur){
+        if (cur) html += "</tbody></table>";
+        cur = k;
+        html += '<div class="day">' + esc(k) + '</div><table><thead><tr><th>上传时间</th><th>作者</th><th>片子</th><th class="sz">大小</th><th>状态</th></tr></thead><tbody>';
+      }
+      var sent = it.status === "已送测" || !!it.fbVideoId;
+      var doing = !sent && (it.status === "处理中" || it.status === "已收");
+      var tn = it.tNumber ? " · " + esc(it.tNumber) : "";
+      var st = sent ? '<span class="pill done">已送第0关' + tn + '</span>'
+             : doing ? '<span class="pill doing">处理中' + tn + '</span>'
+             : '<span class="pill wait">待收</span>' +
+               (me && it.authorHandle === me.handle ? '<button class="del" data-id="' + esc(it.id) + '">删除</button>' : '');
+      html += '<tr><td class="t">' + esc(fmtTime(it.uploadedAt)) + '</td><td>' + esc(it.authorName) + '</td>' +
+        '<td class="n"><a href="' + esc(BASE + it.file) + '" target="_blank" rel="noopener">' + esc(it.origName) + '</a></td>' +
+        '<td class="t sz">' + esc(mb(it.size)) + '</td><td>' + st + '</td></tr>';
+    });
+    html += "</tbody></table>";
+    box.innerHTML = html;
+  }
+
+  // 删除：只能删自己传的、还没被收走（待收）的。不删文件，只把状态标成「已删除」，21:00 收片只收「待收」，自然跳过
+  var lastItems = [];
+  document.getElementById("list").addEventListener("click", function(e){
+    var btn = e.target.closest(".del");
+    if (!btn) return;
+    var id = btn.getAttribute("data-id");
+    var it = lastItems.filter(function(x){ return x.id === id; })[0];
+    if (!it || !confirm("删除「" + it.origName + "」？删除后不会被收走送测。")) return;
+    btn.disabled = true; btn.textContent = "删除中";
+    getJSON("items/" + id + ".json").then(function(cur){
+      if (!cur) throw new Error("找不到这条记录，请刷新");
+      if (cur.status !== "待收") throw new Error("这条已经被收走处理了，删不了；要撤回请找 Zoe");
+      if (!me || cur.authorHandle !== me.handle) throw new Error("只能删自己传的片子");
+      cur.status = "已删除"; cur.deletedAt = new Date().toISOString(); cur.deletedBy = me.handle;
+      return putJSON("items", id + ".json", cur);
+    }).then(load).catch(function(err){ alert(err.message || "删除失败"); load(); });
+  });
+
+  function load(){
+    return getJSON("index.json").then(function(idx){
+      var ids = (idx && idx.ids) || [];
+      return Promise.all(ids.map(function(id){ return getJSON("items/" + id + ".json").catch(function(){ return null; }); }));
+    }).then(function(list){ render(list.filter(Boolean)); })
+      .catch(function(e){ document.getElementById("list").innerHTML = '<div class="empty">读取失败：' + esc(e.message) + '</div>'; });
+  }
+
+  // 追加到索引：读最新的再写，写完复核，被别人同时写盖掉就再来一次
+  function addToIndex(id, tries){
+    return getJSON("index.json").then(function(idx){
+      idx = idx || {ids: []};
+      if (idx.ids.indexOf(id) < 0) idx.ids.push(id);
+      return putJSON("", "index.json", idx);
+    }).then(function(){ return getJSON("index.json"); }).then(function(idx){
+      if (idx && idx.ids.indexOf(id) >= 0) return;
+      if (tries > 0) return new Promise(function(r){ setTimeout(r, 400 + Math.random()*800); }).then(function(){ return addToIndex(id, tries - 1); });
+      throw new Error("登记失败，请刷新后重传");
+    });
+  }
+
+  function uploadOne(file){
+    var q = document.createElement("div"); q.className = "q";
+    q.innerHTML = '<div class="row"><div class="nm"></div><div class="st">准备中</div></div><div class="bar"><i></i></div>';
+    q.querySelector(".nm").textContent = file.name;
+    document.getElementById("queue").prepend(q);
+    var st = q.querySelector(".st"), bar = q.querySelector(".bar i");
+    function say(t, cls){ st.textContent = t; st.className = "st" + (cls ? " " + cls : ""); }
+
+    if (!me){ say("还没确认登录，稍等几秒再传", "bad"); return Promise.resolve(); }
+    if (!/\.(mp4|mov)$/i.test(file.name)){ say("只收 MP4 / MOV", "bad"); return Promise.resolve(); }
+
+    var now = new Date();
+    var id = stamp(now) + "-" + me.handle.replace(/[^A-Za-z0-9_.-]/g, "") + "-" + Math.random().toString(36).slice(2, 6);
+    var ext = file.name.match(/\.(mp4|mov)$/i)[0].toLowerCase();
+    var day = stamp(now).slice(0, 8);
+    var stored = "videos/" + day + "/" + id + ext;
+    var item = { id: id, file: stored, origName: file.name, size: file.size,
+      authorName: me.name, authorHandle: me.handle, authorEmail: me.email,
+      uploadedAt: now.toISOString(), status: "待收", tNumber: "" };
+
+    say("上传中 0%");
+    return putBlob("videos/" + day, id + ext, file, function(p){ bar.style.width = (p*100).toFixed(0) + "%"; say("上传中 " + (p*100).toFixed(0) + "%"); })
+      .then(function(){ say("登记中"); return putJSON("items", id + ".json", item); })
+      .then(function(){ return addToIndex(id, 4); })
+      .then(function(){ bar.style.width = "100%"; say("已传好", "ok"); })
+      .catch(function(e){ say(e.message || "失败", "bad"); });
+  }
+
+  function handle(files){
+    var arr = Array.prototype.slice.call(files || []);
+    if (!arr.length) return;
+    arr.reduce(function(p, f){ return p.then(function(){ return uploadOne(f); }); }, Promise.resolve()).then(load);
+  }
+
+  var drop = document.getElementById("drop"), pick = document.getElementById("pick");
+  pick.addEventListener("change", function(){ handle(pick.files); pick.value = ""; });
+  ["dragenter","dragover"].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.add("on"); }); });
+  ["dragleave","drop"].forEach(function(t){ drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.remove("on"); }); });
+  drop.addEventListener("drop", function(e){ handle(e.dataTransfer.files); });
+
+  load();
+})();
+</script>
+<script>
+(function(){try{
+  var p=location.pathname;
+  if(p==="/my/"||p==="/my"||p.indexOf("/my-demos_")===0){return;}
+  fetch("/demo-auth/verify",{credentials:"include"})
+    .then(function(r){return r.json();})
+    .then(function(i){
+      if(i&&i.loggedIn){
+        fetch("/index/track-visit",{method:"POST",credentials:"include",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({path:p})}).catch(function(){});
+      }
+    }).catch(function(){});
+}catch(e){}})();
+</script><script>(function(){try{fetch("/demo-auth/verify",{credentials:"include"}).then(function(r){return r.json()}).then(function(i){if(i&&i.loggedIn){fetch("/index/track-visit",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:location.pathname})}).catch(function(){})}}).catch(function(){})}catch(e){}})()</script></body>
+</html>

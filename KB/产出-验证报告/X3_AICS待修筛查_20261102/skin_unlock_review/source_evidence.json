@@ -1,0 +1,1724 @@
+[
+  {
+    "ref": "4cdbb11f1114365b904bd557a05d15209e4e597b",
+    "path": "client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs",
+    "snapshot": "client_Assets_Scripts_UI_Club_UIHeroClub.InteractLayer.cs.snapshot",
+    "sha256": "70558f8c0efa95f4cd0939b0cbaa9d4bad2639b17a14923caf3b2b82930d19e0",
+    "excerpts": [
+      {
+        "from": 773,
+        "to": 811,
+        "lines": [
+          {
+            "line": 773,
+            "text": "        private bool IsSupremeFormUnlocked()"
+          },
+          {
+            "line": 774,
+            "text": "        {"
+          },
+          {
+            "line": 775,
+            "text": "            var heroMeta = G.Player?.GetMeta<HeroMeta>();"
+          },
+          {
+            "line": 776,
+            "text": ""
+          },
+          {
+            "line": 777,
+            "text": "            if (HasAdvanceForCurrentSkin(out var advancedSkinID)"
+          },
+          {
+            "line": 778,
+            "text": "                && (heroMeta?.IsSkinCanUse(advancedSkinID) ?? false))"
+          },
+          {
+            "line": 779,
+            "text": "            {"
+          },
+          {
+            "line": 780,
+            "text": "                return true;"
+          },
+          {
+            "line": 781,
+            "text": "            }"
+          },
+          {
+            "line": 782,
+            "text": ""
+          },
+          {
+            "line": 783,
+            "text": "            // ☠ 这里必须用 GetCurrentDressCfgID()（当前预览的皮肤）而不是 GetWornSkinCfgID()（实际穿戴的）——"
+          },
+          {
+            "line": 784,
+            "text": "            // 与 onAdvanceTab 的显示门槛、GetLayerUnlockItemID 取信物三处同口径。"
+          },
+          {
+            "line": 785,
+            "text": "            // 用 worn 的后果：玩家在俱乐部里\"预览\"该皮肤时三颗按钮显示得出来，"
+          },
+          {
+            "line": 786,
+            "text": "            // 但点进去 unlockItemID 恒为 0 ⇒ 解锁按钮和道具行被收起、文案还退化成\"集齐至尊套装后解锁\"。"
+          },
+          {
+            "line": 787,
+            "text": "            var currentSkinID = GetCurrentDressCfgID();"
+          },
+          {
+            "line": 788,
+            "text": ""
+          },
+          {
+            "line": 789,
+            "text": "            return HasSkinOwnInteract(currentSkinID)"
+          },
+          {
+            "line": 790,
+            "text": "                   && (heroMeta?.IsSkinCanUse(currentSkinID) ?? false);"
+          },
+          {
+            "line": 791,
+            "text": "        }"
+          },
+          {
+            "line": 792,
+            "text": ""
+          },
+          {
+            "line": 793,
+            "text": "        /// <summary>"
+          },
+          {
+            "line": 794,
+            "text": "        /// 单层是否已解锁。"
+          },
+          {
+            "line": 795,
+            "text": "        /// <list type=\"bullet\">"
+          },
+          {
+            "line": 796,
+            "text": "        /// <item>层1 共饮：随至尊形态解锁，按皮肤持有推导，<b>不落盘</b>（避免两个真相源）。</item>"
+          },
+          {
+            "line": 797,
+            "text": "        /// <item>层2 耳语 / 层3 亲昵：读 <see cref=\"HeroClubMeta.IsInteractLayerUnlocked\"/> 的落盘位 ——"
+          },
+          {
+            "line": 798,
+            "text": "        ///       玩家在浮层点「解锁」时发 <c>HeroClubUnlockLayerReq</c>，服务端校验后消耗"
+          },
+          {
+            "line": 799,
+            "text": "        ///       <c>CHeroClubInteract.WhisperUnlockItem / IntimateUnlockItem</c> 并永久置位，客户端只读不写。"
+          },
+          {
+            "line": 800,
+            "text": "        ///       （信物万能、可用于任意英雄任意层，故必须由玩家指定用在哪，服务端不再自动解锁。）</item>"
+          },
+          {
+            "line": 801,
+            "text": "        /// </list>"
+          },
+          {
+            "line": 802,
+            "text": "        /// </summary>"
+          },
+          {
+            "line": 803,
+            "text": "        private bool IsInteractLayerUnlocked(int layer)"
+          },
+          {
+            "line": 804,
+            "text": "        {"
+          },
+          {
+            "line": 805,
+            "text": "            if (layer == LAYER_DRINK)"
+          },
+          {
+            "line": 806,
+            "text": "            {"
+          },
+          {
+            "line": 807,
+            "text": "                return IsSupremeFormUnlocked();"
+          },
+          {
+            "line": 808,
+            "text": "            }"
+          },
+          {
+            "line": 809,
+            "text": ""
+          },
+          {
+            "line": 810,
+            "text": "            return G.Player?.GetMeta<HeroClubMeta>()?.IsInteractLayerUnlocked(mViewHeroCfgID, layer) ?? false;"
+          },
+          {
+            "line": 811,
+            "text": "        }"
+          }
+        ]
+      },
+      {
+        "from": 833,
+        "to": 910,
+        "lines": [
+          {
+            "line": 833,
+            "text": "        /// <item>未解锁 → 先按层展示 <c>HeroSkin</c> 配置的静态首帧（铺在 <c>Root/Cg</c>），避免 CG 展示位留空；"
+          },
+          {
+            "line": 834,
+            "text": "        ///       随后叠上 <c>InteractLockPanel</c> 浮层（见 <see cref=\"ShowInteractLayerLockPanel\"/>）。"
+          },
+          {
+            "line": 835,
+            "text": "        ///       <b>三层统一走这个浮层</b>，不再按层分流到别的弹窗。</item>"
+          },
+          {
+            "line": 836,
+            "text": "        /// <item>浮层的两种形态：只差信物时带道具进度 + 解锁 / 获取按钮；至尊形态还没解锁时只留标题 + 说明。"
+          },
+          {
+            "line": 837,
+            "text": "        ///       层1 共饮的门槛就是至尊皮肤本身（<see cref=\"GetLayerUnlockItemID\"/> 对它恒返回 0），"
+          },
+          {
+            "line": 838,
+            "text": "        ///       所以它必然是后一种形态。</item>"
+          },
+          {
+            "line": 839,
+            "text": "        /// </list>"
+          },
+          {
+            "line": 840,
+            "text": "        /// </summary>"
+          },
+          {
+            "line": 841,
+            "text": "        private void OnClickInteractLayer(int layer)"
+          },
+          {
+            "line": 842,
+            "text": "        {"
+          },
+          {
+            "line": 843,
+            "text": "            if (IsInteractLayerUnlocked(layer))"
+          },
+          {
+            "line": 844,
+            "text": "            {"
+          },
+          {
+            "line": 845,
+            "text": "                mSelectedInteractLayer = layer;"
+          },
+          {
+            "line": 846,
+            "text": "                RefreshInteractLayers();"
+          },
+          {
+            "line": 847,
+            "text": "                PlayInteractLayerVideo(layer);"
+          },
+          {
+            "line": 848,
+            "text": "                return;"
+          },
+          {
+            "line": 849,
+            "text": "            }"
+          },
+          {
+            "line": 850,
+            "text": ""
+          },
+          {
+            "line": 851,
+            "text": "            // 先把该层的静态首帧铺到 Root/Cg 当背景，再往上叠弹窗 —— 顺序不能反："
+          },
+          {
+            "line": 852,
+            "text": "            // ShowLockedInteractLayerFirstFrame 内部会停掉在播的视频并操作 Cg 层"
+          },
+          {
+            "line": 853,
+            "text": "            ShowLockedInteractLayerFirstFrame(layer);"
+          },
+          {
+            "line": 854,
+            "text": ""
+          },
+          {
+            "line": 855,
+            "text": "            // 只差信物时带道具进度 + 按钮；至尊形态还没解锁时传 0，收起那两块 ——"
+          },
+          {
+            "line": 856,
+            "text": "            // 前置是先拿至尊皮肤，这时引导玩家去凑一个还用不上的信物没意义。"
+          },
+          {
+            "line": 857,
+            "text": "            // 层1 共饮走到这里时 IsSupremeFormUnlocked() 必为 false（否则它自己就已解锁、进不了本分支），"
+          },
+          {
+            "line": 858,
+            "text": "            // 故恒传 0，表现与「至尊未解锁的层2/3」一致"
+          },
+          {
+            "line": 859,
+            "text": "            var unlockItemID = IsSupremeFormUnlocked() ? GetLayerUnlockItemID(layer) : 0;"
+          },
+          {
+            "line": 860,
+            "text": "            ShowInteractLayerLockPanel(layer, unlockItemID);"
+          },
+          {
+            "line": 861,
+            "text": "        }"
+          },
+          {
+            "line": 862,
+            "text": ""
+          },
+          {
+            "line": 863,
+            "text": "        /// <summary>"
+          },
+          {
+            "line": 864,
+            "text": "        /// 该层的解锁信物道具 ID，0 = 没配或该层不靠道具解锁（层1 共饮随至尊形态走，恒 0）。"
+          },
+          {
+            "line": 865,
+            "text": "        /// 与服务端 <c>HeroClubMeta.GetLayerUnlockItem</c> 读的是同一对配置字段。"
+          },
+          {
+            "line": 866,
+            "text": "        /// <para>"
+          },
+          {
+            "line": 867,
+            "text": "        /// ☠ <b>必须走英雄基准行（DressCfgID == 0），不能用 <c>GetInteractCfg</c></b>："
+          },
+          {
+            "line": 868,
+            "text": "        /// 服务端 <c>OnHeroClubUnlockLayerReq</c> 写死 <c>x.DressCfgID == 0</c>，永远只认基准行；"
+          },
+          {
+            "line": 869,
+            "text": "        /// 而 <c>GetInteractCfg</c> 精确命中皮肤行就直接返回。皮肤行若只作「本皮肤配了互动」的"
+          },
+          {
+            "line": 870,
+            "text": "        /// 标记位（信物列留空，如月影华裳 103402），客户端会取到 0"
+          },
+          {
+            "line": 871,
+            "text": "        /// ⇒ 道具行与解锁按钮被收起、文案退化成「集齐至尊套装后解锁」；"
+          },
+          {
+            "line": 872,
+            "text": "        /// 就算把信物补进皮肤行，也会变成双端各读一行的双真相源，扣的和显示的可能不是同一个道具。"
+          },
+          {
+            "line": 873,
+            "text": "        /// 属性侧的 <c>HeroUtils.GetInteractLayerAffix</c> 早已归一到基准行，这里对齐它。"
+          },
+          {
+            "line": 874,
+            "text": "        /// </para>"
+          },
+          {
+            "line": 875,
+            "text": "        /// </summary>"
+          },
+          {
+            "line": 876,
+            "text": "        private int GetLayerUnlockItemID(int layer)"
+          },
+          {
+            "line": 877,
+            "text": "        {"
+          },
+          {
+            "line": 878,
+            "text": "            if (GetInteractBaseCfg(GetViewBaseHeroCfgID()) is not { } cfg)"
+          },
+          {
+            "line": 879,
+            "text": "            {"
+          },
+          {
+            "line": 880,
+            "text": "                return 0;"
+          },
+          {
+            "line": 881,
+            "text": "            }"
+          },
+          {
+            "line": 882,
+            "text": ""
+          },
+          {
+            "line": 883,
+            "text": "            return layer switch"
+          },
+          {
+            "line": 884,
+            "text": "            {"
+          },
+          {
+            "line": 885,
+            "text": "                LAYER_WHISPER => cfg.WhisperUnlockItem,"
+          },
+          {
+            "line": 886,
+            "text": "                LAYER_INTIMATE => cfg.IntimateUnlockItem,"
+          },
+          {
+            "line": 887,
+            "text": "                _ => 0,"
+          },
+          {
+            "line": 888,
+            "text": "            };"
+          },
+          {
+            "line": 889,
+            "text": "        }"
+          },
+          {
+            "line": 890,
+            "text": ""
+          },
+          {
+            "line": 891,
+            "text": ""
+          },
+          {
+            "line": 892,
+            "text": "        /// <summary>"
+          },
+          {
+            "line": 893,
+            "text": "        /// 该英雄的<b>基准</b>互动配置行（<c>DressCfgID == 0</c>），与服务端"
+          },
+          {
+            "line": 894,
+            "text": "        /// <c>HeroClubMeta.OnHeroClubUnlockLayerReq</c> 的取行口径完全一致。"
+          },
+          {
+            "line": 895,
+            "text": "        /// <para>"
+          },
+          {
+            "line": 896,
+            "text": "        /// 与 <c>GetInteractCfg</c> 的区别：后者优先返回皮肤专属行（用于部位解锁阈值等"
+          },
+          {
+            "line": 897,
+            "text": "        /// 「皮肤可以覆盖」的项）；本方法只取基准行，用于「必须跟英雄走」的项（解锁信物）。"
+          },
+          {
+            "line": 898,
+            "text": "        /// </para>"
+          },
+          {
+            "line": 899,
+            "text": "        /// </summary>"
+          },
+          {
+            "line": 900,
+            "text": "        private static CHeroClubInteractCfg GetInteractBaseCfg(int heroCfgID)"
+          },
+          {
+            "line": 901,
+            "text": "        {"
+          },
+          {
+            "line": 902,
+            "text": "            var heroGroupID = HeroClubUtils.NormalizeInteractHeroCfgID(heroCfgID);"
+          },
+          {
+            "line": 903,
+            "text": ""
+          },
+          {
+            "line": 904,
+            "text": "            foreach (var cfg in CHeroClubInteract.Instance.Configs.Values)"
+          },
+          {
+            "line": 905,
+            "text": "            {"
+          },
+          {
+            "line": 906,
+            "text": "                if (cfg.HeroCfgID == heroGroupID && cfg.DressCfgID == 0)"
+          },
+          {
+            "line": 907,
+            "text": "                {"
+          },
+          {
+            "line": 908,
+            "text": "                    return cfg;"
+          },
+          {
+            "line": 909,
+            "text": "                }"
+          },
+          {
+            "line": 910,
+            "text": "            }"
+          }
+        ]
+      },
+      {
+        "from": 929,
+        "to": 960,
+        "lines": [
+          {
+            "line": 929,
+            "text": "        private int GetLayerUnlockCostItemID(int layer)"
+          },
+          {
+            "line": 930,
+            "text": "        {"
+          },
+          {
+            "line": 931,
+            "text": "            var dedicated = GetLayerUnlockItemID(layer);"
+          },
+          {
+            "line": 932,
+            "text": "            var universal = CConstCfg.Instance.HeroClubUniversalInteractToken;"
+          },
+          {
+            "line": 933,
+            "text": ""
+          },
+          {
+            "line": 934,
+            "text": "            if (dedicated <= 0 || universal <= 0 || dedicated == universal)"
+          },
+          {
+            "line": 935,
+            "text": "            {"
+          },
+          {
+            "line": 936,
+            "text": "                return dedicated;"
+          },
+          {
+            "line": 937,
+            "text": "            }"
+          },
+          {
+            "line": 938,
+            "text": ""
+          },
+          {
+            "line": 939,
+            "text": "            var needCount = GetLayerUnlockItemCount(layer);"
+          },
+          {
+            "line": 940,
+            "text": "            var storage = G.Player?.GetMeta<StorageMeta>();"
+          },
+          {
+            "line": 941,
+            "text": ""
+          },
+          {
+            "line": 942,
+            "text": "            if ((storage?.GetItemNum(dedicated) ?? 0) >= needCount)"
+          },
+          {
+            "line": 943,
+            "text": "            {"
+          },
+          {
+            "line": 944,
+            "text": "                return dedicated;"
+          },
+          {
+            "line": 945,
+            "text": "            }"
+          },
+          {
+            "line": 946,
+            "text": ""
+          },
+          {
+            "line": 947,
+            "text": "            return (storage?.GetItemNum(universal) ?? 0) >= needCount ? universal : dedicated;"
+          },
+          {
+            "line": 948,
+            "text": "        }"
+          },
+          {
+            "line": 949,
+            "text": ""
+          },
+          {
+            "line": 950,
+            "text": "        /// <summary>层2 耳语消耗 1 个信物；层3 亲昵消耗 2 个信物。</summary>"
+          },
+          {
+            "line": 951,
+            "text": "        private static int GetLayerUnlockItemCount(int layer)"
+          },
+          {
+            "line": 952,
+            "text": "        {"
+          },
+          {
+            "line": 953,
+            "text": "            return layer switch"
+          },
+          {
+            "line": 954,
+            "text": "            {"
+          },
+          {
+            "line": 955,
+            "text": "                LAYER_WHISPER => 1,"
+          },
+          {
+            "line": 956,
+            "text": "                LAYER_INTIMATE => 2,"
+          },
+          {
+            "line": 957,
+            "text": "                _ => 0,"
+          },
+          {
+            "line": 958,
+            "text": "            };"
+          },
+          {
+            "line": 959,
+            "text": "        }"
+          },
+          {
+            "line": 960,
+            "text": ""
+          }
+        ]
+      },
+      {
+        "from": 418,
+        "to": 438,
+        "lines": [
+          {
+            "line": 418,
+            "text": "        private void ShowInteractLayerLockPanel(int layer, int unlockItemID)"
+          },
+          {
+            "line": 419,
+            "text": "        {"
+          },
+          {
+            "line": 420,
+            "text": "            if (mGoLayerLockPanel == null)"
+          },
+          {
+            "line": 421,
+            "text": "            {"
+          },
+          {
+            "line": 422,
+            "text": "                return;"
+          },
+          {
+            "line": 423,
+            "text": "            }"
+          },
+          {
+            "line": 424,
+            "text": ""
+          },
+          {
+            "line": 425,
+            "text": "            mLayerLockPanelLayer = layer;"
+          },
+          {
+            "line": 426,
+            "text": ""
+          },
+          {
+            "line": 427,
+            "text": "            // 环用底部那三颗互动按钮的同款图（共饮紫 / 耳语金 / 亲昵彩虹）。三张预置在 prefab 里按层显隐，"
+          },
+          {
+            "line": 428,
+            "text": "            // 不走运行时按路径加载 —— 这类静态装饰图是打进图集 + prefab 引用的，没有 DisplayKey 可查"
+          },
+          {
+            "line": 429,
+            "text": "            for (var i = 0; i < LAYER_COUNT; i++)"
+          },
+          {
+            "line": 430,
+            "text": "            {"
+          },
+          {
+            "line": 431,
+            "text": "                mGoLayerLockRings[i]?.SetActive(i + 1 == layer);"
+          },
+          {
+            "line": 432,
+            "text": "            }"
+          },
+          {
+            "line": 433,
+            "text": ""
+          },
+          {
+            "line": 434,
+            "text": "            // 有信物 = 只差道具，给进度与获取入口；无信物 = 前置未到，只留标题 + 说明"
+          },
+          {
+            "line": 435,
+            "text": "            var hasItem = unlockItemID > 0;"
+          },
+          {
+            "line": 436,
+            "text": "            mGoLayerLockItemRow?.SetActive(hasItem);"
+          },
+          {
+            "line": 437,
+            "text": "            mGoLayerLockBtn?.SetActive(hasItem);"
+          },
+          {
+            "line": 438,
+            "text": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "ref": "4cdbb11f1114365b904bd557a05d15209e4e597b",
+    "path": "server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs",
+    "snapshot": "server_GameServer.Hotfix_PlayerMeta_HeroClub_HeroClubMeta.InteractLayer.cs.snapshot",
+    "sha256": "f9d39aa3302c5dc2ead783b2e7b748a45d439143018ad8e293ced95a152b6e28",
+    "excerpts": [
+      {
+        "from": 85,
+        "to": 140,
+        "lines": [
+          {
+            "line": 85,
+            "text": "        private void OnHeroClubUnlockLayerReq(HeroClubUnlockLayerReq msg)"
+          },
+          {
+            "line": 86,
+            "text": "        {"
+          },
+          {
+            "line": 87,
+            "text": "            var ack = new HeroClubUnlockLayerAck { heroCfgID = msg.heroCfgID, layer = msg.layer };"
+          },
+          {
+            "line": 88,
+            "text": "            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));"
+          },
+          {
+            "line": 89,
+            "text": ""
+          },
+          {
+            "line": 90,
+            "text": "            if (msg.layer is not (InteractLayerWhisper or InteractLayerIntimate))"
+          },
+          {
+            "line": 91,
+            "text": "            {"
+          },
+          {
+            "line": 92,
+            "text": "                // 层1 共饮随至尊皮肤解锁、不靠道具，走到这里说明客户端传错了层号"
+          },
+          {
+            "line": 93,
+            "text": "                ack.errCode = ErrCode.ErrCodeParamError;"
+          },
+          {
+            "line": 94,
+            "text": "                return;"
+          },
+          {
+            "line": 95,
+            "text": "            }"
+          },
+          {
+            "line": 96,
+            "text": ""
+          },
+          {
+            "line": 97,
+            "text": "            // 查配置行的两个口径必须和 HeroUtils.GetInteractLayerAffix 一致，否则「能解锁」与"
+          },
+          {
+            "line": 98,
+            "text": "            // 「解锁后给什么属性」会走到不同的配置行上："
+          },
+          {
+            "line": 99,
+            "text": "            //   ① 归一到英雄组 —— 配置按组配。客户端当前传的已是组号（GetViewBaseHeroCfgID），"
+          },
+          {
+            "line": 100,
+            "text": "            //      但真实 cfgID（晋升形态 10431/10432）也该能查到，否则会被误判成参数错误"
+          },
+          {
+            "line": 101,
+            "text": "            //   ② DressCfgID == 0 取英雄基础行 —— 一个英雄按皮肤可以有多行，"
+          },
+          {
+            "line": 102,
+            "text": "            //      皮肤专属那些行只管视频/对白，解锁道具与属性都配在基础行上"
+          },
+          {
+            "line": 103,
+            "text": "            var interactHeroCfgID = HeroClubUtils.NormalizeInteractHeroCfgID(msg.heroCfgID);"
+          },
+          {
+            "line": 104,
+            "text": ""
+          },
+          {
+            "line": 105,
+            "text": "            if (CHeroClubInteract.Instance.Configs.Values"
+          },
+          {
+            "line": 106,
+            "text": "                    .FirstOrDefault(x => x.HeroCfgID == interactHeroCfgID && x.DressCfgID == 0) is not { } cfg)"
+          },
+          {
+            "line": 107,
+            "text": "            {"
+          },
+          {
+            "line": 108,
+            "text": "                ack.errCode = ErrCode.ErrCodeParamError;"
+          },
+          {
+            "line": 109,
+            "text": "                return;"
+          },
+          {
+            "line": 110,
+            "text": "            }"
+          },
+          {
+            "line": 111,
+            "text": ""
+          },
+          {
+            "line": 112,
+            "text": "            if (IsInteractLayerUnlocked(msg.heroCfgID, msg.layer))"
+          },
+          {
+            "line": 113,
+            "text": "            {"
+          },
+          {
+            "line": 114,
+            "text": "                ack.errCode = ErrCode.ErrCodeHeroClubInteractLayerUnlocked;"
+          },
+          {
+            "line": 115,
+            "text": "                return;"
+          },
+          {
+            "line": 116,
+            "text": "            }"
+          },
+          {
+            "line": 117,
+            "text": ""
+          },
+          {
+            "line": 118,
+            "text": "            if (GetLayerUnlockItem(cfg, msg.layer) <= 0)"
+          },
+          {
+            "line": 119,
+            "text": "            {"
+          },
+          {
+            "line": 120,
+            "text": "                // 该英雄该层没配解锁道具 = 玩法未开放"
+          },
+          {
+            "line": 121,
+            "text": "                ack.errCode = ErrCode.ErrCodeParamError;"
+          },
+          {
+            "line": 122,
+            "text": "                return;"
+          },
+          {
+            "line": 123,
+            "text": "            }"
+          },
+          {
+            "line": 124,
+            "text": ""
+          },
+          {
+            "line": 125,
+            "text": "            if (!TryUnlockInteractLayer(cfg, msg.layer))"
+          },
+          {
+            "line": 126,
+            "text": "            {"
+          },
+          {
+            "line": 127,
+            "text": "                // 走到这里只剩「信物不够」一种可能（前面已排除层号非法 / 已解锁 / 没配道具）"
+          },
+          {
+            "line": 128,
+            "text": "                ack.errCode = ErrCode.ErrCodeHeroClubInteractLayerItemNotEnough;"
+          },
+          {
+            "line": 129,
+            "text": "                return;"
+          },
+          {
+            "line": 130,
+            "text": "            }"
+          },
+          {
+            "line": 131,
+            "text": ""
+          },
+          {
+            "line": 132,
+            "text": "            SyncInteractLayerData();"
+          },
+          {
+            "line": 133,
+            "text": "        }"
+          },
+          {
+            "line": 134,
+            "text": ""
+          },
+          {
+            "line": 135,
+            "text": "        #endregion"
+          },
+          {
+            "line": 136,
+            "text": ""
+          },
+          {
+            "line": 137,
+            "text": "        /// <summary>"
+          },
+          {
+            "line": 138,
+            "text": "        /// 尝试解锁 cfg 对应英雄的某一层：层2 扣 1 个、层3 扣 2 个，并永久置位。"
+          },
+          {
+            "line": 139,
+            "text": "        /// 条件不满足（没配道具 / 已解锁 / 道具不够）都是常态，静默返回不打日志。"
+          },
+          {
+            "line": 140,
+            "text": "        /// </summary>"
+          }
+        ]
+      },
+      {
+        "from": 142,
+        "to": 199,
+        "lines": [
+          {
+            "line": 142,
+            "text": "        private bool TryUnlockInteractLayer(CHeroClubInteractCfg cfg, int layer)"
+          },
+          {
+            "line": 143,
+            "text": "        {"
+          },
+          {
+            "line": 144,
+            "text": "            var itemCount = GetLayerUnlockItemCount(layer);"
+          },
+          {
+            "line": 145,
+            "text": ""
+          },
+          {
+            "line": 146,
+            "text": "            if (itemCount <= 0)"
+          },
+          {
+            "line": 147,
+            "text": "            {"
+          },
+          {
+            "line": 148,
+            "text": "                return false;"
+          },
+          {
+            "line": 149,
+            "text": "            }"
+          },
+          {
+            "line": 150,
+            "text": ""
+          },
+          {
+            "line": 151,
+            "text": "            // 配置里的 HeroCfgID 本就按英雄组配，这里再归一一次是幂等的防御 ——"
+          },
+          {
+            "line": 152,
+            "text": "            // 写入与读取必须同一个 key 口径，否则就是「解锁了读不到」那个 BUG"
+          },
+          {
+            "line": 153,
+            "text": "            var heroCfgID = HeroClubUtils.NormalizeInteractHeroCfgID(cfg.HeroCfgID);"
+          },
+          {
+            "line": 154,
+            "text": ""
+          },
+          {
+            "line": 155,
+            "text": "            // 已解锁则不再扣道具，保证事件重复触发下幂等（也保证不会白扣）"
+          },
+          {
+            "line": 156,
+            "text": "            if (IsInteractLayerUnlocked(heroCfgID, layer))"
+          },
+          {
+            "line": 157,
+            "text": "            {"
+          },
+          {
+            "line": 158,
+            "text": "                return false;"
+          },
+          {
+            "line": 159,
+            "text": "            }"
+          },
+          {
+            "line": 160,
+            "text": ""
+          },
+          {
+            "line": 161,
+            "text": "            var storageMeta = GetMeta<StorageMeta>();"
+          },
+          {
+            "line": 162,
+            "text": ""
+          },
+          {
+            "line": 163,
+            "text": "            // 两种信物都能解锁，**优先扣该层的专属信物**，不足才回退扣万能信物："
+          },
+          {
+            "line": 164,
+            "text": "            //   ① 专属信物（HeroClubInteract 的 WhisperUnlockItem/IntimateUnlockItem）——"
+          },
+          {
+            "line": 165,
+            "text": "            //      只为这个英雄这一层而卖，留着没别的用途，先花掉；"
+          },
+          {
+            "line": 166,
+            "text": "            //   ② 万能信物（ConstCfg.HeroClubUniversalInteractToken，当前=1230）——"
+          },
+          {
+            "line": 167,
+            "text": "            //      可用于任意英雄任意层，对玩家更值钱，所以垫后。"
+          },
+          {
+            "line": 168,
+            "text": "            // 客户端 GetLayerUnlockCostItemID 用**同一个优先级**决定浮层里显示哪一个，"
+          },
+          {
+            "line": 169,
+            "text": "            // 否则会出现「显示要扣 A、实际扣了 B」。"
+          },
+          {
+            "line": 170,
+            "text": "            // 万能信物配 0 = 关闭回退（老英雄的专属位本就填 1230，行为完全不变）。"
+          },
+          {
+            "line": 171,
+            "text": "            var itemID = PickLayerUnlockCostItem(storageMeta, cfg, layer, itemCount);"
+          },
+          {
+            "line": 172,
+            "text": ""
+          },
+          {
+            "line": 173,
+            "text": "            if (itemID <= 0)"
+          },
+          {
+            "line": 174,
+            "text": "            {"
+          },
+          {
+            "line": 175,
+            "text": "                // 两种信物都不够（或都没配）—— 常态，静默返回，由上层回 ItemNotEnough"
+          },
+          {
+            "line": 176,
+            "text": "                return false;"
+          },
+          {
+            "line": 177,
+            "text": "            }"
+          },
+          {
+            "line": 178,
+            "text": ""
+          },
+          {
+            "line": 179,
+            "text": "            var reduceItems = new List<ValueTuple<int, long, ReduceItemDetailInfo>>"
+          },
+          {
+            "line": 180,
+            "text": "            {"
+          },
+          {
+            "line": 181,
+            "text": "                new ValueTuple<int, long, ReduceItemDetailInfo>(itemID, itemCount, null),"
+          },
+          {
+            "line": 182,
+            "text": "            };"
+          },
+          {
+            "line": 183,
+            "text": ""
+          },
+          {
+            "line": 184,
+            "text": "            var reduceErr = storageMeta.ReduceItemList(reduceItems, SysOpReason.PLAYER_HERO_CLUB_INTERACT_UNLOCK_COST);"
+          },
+          {
+            "line": 185,
+            "text": ""
+          },
+          {
+            "line": 186,
+            "text": "            if (reduceErr != ErrCodeCommon.ErrCodeSuccess)"
+          },
+          {
+            "line": 187,
+            "text": "            {"
+          },
+          {
+            "line": 188,
+            "text": "                Logger.ErrorFormat(\"TryUnlockInteractLayer reduce cost failed, heroCfgID:{0}, layer:{1}, itemID:{2}, itemCount:{3}, errCode:{4}\","
+          },
+          {
+            "line": 189,
+            "text": "                    heroCfgID, layer, itemID, itemCount, reduceErr);"
+          },
+          {
+            "line": 190,
+            "text": "                return false;"
+          },
+          {
+            "line": 191,
+            "text": "            }"
+          },
+          {
+            "line": 192,
+            "text": ""
+          },
+          {
+            "line": 193,
+            "text": "            Data.heroInteractLayerUnlock[heroCfgID] ="
+          },
+          {
+            "line": 194,
+            "text": "                Data.heroInteractLayerUnlock.GetValueOrDefault(heroCfgID) | LayerBit(layer);"
+          },
+          {
+            "line": 195,
+            "text": ""
+          },
+          {
+            "line": 196,
+            "text": "            // 解锁位图改变后立即重算英雄数值缓存；否则本次解锁要等到下次登录或其它数值变更才生效。"
+          },
+          {
+            "line": 197,
+            "text": "            GetMeta<HeroMeta>().RefreshHeroNumericByCfgID(heroCfgID);"
+          },
+          {
+            "line": 198,
+            "text": ""
+          },
+          {
+            "line": 199,
+            "text": "            Logger.InfoFormat(\"HeroClubInteractLayerUnlock success, heroCfgID:{0}, layer:{1}, costItemID:{2}, costItemCount:{3}\","
+          }
+        ]
+      },
+      {
+        "from": 213,
+        "to": 230,
+        "lines": [
+          {
+            "line": 213,
+            "text": "        private static int GetLayerUnlockItem(CHeroClubInteractCfg cfg, int layer)"
+          },
+          {
+            "line": 214,
+            "text": "        {"
+          },
+          {
+            "line": 215,
+            "text": "            return layer switch"
+          },
+          {
+            "line": 216,
+            "text": "            {"
+          },
+          {
+            "line": 217,
+            "text": "                InteractLayerWhisper => cfg.WhisperUnlockItem,"
+          },
+          {
+            "line": 218,
+            "text": "                InteractLayerIntimate => cfg.IntimateUnlockItem,"
+          },
+          {
+            "line": 219,
+            "text": "                _ => 0,"
+          },
+          {
+            "line": 220,
+            "text": "            };"
+          },
+          {
+            "line": 221,
+            "text": "        }"
+          },
+          {
+            "line": 222,
+            "text": ""
+          },
+          {
+            "line": 223,
+            "text": "        private static long GetLayerUnlockItemCount(int layer)"
+          },
+          {
+            "line": 224,
+            "text": "        {"
+          },
+          {
+            "line": 225,
+            "text": "            return layer switch"
+          },
+          {
+            "line": 226,
+            "text": "            {"
+          },
+          {
+            "line": 227,
+            "text": "                InteractLayerWhisper => 1,"
+          },
+          {
+            "line": 228,
+            "text": "                InteractLayerIntimate => 2,"
+          },
+          {
+            "line": 229,
+            "text": "                _ => 0,"
+          },
+          {
+            "line": 230,
+            "text": "            };"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "ref": "4cdbb11f1114365b904bd557a05d15209e4e597b",
+    "path": "client/Assets/Scripts/CSSharedHotfix/Game/Gift/TriggerConditions/HeroTalentAwakenCondition.cs",
+    "snapshot": "client_Assets_Scripts_CSSharedHotfix_Game_Gift_TriggerConditions_HeroTalentAwakenCondition.cs.snapshot",
+    "sha256": "36dfd21f536c515b481ded8926544dd9ee4e382123e4e0f6540b88cf002960eb",
+    "excerpts": [
+      {
+        "from": 82,
+        "to": 95,
+        "lines": [
+          {
+            "line": 82,
+            "text": "                        cfgID, cfg.TriggerParamVals.Count);"
+          },
+          {
+            "line": 83,
+            "text": "                    continue;"
+          },
+          {
+            "line": 84,
+            "text": "                }"
+          },
+          {
+            "line": 85,
+            "text": ""
+          },
+          {
+            "line": 86,
+            "text": "                var heroGroup = cfg.TriggerParamVals[0];"
+          },
+          {
+            "line": 87,
+            "text": "                var awakenCount = cfg.TriggerParamVals[1];"
+          },
+          {
+            "line": 88,
+            "text": ""
+          },
+          {
+            "line": 89,
+            "text": "                if (cfg.TriggerExamine"
+          },
+          {
+            "line": 90,
+            "text": "                    && Master.CheckHeroTalentAwakenTo(heroGroup, awakenCount)"
+          },
+          {
+            "line": 91,
+            "text": "                    && CheckSkinCondition(cfg)"
+          },
+          {
+            "line": 92,
+            "text": "                    && CheckTimeCycleCondition(cfg))"
+          },
+          {
+            "line": 93,
+            "text": "                {"
+          },
+          {
+            "line": 94,
+            "text": "                    mStartTriggerCfgIDs.Add(cfgID);"
+          },
+          {
+            "line": 95,
+            "text": "                }"
+          }
+        ]
+      },
+      {
+        "from": 180,
+        "to": 210,
+        "lines": [
+          {
+            "line": 180,
+            "text": "        private bool CheckSkinCondition(CPackCfg cfg)"
+          },
+          {
+            "line": 181,
+            "text": "        {"
+          },
+          {
+            "line": 182,
+            "text": "            if (cfg.TriggerParamVals.Count < 3)"
+          },
+          {
+            "line": 183,
+            "text": "            {"
+          },
+          {
+            "line": 184,
+            "text": "                return true;"
+          },
+          {
+            "line": 185,
+            "text": "            }"
+          },
+          {
+            "line": 186,
+            "text": ""
+          },
+          {
+            "line": 187,
+            "text": "            return Master.CheckHeroSkinNotObtained(cfg.TriggerParamVals[2]);"
+          },
+          {
+            "line": 188,
+            "text": "        }"
+          },
+          {
+            "line": 189,
+            "text": ""
+          },
+          {
+            "line": 190,
+            "text": "        /// <summary>"
+          },
+          {
+            "line": 191,
+            "text": "        /// 第四参「开服门已开」的判定。没填第四参的礼包直接放行。"
+          },
+          {
+            "line": 192,
+            "text": "        /// <c>IsTimeCycleOpen</c> 同时判起点与终点，所以策划想要「下限」就不配 EndTime、"
+          },
+          {
+            "line": 193,
+            "text": "        /// 想要「窗口」就配上，代码一份不用动。"
+          },
+          {
+            "line": 194,
+            "text": "        /// </summary>"
+          },
+          {
+            "line": 195,
+            "text": "        private bool CheckTimeCycleCondition(CPackCfg cfg)"
+          },
+          {
+            "line": 196,
+            "text": "        {"
+          },
+          {
+            "line": 197,
+            "text": "            if (cfg.TriggerParamVals.Count < 4)"
+          },
+          {
+            "line": 198,
+            "text": "            {"
+          },
+          {
+            "line": 199,
+            "text": "                return true;"
+          },
+          {
+            "line": 200,
+            "text": "            }"
+          },
+          {
+            "line": 201,
+            "text": ""
+          },
+          {
+            "line": 202,
+            "text": "#if _CLIENTLOGIC_"
+          },
+          {
+            "line": 203,
+            "text": "            // 本触发器是 ServerOnly，客户端不会走到判定；且两端 IsTimeCycleOpen 的第二参类型不同"
+          },
+          {
+            "line": 204,
+            "text": "            // （服务端 long now、客户端 int seaArea），共享文件里不能直接调，故客户端侧只做编译对齐。"
+          },
+          {
+            "line": 205,
+            "text": "            return true;"
+          },
+          {
+            "line": 206,
+            "text": "#else"
+          },
+          {
+            "line": 207,
+            "text": "            return GetMeta<Play.TimeCycleMeta>().IsTimeCycleOpen(cfg.TriggerParamVals[3], GameTime.Time);"
+          },
+          {
+            "line": 208,
+            "text": "#endif"
+          },
+          {
+            "line": 209,
+            "text": "        }"
+          },
+          {
+            "line": 210,
+            "text": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "ref": "4cdbb11f1114365b904bd557a05d15209e4e597b",
+    "path": "client/Assets/Scripts/Entity/Player/Hero/HeroMeta.TalentTrail.cs",
+    "snapshot": "client_Assets_Scripts_Entity_Player_Hero_HeroMeta.TalentTrail.cs.snapshot",
+    "sha256": "844ae2a04ac88bb37b834d3eca19e481ab993495cd1ecb52efa2177d78ba4b46",
+    "excerpts": [
+      {
+        "from": 301,
+        "to": 333,
+        "lines": [
+          {
+            "line": 301,
+            "text": "        /// 来源是觉醒皮肤礼包（<c>Pack.TriggerType = 29</c>）的触发参数 <c>英雄组|档数|皮肤ID|开服门TC</c>："
+          },
+          {
+            "line": 302,
+            "text": "        /// 「觉醒满档 → 送 / 卖这款皮肤」这条规则只配在礼包上，这里反查它而不是另加配置列 ——"
+          },
+          {
+            "line": 303,
+            "text": "        /// 以后新增觉醒皮肤只要照旧配礼包，皮肤界面的「获取」跳转、觉醒弹窗的展示与文案会自动跟上。<br/>"
+          },
+          {
+            "line": 304,
+            "text": "        /// 只认第 3 参（皮肤 ID）有效的礼包：服务端 <c>GiftMeta.RemoveTriggeredHeroSkinGift</c> 同样按它区分"
+          },
+          {
+            "line": 305,
+            "text": "        /// 「觉醒皮肤礼包」和不带皮肤的「纯觉醒档数礼包」。<br/>"
+          },
+          {
+            "line": 306,
+            "text": "        /// 觉醒<b>排行</b>活动给的皮肤（克利欧 / 阿什顿 / 维丹的另一款）不在礼包参数里，天然不命中 ——"
+          },
+          {
+            "line": 307,
+            "text": "        /// 需求里它们本就不跳觉醒界面。"
+          },
+          {
+            "line": 308,
+            "text": "        /// </summary>"
+          },
+          {
+            "line": 309,
+            "text": "        /// <param name=\"heroCfgID\">英雄 cfgID，按 <c>HeroGroup</c> 归一后与触发参数第 1 参比对</param>"
+          },
+          {
+            "line": 310,
+            "text": "        /// <param name=\"skinCfgID\">觉醒皮肤 ID（CHeroSkin 必须存在，否则视为没有）</param>"
+          },
+          {
+            "line": 311,
+            "text": "        /// <param name=\"packCfgID\">觉醒皮肤礼包 ID，供判「是否已触发过」</param>"
+          },
+          {
+            "line": 312,
+            "text": "        /// <param name=\"gateTimeCycleID\">礼包的开服门 TC：开了即该英雄的试炼活动已结束（18 个英雄全部满足「门开日 = 试炼结束日 + 1」）</param>"
+          },
+          {
+            "line": 313,
+            "text": "        public bool TryGetAwakenSkin(int heroCfgID, out int skinCfgID, out int packCfgID, out int gateTimeCycleID)"
+          },
+          {
+            "line": 314,
+            "text": "        {"
+          },
+          {
+            "line": 315,
+            "text": "            skinCfgID = 0;"
+          },
+          {
+            "line": 316,
+            "text": "            packCfgID = 0;"
+          },
+          {
+            "line": 317,
+            "text": "            gateTimeCycleID = 0;"
+          },
+          {
+            "line": 318,
+            "text": ""
+          },
+          {
+            "line": 319,
+            "text": "            if (CHero.I(heroCfgID) is not { } heroCfg)"
+          },
+          {
+            "line": 320,
+            "text": "            {"
+          },
+          {
+            "line": 321,
+            "text": "                return false;"
+          },
+          {
+            "line": 322,
+            "text": "            }"
+          },
+          {
+            "line": 323,
+            "text": ""
+          },
+          {
+            "line": 324,
+            "text": "            var packCfg = FindAwakenSkinPack(heroCfg.HeroGroup, 0);"
+          },
+          {
+            "line": 325,
+            "text": "            if (packCfg == null)"
+          },
+          {
+            "line": 326,
+            "text": "            {"
+          },
+          {
+            "line": 327,
+            "text": "                return false;"
+          },
+          {
+            "line": 328,
+            "text": "            }"
+          },
+          {
+            "line": 329,
+            "text": ""
+          },
+          {
+            "line": 330,
+            "text": "            skinCfgID = packCfg.TriggerParamVals[AWAKEN_SKIN_PACK_PARAM_SKIN];"
+          },
+          {
+            "line": 331,
+            "text": "            packCfgID = packCfg.ID;"
+          },
+          {
+            "line": 332,
+            "text": "            gateTimeCycleID = packCfg.TriggerParamVals[AWAKEN_SKIN_PACK_PARAM_GATE_TC];"
+          },
+          {
+            "line": 333,
+            "text": "            return true;"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "ref": "4cdbb11f1114365b904bd557a05d15209e4e597b",
+    "path": "server/GameServer.Hotfix/PlayerMeta/Hero/HeroMeta.TalentTrail.cs",
+    "snapshot": "server_GameServer.Hotfix_PlayerMeta_Hero_HeroMeta.TalentTrail.cs.snapshot",
+    "sha256": "35e24c60a4de2d7ba132685a444fae0472c9c23aa08fa1a1e4a3266a9b4cd6ef",
+    "excerpts": [
+      {
+        "from": 17,
+        "to": 40,
+        "lines": [
+          {
+            "line": 17,
+            "text": ""
+          },
+          {
+            "line": 18,
+            "text": "            if (!Data.openHeroTalentTrailIDs.Contains(talentCfgID))"
+          },
+          {
+            "line": 19,
+            "text": "            {"
+          },
+          {
+            "line": 20,
+            "text": "                return;"
+          },
+          {
+            "line": 21,
+            "text": "            }"
+          },
+          {
+            "line": 22,
+            "text": "            var cfgID = talentCfgID;"
+          },
+          {
+            "line": 23,
+            "text": "            Data.heroTalentTrailIDs.Remove(cfgID);"
+          },
+          {
+            "line": 24,
+            "text": "            Data.openHeroTalentTrailIDs.Remove(cfgID);"
+          },
+          {
+            "line": 25,
+            "text": "            var heroData = GetHeroDataByTalentTrailID(cfgID);"
+          },
+          {
+            "line": 26,
+            "text": ""
+          },
+          {
+            "line": 27,
+            "text": "            if (heroData != null)"
+          },
+          {
+            "line": 28,
+            "text": "            {"
+          },
+          {
+            "line": 29,
+            "text": "                heroData.unlockTalentIDs.Add(cfgID);"
+          },
+          {
+            "line": 30,
+            "text": "                UpdateHeroNumeric(heroData);"
+          },
+          {
+            "line": 31,
+            "text": "                var awakenCount = GetHeroAwakenUnlockedCount(heroData);"
+          },
+          {
+            "line": 32,
+            "text": "                GetMeta<TriggerMeta>().TriggerHeroTalentAwaken(heroData.cfgID, awakenCount);"
+          },
+          {
+            "line": 33,
+            "text": ""
+          },
+          {
+            "line": 34,
+            "text": "                // 觉醒皮肤礼包（GiftTriggerConst.TRIGGER_TYPE_HERO_TALENT_AWAKEN_TO）靠这个事件触发。"
+          },
+          {
+            "line": 35,
+            "text": "                // key 用 HeroGroup，与上面投递任务进度时用的 key 同源，避免两处一个用 cfgID 一个用 group 对不上"
+          },
+          {
+            "line": 36,
+            "text": "                if (CHero.I(heroData.cfgID) is { HeroGroup: > 0 } heroCfg)"
+          },
+          {
+            "line": 37,
+            "text": "                {"
+          },
+          {
+            "line": 38,
+            "text": "                    Event.FireEvent(TEventType.ServerHeroTalentAwakened, heroCfg.HeroGroup, awakenCount);"
+          },
+          {
+            "line": 39,
+            "text": "                }"
+          },
+          {
+            "line": 40,
+            "text": "            }"
+          }
+        ]
+      }
+    ]
+  }
+]

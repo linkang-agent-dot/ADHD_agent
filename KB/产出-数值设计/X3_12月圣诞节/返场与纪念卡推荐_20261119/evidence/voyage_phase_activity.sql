@@ -1,0 +1,1 @@
+SELECT activity_id,activity_type,reason_id,count(distinct user_id) users,min(created_at) first_at,max(created_at) last_at FROM iceberg.v1090.ods_user_activity WHERE partition_date BETWEEN '2026-11-16' AND '2026-11-19' AND activity_id IN ('102815','102816','102817','102818') GROUP BY 1,2,3 ORDER BY 1,3

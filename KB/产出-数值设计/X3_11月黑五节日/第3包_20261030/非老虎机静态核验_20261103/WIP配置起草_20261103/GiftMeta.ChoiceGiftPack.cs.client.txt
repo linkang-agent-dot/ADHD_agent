@@ -1,0 +1,48 @@
+using System.Linq;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameEvent;
+using UI;
+
+namespace Logic
+{
+    public sealed partial class GiftMeta
+    {
+        public void RegChoiceGiftPackEvents()
+        {
+            EventMgr.I.RegisterEvent(TEventType.BuyGiftSuccess, OnChoiceGiftPackBeforeGiftBought, this);
+        }
+
+        private void OnChoiceGiftPackBeforeGiftBought(long giftId, int cfgId)
+        {
+            var activityMeta = GetMeta<ActivityMeta>();
+            foreach (var activityId in activityMeta.GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_CHOICE_GIFT_PACK))
+            {
+                if (activityMeta.CheckIsActivityOpen(activityId) != ErrCodeCommon.ErrCodeSuccess)
+                {
+                    continue;
+                }
+                var actvCfgId = activityMeta.GetActivityCfgID(activityId);
+                var contentID = CActvOnline.I(actvCfgId)?.ContentID ?? 0;
+                var actvPack = CActvPack.I(contentID);
+                if (actvPack == null || actvPack.PackList.Count == 0)
+                {
+                    continue;
+                }
+                var firstPackCfg = CPack.I(actvPack.PackList[0]);
+                if (firstPackCfg?.TriggerParamVals?.Contains(cfgId) != true)
+                {
+                    continue;
+                }
+
+                // 前置礼包已购，刷新商店并尝试弹窗
+                EventMgr.I.FireEvent(TEventType.RefreshRechargeTab);
+                if (actvPack.PopTimes > 0 && !GiftNavigator.IsChoiceGiftPackBought(actvPack))
+                {
+                    UIHelper.TryPushActvPackPopup(actvCfgId, actvPack, activityId);
+                }
+            }
+        }
+    }
+}

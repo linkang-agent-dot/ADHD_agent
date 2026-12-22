@@ -1,0 +1,713 @@
+# -*- coding: utf-8 -*-
+from defs import *
+import os
+
+ACTV_TYPE_SIGN = 1  # 签到
+ACTV_TYPE_GROWTH = 2  # 玩家等级成长
+ACTV_TYPE_WONDER_TASK = 3  # 奇观任务
+ACTV_TYPE_ROMANCE_TASK = 4  # 七日活动任务
+ACTV_TYPE_TASK = 5  # 活动任务
+ACTV_TYPE_ONE_STAGE_RANK = 6  # 单阶段排行榜
+ACTV_TYPE_MULTI_STAGE_RANK = 7  # 多阶段排行榜
+ACTV_TYPE_EXERCISE = 8  # 沙盘活动
+ACTV_TYPE_INTELLIGENCE = 9  # 情报活动
+ACTV_TYPE_LUCKY_WHEEL = 10  # 幸运转盘
+ACTV_TYPE_BATTLE_PASS = 11  # 战斗通行证
+ACTV_TYPE_UNION_SINGLE_RANK = 12  # 联盟单服排行榜
+ACTV_TYPE_EXCHANGE = 13  # 兑换活动
+ACTV_TYPE_RESIGN = 14  # 补签活动
+ACTV_TYPE_CRAFTING = 15  # 制作活动
+ACTV_TYPE_SHIP_EQUIP_EXERCISE = 16  # 船只装备挑战活动
+ACTV_TYPE_FISH = 17  # 钓鱼活动
+ACTV_TYPE_PUZZLE = 18  # 拼图活动
+ACTV_TYPE_INVADE = 19  # 入侵活动
+ACTV_TYPE_KVK = 20  # KVK活动
+ACTV_TYPE_EXCHANGE_HERO_PIECE = 21  # 兑换英雄碎片活动
+ACTV_TYPE_BATTLE_PASS_SCORE = 22  # 积分BP
+ACTV_TYPE_KVK_REVIVE_SOLDIER = 23  # KVK复活士兵
+ACTV_TYPE_KVK_CROSS_PREPARE = 24  # 跨服准备阶段
+ACTV_TYPE_MAIL = 25  # 留存活动
+ACTV_TYPE_WISHING = 26  # 许愿活动
+ACTV_TYPE_ROI_SIGN = 27  # ROI活动
+ACTV_TYPE_VOYAGE = 28  # 航海活动
+ACTV_TYPE_PROGRESS_PACK = 29  # 进度礼包
+ACTV_TYPE_KVK_SEASON = 30  # KVK赛季活动
+ACTV_TYPE_DONATE = 31  # 捐献活动
+ACTV_TYPE_TRANSPORT = 32  # 运输船活动
+ACTV_TYPE_KVK_BATTLE_PASS = 33  # KVKBP
+ACTV_TYPE_HEROUP = 34  # 英雄提升
+ACTV_TYPE_RANK_POWER_CAP = 35  # 声望排行榜
+ACTV_TYPE_KVK_MONUMENT = 36  # KVK丰碑争夺
+ACTV_TYPE_KVK_BOUNTY = 37  # KVK悬赏令
+ACTV_TYPE_TAVERN_ADVENTURE = 38  # 酒馆奇遇
+ACTV_TYPE_KVK_TASK = 39  # KVK每日任务
+ACTV_TYPE_DIAMOND_REBATE = 40  # 钻石返利
+ACTV_TYPE_UNION_TASK = 42  # 联盟活动
+ACTV_TYPE_HERO_SECRET = 43  # 英雄秘密回答
+ACTV_TYPE_HERO_UP_ROUTE = 44  # 武道大会
+ACTV_TYPE_UNION_MERGE = 46  # 公会合并
+ACTV_TYPE_HERO_SKILL_SELL = 47  # 英雄技能出售
+ACTV_TYPE_HERO_DAILY_RANK = 48  # 小榜
+ACTV_TYPE_UNDERPANTS = 49  # 内裤活动
+ACTV_TYPE_WISHING_POOL = 50  #  许愿池活动
+ACTV_TYPE_SEA_BEAST_SKILL_SELL = 51 #  海獸技能售賣活動
+ACTV_TYPE_DWARF = 52  #  小矮人活动
+ACTV_TYPE_GVG = 53  #  GVG活动
+ACTV_TYPE_SCORE_GUILD_INTERNAL = 54  #  公会内部积分排行
+ACTV_TYPE_HERO_CHAMPION_ROAD = 55  #  天下第一武道冠军之路
+ACTV_TYPE_SOLDIER_EQUIP_TASK = 57; # 士兵装备任务
+ACTV_TYPE_HERO_VERIFY = 58; # 英雄验证
+ACTV_TYPE_WONDER_SCORE = 59  # 奇观积分
+ACTV_TYPE_MECHA_WHEEL = 60  # 双圈机甲转盘（单服活动）
+ACTV_TYPE_WEEKLY_CARD = 70  # 活动周卡（三档+打包，每日自选领奖）
+ACTV_TYPE_COIN_PUSHER = 65  # 推币机（单服版走单服活动; 跨服版靠 CrossServerRank 归跨服）
+ACTV_TYPE_ALLIANCE_IPO = 66  # 联盟IPO（X2→X3 迁移，本服联盟活动）
+ACTV_TYPE_RED_PACK = 67  # 联盟红包活动（单服活动）
+ACTV_TYPE_AC = 90  # AC战场-边境夺宝 联盟vs联盟跨服PvP（X3NEW-515）。原用 72，合并 dev 时发现 72 已被 dev 的「深海失忆」
+                   # (106007/106008) 占用，让号到 85；2026-09-15 再发现 85 已被 dev 的 ACTV_TYPE_DIG_KEYS
+                   # (挖孔/异星探索，且归 SINGLE_SERVER 集合与 AC 跨服分组相冲) 占用，二次让号到 90
+                   # （与代码侧 client CSShared/Common/Const/ActivityConst.cs 一致）。活动 ID 同步 108501→109003。
+                   # 只进 CROSS_SERVER 集合：活动由 Center CrossActivityMgr.OnTimeStartEvent
+                   # 按 CrossServerActivityTypeTimeCycleIds 创建（对位丰碑的 Center 驱动模式）；不得进 UNION 集合——elif 链会先截走导致 Center 建不了活动
+                   # 2026-10-08 起同时进 SINGLE_SERVER 集合（与陨星之争 68 同款）：新服两期按开服时间触发（109004/109005，
+                   # 对位 x2 afcutc），归单服索引由 GameServer 到点经 CenterHostedSingleActivityTypes 请求 Center 托管开启；
+                   # 跨服版（109006 双周）填 CrossServerRank=1，被 elif 链首个分支归入跨服索引，仍由 Center 按 schema 分组开
+ACTV_TYPE_CIRCUS_GACHA = 83  # 马戏节扭蛋机（单服活动；82 被 BP集结基金先占，让号 83）
+ACTV_TYPE_FLASH_SALE = 84  # 马戏节限时抢购（单服活动；每日多场限量货架+助力抽奖，2026-07-24 加）
+ACTV_TYPE_DIG_KEYS = 85  # 挖孔活动（单服活动；P2 NewDigKey 移植，单人棋盘挖掘+挂机，2026-08-03 加）
+ACTV_TYPE_MARBLE = 86  # 庆典弹弹乐/弹珠GACHA（单服活动；弹珠 plinko 玩法，2026-08-06 加，2026-08-17 登记簿占号 86）
+ACTV_TYPE_WINE_CUP = 92  # 猜酒杯（单服活动；P2 event_color_guess/WineCup 移植，N 杯排列猜色+挂机，2026-09-17 登记簿占号 92）
+ACTV_TYPE_GIFT_SHELF = 87  # 活动直购礼包位（单服活动；纯礼包壳无玩法无界面，靠 ActivityBoundPacks 下发礼包，2026-09-01 加，⚠️登记簿占号待确认）
+ACTV_TYPE_GUILD_REGATTA = 93  # 公会远航赛（联盟总动员；P2 帮派运动会联赛版移植，联盟vs联盟跨服分组，2026-10-08 加；92 被 dev_festival_10 猜酒杯占）
+								 # 只进 CROSS_SERVER 集合（同 AC）：不得进 UNION 集合，elif 链会先截走导致 Center 建不了活动
+ACTV_TYPE_SIREN_SECRET = 91  # 缚饰秘密问答（A2「主仆私语」· X3NEW-3430，玩法同 43 但配置走 SirenSecretActv）
+ACTV_TYPE_UNION_RECHARGE_BARGAIN = 503  # 联盟累充团购，x3-docs 已登记
+ACTV_TYPE_BP_FUND = 82  # BP集结基金 (v6.2 归跨服活动路径; Center 单点建活动实体, activityId 各服共享)
+ACTV_TYPE_SLG_METEOR_WAR = 68  # 陨星之争（SLG版；单服版走单服活动; 跨服版靠 CrossServerRank 归跨服）
+
+# 联盟活动类型
+UNION_ACTIVITY_TYPES = {
+	ACTV_TYPE_KVK_BOUNTY,
+	ACTV_TYPE_DONATE,
+	ACTV_TYPE_TRANSPORT,
+	ACTV_TYPE_UNION_MERGE,
+	ACTV_TYPE_SCORE_GUILD_INTERNAL,
+	ACTV_TYPE_GVG
+}
+
+# 拥有特权活动类型
+PRIVILEGE_ACTIVITY_TYPES = {
+	ACTV_TYPE_TASK,
+}
+
+# 海域活动类型
+SEA_AREA_ACTIVITY_TYPES = {
+	ACTV_TYPE_ONE_STAGE_RANK,
+	ACTV_TYPE_MULTI_STAGE_RANK,
+	ACTV_TYPE_EXERCISE,
+	ACTV_TYPE_UNION_SINGLE_RANK,
+	ACTV_TYPE_CRAFTING,
+	ACTV_TYPE_FISH,
+	ACTV_TYPE_VOYAGE,
+	ACTV_TYPE_RANK_POWER_CAP,
+	ACTV_TYPE_TAVERN_ADVENTURE,
+	ACTV_TYPE_HERO_SECRET,
+	ACTV_TYPE_SIREN_SECRET,
+	ACTV_TYPE_HERO_SKILL_SELL,
+	ACTV_TYPE_SEA_BEAST_SKILL_SELL,
+	ACTV_TYPE_DWARF,
+	ACTV_TYPE_WONDER_SCORE
+}
+
+# 单服活动类型
+SINGLE_SERVER_ACTIVITY_TYPES = {
+	ACTV_TYPE_LUCKY_WHEEL,
+	ACTV_TYPE_HERO_CHAMPION_ROAD,
+	ACTV_TYPE_MECHA_WHEEL,
+	ACTV_TYPE_COIN_PUSHER,
+	ACTV_TYPE_ALLIANCE_IPO,
+	ACTV_TYPE_RED_PACK,
+	ACTV_TYPE_CIRCUS_GACHA,
+	ACTV_TYPE_FLASH_SALE,
+	ACTV_TYPE_DIG_KEYS,
+	ACTV_TYPE_MARBLE,
+	ACTV_TYPE_WINE_CUP,
+	ACTV_TYPE_SLG_METEOR_WAR,
+	ACTV_TYPE_GIFT_SHELF,
+	ACTV_TYPE_AC,  # 仅新服按开服时间的单服期；跨服期靠 CrossServerRank 归跨服，见 ACTV_TYPE_AC 定义处注释
+}
+
+# 跨服活动类型
+CROSS_SERVER_ACTIVITY_TYPES = {
+	ACTV_TYPE_KVK,
+	ACTV_TYPE_INVADE,
+	ACTV_TYPE_KVK_SEASON,
+	ACTV_TYPE_WISHING_POOL,
+	ACTV_TYPE_GVG,
+	ACTV_TYPE_KVK_CROSS_PREPARE,
+	ACTV_TYPE_MULTI_STAGE_RANK,
+	ACTV_TYPE_CRAFTING,
+	ACTV_TYPE_AC,
+	ACTV_TYPE_BP_FUND,
+	ACTV_TYPE_GUILD_REGATTA,
+}
+
+# ⚠️ ACTV_TYPE_ONE_STAGE_RANK(6) 曾在此集合内，2026-09-10 移出：
+# 该类型有两种用法 —— 带榜的（现网 15 个活动，RankID 均非空）和纯积分进度的
+# （觉醒目标活动 15 期：消耗信物/啤酒按 ActvScoreTask.Score 加权累计，
+#   到 ActvScoreGroup.AimScore 档位领奖，业务上不要榜）。
+# 无榜是运行时已铺好的降级路径，不是漏配：
+#   MainRankID => RankID is { Count: > 0 } ? RankID[0] : 0   (CActvOnlineCfg.Ex.cs:9，注释原文「未配榜时为 0」)
+#   ServerActivityRankMeta.CheckCanHaveRank()  MainRankID==0 直接 return false，不建榜实体
+#   ActivityUtils.GetEndShowTime()             MainRankID==0 返回 endTime 本身，不加榜的展示期
+#   ActvRank.ShowRank()                        MainRankID<=0 -> Hide()，界面自动隐掉榜入口
+#   SingleStageScoreRankCondition:260-280      UpdateActivityScore 在守卫外，喂榜在 if(MainRankID>0) 内
+# 即积分累加与档位领奖完全不受影响，只少「喂榜」一步。
+# 配置层没有可表达「本活动故意不要榜」的字段，任何纯配置判据都区分不了
+# 「故意不配」和「忘配」（带榜的 type=6 同样有 ActvScore 配置），
+# 加列又会顶移 proto 字段编号，风险大于本闸收益，故直接放开。
+# 代价：type=6 忘填 RankID 不再报错；但漏配只是优雅降级（活动能跑、无榜），
+# 测试一眼可见，不崩不脏数据。
+# 策划拍板（2026-09-10）：「类型6 本来从代码层面就支持是否配置排行榜，
+# 带排行榜的漏配是事故，而不应该卡住另一个功能需求」——
+# 即漏配归测试/流程兵兵，不由导表器卡死合法用法。
+# （方案对比：填 NoShowRank=1 行不通 —— 该列表头原文是「活动结束后不显示排行榜」，
+#   唯一消费点 ActivityUtils.cs:39 只用它算 EndShowTime，活动期间的榜照建照显；
+#   且 RankID 为空时 MainRankID==0，该表达式第一个条件已 false，NoShowRank 根本不参与判断。）
+NEED_CHECK_RANK_ACTIVITY_TYPES = {
+	ACTV_TYPE_MULTI_STAGE_RANK,
+	ACTV_TYPE_EXERCISE,
+	ACTV_TYPE_UNION_SINGLE_RANK,
+	ACTV_TYPE_CRAFTING,
+	ACTV_TYPE_FISH,
+	ACTV_TYPE_INVADE,
+	ACTV_TYPE_KVK_CROSS_PREPARE,
+	ACTV_TYPE_RANK_POWER_CAP,
+}
+
+NEED_CHECK_MAIL_ACTIVITY_TYPES = {
+	ACTV_TYPE_BATTLE_PASS,
+	ACTV_TYPE_BATTLE_PASS_SCORE,
+	ACTV_TYPE_ROI_SIGN
+}
+
+NEED_CHECK_SERVER_ACTIVITY_TYPES = {
+	ACTV_TYPE_KVK,
+	ACTV_TYPE_INVADE,
+}
+
+NEED_CHECK_TIMECYCLE_ACTIVITY_TYPES = {
+	ACTV_TYPE_KVK_REVIVE_SOLDIER,
+	ACTV_TYPE_KVK_CROSS_PREPARE,
+	ACTV_TYPE_WONDER_SCORE
+}
+
+# 跳过通用邮件检查的活动类型
+NEED_SKIP_CHECK_GENERAL_MAIL_MAIL_ACTIVITY_TYPES = {
+	ACTV_TYPE_EXERCISE,
+	ACTV_TYPE_KVK_MONUMENT,
+	ACTV_TYPE_KVK_BOUNTY
+}
+GENERAL_MAIL_ID = 101109  # 通用邮件补偿模版
+
+# 礼包触发活动
+GIFT_TRIGGER_ACTIVITY_TYPES = {
+	ACTV_TYPE_PROGRESS_PACK
+}
+
+SHEET_NAME = os.path.basename(__file__).replace("_def.py", "")
+
+@forbid_register_depend
+def check_activity_is_cross(activity_data):
+	"""与客户端 ActivityUtils.IsCrossActivity 语义一致。"""
+	if activity_data.ActvType in {ACTV_TYPE_KVK_MONUMENT}:
+		return True
+	if activity_data.CrossServerRank:
+		return True
+	if activity_data.ActvType not in CROSS_SERVER_ACTIVITY_TYPES:
+		return False
+	# 7/15 等类型：仅配置了跨服榜（RankType 12 等）或没有主榜时，才算跨服活动
+	# RankID 为数组：[0]=主榜，[1:]=本服副榜，跨服性只看主榜
+	main_rank_id = activity_data.RankID[0] if len(activity_data.RankID) > 0 else 0
+	if main_rank_id <= 0:
+		return True
+	from rankcfg_def import check_rank_is_cross
+	import Utils
+	rank_cfg = Utils.getTableRowDataByPrimaryKey("RankCfg", main_rank_id)
+	if rank_cfg is None:
+		return False
+	return check_rank_is_cross(rank_cfg)
+
+@converter
+def user_convert_func(item):
+	PlayerLv = item.PlayerLv
+	if len(PlayerLv) > 2:
+		raise Exception("itemID: %s 等级范围配置错误: %s, 个数必须<=2个" % (item.ID, PlayerLv))
+	
+	if item.Privilege > 0:
+		if item.ActvType not in PRIVILEGE_ACTIVITY_TYPES:
+			raise Exception("ID: %s ActvType %s not in PRIVILEGE_ACTIVITY_TYPES %s " % (item.ID, item.ActvType,
+			                                                                            PRIVILEGE_ACTIVITY_TYPES))
+	
+	if item.ActvType in GIFT_TRIGGER_ACTIVITY_TYPES:
+		if len(item.PlayerLv) != 0:
+			raise Exception("itemID: %s ActvType %s PlayerLv不能配置" % (item.ID, item.ActvType))
+		
+		if item.RechargeAmount != 0:
+			raise Exception("itemID: %s ActvType %s RechargeAmount不能配置" % (item.ID, item.ActvType))
+		
+		if item.RequireFunction != 0:
+			raise Exception("itemID: %s ActvType %s RequireFunction不能配置" % (item.ID, item.ActvType))
+	
+	# AC 无排行榜，CrossServerRank 只用来把跨服期归入跨服索引（见 ACTV_TYPE_AC 定义处注释），故豁免
+	if item.CrossServerRank and item.ActvType != ACTV_TYPE_AC:
+		if len(item.RankID) == 0 or item.RankID[0] == 0:
+			raise Exception("itemID: %s CrossServerRank时，RankID不能为0" % item.ID)
+	
+	AffixInfos = {}
+	if len(item.ActvBuff) > 0:
+		if len(item.ActvBuff) % 2 != 0:
+			raise Exception("ID: %s ActvBuff配置错误" % item.ID)
+		buff = item.ActvBuff
+		for i in range(0, len(buff), 2):
+			buffID = buff[i]
+			buffVal = buff[i + 1]
+			if buffVal == 0:
+				raise Exception("ID: %s BattleBuff配置 buffVal不能为0" % item.ID)
+			register_depend_config_and_val("BuffTemplate", buffID, SHEET_NAME)
+			AffixInfos[buffID] = buffVal
+	
+	delattr(item, "ActvBuff")
+	
+	item.setAttrNameFieldDef("AffixInfos", DOMAIN_ALL, Dict(Int(), Int()), "属性信息")
+	item.AffixInfos = AffixInfos
+	
+	if len(item.ItemRecycle) > 0:
+		if len(item.ItemRecycle) % 2 != 0:
+			raise Exception("ID: %s ItemRecycle配置错误" % item.ID)
+		item_recycles = item.ItemRecycle
+		for i in range(0, len(item_recycles), 2):
+			item_id = item_recycles[i]
+			reward_id = item_recycles[i + 1]
+			if item_id == 0 or reward_id == 0:
+				raise Exception("ID: %s ItemRecycle配置错误 itemId不能为0和rewardId不能为0" % item.ID)
+			register_depend_config_and_val("Item", item_id, SHEET_NAME)
+			register_depend_config_and_val("Reward", reward_id, SHEET_NAME)
+	
+	# 过期道具替换：道具ID,除数,RewardID 三元组扁平。服务端在领该行 ChainPackID 绑定的礼包档时，
+	# 若玩家身上已无任何未结束且 ItemRecycle 含该道具的活动，就把奖励里的该道具按 数量÷除数(向下取整) 换成 RewardID×商
+	if len(item.ExpiredItemReplace) > 0:
+		if len(item.ExpiredItemReplace) % 3 != 0:
+			raise Exception("ID: %s ExpiredItemReplace配置错误：必须是 道具ID,除数,RewardID 三元组" % item.ID)
+		if item.ChainPackID <= 0:
+			raise Exception("ID: %s ExpiredItemReplace 只对 ChainPackID 绑定的礼包链生效，ChainPackID 不能为空" % item.ID)
+		replaces = item.ExpiredItemReplace
+		for i in range(0, len(replaces), 3):
+			item_id = replaces[i]
+			divisor = replaces[i + 1]
+			reward_id = replaces[i + 2]
+			if item_id <= 0 or divisor <= 0 or reward_id <= 0:
+				raise Exception("ID: %s ExpiredItemReplace配置错误：道具ID/除数/RewardID 都必须 > 0" % item.ID)
+			register_depend_config_and_val("Item", item_id, SHEET_NAME)
+			register_depend_config_and_val("Reward", reward_id, SHEET_NAME)
+
+	ActvType = item.ActvType
+	if ActvType == 0:
+		raise Exception("itemID: %s 活动类型不能为0" % item.ID)
+
+	# RankID 数组多元素（双榜：跨服+本服）仅多阶段积分(7)/跨服备战(24)的发分链路会遍历数组；
+	# 其余活动类型只写 RankID[0]，多配的副榜会被建榜/结算却拿不到积分，故禁止多配（根因防误配）
+	if len(item.RankID) > 1 and ActvType not in (ACTV_TYPE_MULTI_STAGE_RANK, ACTV_TYPE_KVK_CROSS_PREPARE):
+		raise Exception("itemID: %s 活动类型 %s 不支持多个 RankID（仅多阶段积分/跨服备战支持双榜发分）" % (item.ID, ActvType))
+
+	if ActvType in NEED_CHECK_RANK_ACTIVITY_TYPES:
+		if len(item.RankID) == 0 or item.RankID[0] == 0:
+			raise Exception("itemID: %s 活动类型为排行榜时，排行ID不能为0" % item.ID)
+	
+	if ActvType in NEED_CHECK_MAIL_ACTIVITY_TYPES:
+		if item.MailID == 0:
+			raise Exception("itemID: %s 活动类型为%s，邮件ID不能为0" % (item.ID, ActvType))
+	
+	if item.MailID > 0 and ActvType not in NEED_SKIP_CHECK_GENERAL_MAIL_MAIL_ACTIVITY_TYPES:
+		if item.MailID != GENERAL_MAIL_ID:
+			raise Exception("itemID: %s 活动类型为%s，邮件ID必须为%s" % (item.ID, ActvType, GENERAL_MAIL_ID))
+	
+	if ActvType in NEED_CHECK_SERVER_ACTIVITY_TYPES:
+		if len(item.OpenServerList) == 0:
+			raise Exception("itemID: %s 活动类型为%s，开放服务器列表不能为空" % (item.ID, ActvType))
+	
+	if ActvType in NEED_CHECK_TIMECYCLE_ACTIVITY_TYPES:
+		if item.TimeController != 0:
+			raise Exception("itemID: %s 活动类型为%s，时间周期必须为0" % (item.ID, ActvType))
+	
+	if ActvType == ACTV_TYPE_KVK_REVIVE_SOLDIER:
+		if len(item.OpenServerList) > 0 or len(item.CloseServerList) > 0:
+			raise Exception("itemID: %s 活动类型为%s，开放和关闭服务器列表必须为空" % (item.ID, ActvType))
+	
+	contentID = item.ContentID
+	
+	if ActvType == ACTV_TYPE_SIGN:
+		register_depend_config_and_val("ActvLogin.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_GROWTH:
+		register_depend_config_and_val("ActvGrowth.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_ROMANCE_TASK:
+		register_depend_config_and_val("ActvRomanceTask.ContentID", contentID, SHEET_NAME)
+		register_depend_config_and_val("ActvRomanceReward.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_TASK or ActvType == ACTV_TYPE_SOLDIER_EQUIP_TASK:
+		register_depend_config_and_val("ActvTask.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_ONE_STAGE_RANK or ActvType == ACTV_TYPE_RANK_POWER_CAP:
+		register_depend_config_and_val("ActvScore", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_MULTI_STAGE_RANK:
+		register_depend_config_and_val("ActvScoreMulti.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_EXERCISE:
+		register_depend_config_and_val("ActvExercise", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_INTELLIGENCE:
+		register_depend_config_and_val("ActvIntelligence.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_LUCKY_WHEEL:
+		register_depend_config_and_val("ActvLuckyWheel", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_BATTLE_PASS:
+		register_depend_config_and_val("BattlePass", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_UNION_SINGLE_RANK:
+		register_depend_config_and_val("ActvScoreGuild", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_EXCHANGE:
+		register_depend_config_and_val("ActvExchange.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_RESIGN:
+		register_depend_config_and_val("ActvLogin.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_CRAFTING:
+		register_depend_config_and_val("ActvCrafting", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_SHIP_EQUIP_EXERCISE:
+		register_depend_config_and_val("ActvShipEquipSell", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_FISH:
+		register_depend_config_and_val("ActvIdle", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_PUZZLE:
+		register_depend_config_and_val("ActvPuzzle", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_INVADE:
+		register_depend_config_and_val("ActvInvasion", contentID, SHEET_NAME)
+		OpenServerList = item.OpenServerList
+		count = len(OpenServerList)
+		if count == 0 or count % 2 != 0:
+			raise Exception("itemID: %s OpenServerList配置错误, 必须为偶数个" % item.ID)
+	elif ActvType == ACTV_TYPE_KVK:
+		if item.ID != contentID:
+			raise Exception("itemID: %s KVK活动ID和ContentID必须相同" % item.ID)
+		register_depend_config_and_val("ActvKvk", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_EXCHANGE_HERO_PIECE:
+		register_depend_config_and_val("ActvExchange.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_BATTLE_PASS_SCORE:
+		register_depend_config_and_val("BattlePassScore", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_KVK_REVIVE_SOLDIER:
+		register_depend_config_and_val("ActvRevive", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_MAIL:
+		register_depend_config_and_val("ActvMail.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_KVK_CROSS_PREPARE:
+		register_depend_config_and_val("ActvScoreMultiServer", contentID, SHEET_NAME)
+		register_depend_config_and_val("ActvScoreMulti.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_WISHING:
+		register_depend_config_and_val("ActvWishing.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_ROI_SIGN:
+		register_depend_config_and_val("ActvLoginPurchase", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_VOYAGE:
+		register_depend_config_and_val("ActvVoyage", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_PROGRESS_PACK:
+		register_depend_config_and_val("ActvPack", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_KVK_SEASON:
+		register_depend_config_and_val("ActvKvkSeason.GroupID", contentID, SHEET_NAME)
+		register_depend_config_and_val("KvkTemplate", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_DONATE:
+		register_depend_config_and_val("ActvDonate", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_HEROUP:
+		register_depend_config_and_val("ActvBuildup.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_TRANSPORT:
+		register_depend_config_and_val("ActvTransport", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_KVK_BATTLE_PASS:
+		register_depend_config_and_val("ActvKVKBP", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_KVK_BOUNTY:
+		register_depend_config_and_val("ActvBounty", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_TAVERN_ADVENTURE:
+		register_depend_config_and_val("TavernAdventureMain", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_KVK_TASK:
+		register_depend_config_and_val("ActvKvkTask.Group", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_DIAMOND_REBATE:
+		register_depend_config_and_val("DiamondRebateMain", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_UNION_TASK:
+		register_depend_config_and_val("ActvTask.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_HERO_SECRET:
+		register_depend_config_and_val("HeroSecretActv", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_SIREN_SECRET:
+		register_depend_config_and_val("SirenSecretActv", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_HERO_UP_ROUTE:
+		register_depend_config_and_val("ActvHeroUpRoute", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_HERO_SKILL_SELL:
+		register_depend_config_and_val("ActvHeroSkillSell", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_HERO_DAILY_RANK:
+		register_depend_config_and_val("ActvDailyRank.ContentID", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_UNDERPANTS:
+		register_depend_config_and_val("ActvUnderpants.ContentID", contentID, SHEET_NAME)
+		register_depend_config_and_val("ActvUnderpantsBase", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_WISHING_POOL:
+		register_depend_config_and_val("ActvWishingPool", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_SEA_BEAST_SKILL_SELL:
+		register_depend_config_and_val("ActvHeroSkillTryUse", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_DWARF:
+		register_depend_config_and_val("ActvSaveDwarves.ContentID", contentID, SHEET_NAME)
+		register_depend_config_and_val("ActvSaveDwarvesBase", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_GVG:
+		register_depend_config_and_val("GVGBase", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_SCORE_GUILD_INTERNAL:
+		register_depend_config_and_val("ActvScoreGuidInternal", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_HERO_CHAMPION_ROAD:
+		register_depend_config_and_val("ActvHeroChampionRoad", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_HERO_VERIFY:
+		register_depend_config_and_val("ActvHeroVerify", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_WONDER_SCORE:
+		register_depend_config_and_val("ActvWonder", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_MECHA_WHEEL:
+		register_depend_config_and_val("ActvMechaWheel", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_CIRCUS_GACHA:
+		register_depend_config_and_val("ActvCircusGacha", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_FLASH_SALE:
+		register_depend_config_and_val("ActvFlashSale", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_DIG_KEYS:
+		register_depend_config_and_val("ActvDigKeys", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_MARBLE:
+		register_depend_config_and_val("ActvMarble", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_WINE_CUP:
+		register_depend_config_and_val("ActvWineCup", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_GUILD_REGATTA:
+		register_depend_config_and_val("ActvGuildRegatta", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_WEEKLY_CARD:
+		register_depend_config_and_val("ActvWeeklyCard", contentID, SHEET_NAME)
+	elif ActvType == ACTV_TYPE_UNION_RECHARGE_BARGAIN:
+		register_depend_config_and_val("ActvUnionRechargeBargain", contentID, SHEET_NAME)
+	return item
+
+
+@convertTable
+def table_convert_func(otable):
+	TimeCycleIndexIds = {}
+	ActivityTypeIds = {}
+	UnionActivityTypeTimeCycleIds = {}
+	FunctionIdInderActivityIds = {}
+	TaskID2ActivityIds = {}
+	SeaAreaActivityTypeTimeCycleIds = {}
+	SingleServerActivityTypeTimeCycleIds = {}
+	CrossServerActivityTypeTimeCycleIds = {}
+	ItemID2Orders = {}
+	PreviewActivityIds = []
+	PlayerActivityIds = []
+	PlayerLevel2ActivityIds = {}
+	PlayerPay2ActivityIds = []
+	pay2Index = {}
+	ActivityShopIds = []
+	MarqueeRuntipsActivityIds = []
+	ServerFunctionUnlockIds = []
+	ActvRechargePoints = []
+	RechargePointPackToContentIds = {}
+	ActivityBoundPackToActvIds = {}
+	# 按 ActvOnline.GroupId 反查子活动 ID: {GroupId: [ActvOnline.ID 列表]}
+	# 用于回归判定底座按 ActvGroup.ID (=ConstConfig.LostActGroup[]) 反查子活动列表
+	GroupId2PlayerActivityIds = {}
+
+	for item in otable.table:
+		if not item.IsOn:
+			continue
+		# 按 GroupId 反查(不受 UNION/SEA_AREA/SINGLE_SERVER/CROSS_SERVER/GiftTrigger 类型分派影响,
+		# 所有 IsOn=1 且 GroupId>0 的活动都收录到 GroupId2PlayerActivityIds)
+		if item.GroupId > 0:
+			if item.GroupId not in GroupId2PlayerActivityIds:
+				GroupId2PlayerActivityIds[item.GroupId] = {"Vals": []}
+			GroupId2PlayerActivityIds[item.GroupId]["Vals"].append(item.ID)
+		if item.ActvRechargePoints:
+			ActvRechargePoints.append(item.ID)
+		if item.RechargePointPackWhitelist:
+			contentID = item.ContentID
+			for packID in item.RechargePointPackWhitelist:
+				if packID not in RechargePointPackToContentIds:
+					RechargePointPackToContentIds[packID] = {"Vals": []}
+				packContentIds = RechargePointPackToContentIds[packID]["Vals"]
+				if contentID not in packContentIds:
+					packContentIds.append(contentID)
+		# 活动绑定礼包：礼包ID -> 收录它的活动 ActvOnline.ID 列表（用于"仅活动开启才显示/可购买"门控）
+		if item.ActivityBoundPacks:
+			for packID in item.ActivityBoundPacks:
+				if packID not in ActivityBoundPackToActvIds:
+					ActivityBoundPackToActvIds[packID] = {"Vals": []}
+				boundActvIds = ActivityBoundPackToActvIds[packID]["Vals"]
+				if item.ID not in boundActvIds:
+					boundActvIds.append(item.ID)
+		timeCycle = item.TimeController
+		if timeCycle != 0:
+			if timeCycle not in TimeCycleIndexIds:
+				TimeCycleIndexIds[timeCycle] = {}
+				TimeCycleIndexIds[timeCycle]["Vals"] = []
+			TimeCycleIndexIds[timeCycle]["Vals"].append(item.ID)
+		
+		if item.ShopID and item.ShopID not in ActivityShopIds:
+			ActivityShopIds.append(item.ShopID)
+		
+		ItemID2Orders[item.ID] = item.Priority
+		
+		if item.PreviewTime:
+			PreviewActivityIds.append(item.ID)
+		marqueeRuntipsID = item.MarqueeRuntipsID
+		if marqueeRuntipsID > 0:
+			MarqueeRuntipsActivityIds.append(item.ID)
+		
+		actvType = item.ActvType
+		if actvType not in ActivityTypeIds:
+			ActivityTypeIds[actvType] = {}
+			ActivityTypeIds[actvType]["Vals"] = []
+		
+		ActivityTypeIds[actvType]["Vals"].append(item.ID)
+		
+		if timeCycle == 0:
+			continue
+		
+		if item.CrossServerRank:
+			if timeCycle not in CrossServerActivityTypeTimeCycleIds:
+				CrossServerActivityTypeTimeCycleIds[timeCycle] = {}
+				CrossServerActivityTypeTimeCycleIds[timeCycle]["Vals"] = []
+			CrossServerActivityTypeTimeCycleIds[timeCycle]["Vals"].append(item.ID)
+		elif actvType in UNION_ACTIVITY_TYPES:
+			if timeCycle not in UnionActivityTypeTimeCycleIds:
+				UnionActivityTypeTimeCycleIds[timeCycle] = {}
+				UnionActivityTypeTimeCycleIds[timeCycle]["Vals"] = []
+			UnionActivityTypeTimeCycleIds[timeCycle]["Vals"].append(item.ID)
+		elif actvType in SEA_AREA_ACTIVITY_TYPES:
+			if timeCycle not in SeaAreaActivityTypeTimeCycleIds:
+				SeaAreaActivityTypeTimeCycleIds[timeCycle] = {}
+				SeaAreaActivityTypeTimeCycleIds[timeCycle]["Vals"] = []
+			SeaAreaActivityTypeTimeCycleIds[timeCycle]["Vals"].append(item.ID)
+		elif actvType in SINGLE_SERVER_ACTIVITY_TYPES:
+			if timeCycle not in SingleServerActivityTypeTimeCycleIds:
+				SingleServerActivityTypeTimeCycleIds[timeCycle] = {}
+				SingleServerActivityTypeTimeCycleIds[timeCycle]["Vals"] = []
+			SingleServerActivityTypeTimeCycleIds[timeCycle]["Vals"].append(item.ID)
+		elif actvType in CROSS_SERVER_ACTIVITY_TYPES:
+			if timeCycle not in CrossServerActivityTypeTimeCycleIds:
+				CrossServerActivityTypeTimeCycleIds[timeCycle] = {}
+				CrossServerActivityTypeTimeCycleIds[timeCycle]["Vals"] = []
+			CrossServerActivityTypeTimeCycleIds[timeCycle]["Vals"].append(item.ID)
+		else:
+			PlayerActivityIds.append(item.ID)
+			# 处理活动解锁条件
+			requireFunction = item.RequireFunction
+			if requireFunction > 0:
+				if requireFunction not in FunctionIdInderActivityIds:
+					FunctionIdInderActivityIds[requireFunction] = {}
+					FunctionIdInderActivityIds[requireFunction]["Vals"] = []
+				FunctionIdInderActivityIds[requireFunction]["Vals"].append(item.ID)
+				
+			taskID = item.FinshTask
+			if taskID > 0:
+				if taskID not in TaskID2ActivityIds:
+					TaskID2ActivityIds[taskID] = {}
+					TaskID2ActivityIds[taskID]["Vals"] = []
+				TaskID2ActivityIds[taskID]["Vals"].append(item.ID)
+			
+			minLevel = 0
+			if item.PlayerLv:
+				if len(item.PlayerLv) == 1:
+					minLevel = item.PlayerLv[0]
+				elif len(item.PlayerLv) == 2:
+					minLevel = item.PlayerLv[0]
+			
+			if minLevel > 1:
+				if minLevel not in PlayerLevel2ActivityIds:
+					PlayerLevel2ActivityIds[minLevel] = {}
+					PlayerLevel2ActivityIds[minLevel]["Vals"] = []
+				PlayerLevel2ActivityIds[minLevel]["Vals"].append(item.ID)
+			
+			rechargeAmount = item.RechargeAmount
+			if rechargeAmount > 0:
+				if rechargeAmount not in pay2Index:
+					pay2Index[rechargeAmount] = len(PlayerPay2ActivityIds)
+					PlayerPay2ActivityIds.append({"ActivityIds": [], "RechargeAmount": rechargeAmount})
+				payActivityId = PlayerPay2ActivityIds[pay2Index[rechargeAmount]]
+				payActivityId["ActivityIds"].append(item.ID)
+		
+		if item.TriggerType != 0 and item.ID not in PlayerActivityIds:
+			raise Exception("itemID: %s 不是个人活动 TriggerType必须为0" % item.ID)
+		
+		if item.ID not in PlayerActivityIds:
+			if item.RequireFunction > 0:
+				if item.RequireFunction not in ServerFunctionUnlockIds:
+					ServerFunctionUnlockIds.append(item.RequireFunction)
+			
+			if item.RechargeAmount > 0:
+				raise Exception("itemID: %s 服务器活动 RechargeAmount必须为0" % item.ID)
+	
+	PreviewActivityIds = sorted(PreviewActivityIds, key=lambda x: -ItemID2Orders[x])
+	
+	row = otable.addNewRow("TimeCycleIndexIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())), "触发信息")
+	setattr(row, "TimeCycleIndexIds", TimeCycleIndexIds)
+	
+	row = otable.addNewRow("ActivityTypeIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())), "活动类型信息")
+	setattr(row, "ActivityTypeIds", ActivityTypeIds)
+	
+	row = otable.addNewRow("UnionActivityTypeTimeCycleIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())),
+	                       "联盟活动类型信息")
+	setattr(row, "UnionActivityTypeTimeCycleIds", UnionActivityTypeTimeCycleIds)
+	
+	row = otable.addNewRow("SeaAreaActivityTypeTimeCycleIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())),
+	                       "海域活动类型信息")
+	setattr(row, "SeaAreaActivityTypeTimeCycleIds", SeaAreaActivityTypeTimeCycleIds)
+	
+	row = otable.addNewRow("FunctionIdInderActivityIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())),
+	                       "活动的功能开发条件")
+	setattr(row, "FunctionIdInderActivityIds", FunctionIdInderActivityIds)
+	
+	row = otable.addNewRow("TaskID2ActivityIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())), "任务ID对应活动ID")
+	setattr(row, "TaskID2ActivityIds", TaskID2ActivityIds)
+	
+	row = otable.addNewRow("PreviewActivityIds", DOMAIN_ALL, List(Int(), ), "预告活动ID")
+	setattr(row, "PreviewActivityIds", PreviewActivityIds)
+	
+	row = otable.addNewRow("PlayerActivityIds", DOMAIN_ALL, List(Int(), ), "玩家活动ID")
+	setattr(row, "PlayerActivityIds", PlayerActivityIds)
+
+	row = otable.addNewRow("GroupId2PlayerActivityIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())),
+	                       "按 ActvOnline.GroupId 反查子活动ID(回归判定底座用)")
+	setattr(row, "GroupId2PlayerActivityIds", GroupId2PlayerActivityIds)
+	
+	row = otable.addNewRow("SingleServerActivityTypeTimeCycleIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())),
+	                       "单服活动类型信息")
+	setattr(row, "SingleServerActivityTypeTimeCycleIds", SingleServerActivityTypeTimeCycleIds)
+	
+	row = otable.addNewRow("ActivityShopIds", DOMAIN_ALL, List(Int(), ), "活动商店ID")
+	setattr(row, "ActivityShopIds", ActivityShopIds)
+	
+	row = otable.addNewRow("CrossServerActivityTypeTimeCycleIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())),
+	                       "跨服活动类型信息")
+	setattr(row, "CrossServerActivityTypeTimeCycleIds", CrossServerActivityTypeTimeCycleIds)
+	
+	row = otable.addNewRow("PlayerLevel2ActivityIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())),
+	                       "等级对应校验活动ID（非解锁，有可能是超等级上限）")
+	setattr(row, "PlayerLevel2ActivityIds", PlayerLevel2ActivityIds)
+	
+	PlayerPay2ActivityIds.sort(key=lambda x: x['RechargeAmount'])
+	
+	row = otable.addNewRow("PlayerPay2ActivityIds", DOMAIN_ALL, List(
+		CustomMessageType("CPay2ActivityIds", [["DOMAIN_ALL", "RechargeAmount", Long(), "RechargeAmount"],
+		                                       [DOMAIN_ALL, "ActivityIds", List(Int()), "ActivityIds"]])),
+	                       "累积支付解锁对应活动ID")
+	setattr(row, "PlayerPay2ActivityIds", PlayerPay2ActivityIds)
+	
+	row = otable.addNewRow("MarqueeRuntipsActivityIds", DOMAIN_ALL, List(Int()), "有推送的活动ID")
+	setattr(row, "MarqueeRuntipsActivityIds", MarqueeRuntipsActivityIds)
+	
+	row = otable.addNewRow("ServerFunctionUnlockIds", DOMAIN_ALL, List(Int(), ), "服务器活动解锁任务")
+	setattr(row, "ServerFunctionUnlockIds", ServerFunctionUnlockIds)
+	
+	row = otable.addNewRow("ActvRechargePoints", DOMAIN_ALL, List(Int(), ), "客户端显示重置积分活动列表")
+	setattr(row, "ActvRechargePoints", ActvRechargePoints)
+	
+	row = otable.addNewRow("RechargePointPackToContentIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())),
+	                       "累充白名单：礼包ID -> 计入的ContentID列表(TaskType902)")
+	setattr(row, "RechargePointPackToContentIds", RechargePointPackToContentIds)
+
+	row = otable.addNewRow("ActivityBoundPackToActvIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())),
+	                       "活动绑定礼包：礼包ID -> 收录它的活动ActvOnline.ID列表(仅活动开启才显示/可购买)")
+	setattr(row, "ActivityBoundPackToActvIds", ActivityBoundPackToActvIds)
+	
+	return otable

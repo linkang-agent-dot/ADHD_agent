@@ -1,0 +1,84 @@
+namespace Center
+{
+    /// <summary>服务器累充团购 Center 单文档积分账的同步变更；数据库提交与串行门由 Meta 管理。</summary>
+    public static class ServerRechargeBargainLedger
+    {
+        public enum ApplyResult { Applied, Replay, Conflict, Closed }
+
+        public readonly record struct Entry(long PlayerId, int ServerId, string Key, string Hash, long Score, long AdmittedAtMs, long Threshold);
+
+        public static ApplyResult Apply(CrossServerActivityServerRechargeBargainData data, Entry entry)
+        {
+            var key = $"{entry.PlayerId}:{entry.Key}";
+            if (data.settlements.TryGetValue(key, out var hash))
+            {
+                return hash == entry.Hash ? ApplyResult.Replay : ApplyResult.Conflict;
+            }
+            if (data.rankRewardPreparedAtMs > 0)
+            {
+                return ApplyResult.Closed;
+            }
+            if (entry.PlayerId <= 0 || entry.ServerId <= 0 || entry.Score <= 0 || entry.Threshold <= 0 || string.IsNullOrEmpty(entry.Key))
+            {
+                return ApplyResult.Conflict;
+            }
+            // 出生服以首笔为准；GS 侧本就首入即固定，这里再兜一次，防止同一玩家的分散到两个服。
+            var serverId = data.playerServers.GetValueOrDefault(entry.PlayerId);
+            serverId = serverId == 0 ? entry.ServerId : serverId;
+            // 所有可能溢出的运算都在首个写入前完成，不留下“已记订单但没加分”的半条账。
+            var personalScore = checked(data.playerScores.GetValueOrDefault(entry.PlayerId) + entry.Score);
+            var serverScore = checked(data.serverScores.GetValueOrDefault(serverId) + entry.Score);
+            var version = checked(data.version + 1);
+            data.settlements.Add(key, entry.Hash);
+            data.playerScores[entry.PlayerId] = personalScore;
+            data.playerServers[entry.PlayerId] = serverId;
+            data.serverScores[serverId] = serverScore;
+            if (serverScore >= entry.Threshold && !data.serverFinishTimes.ContainsKey(serverId))
+            {
+                data.serverFinishTimes[serverId] = entry.AdmittedAtMs;
+                if (data.firstServerId == 0)
+                {
+                    data.firstServerId = serverId;
+                }
+            }
+            data.version = version;
+            return ApplyResult.Applied;
+        }
+
+        /// <summary>服务器榜：积分降序；同分先达成最高档者在前；再按服号。</summary>
+        public static IOrderedEnumerable<KeyValuePair<int, long>> OrderServerScores(CrossServerActivityServerRechargeBargainData data)
+        {
+            return data.serverScores.OrderByDescending(x => x.Value)
+                .ThenBy(x => data.serverFinishTimes.GetValueOrDefault(x.Key, long.MaxValue)).ThenBy(x => x.Key);
+        }
+
+        public static IOrderedEnumerable<KeyValuePair<long, long>> OrderPlayerScores(CrossServerActivityServerRechargeBargainData data)
+        {
+            return data.playerScores.OrderByDescending(x => x.Value).ThenBy(x => x.Key);
+        }
+
+        /// <summary>与 P2 服务器榜发奖一致：该出生服里个人积分大于 0 的全部玩家。</summary>
+        public static List<long> GetServerContributors(CrossServerActivityServerRechargeBargainData data, int serverId)
+        {
+            return data.playerServers.Where(x => x.Value == serverId && data.playerScores.GetValueOrDefault(x.Key) > 0)
+                .Select(x => x.Key).OrderBy(x => x).ToList();
+        }
+
+        public static bool FreezeRankRewards(CrossServerActivityServerRechargeBargainData data, long preparedAtMs,
+            IReadOnlyList<ServerRechargeBargainRankRewardData> serverRanks, IReadOnlyDictionary<string, string> mails)
+        {
+            if (data.rankRewardPreparedAtMs > 0)
+            {
+                return false;
+            }
+            if (preparedAtMs <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(preparedAtMs));
+            }
+            data.finalServerRanks = new List<ServerRechargeBargainRankRewardData>(serverRanks);
+            data.rankRewardMailOutbox = new Dictionary<string, string>(mails);
+            data.rankRewardPreparedAtMs = preparedAtMs;
+            return true;
+        }
+    }
+}

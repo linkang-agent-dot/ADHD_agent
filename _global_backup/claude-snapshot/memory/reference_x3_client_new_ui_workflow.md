@@ -58,3 +58,34 @@ X3 = 纯 UGUI + prefab + 代码生成绑定（**无** UI Toolkit/UI Builder/Fair
 - **写拼 prefab 操作指南/核对节点路径前，先解析真实 prefab 结构别凭印象猜**：`python C:\ADHD_agent\scripts\unity_prefab_tree.py <prefab路径> [深度]` 直接打印节点树（2026-06-11 教训：指南假设模板 Top 区有底板图+DailyGift，实际只有 txt_title/Time/txt_desc/Info 四节点，用户照做必卡）
 
 相关：[[project_x3_worldcup_activity]]（首个落地案）· [[reference_x3_client_resources]] · [[reference_x3_art_resource_spec]]
+
+---
+
+## 「入口/模块静默不显示」这类代码，两条必查（2026-09-22 挖孔纪念卡预览入口实证）
+
+### ① `?.` 链会把「行不存在」和「字段为 0」塌缩成同一个结果
+```csharp
+// 坏：两种故障都得到 0，线上排查分不开
+mPreviewID = CActvVoyage.I(contentId)?.MemorialCardPreviewID ?? 0;
+
+// 好：把中间那层提成局部变量，故障才可分辨
+var voyageCfg = CActvVoyage.I(contentId);
+mPreviewID = voyageCfg?.MemorialCardPreviewID ?? 0;
+```
+「配置表整行取不到」是**配置链断了**，「行在但字段为 0」多半是**本期没配**——处理方式完全不同。
+写 `?.` 一路点下去很爽，但等于把这两件事焊死成同一个信号。
+
+### ② 「不显示」的分支必须按原因分级打日志，**但正常运营选择不许打**
+入口不显示通常有三类原因，只有后两类是故障：
+
+| 原因 | 处理 |
+|---|---|
+| 本期就没配（字段=0） | **不打**——每次开面板都会走到，打了就是刷屏，很快被无视 |
+| 配置链取不到（上游行不存在 / ContentID=0） | `Error` + 活动ID + contentId |
+| 配了但资源/DK 解析不出 | `Error` + 卡/资源 ID + 活动ID |
+
+☠ 不分级的后果：线上报「XX 入口没了」，只能人肉翻 `ActvOnline → 借用表 → 内容表` 三张表倒推。
+☠ 反向的后果同样糟：一律打 Warn ⇒ 没配的活动每次开面板刷一条，日志失去信噪比。
+
+### ③ 顺带：点击埋点要打在**判空 guard 之后**
+`TraceUserClick` 放在 `if (id <= 0) return;` 之前，异常态的点击也会上报，污染该入口的点击口径。

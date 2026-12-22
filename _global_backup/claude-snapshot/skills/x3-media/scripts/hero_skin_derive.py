@@ -28,8 +28,21 @@ X3 英雄皮肤：从一张透明主稿派生游戏内三件规格图。
 调参指引（目检后按症状调）：
   头像切到下巴/露太多脖子  → --head-ratio 调大/调小（默认 0.155）
   头像人物偏左右           → --head-x-shift ±0.02
+  头顶有弓梢/大帽/高冠，自动定位跑偏 → --head-box cx,cy,size 直接指定（2026-10-15 加）
+  ☠ 头像遮罩默认只借参照皮的「底部圆弧」，上半部分用新皮自己的轮廓（参照皮 alpha 其实是它的发型剪影）
   英雄卡露到大腿/只到脖子  → --card-body-ratio（默认 0.42，越大取越多身体）
   立绘顶头/悬空            → --full-height-ratio / --full-bottom-pad
+
+★实测案例（2026-09-01 周年两皮）：
+  戴帽子/高发饰的角色，默认 --head-ratio 0.155 会**切到下巴以下**（帽子把 head bbox 抬高了）。
+  赛米拉(三角帽+羽饰) 要 **0.195** 才对齐现役框（含下巴+领口）；玛琳娜(高马尾) 默认值即对。
+  ⇒ 头顶有大件的先按 0.19 起步，再目检微调。
+
+  英雄卡默认 --card-body-ratio 0.42 **偏大→主体太小**：会左右留白、且容易把伸出去的手/道具切成
+  「悬空碎片」（赛米拉举杯的手套被切下来飘在右边，用户一眼判「明显被截断」）。
+  **0.34 才对齐现役卡**（判据别靠眼睛：量 alpha 的「下边填充率 / 中线横向占比」，
+  现役 Role_C_17_Skin02 = 72%/65%、Role_C_33_Skin01 = 67%/51%，0.42 只有 46~55%/46~49%）。
+  断肢碎片另配 --orphan-ratio 0.06（默认 0.02 清不掉手套那么大的块）。
 """
 import argparse, os, sys, glob
 import numpy as np
@@ -98,10 +111,29 @@ def drop_orphan_blobs(img, min_area_ratio=0.02):
     return Image.fromarray(arr, 'RGBA'), dropped
 
 
-def apply_mask(img, mask_path):
+def apply_mask(img, mask_path, arc_only=False):
     if not mask_path or not os.path.exists(mask_path):
         return img, None
     mask = np.array(Image.open(mask_path).convert('RGBA'))[:, :, 3]
+    if arc_only:
+        # ☠ 现役头像的 alpha = 那张旧皮自己的发型剪影，不是通用圆框（2026-10-15 实证：借来当遮罩把新皮头发整圈切掉）。
+        # 只借它「底部圆弧」：每列从顶到该列遮罩最低点全部放开，上半部分交给新皮自己的 alpha。
+        m2 = np.zeros_like(mask)
+        for x in range(mask.shape[1]):
+            ys = np.where(mask[:, x] > 128)[0]
+            if len(ys):
+                m2[:ys.max() + 1, x] = 255
+        mask = m2
+    # 只借参照皮的「外轮廓」：参照皮内部的透明空隙（手臂与身体间、发丝缝）不能搬到新皮上，
+    # 否则新皮身上会凭空出现破洞（2026-10-15 星璃传说胸口、艾琳娜至尊银发实证）。⇒ 把不和外缘连通的透明区补满。
+    import cv2
+    hole = (mask < 128).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(hole, connectivity=4)
+    Hm, Wm = mask.shape
+    for i in range(1, n):
+        x, y, w, h, _a = st[i]
+        if not (x == 0 or y == 0 or x + w >= Wm or y + h >= Hm):
+            mask[lab == i] = 255
     if mask.shape[:2] != (img.height, img.width):
         mask = np.array(Image.fromarray(mask).resize((img.width, img.height), Image.LANCZOS))
     arr = np.array(img).astype(np.float32)
@@ -143,6 +175,9 @@ def make_herocard(src, a, mask_path):
     ph = b - t + 1
     y0, y1 = t, min(src.height, t + int(ph * a.card_body_ratio))
     cx = (l + r) / 2 + a.card_x_shift * (r - l)
+    if a.card_box:   # 显式英雄卡框 cx,top,height（占源图宽/高比例）：头顶要留白 / 头要更大时用（2026-10-15）
+        bx, bt, bh = [float(v) for v in a.card_box.split(',')]
+        cx, y0, y1 = bx * src.width, int(bt * src.height), int((bt + bh) * src.height)
     card = _crop_segment(src, y0, y1, cx, W / H).resize((W, H), Image.LANCZOS)
     card, used = apply_mask(card, mask_path)
     # ★碎块清理必须放在最后（最终分辨率 + 套完遮罩）：
@@ -162,8 +197,18 @@ def make_portrait(src, a, mask_path):
     y0 = int(t - head_h * a.head_pad_top)
     y1 = int(t + head_h * (1 + a.head_pad_bottom))
     cx = (l + r) / 2 + a.head_x_shift * (r - l)
+    if a.head_box:   # 显式指定头像框（源图比例 cx,cy,size）：头顶有弓/帽/冠等大件时自动定位会跑偏（2026-10-15 艾琳娜弓梢、星璃巫师帽）
+        W, H = src.size
+        bx, by, bs = [float(v) for v in a.head_box.split(',')]
+        cx, half = bx * W, bs * H / 2
+        y0, y1 = int(by * H - half), int(by * H + half)
     port = _crop_segment(src, y0, y1, cx, 1.0).resize((S, S), Image.LANCZOS)
-    port, used = apply_mask(port, mask_path)
+    port, used = apply_mask(port, mask_path, arc_only=not a.port_mask_full)
+    if a.port_edge_fade > 0:   # 冠 / 帽尖 / 长发顶到框边时，上、左、右边缘渐隐，避免一刀直边（2026-10-15）
+        arr = np.array(port).astype(np.float32); n = a.port_edge_fade
+        ramp = np.linspace(0, 1, n, dtype=np.float32)
+        arr[:n, :, 3] *= ramp[:, None]; arr[:, :n, 3] *= ramp[None, :]; arr[:, -n:, 3] *= ramp[::-1][None, :]
+        port = Image.fromarray(arr.astype(np.uint8), 'RGBA')
     if not a.keep_orphans:
         port, n = drop_orphan_blobs(port, a.orphan_ratio)
         if n:
@@ -189,6 +234,12 @@ def main():
     p.add_argument('--head-pad-top', type=float, default=0.02)
     p.add_argument('--head-pad-bottom', type=float, default=0.06)
     p.add_argument('--head-x-shift', type=float, default=0.0)
+    p.add_argument('--card-no-mask', action='store_true', help='英雄卡不借参照皮轮廓（新皮姿势与参照差太多时参照的外轮廓会在新皮身上切出缺口，2026-10-15 艾琳娜至尊 / 星璃传说）')
+    p.add_argument('--port-edge-fade', type=int, default=24, help='头像上 / 左 / 右边缘渐隐像素（0 关）')
+    p.add_argument('--port-mask-full', action='store_true', help='头像完整套用参照皮 alpha（默认只借底部圆弧）')
+    p.add_argument('--port-mask-file', default='', help='头像遮罩直接指定文件（该英雄现役头像轮廓是贴发型的异形时，借别的英雄的圆形头像轮廓，2026-10-15 星璃）')
+    p.add_argument('--card-box', default='', help='显式英雄卡框 cx,top,height（占源图宽/高比例）；顶头 / 头偏小时用')
+    p.add_argument('--head-box', default='', help='显式头像框 cx,cy,size（占源图宽/高比例）；头顶有大件时用')
     p.add_argument('--keep-orphans', action='store_true',
                    help='保留孤立碎块（默认清理裁切造成的断肢/断道具碎片）')
     p.add_argument('--orphan-ratio', type=float, default=0.02,
@@ -215,8 +266,8 @@ def main():
     print(f'源图 {src.size}  bbox={bbox_of(src)}  透明占比={_transparent_ratio*100:.1f}%')
 
     suffix = f'_{a.tag}' if a.tag else ''
-    card_mask = None if a.no_mask else find_mask_ref(a.role_dir, a.hero, 'HeroCard', a.mask_ref)
-    port_mask = None if a.no_mask else find_mask_ref(a.role_dir, a.hero, 'Character Portraits', a.mask_ref)
+    card_mask = None if (a.no_mask or a.card_no_mask) else find_mask_ref(a.role_dir, a.hero, 'HeroCard', a.mask_ref)
+    port_mask = None if a.no_mask else (a.port_mask_file or find_mask_ref(a.role_dir, a.hero, 'Character Portraits', a.mask_ref))
 
     results = []
     full = make_fulllength(src, a)

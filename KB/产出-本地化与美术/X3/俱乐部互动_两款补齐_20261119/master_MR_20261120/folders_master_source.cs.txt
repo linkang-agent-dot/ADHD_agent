@@ -1,0 +1,1211 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using UnityEngine.Pool;
+using TFW;
+using TFW.ResourceManagement;
+using TFWConfig;
+using UI;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.U2D;
+
+namespace TFWEditor.AssetBundleCollect
+{
+    public static class Tools
+    {
+        public static void GetAllUsedAssets(HashSet<string> usedAssets)
+        {
+            var context = AssetBundleCollect.Collect();
+
+            foreach (var asset in context.BundledAssetPaths)
+            {
+                usedAssets.Add(asset);
+                using var _ = ListPool<string>.Get(out var deps);
+                ReferenceFinder.GetDependencies(asset, deps);
+                usedAssets.UnionWith(deps);
+            }
+
+            var index = 0f;
+            foreach (var scene in EditorBuildSettings.scenes)
+            {
+                UnityEditor.EditorUtility.DisplayProgressBar("扫描场景", $"正在扫描场景\"{scene.path}\"", index++ / EditorBuildSettings.scenes.Length);
+                if (scene.enabled)
+                {
+                    usedAssets.Add(scene.path);
+                    using var _ = ListPool<string>.Get(out var deps);
+                    ReferenceFinder.GetDependencies(scene.path, deps);
+                    usedAssets.UnionWith(deps);
+                }
+            }
+
+            index = 0f;
+            var urpAssets = AssetDatabase.FindAssets($"t:{nameof(UniversalRenderPipelineAsset)}");
+            foreach (var guid in urpAssets)
+            {
+                UnityEditor.EditorUtility.DisplayProgressBar("扫描URP资源", $"正在扫描URP资源", index++ / urpAssets.Length);
+                var assetPath = AssetDatabase.GUIDToAssetPath(guid);
+                if (!context.IsBundledAsset(assetPath))
+                {
+                    usedAssets.Add(assetPath);
+                    using var _ = ListPool<string>.Get(out var deps);
+                    ReferenceFinder.GetDependencies(assetPath, deps);
+                    usedAssets.UnionWith(deps);
+                }
+            }
+
+            UnityEditor.EditorUtility.DisplayProgressBar("扫描GraphicsSettings", "正在扫描GraphicsSettings", 1f);
+            ExtractFromFile("ProjectSettings/GraphicsSettings.asset", usedAssets);
+
+            UnityEditor.EditorUtility.DisplayProgressBar("扫描ProjectSettings", "正在扫描ProjectSettings", 1f);
+            ExtractFromFile("ProjectSettings/ProjectSettings.asset", usedAssets);
+
+            UnityEditor.EditorUtility.ClearProgressBar();
+
+            static void ExtractFromFile(string filepath, HashSet<string> usedAssets)
+            {
+                if (!File.Exists(filepath))
+                {
+                    return;
+                }
+
+                var text = File.ReadAllText(filepath);
+                var matches = System.Text.RegularExpressions.Regex.Matches(text, "guid: ([0-9a-fA-F]{32})");
+                foreach (System.Text.RegularExpressions.Match match in matches)
+                {
+                    var guid = match.Groups[1].Value;
+                    var assetPath = AssetDatabase.GUIDToAssetPath(guid);
+                    usedAssets.Add(assetPath);
+                    using var _ = ListPool<string>.Get(out var deps);
+                    ReferenceFinder.GetDependencies(assetPath, deps);
+                    usedAssets.UnionWith(deps);
+                }
+            }
+        }
+
+        public static Dictionary<string, List<string>> CollectTypedValidAssets(ICollection<string> skipTypes = null)
+        {
+            var typedAssets = CollectUsedDisplayKeyAssets(skipTypes);
+            typedAssets["UIPrefab"] = CollectUIPrefabs(typedAssets);
+            typedAssets["UnityScene"] = CollectUnityScenes();
+            typedAssets["UISprite"] = CollectUISprites(typedAssets);
+            typedAssets["WaterSystem"] = CollectWaterSystem();
+            CollectPathLoadedAssets(typedAssets);
+            AssetBundleCollect.RegisterHealingJourneyAssets(typedAssets);
+            return typedAssets;
+        }
+
+        // 运行时按路径加载、无 DisplayKey 引用的资源：DisplayKey/引用图谱收集不到它们，必须在此显式登记为
+        // MAIN_ASSET，否则打包不会收集 → 真机 Empty bundle path。登记后由既有分包规则按类型处理
+        // (VideoClip→CollectVideos / Texture2D→CollectUISprite / .prefab(在 UIPrefabResRoot 下)→CollectUIPrefab)；
+        // source(驻包 Main / 下载 OnDemand) 仍由文件夹标记(BundleMarkConfig)决定。
+
+        // 整目录规则：登记目录下指定类型的全部资源。
+        private static readonly (string TypeKey, string Folder, string TypeFilter)[] PathLoadedAssetFolders =
+        {
+            // 纪念卡海报配置沿用短路径，不一定经DK引用；整目录登记到按需资源收集。
+            ("MemorialCardImage", "Assets/Res/UI/Spirits/MemorialCardUpgrade", "Texture2D"),
+            ("HeroClubVideo", "Assets/Res/Video/HeroClubVideo", "VideoClip"),
+            // 拼图拼好后的动化视频：UIHeroClubPuzzle 按 Puzzle_{英雄ID}_video.mp4 裸路径加载，无 DK 引用
+            ("HeroClubPuzzleVideo", "Assets/Res/Video/HeroClubPuzzleVideo", "VideoClip"),
+            ("HeroClubImage", "Assets/Res/UI/Spirits/Club/images", "Texture2D"),
+            // 与她同游：卡面缩略 thumb_{a-d}.jpg 与地图底图 map_{a-d}.jpg 全部按路径加载(UIDateHub.GetCardThumbPath /
+            // UIDateMap.MapSpritePath)。map_a/b/c 只是恰好被 UIDateHub.prefab 引用才进包，thumb_* 与 map_d 无任何
+            // prefab/DK 引用 → 整目录登记，后续开新期加图不必再改这里。Scenes/ 子目录已由 DK_Scene_travel_* 收进，重复登记无副作用。
+            ("DateTravelImage", "Assets/Res/UI/Sprite/DateTravel", "Texture2D"),
+            ("DownloadVideo", "Assets/Res/Video/DownloadVideo", "VideoClip"),
+            // 套餐订单礼包立绘视频(meal_pack_plate03_sbs.mp4 等)：UIPackCommonPop 把 DK 形状的字符串
+            // 硬映射成 Assets/Res/Video/MealOrder/*.mp4 裸路径播(无真 DK 注册, Path_Video.asset 里没有它)，
+            // 不登记就进不了 MAIN_ASSET 收集白名单 → 不进任何 bundle → 真机 ResourceMgr.Exists 双 false,
+            // 报"清单缺失"不播(Editor LocalAsset 走 File.Exists 兜底, 本地完全看不出来)。
+            // 2026-11-17 起本目录标 DOWNLOAD（实际约 5.5 MiB，不是早先估的 328 KB）：礼包弹窗本来就是首帧前留空 + 淡入，
+            // 未下载时 MediaPlaybackUrlResolver 走 CDN res/ 裸流播，所以目录同时登记在 Tools/DLC/sync_raw_dirs.txt。
+            ("MealOrderVideo", "Assets/Res/Video/MealOrder", "VideoClip"),
+            // 海妖地牢立绘热区遮罩(Mecha_{cfgID}_mask.png)：UIMechaDungeonMain.Interact 按裸路径 LoadResourceAsync<Sprite>,
+            // 无 DisplayKey 引用 → 不登记则真机加载返 null,SampleMaskPart 恒 0,点热区完全无响应(Editor LocalAsset 走
+            // File.Exists 看不出来)。整目录登记而非逐文件：新增海妖的遮罩自动覆盖。
+            // 独立 mask 子目录(对齐酒馆 Club/images/mask/)：原与 CG 静图同放 SirenCGOverview,该目录已标 DOWNLOAD 走
+            // OnDemand 下载池,而遮罩必须开界面即可用 → 遮罩挪至未标记的 MechaDungeon 下继承 INSTALL 驻包。
+            ("SirenDungeonMask", "Assets/Res/UI/Spirits/MechaDungeon/mask", "Texture2D"),
+            // R5 炫彩回忆卡帧动画图集(memory_{卡ID}_anim.png)：UIMemoryList 网格/精选栏按裸路径 LoadTextureAsync
+            // (UIHelper.TryPlayMemoryFrameAnim)，无 DisplayKey / prefab 引用 → 整目录登记，后续加新卡的图集自动进包。
+            // 目录刻意不放进 Spirits/：那三个 UI 精灵根目录会被 CustomizeAssetPostprocessor 强制改成 Sprite 型，
+            // 而本图集必须是 Default 型给 RawImage 用(详见 MemoryFrameAnimPostprocessor 注释)
+            ("MemoryFrameAnim", "Assets/Res/UI/MemoryFrameAnim", "Texture2D"),
+            // 海螺通讯聊天背景整屏循环视频(herochat_{英雄}_{场景}.mp4)：HeroChatBgConst 写资产路径、UIHeroChat.PlayVideoOn 裸路径播，
+            // 无 DK / prefab 引用 → 不登记就不进任何 bundle。目录已标 DOWNLOAD(约 50MB 走按需下载，2026-09-29 仁德定)，
+            // 未下载时 MediaPlaybackUrlResolver 边下边播，启动后 OnDemandAssetsMgr 后台预下载。新增场景视频放进本目录即自动覆盖。
+            ("HeroChatVideo", "Assets/Res/Video/VideoRes/HeroChat", "VideoClip"),
+            // 从多页图集移出的大图：在图集里时随图集整包进包，移出后要保持全量进包 ——
+            // 其中有的只靠拼接出的显示键动态加载，引用分析收集不到
+            ("UILargeImages", "Assets/Res/UI/Spirits/LargeImages", "Texture2D"),
+            // 俱乐部互动 QTE（UIHeroClub.Qte.cs）：每个皮肤一个子目录，时间轴 json + 配乐 / 音效 / 分语种台词全部按裸路径加载，
+            // 无 DK / prefab 引用。音频由 CollectAudios 接住；json 由 AssetBundleCollect.HeroClubQte.cs 接住（否则 Unbundled assets）。
+            // 目录已标 DOWNLOAD，与成片所在的 HeroClubVideo 一样走按需下载。新皮肤放进子目录即自动覆盖。
+            ("HeroClubQteAudio", AssetBundleCollect.HERO_CLUB_QTE_ROOT, "AudioClip"),
+            ("HeroClubQteTimeline", AssetBundleCollect.HERO_CLUB_QTE_ROOT, "TextAsset"),
+        };
+
+        // 单文件规则：登记单个按路径加载的资源（整目录无法整收、只需个别文件进包时用）。
+        private static readonly (string TypeKey, string AssetPath)[] PathLoadedAssetFiles =
+        {
+            ("HeroClubPrefab", "Assets/Res/UI/Prefab/Club/PuzzlePiece.prefab"),
+            // 海妖议价成功表现(ShopSell.PlaySirenIntroAsync 按裸路径加载,无 DK/无 UIDescribe 引用)：不登记则真机
+            // LoadGameObjectAsync 失败被静默吞,议价视频完全不播(Editor 有 AssetDatabase 兜底看不出来)。
+            // prefab 必须位于 UIPrefabResRoot 下才有分包规则接手(CollectUIPrefabBuildAssetInfos),故放 Prefab/Sell/;
+            // 其引用的 banner/立绘图与 anim 留在 Assets/Res/UI/SirenIntro/,由 CreateBuildMap 依赖录入自动跟随进包。
+            ("SirenIntroPrefab", "Assets/Res/UI/Prefab/Sell/SirenIntro.prefab"),
+            // 与她同游：MemoryImage 目录共 190 张 130MB，整目录登记会把大量无人引用的卡图硬塞进母包，只登记按路径加载的这几张。
+            // Img_Memory_Head_* 是圆形头像专用切图(路径白名单收口在 UIHelper.MemoryHeadPath)，消费方为 UIDateHub 期卡与
+            // UIDateMap 底部台词条头像，⚠️ 每新增一期同游 R5 卡都要在此补一行。
+            // 1104-1106 无任何 prefab/DK 引用(hub 期卡与台词条都是运行时按路径加载)，不登记则真机头像位空白，Editor 看不出来；
+            // 1113-1115 恰好被 UIDateHub.prefab 引用着，登记与否都进包，保留登记以免哪天 prefab 不再引用。
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/Img_Memory_Head_1104.png"),
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/Img_Memory_Head_1105.png"),
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/Img_Memory_Head_1106.png"),
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/Img_Memory_Head_1107.png"),
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/Img_Memory_Head_1108.png"),
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/Img_Memory_Head_1109.png"),
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/Img_Memory_Head_1113.png"),
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/Img_Memory_Head_1114.png"),
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/Img_Memory_Head_1115.png"),
+            // 地图已探访地点的拍立得相纸(UIDateMap.SPRITE_SPOT_POLAROID)与结算牌底(UIDatePolaroid)；同目录 pin_brass.png 已被 UIDateMap.prefab 引用，无需登记。
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/polaroid_card_kraft.png"),
+            ("DateMemoryImage", "Assets/Res/UI/Spirits/MemoryImage/btn_plaque_gold_wide.png"),
+            // 海螺通讯聊天背景大图：UIHeroChat 裸路径 LoadImage，无 DK / prefab 引用。BigPictureNoAtlas 已标 DOWNLOAD，走按需下载；
+            // ⚠️ 别让首包 prefab 引用它们，否则会被拽回 Main。BigPictureNoAtlas 里还有大量无人引用的大图，逐文件登记。
+            // 视频背景的首帧垫底图 img_hero_chat_bg_poster_*.png 已于 2026-10-12 全部撤掉（仁德：没必要多占约 80MB），不再登记。
+            // 默认背景 = 女仆俱乐部同款(2026-10-08)，俱乐部默认底图被 UIHeroClub.prefab 引用着本来就进包，登记以免哪天 prefab 不再引用；
+            // 贝拉旧的静态默认图 img_hero_chat_bg_bella_default.png 已不用，撤掉登记
+            ("HeroChatBgImage", "Assets/Res/UI/Spirits/BigPictureNoAtlas/img_club_bg_1.png"),
+            // 海底探秘(挖孔)按裸路径 ResourceMgr.LoadSprite 的图：无 prefab/DK 引用 → 不登记则真机 "bundleName is Null" 显示空白
+            // (Editor LocalAsset 看不出来；2026-09-23 QA 包 BundleManager.GetBundleName 实测 null)。
+            // 成就礼包横幅 UIMonopolyAchievementPkg.DIG_KEYS_BANNER_PATH
+            ("DigKeysPathImage", "Assets/Res/UI/Spirits/ActvDigKeys/img_Activity_digkey_achv_banner.png"),
+            // 存钱罐挖孔皮肤 UIMonopolyPigBanck(Pig/bg、Pig/img、Pig/Hammer)
+            ("DigKeysPathImage", "Assets/Res/UI/Spirits/ActvDigKeys/img_Activity_digkey_piggy_base.png"),
+            ("DigKeysPathImage", "Assets/Res/UI/Spirits/ActvDigKeys/img_Activity_digkey_piggy_pig.png"),
+            ("DigKeysPathImage", "Assets/Res/UI/Spirits/ActvDigKeys/img_Activity_digkey_piggy_hammer.png"),
+            // 特殊地形底图与坑位 UIDigKeys.Terrain.BG_SPECIAL_PATH / PIT_SPECIAL_PATH（bg_normal/pit_normal 已被 prefab 引用，无需登记）
+            ("DigKeysPathImage", "Assets/Res/UI/Spirits/ActvDigKeys/img_Activity_digkey_bg_special.jpg"),
+            ("DigKeysPathImage", "Assets/Res/UI/Spirits/ActvDigKeys/img_Activity_digkey_pit_special.png"),
+            // 猜酒杯复用大富翁成就礼包窗(UIMonopolyAchievementPkg)时运行时替换的横幅与进度徽章
+            // (UIMonopolyAchievementPkg.SwapWineCupArtAsync 按裸路径 LoadSpriteAsync)：无任何 prefab / DK 引用，
+            // 不登记则真机加载失败、界面静默退回大富翁原图，Editor 有 AssetDatabase 兜底看不出来。
+            ("FishingGameAchieveArt", "Assets/Res/UI/Sprite/FishingGame/Refined20261015/FishingHarborX3V4.png"),
+            ("WineCupAchieveArt", "Assets/Res/UI/Spirits/ActvWineCup/SeaAchieveBanner.png"),
+            ("WineCupAchieveArt", "Assets/Res/UI/Spirits/ActvWineCup/SeaAchieveBadge.png"),
+            // 钓鱼大师存钱罐(猪+底座)：主界面入口 UIActivityFishGame.WebLayout.FishingPigSprite 与存钱罐弹窗
+            // UIMonopolyPigBanck.FishingGame.FISHING_PIGGY_SKIN(Pig/bg、Pig/img) 按裸路径 LoadSprite，无 prefab/DK 引用，
+            // 目录下也没有图集 → 不登记则正式包收不进来，入口与弹窗显示不出(Editor 有 AssetDatabase 兜底看不出来)。
+            ("FishingGamePiggyArt", "Assets/Res/UI/Spirits/FishingPiggy20261111/img_fishing_piggy_base.png"),
+            ("FishingGamePiggyArt", "Assets/Res/UI/Spirits/FishingPiggy20261111/img_fishing_piggy_pig.png"),
+            // 钓鱼主界面倍率按钮兜底底图 UIActivityFishGame.BottomBar.MultiplierButtonSprite：倍数不是 1/5/10
+            // 或倍率 DK 图缺失时显示，同样只按裸路径加载。
+            ("FishingGameMultiplierArt", "Assets/Res/UI/Spirits/FishingMultiBtn20261110/img_fishing_multi_btn.png"),
+        };
+
+        private static void CollectPathLoadedAssets(Dictionary<string, List<string>> typedAssets)
+        {
+            foreach (var (typeKey, folder, typeFilter) in PathLoadedAssetFolders)
+            {
+                if (!AssetDatabase.IsValidFolder(folder))
+                {
+                    D.I?.WarnFormat("[CollectPathLoadedAssets] 目录不存在，跳过: {0}", folder);
+                    continue;
+                }
+
+                var paths = AssetDatabase.FindAssets($"t:{typeFilter}", new[] { folder })
+                    .Select(AssetDatabase.GUIDToAssetPath)
+                    .ToList();
+                if (paths.Count == 0)
+                {
+                    continue;
+                }
+
+                if (typedAssets.TryGetValue(typeKey, out var existing))
+                {
+                    existing.AddRange(paths);
+                }
+                else
+                {
+                    typedAssets[typeKey] = paths;
+                }
+            }
+
+            foreach (var (typeKey, assetPath) in PathLoadedAssetFiles)
+            {
+                if (!File.Exists(assetPath))
+                {
+                    D.I?.WarnFormat("[CollectPathLoadedAssets] 资源不存在，跳过: {0}", assetPath);
+                    continue;
+                }
+
+                if (typedAssets.TryGetValue(typeKey, out var existing))
+                {
+                    existing.Add(assetPath);
+                }
+                else
+                {
+                    typedAssets[typeKey] = new List<string> { assetPath };
+                }
+            }
+        }
+
+        public static Dictionary<string, List<string>> CollectUsedDisplayKeyAssets(ICollection<string> skipTypes = null)
+        {
+            var dict = new Dictionary<string, List<string>>();
+            var usedDisplayKeys = DisplayKeyChecker.GetBuildDisplayKeys();
+
+            var typedDisplayKeys = DisplayKeyExtension.GetTypedDisplayKeys();
+            foreach (var (displayKey, data) in typedDisplayKeys)
+            {
+                if (skipTypes?.Contains(data.type) == true)
+                {
+                    D.I?.Log($"Skip type {data.type} path {(displayKey, data)}");
+                    continue;
+                }
+
+                if (!dict.TryGetValue(data.type, out var assets))
+                {
+                    assets = new List<string>();
+                    dict[data.type] = assets;
+                }
+
+                if (usedDisplayKeys.Contains(displayKey))
+                {
+                    assets.Add(data.path.objPath);
+                }
+            }
+
+            // 受 IosImageDisplayKeyMappingSetting 管辖的 displayKey：补 main + iOS 双路径，
+            // 让两套图都进 BuildConfig（之后 CollectUISprites 会自动迁到 sprite collection）。
+            IosImageDisplayKeyBuildUtility.ClearCache();
+            foreach (var (dk, pair) in IosImageDisplayKeyBuildUtility.GetVariantPaths())
+            {
+                if (!usedDisplayKeys.Contains(dk))
+                {
+                    continue;
+                }
+
+                var type = pair.Type ?? DisplayKeyConst.DEFAULT_TYPE;
+                if (skipTypes?.Contains(type) == true)
+                {
+                    continue;
+                }
+
+                if (!dict.TryGetValue(type, out var assets))
+                {
+                    assets = new List<string>();
+                    dict[type] = assets;
+                }
+
+                if (!assets.Contains(pair.MainPath))
+                {
+                    assets.Add(pair.MainPath);
+                }
+
+                if (!assets.Contains(pair.IosPath))
+                {
+                    assets.Add(pair.IosPath);
+                }
+            }
+
+            return dict;
+        }
+
+        public static List<string> CollectUIPrefabs(Dictionary<string, List<string>> typedAssets)
+        {
+            using var _ = HashSetPool<string>.Get(out var assetSet);
+
+            using var __ = ListPool<string>.Get(out var removeTypes);
+            foreach (var (type, assetList) in typedAssets)
+            {
+                for (var i = assetList.Count - 1; i >= 0; i--)
+                {
+                    var asset = assetList[i];
+                    if (asset.EndsWith(".prefab", StringComparison.Ordinal)
+                        && asset.StartsWith(GameConfig.UIPrefabResRoot))
+                    {
+                        assetSet.Add(asset);
+                        assetList.RemoveAt(i);
+                    }
+                }
+
+                if (assetList.Count == 0)
+                {
+                    removeTypes.Add(type);
+                }
+            }
+
+            foreach (var type in removeTypes)
+            {
+                typedAssets.Remove(type);
+            }
+
+            var uiBaseSubTypes = TypeCache.GetTypesDerivedFrom<UIBase>();
+            foreach (var type in uiBaseSubTypes)
+            {
+                // EditMode 测试会继承 UIBase 做最小探针 UI，它们不进包，也没有 UIDescribe
+                if (type.IsAbstract || type.Assembly.GetName().Name.StartsWith("X3.Tests.", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var attr = type.GetCustomAttribute<UIDescribeAttribute>();
+                if (attr == null)
+                {
+                    throw new Exception($"{type.FullName} has not {nameof(UIDescribeAttribute)}");
+                }
+
+                if (string.IsNullOrEmpty(attr.AssetPath))
+                {
+                    throw new Exception($"{type.FullName}'s {nameof(attr.AssetPath)} is empty");
+                }
+
+                if (AssetDatabase.GetMainAssetTypeAtPath(attr.AssetPath) != typeof(GameObject))
+                {
+                    throw new Exception($"{type.FullName}'s {nameof(attr.AssetPath)} is invalid");
+                }
+
+                assetSet.Add(attr.AssetPath);
+            }
+
+            var uiPartSubTypes = TypeCache.GetTypesDerivedFrom<UIPart>();
+            foreach (var type in uiPartSubTypes)
+            {
+                if (type.IsAbstract)
+                {
+                    continue;
+                }
+
+                var attr = type.GetCustomAttribute<UINodeDescribeAttribute>();
+                if (attr == null || string.IsNullOrEmpty(attr.Path))
+                {
+                    continue;
+                }
+
+                var guid = AssetDatabase.AssetPathToGUID(attr.Path, AssetPathToGUIDOptions.OnlyExistingAssets);
+                if (string.IsNullOrEmpty(guid))
+                {
+                    continue;
+                }
+
+                if (AssetDatabase.GetMainAssetTypeAtPath(attr.Path) != typeof(GameObject))
+                {
+                    throw new Exception($"{type.FullName}'s {nameof(attr.Path)} is invalid");
+                }
+
+                assetSet.Add(attr.Path);
+                GetPrefabVariants(attr.Path, assetSet);
+            }
+
+            var uiWidgetSubTypes = TypeCache.GetTypesDerivedFrom<UIWidget>();
+            foreach (var type in uiWidgetSubTypes)
+            {
+                if (type.IsAbstract)
+                {
+                    continue;
+                }
+
+                var attr = type.GetCustomAttribute<UINodeDescribeAttribute>();
+                if (attr == null || string.IsNullOrEmpty(attr.Path))
+                {
+                    continue;
+                }
+
+                var guid = AssetDatabase.AssetPathToGUID(attr.Path, AssetPathToGUIDOptions.OnlyExistingAssets);
+                if (string.IsNullOrEmpty(guid))
+                {
+                    continue;
+                }
+
+                if (AssetDatabase.GetMainAssetTypeAtPath(attr.Path) != typeof(GameObject))
+                {
+                    throw new Exception($"{type.FullName}'s {nameof(attr.Path)} is invalid");
+                }
+
+                assetSet.Add(attr.Path);
+                GetPrefabVariants(attr.Path, assetSet);
+            }
+
+            // 通过 ResourceMgr.LoadGameObjectAsync 硬编码路径加载的非 UIBase/UIPart/UIWidget prefab
+            assetSet.Add("Assets/Res/UI/Prefab/Quarantine/UIQuarantineGameCard.prefab");
+            assetSet.Add("Assets/Res/UI/Prefab/Quarantine/UIQuarantineGameGuide.prefab");
+            assetSet.Add("Assets/Res/UI/Prefab/Quarantine/UIQuarantineScannerGun.prefab");
+            assetSet.Add("Assets/Res/UI/Prefab/Quarantine/UIQuarantineTemperatureGun.prefab");
+
+            var assets = new List<string>(assetSet);
+            assets.Sort();
+            return assets;
+        }
+
+        public static void GetPrefabVariants(string assetPath, ICollection<string> variantAssetPaths)
+        {
+            var references = ReferenceFinder.GetAssetReferences(assetPath);
+            foreach (var reference in references)
+            {
+                if (AssetDatabase.GetMainAssetTypeAtPath(reference) != typeof(GameObject))
+                {
+                    continue;
+                }
+
+                var asset = AssetDatabase.LoadAssetAtPath<GameObject>(reference);
+                var type = PrefabUtility.GetPrefabAssetType(asset);
+                if (type != PrefabAssetType.Variant)
+                {
+                    continue;
+                }
+
+                var source = PrefabUtility.GetCorrespondingObjectFromSource(asset);
+                var sourcePath = AssetDatabase.GetAssetPath(source);
+                if (sourcePath == assetPath)
+                {
+                    variantAssetPaths.Add(reference);
+                }
+            }
+        }
+
+        // 网页版桌面档构建期补到 4 的倍数的 Sprite（client/Tools/WebGL/pad_textures_div4.py）：meta 临时改成 Multiple（只有一个 Sprite，
+        // fileID 仍是 21300000），按清单继续当 Single 单图打包，Bundle 划分不变。清单只在构建期间存在，路径与 pad_textures_div4.PADDED_LIST 成对维护。
+        private const string WebGLPaddedSpriteList = "Library/x3_webgl_padded_sprites.txt";
+
+        private static HashSet<string> LoadWebGLPaddedSprites()
+        {
+            var listPath = Path.Combine(Path.GetDirectoryName(Application.dataPath), WebGLPaddedSpriteList);
+            return File.Exists(listPath)
+                ? new HashSet<string>(File.ReadAllLines(listPath).Where(line => line.Length > 0))
+                : new HashSet<string>();
+        }
+
+        public static List<string> CollectUISprites(Dictionary<string, List<string>> typedAssets)
+        {
+            var path = GameConfig.UIResRoot.TrimEnd('/');
+            var paddedSprites = LoadWebGLPaddedSprites();
+            var spriteAtlasGuids = AssetDatabase.FindAssets($"t:{nameof(SpriteAtlas)}", new[] { path });
+            var spriteAtlasFolders = new HashSet<string>();
+            foreach (var guid in spriteAtlasGuids)
+            {
+                var assetPath = AssetDatabase.GUIDToAssetPath(guid);
+                var directory = GetDirectoryName(assetPath);
+                spriteAtlasFolders.Add(directory);
+            }
+
+            var inUse = new HashSet<string>();
+            foreach (var (_, assets) in typedAssets)
+            {
+                foreach (var asset in assets)
+                {
+                    using var _ = ListPool<string>.Get(out var deps);
+                    ReferenceFinder.GetDependencies(asset, deps);
+                    inUse.Add(asset);
+                    inUse.UnionWith(deps);
+                }
+            }
+
+            var textureGuids = AssetDatabase.FindAssets($"t:{nameof(Texture2D)}", new[] { path });
+            var spriteAssetPaths = new List<string>();
+            foreach (var guid in textureGuids)
+            {
+                var assetPath = AssetDatabase.GUIDToAssetPath(guid);
+                var directory = GetDirectoryName(assetPath);
+                if (spriteAtlasFolders.Contains(directory))
+                {
+                    continue; // 跳过已包含在SpriteAtlas中的纹理
+                }
+
+                if (!inUse.Contains(assetPath))
+                {
+                    continue; // 跳过未被使用的纹理
+                }
+
+                var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                if (!importer || importer.textureType != TextureImporterType.Sprite
+                    || importer.spriteImportMode != SpriteImportMode.Single && !paddedSprites.Contains(assetPath))
+                {
+                    continue;
+                }
+
+                spriteAssetPaths.Add(assetPath);
+            }
+
+            using var __ = ListPool<string>.Get(out var removeTypes);
+            foreach (var (type, assetList) in typedAssets)
+            {
+                for (var i = assetList.Count - 1; i >= 0; i--)
+                {
+                    var asset = assetList[i];
+                    if (asset.StartsWith(GameConfig.UIResRoot) && spriteAssetPaths.Contains(asset))
+                    {
+                        assetList.RemoveAt(i);
+                    }
+                }
+
+                if (assetList.Count == 0)
+                {
+                    removeTypes.Add(type);
+                }
+            }
+
+            foreach (var type in removeTypes)
+            {
+                typedAssets.Remove(type);
+            }
+
+            return spriteAssetPaths;
+        }
+
+        public static List<string> CollectWaterSystem()
+        {
+            var assets = new List<string>();
+            var folders = new[]
+            {
+                $"{KWS.FFT_GPU.recordPath}/{KWS.FFT_GPU.LodPrefix.LOD2}_{KWS.FFT_GPU.TextureType.Displacement}",
+                $"{KWS.FFT_GPU.recordPath}/{KWS.FFT_GPU.LodPrefix.LOD2}_{KWS.FFT_GPU.TextureType.NormalFoam}", KWS.WaterSystem.HEIGHT_CONFIG_PATH,
+                KWS.KWS_ShaderConstants.ShaderNames.ShaderRootPath,
+            };
+            var guids = AssetDatabase.FindAssets("t:Object", folders);
+            foreach (var guid in guids)
+            {
+                var assetPath = AssetDatabase.GUIDToAssetPath(guid);
+                if (AssetDatabase.IsValidFolder(assetPath))
+                {
+                    continue;
+                }
+
+                if (!assets.Contains(assetPath))
+                {
+                    assets.Add(assetPath);
+                }
+            }
+
+            return assets;
+        }
+
+        public static List<string> CollectUnityScenes()
+        {
+            var assets = new List<string>();
+            foreach (var scene in EditorBuildSettings.scenes)
+            {
+                if (scene.enabled)
+                {
+                    continue;
+                }
+
+                assets.Add(scene.path);
+            }
+
+            return assets;
+        }
+
+        public static Dictionary<string, List<string>> GroupFilesBySource(IEnumerable<string> files, Context context)
+        {
+            var dict = new Dictionary<string, List<string>>();
+            foreach (var file in files)
+            {
+                var directory = GetDirectoryName(file);
+                var source = context.MarkedFolder.Find(directory).Source;
+                if (!dict.TryGetValue(source, out var list))
+                {
+                    list = new List<string>();
+                    dict[source] = list;
+                }
+
+                list.Add(file);
+            }
+
+            return dict;
+        }
+
+        public static Dictionary<string, List<T>> GroupAssetsByFolder<T>(IEnumerable<T> assets, Converter<T, string> pathConverter)
+        {
+            var dict = new Dictionary<string, List<T>>();
+            foreach (var asset in assets)
+            {
+                var path = pathConverter(asset);
+                var directory = GetDirectoryName(path);
+                if (!dict.TryGetValue(directory, out var list))
+                {
+                    list = new List<T>();
+                    dict[directory] = list;
+                }
+
+                list.Add(asset);
+            }
+
+            return dict;
+        }
+
+        public static Dictionary<string, List<string>> GroupFilesByExtension(IEnumerable<string> files)
+        {
+            var dict = new Dictionary<string, List<string>>();
+            foreach (var file in files)
+            {
+                var ext = Path.GetExtension(file);
+                if (!dict.TryGetValue(ext, out var list))
+                {
+                    list = new List<string>();
+                    dict[ext] = list;
+                }
+
+                list.Add(file);
+            }
+
+            return dict;
+        }
+
+        public static List<string> GetFilesWithExtensions(IEnumerable<string> files, ICollection<string> extensions)
+        {
+            var result = new List<string>();
+            foreach (var file in files)
+            {
+                var ext = Path.GetExtension(file);
+                if (extensions.Contains(ext))
+                {
+                    result.Add(file);
+                }
+            }
+
+            return result;
+        }
+
+        public static List<string> GetFilesExcludeExtensions(IEnumerable<string> files, ICollection<string> extensions)
+        {
+            var result = new List<string>();
+            foreach (var file in files)
+            {
+                var ext = Path.GetExtension(file);
+                if (!extensions.Contains(ext))
+                {
+                    result.Add(file);
+                }
+            }
+
+            return result;
+        }
+
+        public static string GetDirectoryName(string path)
+        {
+            return Path.GetDirectoryName(path)?.Replace('\\', '/');
+        }
+
+        public static List<string> FindAssetsWithoutFolder(string searchInFolder, Func<string, bool> predicate = null)
+        {
+            return FindAssetsWithoutFolder(new[] { searchInFolder }, predicate);
+        }
+
+        public static List<string> FindAssetsWithoutFolder(string[] searchInFolders, Func<string, bool> predicate = null)
+        {
+            for (var i = 0; i < searchInFolders.Length; i++)
+            {
+                var folderPath = searchInFolders[i];
+                searchInFolders[i] = folderPath.Replace('\\', '/').TrimEnd('/');
+            }
+
+            var results = AssetDatabase.FindAssets("*", searchInFolders)
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(f =>
+                {
+                    if (AssetDatabase.IsValidFolder(f))
+                    {
+                        return false;
+                    }
+
+                    return predicate?.Invoke(f) ?? true;
+                }).ToList();
+
+            return results;
+        }
+
+        public static List<string> GetSelfAndDependencies(IReadOnlyCollection<string> files, bool excludeResources = true)
+        {
+            var assetPaths = new HashSet<string>();
+            assetPaths.UnionWith(files);
+            foreach (var file in files)
+            {
+                using var _ = ListPool<string>.Get(out var deps);
+                ReferenceFinder.GetDependencies(file, deps);
+                foreach (var dep in deps)
+                {
+                    if (IsCanBundleAsset(dep, excludeResources))
+                    {
+                        assetPaths.Add(dep);
+                    }
+                }
+            }
+
+            var list = assetPaths.ToList();
+            list.Sort();
+            return list;
+        }
+
+        public static List<string> GetDifferenceSourcesDependencies(Dictionary<string, List<string>> sourceFiles, bool excludeResources = true)
+        {
+            var installFiles = new HashSet<string>();
+            var autoLoadFiles = new HashSet<string>();
+
+            foreach (var (sn, sfs) in sourceFiles)
+            {
+                var source = BundleBuildSettings.Instance.GetBundleSource(sn);
+                if (source.installBundles)
+                {
+                    installFiles.UnionWith(sfs);
+                }
+                else
+                {
+                    autoLoadFiles.UnionWith(sfs);
+                }
+            }
+
+            if (installFiles.Count == 0 || autoLoadFiles.Count == 0)
+            {
+                return new List<string>();
+            }
+
+            var installDeps = new HashSet<string>();
+            foreach (var file in installFiles)
+            {
+                using var _ = ListPool<string>.Get(out var deps);
+                ReferenceFinder.GetDependencies(file, deps);
+                installDeps.UnionWith(deps);
+            }
+
+            var autoLoadDeps = new HashSet<string>();
+            foreach (var file in autoLoadFiles)
+            {
+                using var _ = ListPool<string>.Get(out var deps);
+                ReferenceFinder.GetDependencies(file, deps);
+                autoLoadDeps.UnionWith(deps);
+            }
+
+            var files = new List<string>();
+
+            foreach (var file in installDeps)
+            {
+                if (autoLoadDeps.Contains(file) && IsCanBundleAsset(file, excludeResources))
+                {
+                    files.Add(file);
+                }
+            }
+
+            files.Sort(StringComparer.Ordinal);
+
+            return files;
+        }
+
+        public static List<string> GetCommonDependencies(IEnumerable<List<string>> filesCollection, bool excludeResources = true)
+        {
+            var depSets = new List<HashSet<string>>();
+            foreach (var files in filesCollection)
+            {
+                var depSet = new HashSet<string>();
+                foreach (var file in files)
+                {
+                    using var _ = ListPool<string>.Get(out var deps);
+                    ReferenceFinder.GetDependencies(file, deps);
+                    depSet.UnionWith(deps);
+                }
+
+                depSets.Add(depSet);
+            }
+
+            var commonDeps = new HashSet<string>();
+            for (var i = 0; i < depSets.Count - 1; i++)
+            {
+                var iSet = depSets[i];
+                for (var j = i + 1; j < depSets.Count; j++)
+                {
+                    var jSet = depSets[j];
+                    foreach (var iFile in iSet)
+                    {
+                        if (jSet.Contains(iFile))
+                        {
+                            commonDeps.Add(iFile);
+                        }
+                    }
+                }
+            }
+
+            var result = commonDeps.Where(f => IsCanBundleAsset(f, excludeResources)).ToList();
+            result.Sort(StringComparer.Ordinal);
+            return result;
+        }
+
+        public static Dictionary<string, List<T>> GroupBySameTopFolder<T>(IReadOnlyList<T> assets, Converter<T, string> pathConverter)
+        {
+            using var _ = HashSetPool<string>.Get(out var folderSet);
+            foreach (var asset in assets)
+            {
+                var path = pathConverter(asset);
+                var folder = GetDirectoryName(path);
+                if (folder[^1] != '/')
+                {
+                    folder += '/';
+                }
+
+                folderSet.Add(folder);
+            }
+
+            using var __ = ListPool<string>.Get(out var sortedFolders);
+            sortedFolders.AddRange(folderSet);
+            sortedFolders.Sort();
+
+            for (var i = 1; i < sortedFolders.Count;)
+            {
+                var prev = sortedFolders[i - 1];
+                var current = sortedFolders[i];
+
+                if (current.StartsWith(prev, StringComparison.Ordinal))
+                {
+                    sortedFolders.RemoveAt(i);
+                }
+                else
+                {
+                    i++;
+                }
+            }
+
+            var dict = new Dictionary<string, List<T>>();
+            foreach (var asset in assets)
+            {
+                var path = pathConverter(asset);
+                var index = sortedFolders.FindIndex(f => path.StartsWith(f, StringComparison.Ordinal));
+                var subFolder = sortedFolders[index];
+                if (!dict.TryGetValue(subFolder, out var list))
+                {
+                    list = new List<T>();
+                    dict[subFolder] = list;
+                }
+
+                list.Add(asset);
+            }
+
+            return dict;
+        }
+
+        public static Dictionary<string, List<T>> GroupByTopSubFolder<T>(string rootFolder, IReadOnlyList<T> elements, Func<T, string> getPath)
+        {
+            if (rootFolder[^1] != '/')
+            {
+                rootFolder += '/';
+            }
+
+            using var _ = HashSetPool<string>.Get(out var folderSet);
+            foreach (var element in elements)
+            {
+                var path = getPath(element);
+                var suffix = path[rootFolder.Length..];
+                string subFolder;
+                var index = suffix.IndexOf('/');
+                if (index >= 0)
+                {
+                    var subFoldName = suffix[..index];
+                    subFolder = rootFolder + subFoldName + '/';
+                }
+                else
+                {
+                    subFolder = rootFolder;
+                }
+
+                folderSet.Add(subFolder);
+            }
+
+            using var __ = ListPool<string>.Get(out var sortedFolders);
+            sortedFolders.AddRange(folderSet);
+            sortedFolders.Sort();
+
+            var dict = new Dictionary<string, List<T>>();
+            foreach (var element in elements)
+            {
+                var path = getPath(element);
+                var index = sortedFolders.FindIndex(f => path.StartsWith(f, StringComparison.Ordinal));
+                var subFolder = sortedFolders[index];
+                if (!dict.TryGetValue(subFolder, out var list))
+                {
+                    list = new List<T>();
+                    dict[subFolder] = list;
+                }
+
+                list.Add(element);
+            }
+
+            return dict;
+        }
+
+        public static string GetFilter(IEnumerable<string> files)
+        {
+            var extensions = new HashSet<string>();
+            foreach (var file in files)
+            {
+                var ext = Path.GetExtension(file);
+                extensions.Add(ext);
+            }
+
+            if (extensions.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var list = extensions.ToList();
+            list.Sort();
+            using var _ = StringBuilderCache.Acquire(out var sb);
+            for (int i = 0, max = list.Count - 1; i <= max; i++)
+            {
+                sb.Append(i == max ? $"*{list[i]}" : $"*{list[i]};");
+            }
+
+            var filter = sb.ToString();
+            return filter;
+        }
+
+        public static bool EnsureAssetsSubFolder(string folderPath)
+        {
+            if (string.IsNullOrEmpty(folderPath))
+            {
+                D.I?.Error($"invalid folder path {folderPath}");
+                return false;
+            }
+
+            folderPath = folderPath.Replace('\\', '/');
+            if (!folderPath.StartsWith("Assets/", StringComparison.Ordinal))
+            {
+                D.I?.Error($"invalid folder path {folderPath}");
+                return false;
+            }
+
+            Create(folderPath);
+            return true;
+
+            static void Create(string path)
+            {
+                if (AssetDatabase.IsValidFolder(path))
+                {
+                    return;
+                }
+
+                var parentFolder = path[..path.LastIndexOf('/')];
+                if (!AssetDatabase.IsValidFolder(parentFolder))
+                {
+                    Create(parentFolder);
+                }
+
+                var folderName = path[(path.LastIndexOf('/') + 1)..];
+                AssetDatabase.CreateFolder(parentFolder, folderName);
+                AssetDatabase.Refresh();
+            }
+        }
+
+        public static void DeleteEmptyFolders(string folderPath)
+        {
+            if (string.IsNullOrEmpty(folderPath) || !AssetDatabase.IsValidFolder(folderPath))
+            {
+                D.I?.Error($"invalid folder path: {folderPath}");
+                return;
+            }
+
+            Delete(folderPath);
+
+            static void Delete(string path)
+            {
+                var subFolders = AssetDatabase.GetSubFolders(path);
+                if (subFolders.Length > 0)
+                {
+                    foreach (var subFolder in subFolders)
+                    {
+                        Delete(subFolder);
+                    }
+                }
+
+                var assets = AssetDatabase.FindAssets("t:object", new[] { path });
+                if (assets.Length == 0)
+                {
+                    AssetDatabase.DeleteAsset(path);
+                    D.I?.Debug($"delete empty folder: {path}");
+                }
+            }
+
+            AssetDatabase.Refresh();
+        }
+
+        public static string JoinFolderName(char separator, string path, int takeStartCount)
+        {
+            path = path.Replace('\\', '/').Trim();
+
+            var names = path.Split('/');
+            using var _ = StringBuilderCache.Acquire(out var sb);
+            foreach (var name in names)
+            {
+                if (string.IsNullOrEmpty(name))
+                {
+                    continue;
+                }
+
+                if (sb.Length > 0)
+                {
+                    sb.Append(separator);
+                }
+
+                sb.Append(name.Length <= takeStartCount ? name : name[..takeStartCount]);
+            }
+
+            return sb.ToString();
+        }
+
+        public static bool IsCanBundleAsset(string assetPath, bool excludeResources)
+        {
+            if (assetPath.EndsWith(".cs", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (assetPath.Contains("/Editor/", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (excludeResources && assetPath.Contains("/Resources/", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        public static int CompareSource(string sourceA, string sourceB)
+        {
+            if (sourceA == sourceB)
+            {
+                return 0;
+            }
+
+            var a = BundleBuildSettings.Instance.GetBundleSource(sourceA);
+            var b = BundleBuildSettings.Instance.GetBundleSource(sourceB);
+
+            if (a.installBundles && !b.installBundles)
+            {
+                return -1;
+            }
+
+            if (!a.installBundles && b.installBundles)
+            {
+                return 1;
+            }
+
+            return string.Compare(sourceA, sourceB, StringComparison.Ordinal);
+        }
+
+        public static void CleanPatchFiles(string svnPath, int cutoffDays)
+        {
+            List<(string strVersion, string buildNumber)> saveEntries = new();
+            List<string> cleanVersions = new();
+
+            var cutoffDate = DateTime.Now.AddDays(-cutoffDays);
+            var buildInfos = BsDiffPatchUtils.ParseBuildInfo(Path.Combine(svnPath, "build_info.txt"));
+            foreach (var (strVersion, date, _, _) in buildInfos)
+            {
+                // 校验 build_info.txt 每行的 version 形状:畸形一行 → 整轮 abort,避免把畸形行的 bundle 当孤儿删。
+                if (!System.Version.TryParse(strVersion, out _))
+                {
+                    throw new Exception($"Refusing to clean {svnPath}: malformed version '{strVersion}' in build_info.txt");
+                }
+
+                if (date < cutoffDate)
+                {
+                    cleanVersions.Add(strVersion);
+                    continue;
+                }
+
+                saveEntries.Add((strVersion, strVersion[(strVersion.LastIndexOf('.') + 1)..]));
+            }
+
+            // 保底:全过期或 build_info.txt 空 → 空白名单会 File.Delete 全部 bundle,拒绝往下走。
+            if (saveEntries.Count == 0)
+            {
+                throw new Exception($"Refusing to clean {svnPath}: no builds newer than cutoff (cutoffDays={cutoffDays}, total_build_infos={buildInfos.Count}). build_info.txt missing or cutoffDays too small.");
+            }
+
+            D.I?.InfoFormat("clean patch files svn_path: {0}, cutoff_days: {1}, cutoff_date: {2:yyyy-MM-dd HH:mm:ss}\nsave_versions:{{\n\t{3}\n}}\nclean_versions:{{\n\t{4}\n}}",
+                svnPath, cutoffDays, cutoffDate,
+                string.Join("\n\t", saveEntries.Select(e => e.strVersion)), string.Join("\n\t", cleanVersions));
+
+            var sources = BundleBuildSettings.Instance.bundleSources.Select(bs => bs.name.ToLowerInvariant()).ToList();
+            var manifestFiles = new HashSet<string>();
+            var bundles = new HashSet<string>();
+            var diffManifestFiles = new HashSet<string>();
+            foreach (var (_, buildNumber) in saveEntries)
+            {
+                foreach (var source in sources)
+                {
+                    var manifestFilePath = Path.Combine(svnPath, "manifest", source, buildNumber);
+                    if (File.Exists(manifestFilePath) && BundleDatas.Deserialize(manifestFilePath) is { } bd)
+                    {
+                        manifestFiles.Add(manifestFilePath.Replace('\\', '/'));
+                        foreach (var pair in bd.Datas)
+                        {
+                            bundles.Add(pair.Value.bundleHash);
+                        }
+                    }
+                }
+
+                var diffManifestFilePath = Path.Combine(svnPath, "diff", "manifest", buildNumber);
+                if (File.Exists(diffManifestFilePath))
+                {
+                    diffManifestFiles.Add(diffManifestFilePath.Replace('\\', '/'));
+                }
+            }
+
+            var allBundleFiles = Directory.GetFiles(Path.Combine(svnPath, "content"), "*", SearchOption.AllDirectories);
+            foreach (var bundleFile in allBundleFiles)
+            {
+                var hash = Path.GetFileNameWithoutExtension(bundleFile);
+                if (!bundles.Contains(hash))
+                {
+                    File.Delete(bundleFile);
+                }
+            }
+
+            var allManifestFiles = Directory.GetFiles(Path.Combine(svnPath, "manifest"), "*", SearchOption.AllDirectories);
+            foreach (var manifestFile in allManifestFiles)
+            {
+                var unixPath = manifestFile.Replace('\\', '/');
+                if (!manifestFiles.Contains(unixPath))
+                {
+                    File.Delete(manifestFile);
+                }
+            }
+
+            var allDiffManifestFiles = Directory.GetFiles(Path.Combine(svnPath, "diff", "manifest"), "*", SearchOption.AllDirectories);
+            foreach (var diffManifestFile in allDiffManifestFiles)
+            {
+                var unixPath = diffManifestFile.Replace('\\', '/');
+                if (!diffManifestFiles.Contains(unixPath))
+                {
+                    File.Delete(diffManifestFile);
+                }
+            }
+
+            var diffContentPath = Path.Combine(svnPath, "diff", "content");
+            var allDiffBundles = Directory.GetFiles(diffContentPath, "*", SearchOption.AllDirectories);
+            foreach (var diffBundle in allDiffBundles)
+            {
+                var name = Path.GetFileNameWithoutExtension(diffBundle);
+                var hashes = name.Split('_');
+                if (hashes.Length != 2)
+                {
+                    File.Delete(diffBundle);
+                    continue;
+                }
+
+                if (!bundles.Contains(hashes[0]) || !bundles.Contains(hashes[1]))
+                {
+                    File.Delete(diffBundle);
+                }
+            }
+        }
+
+    }
+}

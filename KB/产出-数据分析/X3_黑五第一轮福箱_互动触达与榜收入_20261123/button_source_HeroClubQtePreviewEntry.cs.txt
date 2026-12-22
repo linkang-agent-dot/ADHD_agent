@@ -1,0 +1,199 @@
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using TFW;
+using TFW.Localization;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace UI
+{
+    /// <summary>
+    /// 活动界面上的「互动预览」入口（福箱 11-12 首做，星璃老虎机 11-12 复用）：这期至尊皮配了俱乐部「亲昵」层 QTE 时间轴时，
+    /// 在宣传 CG（▶）按钮旁露出「互动预览」，点开 <see cref="HeroClubQtePreviewPopup"/> 小窗演示，
+    /// 播到时间轴 <c>preview.stopAtQte</c> 就停住、提示「后续内容需解锁获取」。
+    /// <para>
+    /// <b>不改 prefab</b>：按钮运行时复制宿主的宣传 CG 按钮（同款金圈），圈内换成俱乐部「亲昵」层按钮的双心图标，
+    /// 下方加一行标签（样式复制宿主「至尊套装」入口下方那行字）。没配时间轴的皮肤 / 宿主没有宣传 CG 按钮节点时整块不出现；
+    /// iOS 审核服不出（与俱乐部同口径，小窗会播至尊皮互动视频）。
+    /// </para>
+    /// <para>宿主只管三件事：刷新时调 <see cref="Refresh"/>（传 CG 按钮、皮肤、相对位置）、界面隐藏时调 <see cref="Close"/>。</para>
+    /// </summary>
+    public sealed class HeroClubQtePreviewEntry
+    {
+        private const string BtnName = "BtnInteractPreview";
+        private const string IconPath = "Assets/Res/UI/Spirits/Club/img_club_interact_intimate.png";
+        private const string TextKey = "TXT_HeroClubQte_Preview_Btn";
+
+        /// <summary>圈内图标边长（宣传 CG 的播放图标是 130，双心图标留一点边）。</summary>
+        private const float IconSize = 104f;
+
+        /// <summary>标签中心在按钮中心下方多少、标签框尺寸（与「预览」入口标签同一行距感）。</summary>
+        private const float LabelY = -92f;
+        private static readonly Vector2 LabelSize = new Vector2(180f, 44f);
+        private const int LabelFont = 30;
+        private const int LabelFontMin = 22;
+
+        private readonly GameObject mOwner;
+        private readonly string mTextTemplatePath;
+        private readonly string mGoTextKey;
+        private readonly string mLogTag;
+
+        private GameObject mButton;
+        private GameObject mPromoCG;
+        private HeroClubQtePreviewPopup mPopup;
+        private int mSkinCfgID;
+
+        /// <param name="owner">宿主界面根节点：标签模板从这里找、小窗挂在它下面、图标资源绑它的生命周期。</param>
+        /// <param name="textTemplatePath">标签 / 小窗文字样式源（相对 owner 的路径，一般是「至尊套装」入口下方那行字）。</param>
+        /// <param name="goTextKey">小窗停点后那颗按钮的文案；null = 小窗默认「去开福箱」。</param>
+        /// <param name="logTag">日志前缀（宿主类名）。</param>
+        public HeroClubQtePreviewEntry(GameObject owner, string textTemplatePath, string goTextKey, string logTag)
+        {
+            mOwner = owner;
+            mTextTemplatePath = textTemplatePath;
+            mGoTextKey = goTextKey;
+            mLogTag = logTag;
+        }
+
+        /// <summary>
+        /// 按这期至尊皮刷新入口。宣传 CG 按钮显示时放在它 <paramref name="offsetFromPromoCG"/> 处，不显示时顶替它的位置。
+        /// </summary>
+        /// <param name="promoCG">宿主的宣传 CG 按钮（复制源 + 定位基准）；null 时整块不出现。</param>
+        /// <returns>入口是否显示。</returns>
+        public bool Refresh(GameObject promoCG, int skinCfgID, Vector2 offsetFromPromoCG)
+        {
+            mSkinCfgID = skinCfgID;
+            var show = !UIHelper.IsIosAuditServer
+                       && skinCfgID > 0 && HeroClubQtePreviewPopup.HasPreview(skinCfgID);
+
+            if (show)
+            {
+                EnsureButton(promoCG);
+            }
+
+            if (mButton == null)
+            {
+                return false;
+            }
+
+            mButton.SetActive(show);
+
+            if (show)
+            {
+                Layout(offsetFromPromoCG);
+            }
+
+            return show;
+        }
+
+        /// <summary>关掉在开的预览小窗（宿主界面隐藏时调）。可重复调用。</summary>
+        public void Close()
+        {
+            mPopup?.Close();
+            mPopup = null;
+        }
+
+        /// <summary>第一次需要时复制宣传 CG 按钮；它不存在（老 prefab）就不建。</summary>
+        private void EnsureButton(GameObject promoCG)
+        {
+            if (mButton != null || promoCG == null)
+            {
+                return;
+            }
+
+            mPromoCG = promoCG;
+            var go = Object.Instantiate(promoCG, promoCG.transform.parent, false);
+            go.name = BtnName;
+
+            // 复制来的点击是宣传 CG 的：清掉同类型监听再挂自己的
+            UIHelper.AddListener(TFW.EventTriggerType.Click, go, OnClick, true);
+
+            if (go.transform.Find("Icon")?.GetComponent<Image>() is { } icon)
+            {
+                icon.rectTransform.sizeDelta = new Vector2(IconSize, IconSize);
+                icon.preserveAspect = true;
+                LoadIconAsync(icon).Forget();
+            }
+
+            AddLabel(go.transform);
+            mButton = go;
+        }
+
+        /// <summary>换上双心图标；图到位前先藏起复制来的播放三角，免得闪一下。</summary>
+        private async UniTaskVoid LoadIconAsync(Image icon)
+        {
+            icon.enabled = false;
+            var sprite = await ResourceMgr.LoadSpriteAsync(icon, IconPath, CancellationToken.None);
+
+            if (icon == null)
+            {
+                return;
+            }
+
+            if (sprite == null || sprite == ResourceMgr.DefaultSprite)
+            {
+                D.I?.Warn($"[{mLogTag}] interact preview icon missing: {IconPath}");
+                return;
+            }
+
+            ResourceMgr.BindAsset(mOwner, IconPath);
+            icon.sprite = sprite;
+            icon.enabled = true;
+        }
+
+        private TFWText FindTextTemplate()
+        {
+            var template = UIHelper.GetChild(mOwner, mTextTemplatePath);
+            return template != null ? template.GetComponent<TFWText>() : null;
+        }
+
+        private void AddLabel(Transform button)
+        {
+            var templateText = FindTextTemplate();
+
+            if (templateText == null)
+            {
+                return;
+            }
+
+            var label = Object.Instantiate(templateText, button, false);
+            label.name = "Text";
+            label.gameObject.SetActive(true);
+            label.raycastTarget = false;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+
+            var rect = label.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = LabelSize;
+            rect.anchoredPosition = new Vector2(0f, LabelY);
+
+            label.text = LocalizationMgr.Get(TextKey);
+            UIHelper.FitTextSingleLine(label, LabelFont, LabelFontMin);
+        }
+
+        /// <summary>宣传 CG 按钮在就排在它旁边（offset），不在就顶替它的位置。</summary>
+        private void Layout(Vector2 offsetFromPromoCG)
+        {
+            if (!(mButton.transform is RectTransform rect) || mPromoCG == null || !(mPromoCG.transform is RectTransform cg))
+            {
+                return;
+            }
+
+            var offset = mPromoCG.activeSelf ? offsetFromPromoCG : Vector2.zero;
+            rect.anchoredPosition = cg.anchoredPosition + offset;
+        }
+
+        private void OnClick(GameObject go, PointerEventData data)
+        {
+            Close();
+
+            // 停点后那颗按钮 = 关窗回到宿主：宿主界面本身就是抽 / 开的地方，不需要额外跳转
+            mPopup = HeroClubQtePreviewPopup.Open(mOwner.transform, mSkinCfgID, FindTextTemplate(), null, mGoTextKey);
+        }
+    }
+}

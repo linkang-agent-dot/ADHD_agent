@@ -1,0 +1,71 @@
+[
+  {
+    "id": 233116,
+    "iid": 4402,
+    "project_id": 2859,
+    "title": "保留缺菜求助在途状态的热更字段兼容 → qa",
+    "description": "**已被纠正，请勿发布此 HashSet 候选。** 本候选未覆盖已发布 Dictionary 字段的热更复制，已由 [qa !4409](https://git.tap4fun.com/x3/x3-project/-/merge_requests/4409) 保持原 Dictionary 字段契约并补齐对应回归；实际运行版本仍需发布前核实。\n\n热更按名称和类型复制实例字段。将 `PendingMealOrderHelp` 从 HashSet 改成 Dictionary 会被 `ReloadContext.CopyFields` 跳过，旧在途请求因此不再被新实例计入预占。本补丁保留旧字段的名称及 `HashSet<int>` 类型。\n\n新请求另用 `PendingMealOrderHelpAmounts` 保存精确份数，在 RPC await 前登记；Defer 同时移除两份状态。创建校验只遍历旧集合：没有份数记录的旧请求按 `MealOrderHelpPolicy.MaxHelpers`（3）保守预占。旧回调即使只移除集合，也能释放占用；新请求成功后仍由现有持久化卡片接续预留。\n\n只修改 `UnionMeta.Help.cs` 与独立测试；不修改客户端、协议、主程序集或存档字段。每日实际发菜 6 份硬上限继续由已有 TryGrant 守住，本次修复的是热更字段兼容及在途卡片容量。框架 OnPreReload 还有 RPC 取消逻辑，本测试不把字段复制缺陷等同于已复现完整线上时序。\n\n验证：直接链接产品 `ReloadContext`、`ReflectionUtility`、`TypeEx` 和业务处理器，新增 11 项热更回归（旧私有 readonly 集合复制、同单拦截、保守预占、旧回调释放、真实业务 RPC 挂起后复制及成功/失败/异常/取消清理、精确份数保留），合计三线各 41/41；同套测试跑修复前处理器失败 10 项、通过 31 项。三线 GameServer.Hotfix `-t:Compile` 均通过。网络、数据容器和日志/特性缓存依赖为替身，未进行在线热重载或实机验收。\n\n发布条件：用户无法确认 Dictionary 中间版是否已部署，部署接口查询返回 403，因此按可能已部署处理。发布前须确认线上程序集及 PendingMealOrderHelp 字段类型；原 HashSet 版采用本次兼容路径。若是 Dictionary 中间版，必须在阻止新增请求并确认在途请求排空后切换，不能确认则维护重启；禁止直接带在途请求热更。即便排空，跨类型 CopyFields 仍会记录 type changed，不将该路径宣称为无告警热更。兼容回归覆盖原 HashSet → 最终版及最终版 → 最终版；未执行部署。\n\n前序 !4393 / !4395 / !4394 已由外部合并，本次从最新 qa 基线 `2c39524b821462c44c4ef1614b2aa205ecc9a1d6` 新建补充 Draft。提交 `4eae54d23960b011716fee2f34bf0838b93ab053`。证据 `analyses/2026-10-24-meal-order-help/reload-reservation-fix-20261026/`。不自动合并、不部署。",
+    "state": "merged",
+    "created_at": "2026-10-26T20:54:26.768+08:00",
+    "updated_at": "2026-10-26T21:09:26.317+08:00",
+    "merged_by": {
+      "id": 71,
+      "name": "Yuanchao Yao",
+      "username": "yaoyuanchao",
+      "state": "active",
+      "avatar_url": null,
+      "web_url": "https://git.tap4fun.com/yaoyuanchao"
+    },
+    "merged_at": "2026-10-26T20:55:43.071+08:00",
+    "closed_by": null,
+    "closed_at": null,
+    "target_branch": "qa",
+    "source_branch": "codex/meal-order-help-reload-20261026-qa",
+    "user_notes_count": 2,
+    "upvotes": 0,
+    "downvotes": 0,
+    "assignee": null,
+    "author": {
+      "id": 71,
+      "name": "Yuanchao Yao",
+      "username": "yaoyuanchao",
+      "state": "active",
+      "avatar_url": null,
+      "web_url": "https://git.tap4fun.com/yaoyuanchao"
+    },
+    "assignees": [],
+    "source_project_id": 2859,
+    "target_project_id": 2859,
+    "labels": [],
+    "work_in_progress": false,
+    "milestone": null,
+    "merge_when_pipeline_succeeds": false,
+    "merge_status": "can_be_merged",
+    "sha": "4eae54d23960b011716fee2f34bf0838b93ab053",
+    "merge_commit_sha": "7ab130d050c129504d308e2c6bf8976729ec6023",
+    "squash_commit_sha": null,
+    "discussion_locked": null,
+    "should_remove_source_branch": null,
+    "force_remove_source_branch": false,
+    "reference": "!4402",
+    "references": {
+      "short": "!4402",
+      "relative": "!4402",
+      "full": "x3/x3-project!4402"
+    },
+    "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/4402",
+    "time_stats": {
+      "time_estimate": 0,
+      "total_time_spent": 0,
+      "human_time_estimate": null,
+      "human_total_time_spent": null
+    },
+    "squash": false,
+    "task_completion_status": {
+      "count": 0,
+      "completed_count": 0
+    },
+    "has_conflicts": false,
+    "blocking_discussions_resolved": true
+  }
+]

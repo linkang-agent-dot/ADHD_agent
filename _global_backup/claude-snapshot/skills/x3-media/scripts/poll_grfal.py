@@ -29,7 +29,7 @@ def urls_of(d):
     """
     out = []
     def walk(v):
-        if isinstance(v, str) and re.search(r'\.(mp4|png|jpg|jpeg|webm|webp)$', v.split('?')[0], re.I):
+        if isinstance(v, str) and re.search(r'\.(mp4|png|jpg|jpeg|webm|webp|glb|gltf|fbx|obj|zip|usdz)$', v.split('?')[0], re.I):
             out.append(v if v.startswith('http') else BASES[0] + v)
         elif isinstance(v, dict):
             for x in v.values(): walk(x)
@@ -58,6 +58,22 @@ def main():
     os.makedirs(outdir, exist_ok=True)
     for i in range(1, tries + 1):
         d = check(task_id)
+        # 🪤内容安全拦截识别（2026-08-19）：被拦响应 = success:false + error含"安全"，无 status 无 URL，
+        # 不识别会被下面"无status=多半已完成"误导空转到 tries 耗尽。拦截也分两层：提交拦(秒拦无图) /
+        # 交付层拦(生成完才拦, elapsed曾正常增长, 图在桶里可 grfal_rescue.py 捞)——都直接退出交人工处置。
+        # 判据不依赖中文匹配——子进程 stdout 可能是 GBK，'安全' 二字会被 utf-8 errors=replace 弄花(2026-08-19 实证补丁没触发的根因)
+        # 只有带 rescue/subject 的才是真内容拦截；裸 success:false + timeout 类 error = 瞬时网络错，跳过本轮继续
+        if d.get('success') is False and (d.get('rescue') or d.get('subject')):
+            print(f"[{i}/{tries}] BLOCKED 内容安全拦截: {d.get('error')} (rescue.suggested 见 --check-task 原始响应; 交付层拦可试 grfal_rescue.py)")
+            sys.exit(2)
+        # 🪤后端执行失败（2026-10-21 rig_model 实证）：{"result":null,"success":false,"error":"3D模型绑骨失败..."}
+        # 无 status 无 URL，旧逻辑会当"多半已完成"空转到 tries 耗尽。有 error 且 result 为空 ⇒ 判失败退出。
+        # ⚠️ 轮询本身超时也长这样（"Poll failed: The read operation timed out"）= 瞬时网络错，要跳过别判失败（10-21 实证 11 个任务被误杀）
+        _err = str(d.get('error') or '')
+        _transient = any(x in _err for x in ('Poll failed', 'timed out', 'Timeout', 'Connection', 'temporar', '502', '503', '504'))
+        if d.get('success') is False and d.get('error') and not d.get('result') and 'status' not in d and not _transient:
+            print(f"[{i}/{tries}] FAILED 后端报错: {d.get('error')}", flush=True)
+            return 1
         st = str(d.get('status', '(无status=多半已完成)')).lower()
         print(f'[{i}/{tries}] status={st} elapsed={d.get("elapsed_seconds")}', flush=True)
         if is_done(d):
@@ -70,7 +86,11 @@ def main():
             for n, u in enumerate(us):
                 ext = os.path.splitext(u.split('?')[0])[1] or '.mp4'
                 base, e0 = os.path.splitext(fname)
-                dst = os.path.join(outdir, fname if n == 0 else f'{base}_alt{n}{e0 or ext}')
+                # 3D 结果常 glb+fbx 混返：fname 不带扩展名时每个文件按 URL 扩展名落盘（2026-10-21 加，原逻辑会把 fbx 存成 .glb 名）
+                if not e0:
+                    dst = os.path.join(outdir, f'{base}{ext}' if n == 0 else f'{base}_alt{n}{ext}')
+                else:
+                    dst = os.path.join(outdir, fname if n == 0 else f'{base}_alt{n}{e0 or ext}')
                 urllib.request.urlretrieve(u, dst)
                 print(f'  ✔ {dst}  ({os.path.getsize(dst)} bytes)', flush=True)
             return 0

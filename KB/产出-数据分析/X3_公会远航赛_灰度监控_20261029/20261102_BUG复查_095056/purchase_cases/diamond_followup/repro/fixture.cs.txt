@@ -1,0 +1,120 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using GameCommon.Activity;
+using ErrorCode=System.Int32;
+public sealed class MsgHandlerAttribute:Attribute{}
+public enum GuildRegattaTaskType{GuildRegattaTaskPersonal=1,GuildRegattaTaskUnion=2}
+public enum GuildRegattaTaskOp{GuildRegattaTaskAccept=0,GuildRegattaTaskRefresh=1,GuildRegattaTaskGiveUp=2}
+public enum TileState{Off,Doing,Done,Taken,Cooldown,Available}
+public static class ErrCodeCommon{public const int ErrCodeSuccess=0,ErrCodeParamError=1;}
+public static class ErrCode{public const int ErrCodeActivityGuildRegattaHasTask=1017266,ErrCodeActivityGuildRegattaNoChance=1017268,ErrCodeActivityGuildRegattaBuildingFull=1017272,ErrCodeActivityGuildRegattaResearchFull=1017273,ErrCodeActivityGuildRegattaTaskNotFound=1017274,ErrCodeActivityGuildRegattaTaskNotActive=1017275,ErrCodeActivityGuildRegattaRefreshCooling=1017282,ErrCodeActivityGuildRegattaNoRefresh=1017267,ErrCodeActivityGuildRegattaNoPermission=1017278,ErrCodeActivityGuildRegattaBusy=1017284,ErrCodeActivityGuildRegattaTaskNotCompleted=1017277,ErrCodeActivityCfgNotFound=20,ErrCodeActivityGuildRegattaBuyMax=1017270;}
+public static class GameTime{public static long Time=100000,UtcTodayStartTimestamp=1;}
+public static class TEventType{public const int OnActivityTaskListUpdate=1,OnRefreshGuildRegattaUI=2;}
+public static class SysOpReason{public const string ITEM_OP_ACTIVITY_GUILD_REGATTA="guild_regatta";}
+public static class ResID{public const int GEM=1002;}
+public static class AlliancePermissionEnum{public const int UnionAuthorityActivityManage=33;}
+public class GuildRegattaTask{public int cfgId,questId;public long activeTime,startTime,playerId;public HashSet<long> abandon=new();}
+public class GuildRegattaCurTask{public GuildRegattaTaskType type;public int slot,questId,cfgId;public long progress;public bool completed;}
+public class GuildRegattaDailyCount{public long dayTime;public int count;}
+public class UnionData{public List<GuildRegattaTask> tasks=new();public int lifetimeCaptains,league=1;}
+public class GuildRegattaPlayerData{public GuildRegattaCurTask curTask;public List<GuildRegattaTask> personalTasks=new();public UnionData unionData=new();public int usedTimes,buyTimes,passLevel,completedTasks;public long initUnionId=50,score;public GuildRegattaDailyCount personalRefresh;}
+public class CActvGuildRegattaCfg{public List<int> BuyChancePrices=new(){100,200,300,500,800,1200};public int VoyageExtraChance=3,ShipGroup,IceBreakPool=9315;}
+public class CActvGuildRegattaLeagueCfg{public int UseTimes=15,PersonalRefreshCD=1;}
+public class CActvGuildRegattaTaskCfg{public int ID,Count,Score=60,ContentClass=1,Pool=9315,Quality=1,FullLvlIgnore;}
+public static class CActvGuildRegattaTask{public static Dictionary<int,CActvGuildRegattaTaskCfg> Cfg=new(){[9315001]=new(){ID=9315001,Count=250},[9315002]=new(){ID=9315002,Count=800},[9312571]=new(){ID=9312571,Count=15,Pool=9312}};public static CActvGuildRegattaTaskCfg I(int id)=>Cfg.GetValueOrDefault(id);}
+public static class GuildRegattaUtils{__UTILS__ public static (int stage,int refreshBonus) GetShip(int a,int b)=>(1,0);public static int GetPersonalRefreshLimit(CActvGuildRegattaCfg a,CActvGuildRegattaLeagueCfg b,int c,int d)=>100;}
+public sealed class Defer:IDisposable{readonly Action a;Defer(Action action){a=action;}public static IDisposable DeferCall(Action a)=>new Defer(a);public void Dispose()=>a();}
+public class Ack{public long activityId;public int errCode;}
+public class GuildRegattaTaskOpAck:Ack{public GuildRegattaTaskType type;public int slot;public GuildRegattaTaskOp op;}
+public class GuildRegattaTaskOpReq{public long activityId=1;public GuildRegattaTaskType type;public int slot,questId;public GuildRegattaTaskOp op;}
+public class GuildRegattaBuyChanceReq{public long activityId=1;}
+public class GuildRegattaBuyChanceAck:Ack{public int buyTimes;}
+public class GuildRegattaTaskRewardReq{public long activityId=1;public GuildRegattaTaskType type;public int slot,questId;}
+public class GuildRegattaTaskRewardAck:Ack{public long addScore;}
+public class GuildRegattaUnionTaskOpAck:Ack{public int questId,cfgId;}
+public class GuildRegattaUnionTaskOpReq{public long activityId,playerId;public int slot,questId;public GuildRegattaTaskOp op;}
+public class GuildRegattaUnionTaskDoneNtf{public long activityId,playerId;public int slot,questId;}
+public class GuildRegattaUnionAddScoreReq{public long activityId,playerId,baseScore;public int contentClass,slot,questId;public bool firstTask;}
+public class GuildRegattaUnionAddScoreAck:Ack{public long finalScore=60;}
+public class BuildingMeta{public bool IsAllBuildingFullForGuildRegatta()=>false;}
+public class TechMeta{public bool IsAllResearchFullForGuildRegatta()=>false;}
+public class StorageMeta{public long Gems=1000;public List<int> Costs=new();public int ReduceItem(int id,int amount,string reason){if(Gems<amount)return 100;Gems-=amount;Costs.Add(amount);return 0;}}
+public class Member{public string name="test";}
+public class UnionMeta{public long UnionID=50;public bool CheckHavePermission(int x)=>true;public Member GetMember(long id)=>new();public void SendUnionMethod(long id,object msg){}public ValueTask<T> CallUnionMethodAsync<T>(long id,object req){object ack=req is GuildRegattaUnionAddScoreReq?new GuildRegattaUnionAddScoreAck():new GuildRegattaUnionTaskOpAck{questId=((GuildRegattaUnionTaskOpReq)req).questId,cfgId=9312571};return new((T)ack);}}
+public class ActivityItem{public GuildRegattaPlayerData guildRegattaData;public int cfgID=109401;public long startTime=0,endTime=999999;}
+public class RootData{public List<int> guildRegattaDoneIceBreak=new();}
+public class PlayerObj{public long ID=1;public T GetMeta<T>()=>Scenario.Server.GetMeta<T>();}
+public static class G{public static PlayerObj Player=new();}
+public static class BIUserActivity{public static int Events;public static void GuildRegattaTask(params object[] args)=>Events++;}
+public class EventBus{public void FireEvent(params object[] args){}}
+public class ServerProbe{
+ public GuildRegattaPlayerData Value;public Ack LastAck;public int Syncs;public readonly StorageMeta Store=new();public readonly CActvGuildRegattaCfg Main=new();public readonly CActvGuildRegattaLeagueCfg League=new();public PlayerObj Player=new();public RootData Data=new();public EventBus Event=new();private HashSet<long> mGuildRegattaBusy=new();
+ public ServerProbe(GuildRegattaPlayerData d){Value=d;}
+ public T GetMeta<T>(){object x=typeof(T)==typeof(StorageMeta)?Store:typeof(T)==typeof(BuildingMeta)?new BuildingMeta():typeof(T)==typeof(TechMeta)?new TechMeta():new UnionMeta();return (T)x;}
+ private int CheckGuildRegattaOp(long a,out GuildRegattaPlayerData d){d=Value;return 0;}
+ private (CActvGuildRegattaCfg,CActvGuildRegattaLeagueCfg) GetGuildRegattaCfgs(long a,GuildRegattaPlayerData d)=>(Main,League);
+ private ActivityItem GetActivityData(long a)=>new(){guildRegattaData=Value};
+ private long GetGuildRegattaGroupId(GuildRegattaPlayerData d)=>1;
+ private void SendMsgToClient(Ack a)=>LastAck=a;
+ private void UpdateClientActivityData(long a)=>Syncs++;
+ private void SyncGuildRegattaPersonalRank(long a,GuildRegattaPlayerData d,CActvGuildRegattaCfg c){}
+ private int PickGuildRegattaPersonalTask(CActvGuildRegattaCfg c,CActvGuildRegattaLeagueCfg l,GuildRegattaPlayerData d,int replacedCfgId=0)=>9315002;
+ public int Op(GuildRegattaTaskOpReq req){OnGuildRegattaTaskOpReq(req).GetAwaiter().GetResult();return LastAck.errCode;}
+ public int Buy(){OnGuildRegattaBuyChanceReq(new());return LastAck.errCode;}
+ public int Reward(GuildRegattaTaskRewardReq req){OnGuildRegattaTaskRewardReq(req).GetAwaiter().GetResult();return LastAck.errCode;}
+ __SERVER__
+}
+public class Vector2{public float x,y;public Vector2(float a,float b){x=a;y=b;}}
+public class RectTransform{public Vector2 anchorMax=new(0,0);public FakeNode gameObject=new();}
+public class GameObject{public object transform=new RectTransform();}
+public class PointerEventData{}
+public class FakeNode{public bool Active;public string text="";public bool supportRichText;public void SetActive(bool a)=>Active=a;}
+public class TFWImage:FakeNode{}
+public static class Mathf{public static float Clamp01(float x)=>Math.Clamp(x,0,1);}
+public static class LocalizationMgr{public static string Get(string x)=>x;public static string Format(string x,params object[] args)=>x;}
+public static class UIHelper{public static int LastError;public static void StopTiming(object x){}public static string GetTaskDesc(CActvGuildRegattaTaskCfg c)=>c.ID.ToString();public static string ThreeDigitsCommaSeparated(long x)=>x.ToString();public static void SetGray(object x,bool b){}public static void PopErrCodeTips(int err)=>LastError=err;}
+public static class GuildRegattaUIHelper{public static (int score,int bonus) BuffedTaskScore(CActvGuildRegattaTaskCfg c,object buff)=>(c.Score,0);public static object GetMyScoreBuff(GuildRegattaPlayerData d,CActvGuildRegattaCfg c,long id)=>null;}
+public class EventMgr{public static EventMgr I=new();public Action Callback;public int Fires;public void FireEvent(int t,long id){Fires++;Callback?.Invoke();}}
+public class UIAdapter{
+ public ServerProbe Server;public GuildRegattaPlayerData Snapshot;public int LastError,Pulls,RewardRequests,OpRequests;
+ public UIAdapter(ServerProbe s,GuildRegattaPlayerData d){Server=s;Snapshot=d;}
+ public GuildRegattaPlayerData GetGuildRegattaData(long a)=>Snapshot;
+ public CActvGuildRegattaCfg GetGuildRegattaMainCfg(long a)=>Server.Main;
+ public void ReqGuildRegattaTaskOp(long a,GuildRegattaTaskType type,int slot,int questId,GuildRegattaTaskOp op){OpRequests++;LastError=Server.Op(new(){activityId=a,type=type,slot=slot,questId=questId,op=op});OnGuildRegattaAck(LastError,a);}
+ public void ReqGuildRegattaTaskReward(long a,GuildRegattaTaskType type,int slot,int questId){RewardRequests++;LastError=Server.Reward(new(){activityId=a,type=type,slot=slot,questId=questId});OnGuildRegattaAck(LastError,a);}
+ __CLIENT_ACK__
+}
+public class BoardProbe{
+ public UIAdapter Meta;private long mActivityId=1;private GuildRegattaTaskType mSelType;private int mSelSlot;private RectTransform mClaimFrom;private int mClaimBonus;
+ private FakeNode mGoSelectedPanel=new(),mTFWTextTime=new(),mGoSelPlate=new(),mTFWTextSelDesc=new(),mTFWTextProg=new(),mTFWTextChipP=new(),mTFWTextSelState=new(),mBtnAction=new(),mTFWTextAction=new(),mBtnSub=new(),mTFWTextSub=new();private TFWImage mTFWImageSelIcon=new();private RectTransform mRtProgFill=new();
+ private class Tile{public GameObject Go=new();}
+ public BoardProbe(UIAdapter m){Meta=m;EventMgr.I.Callback=()=>RefreshSelection(Meta.Snapshot);}
+ private void FitUnionScroll(bool b){}private void SetQuality(object p,int q){}private void SetIcon(TFWImage p,CActvGuildRegattaTaskCfg c){}private string BuffedScoreText(CActvGuildRegattaTaskCfg c,GuildRegattaPlayerData d)=>c.Score.ToString();private void RefreshSelTime(bool p,GuildRegattaTask t,CActvGuildRegattaTaskCfg c){}private int RemainRefresh(bool b)=>10;private Tile FindTile(GuildRegattaTaskType t,int s)=>new();private void JumpTask(CActvGuildRegattaTaskCfg c){}
+ public void Select(GuildRegattaTaskType t,int slot){mSelType=t;mSelSlot=slot;RefreshSelection(Meta.Snapshot);}
+ public void Click()=>OnBtnActionTrigger(new(),new());
+ public string Progress=>mTFWTextProg.text;public string Action=>mTFWTextAction.text;public bool Visible=>mBtnAction.Active;public string State=>GetState(Meta.Snapshot,mSelType,mSelSlot).ToString();
+ __BOARD__
+}
+public static class Scenario{
+ public static ServerProbe Server;
+ static GuildRegattaPlayerData Fresh(){var d=new GuildRegattaPlayerData();d.personalTasks.Add(new(){cfgId=9315001,questId=1});d.personalTasks.Add(new(){cfgId=9315002,questId=1});for(int i=0;i<11;i++)d.unionData.tasks.Add(new(){cfgId=9312571,questId=13});return d;}
+ static void Check(bool b,string m){if(!b)throw new Exception("ASSERT FAILED: "+m);}
+ static ServerProbe Completed(){var d=Fresh();Server=new(d);Check(Server.Op(new(){type=GuildRegattaTaskType.GuildRegattaTaskPersonal,slot=0,questId=1})==0,"real personal accept succeeds");Server.GuildRegattaSetTaskProgress(1,9315001,250,true);return Server;}
+ public static object Run(){
+  var results=new List<object>();BIUserActivity.Events=0;
+  var server=Completed();var cur=server.Value.curTask;Check(cur.completed,"real progress completes");
+  for(int i=0;i<3;i++)Check(server.Buy()==0,"real buy succeeds");
+  Check(server.Store.Costs.SequenceEqual(new[]{100,200,300})&&server.Store.Gems==400&&server.Value.buyTimes==3,"real purchase cost and buyTimes");Check(ReferenceEquals(cur,server.Value.curTask)&&cur.completed,"buy preserves completed current task");
+  var client=new UIAdapter(server,server.Value);var board=new BoardProbe(client);board.Select(GuildRegattaTaskType.GuildRegattaTaskUnion,10);Check(board.Progress=="0/15"&&board.State=="Available","another union tile shows zero before accept");board.Click();Check(client.LastError==1017266,"actual server rejects second task despite purchases");
+  var blocked=new{board.State,board.Progress,board.Action,client.LastError,buyTimes=server.Value.buyTimes,cost=600};
+  board.Select(GuildRegattaTaskType.GuildRegattaTaskPersonal,0);Check(board.State=="Done"&&board.Action=="TXT_GuildRegatta_Claim"&&board.Progress=="250/250","matching personal tile exposes claim");board.Click();Check(client.LastError==0&&server.Value.curTask==null&&server.Value.score==60&&server.Value.completedTasks==1,"real reward releases exactly once");Check(BIUserActivity.Events==1,"one real BI emission");Check(server.Reward(new(){type=GuildRegattaTaskType.GuildRegattaTaskPersonal,slot=0,questId=1})==ErrCode.ErrCodeActivityGuildRegattaTaskNotFound&&server.Value.score==60,"double claim rejected");results.Add(new{scenario="valid_completed_task_purchase_other_tile_claim",result="PASS_EXPECTED_RULE",blocked,afterClaim=new{server.Value.score,server.Value.completedTasks,curReleased=server.Value.curTask==null}});
+  server=Completed();var originalQuest=server.Value.personalTasks[0].questId;Check(server.Op(new(){type=GuildRegattaTaskType.GuildRegattaTaskPersonal,slot=0,questId=originalQuest,op=GuildRegattaTaskOp.GuildRegattaTaskRefresh})==1017266,"current tile refresh forbidden");Check(server.Value.personalTasks[0].questId==originalQuest,"forbidden refresh cannot cause mismatch");results.Add(new{scenario="refresh_current_personal_cannot_create_identity_mismatch",result="PASS_EXPECTED_RULE"});
+  server=Completed();var bad=Fresh();bad.curTask=new(){type=GuildRegattaTaskType.GuildRegattaTaskPersonal,slot=0,questId=1,cfgId=9315001,progress=250,completed=true};bad.personalTasks[0].questId=2;client=new(server,bad);board=new(client);board.Select(GuildRegattaTaskType.GuildRegattaTaskPersonal,0);Check(board.State=="Available"&&board.Progress=="0/250"&&board.Action=="TXT_GuildRegatta_Accept","mismatched client snapshot hides completed claim");var syncs=server.Syncs;board.Click();Check(client.LastError==ErrCode.ErrCodeActivityGuildRegattaTaskNotFound&&server.Syncs==syncs&&bad.personalTasks[0].questId==2&&client.Pulls==0,"client-only personal quest mismatch fails identity check before occupied check");results.Add(new{scenario="injected_client_slot_quest_mismatch",result="CONDITIONAL_FAULT_REPRODUCED_NOT_PLAYER_PROVEN",board.State,board.Progress,board.Action,client.LastError,client.Pulls,sourceOfMismatch="injected fixture, not produced by valid flow"});
+  server=Completed();server.Value.personalTasks[0].questId=2;client=new(server,server.Value);board=new(client);board.Select(GuildRegattaTaskType.GuildRegattaTaskPersonal,0);Check(board.State=="Available"&&board.Progress=="0/250","server current-task identity orphan hides claim");board.Click();Check(client.LastError==1017266&&server.Value.curTask.completed,"server board matches request but curTask orphan still occupied");results.Add(new{scenario="injected_server_curTask_board_identity_mismatch",result="CONDITIONAL_FAULT_REPRODUCED_NOT_PLAYER_PROVEN",board.State,board.Progress,board.Action,client.LastError,sourceOfMismatch="explicitly injected orphan state; normal current-slot refresh is rejected"});
+  server=Completed();var stale=Fresh();client=new(server,stale);board=new(client);board.Select(GuildRegattaTaskType.GuildRegattaTaskPersonal,0);board.Click();Check(client.LastError==1017266&&board.Progress=="0/250"&&stale.curTask==null,"client missing curTask remains stale after reject");results.Add(new{scenario="injected_client_snapshot_missing_curTask",result="CONDITIONAL_FAULT_REPRODUCED_NOT_PLAYER_PROVEN",board.Progress,client.LastError,sourceOfMismatch="injected fixture, not actual DLC binaries"});
+  return new{fixedRef="b5630381ff322b0de5f61095bae9b30e3ef39206",methodExecution="real extracted server and UI method bodies, fake storage/config/network/UI widgets only",scenarios=results,playerDiagnosis="UNCONFIRMED until operation6995 returns actual player state",limitations=new[]{"not Unity pixel/input/runtime verification","no actual historical DLC assembly comparison","state mismatches are constructed preconditions, not proven reachable or player state"}};
+ }
+}
+

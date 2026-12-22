@@ -34,10 +34,10 @@
 
 1. **索要参考图（必须）**：未提供则提示「请提供要拆解的 UI 参考图」
 2. **确认输出模式**：grid（整图）/ individual（逐元素），默认 individual
-3. **⭐ 超分放大源图（先做，防糊）**：`call_grfal.py --tool upscale --file reference_images=<源参考图>`（2x/4x）→ 高清源图 `<name>_hd.png`
+3. **⭐ 超分放大源图（先做，防糊）**：`call_grfal.py --tool upscale_image --file image_paths=<源参考图>`（2x/4x）→ 高清源图 `<name>_hd.png`
    - **为什么先超分**：源图元素往往偏小，后面直接 PIL resize 放大会糊；先用超分模型把整张源图放大，后续切出来的元素自带高分辨率，清晰锐利
    - **为什么放在 removebg 之前**：此时源图还是不透明的，超分模型不会破坏 alpha 边缘；先 removebg 再超分会把透明边缘搞脏
-4. **对高清源图 removebg**：`call_grfal.py --tool remove_background --file reference_images=<name>_hd.png` → **源图的透明底真实像素**（不是 AI 重画）。命名 `<name>_nobg.png`
+4. **对高清源图 removebg**：`call_grfal.py --tool remove_background --file image_paths=<name>_hd.png` → **源图的透明底真实像素**（不是 AI 重画）。命名 `<name>_nobg.png`
    - 源图背景是纯色（白/单色）且 removebg 效果不佳时，可改本地阈值抠底
 5. **切元素（对高清真实像素）**：
    - 优先 grfal `image_split`（传 `<name>_nobg.png`，按元素切）；
@@ -148,7 +148,7 @@ X3 项目分两大类，决定 final 输出规范：
 py "<art-skills>/scripts/generate_2d.py" --service removebg --images "<白底UI元素图路径>" --host "https://ai-art-api.tap4fun.com/v2" --token "$ART_TOKEN" --timeout 120
 
 # GRFal removebg
-py "<grfal>/scripts/call_grfal.py" --tool remove_background --params "{\"prompt\":\"remove background\"}" --file "reference_images=<白底UI元素图路径>" --url $GRFAL_URL --public-url none --timeout 60
+py "<grfal>/scripts/call_grfal.py" --tool remove_background --params "{\"prompt\":\"remove background\"}" --file "image_paths=<白底UI元素图路径>" --url $GRFAL_URL --public-url none --timeout 60
 ```
 
 **注意**：

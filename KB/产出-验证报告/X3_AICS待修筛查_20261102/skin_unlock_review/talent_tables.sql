@@ -1,0 +1,1 @@
+SHOW TABLES FROM v1090 LIKE '%talent%'

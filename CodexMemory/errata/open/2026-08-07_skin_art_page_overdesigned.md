@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯（由 2026-08-10_art_brief_html_overdesigned_before_format_confirmation.md 合并，2026-08-11）
+
+- 再犯 2026-08-31：凌霜vs柳柳HTML只覆盖视频、首帧和少量Skin目录资产，遗漏互动背景、英雄界面UI、传说与至尊道具ICON、英雄选择卡片样式。

@@ -34,3 +34,29 @@
 - 再犯 2026-08-27：再次在一次提交三条中文健康体重查询时立即返回SyntaxError: Unexpected string。
 
 - 再犯 2026-08-27：并行检查三个worktree时，exec脚本在求值前报SyntaxError Invalid or unexpected token。
+
+- 再犯 2026-08-27：functions.exec 内 exec_command 的 workdir 使用 C:\x3-project，触发 JavaScript invalid hex escape SyntaxError
+
+- 再犯 2026-08-28：与上一条相同结构的exec_command包装在进入shell前报SyntaxError Invalid or unexpected token
+
+- 再犯 2026-08-28：用JS模板字符串嵌套PowerShell插值和引号构造两个mailId状态查询时，functions.exec在执行前报SyntaxError
+
+- 再犯 2026-08-28：functions.exec 中模板字符串拼 PowerShell 	 时 V8 SyntaxError，命令未执行
+
+- 再犯 2026-09-01：创建 MR 的 exec 源在 description 中使用 PowerShell `n 后报 SyntaxError Unexpected identifier n
+
+- 再犯 2026-09-01：创建GitLab MR时在functions.exec的JS模板串中直接嵌入PowerShell换行反引号，V8报Unexpected identifier
+
+- 再犯 2026-09-01：检查导表目录时在JS模板串中嵌入PowerShell制表符反引号，V8报Unexpected identifier
+
+- 再犯 2026-09-02：PowerShell换行反引号嵌入JavaScript模板字符串，functions.exec在命令执行前报SyntaxError
+
+- 再犯 2026-09-15：functions.exec 内用 JavaScript 模板字符串拼接含 PowerShell `t 的命令时，V8 在反引号处提前结束模板并报 Unexpected identifier。
+
+- 再犯 2026-11-09：并行只读核对WT时functions.exec JavaScript对象把workdir写成孤立字符串，解析SyntaxError，未执行任何命令。
+
+- 再犯 2026-11-09：functions.exec脚本在yield_time_ms属性前误留引号，SyntaxError Invalid or unexpected token，脚本尚未执行。
+
+- 再犯 2026-11-23：添加服务端只读审计片段时functions.exec报SyntaxError，未执行任何动作
+
+- 再犯 2026-12-01：functions.exec 批量读取尚未发起就报 SyntaxError

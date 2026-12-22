@@ -19,3 +19,9 @@
 - 再犯 2026-08-20：用 Copy-Item -LiteralPath (Join-Path src '*') 覆盖 ProtoGen 时提示星号路径不存在，配置未复制
 
 - 再犯 2026-08-24：局部LFS指针校验写成foreach( in)及Test-Path-LiteralPath，立即ParserError
+
+- 再犯 2026-09-01：标题底板复制到主工程成功，但隔离worktree的MemorialCard资源目录不存在，第二次Copy-Item失败
+
+- 再犯 2026-09-03：资源整理时对 MemorialCardUpgrade\Frost\* 和纪念卡 frame 使用 Copy-Item -LiteralPath，报 Cannot find path；其余目录已成功复制。
+
+- 再犯 2026-11-26：隔离证据目录初次创建时 New-Item 不接受 -LiteralPath。

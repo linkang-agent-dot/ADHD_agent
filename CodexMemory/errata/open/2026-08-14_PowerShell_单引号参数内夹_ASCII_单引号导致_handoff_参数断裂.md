@@ -11,3 +11,5 @@
 - 再犯 2026-08-17：checkpoint message 内含单引号包围的英文短语，命令被拆成额外参数
 
 - 再犯 2026-08-27：subagent_handoff checkpoint报unrecognized arguments，中文消息后半段被拆成独立参数
+
+- 再犯 2026-09-01：subagent_handoff checkpoint 的 message 被PowerShell提前截断，后半段被识别为额外参数

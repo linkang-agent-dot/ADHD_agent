@@ -1,0 +1,29 @@
+using cspb;
+using UnityEngine;
+
+namespace UI
+{
+    internal sealed class FishingGameRewardWidget : UIWidget
+    {
+        protected override void OnLoad() => mItem = FindItemView(GameObject);
+        internal static ItemUnitView FindItemView(GameObject root)
+        {
+            var nativeItem = root.transform.Find("X3RewardItem");
+            return PrepareItemView((nativeItem != null ? nativeItem.gameObject : root).GetComponentInChildren<ItemUnitView>(true));
+        }
+        internal static ItemUnitView PrepareItemView(ItemUnitView view)
+        {
+            if (view == null) return null;
+            // P2 的限时标记由旧 Item 控制器管理；迁移后交给原生 Refresh 按物品配置显隐。
+            var limitedTime = view.transform.Find("lab_time");
+            if (limitedTime != null)
+            {
+                view.limitedTimeRoot = limitedTime.gameObject;
+                view.ShowLimitedTimeRoot(false);
+            }
+            return view;
+        }
+        public void Bind(EndowItemData item) => mItem.Refresh(item);
+        private ItemUnitView mItem;
+    }
+}

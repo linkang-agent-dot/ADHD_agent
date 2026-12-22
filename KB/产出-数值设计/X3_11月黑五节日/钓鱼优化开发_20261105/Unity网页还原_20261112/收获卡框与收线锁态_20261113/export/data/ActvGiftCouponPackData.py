@@ -1,0 +1,25 @@
+
+tableData = {
+	'CfgCount': 19,
+	'Configs': {
+		3740001:{'ID': 3740001, 'OriginalPackID': 19220, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 1, 'Family': 1, 'RecommendedOrder': 1, 'CoreItemIDs': [57005, ], 'Sort': 101},
+		3740002:{'ID': 3740002, 'OriginalPackID': 19221, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 1, 'Family': 1, 'RecommendedOrder': 1, 'CoreItemIDs': [57005, ], 'Sort': 102},
+		3740003:{'ID': 3740003, 'OriginalPackID': 2810042, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 1, 'Family': 2, 'RecommendedOrder': 3, 'CoreItemIDs': [11004, 11002, 11001], 'Sort': 203},
+		3740004:{'ID': 3740004, 'OriginalPackID': 2810043, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 1, 'Family': 2, 'RecommendedOrder': 3, 'CoreItemIDs': [11004, 11002, 11001], 'Sort': 204},
+		3740005:{'ID': 3740005, 'OriginalPackID': 2810045, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 1, 'Family': 2, 'RecommendedOrder': 3, 'CoreItemIDs': [11004, ], 'Sort': 205},
+		3740006:{'ID': 3740006, 'OriginalPackID': 2810002, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 2, 'Family': 3, 'RecommendedOrder': 0, 'CoreItemIDs': [52003, 1008], 'Sort': 306},
+		3740007:{'ID': 3740007, 'OriginalPackID': 2810006, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 2, 'Family': 3, 'RecommendedOrder': 0, 'CoreItemIDs': [52003, 1008], 'Sort': 307},
+		3740008:{'ID': 3740008, 'OriginalPackID': 2810016, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 2, 'Family': 4, 'RecommendedOrder': 4, 'CoreItemIDs': [7001, 1008], 'Sort': 408},
+		3740009:{'ID': 3740009, 'OriginalPackID': 2810077, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 2, 'Family': 5, 'RecommendedOrder': 0, 'CoreItemIDs': [1008, 5003], 'Sort': 509},
+		3740010:{'ID': 3740010, 'OriginalPackID': 2810025, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 3, 'Family': 6, 'RecommendedOrder': 0, 'CoreItemIDs': [1015, 55100], 'Sort': 610},
+		3740011:{'ID': 3740011, 'OriginalPackID': 2810030, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 3, 'Family': 7, 'RecommendedOrder': 0, 'CoreItemIDs': [55101, 55100], 'Sort': 711},
+		3740012:{'ID': 3740012, 'OriginalPackID': 2810037, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 3, 'Family': 8, 'RecommendedOrder': 0, 'CoreItemIDs': [1142, ], 'Sort': 812},
+		3740013:{'ID': 3740013, 'OriginalPackID': 2810040, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 3, 'Family': 8, 'RecommendedOrder': 0, 'CoreItemIDs': [1142, ], 'Sort': 813},
+		3740014:{'ID': 3740014, 'OriginalPackID': 11600, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 2, 'Family': 9, 'RecommendedOrder': 2, 'CoreItemIDs': [7002, ], 'Sort': 291},
+		3740015:{'ID': 3740015, 'OriginalPackID': 11601, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 2, 'Family': 9, 'RecommendedOrder': 2, 'CoreItemIDs': [7002, ], 'Sort': 292},
+		3740016:{'ID': 3740016, 'OriginalPackID': 11602, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 2, 'Family': 9, 'RecommendedOrder': 2, 'CoreItemIDs': [7002, ], 'Sort': 293},
+		3740017:{'ID': 3740017, 'OriginalPackID': 4903005, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 3, 'Family': 10, 'RecommendedOrder': 0, 'CoreItemIDs': [4901006, 4901005], 'Sort': 1017},
+		3740018:{'ID': 3740018, 'OriginalPackID': 4903006, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 3, 'Family': 10, 'RecommendedOrder': 0, 'CoreItemIDs': [4901007, 4901006, 4901005], 'Sort': 1018},
+		3740019:{'ID': 3740019, 'OriginalPackID': 4903007, 'ActivityID': 103741, 'CouponItemID': 3740000, 'Category': 3, 'Family': 10, 'RecommendedOrder': 0, 'CoreItemIDs': [4901001, 4901007, 4901006], 'Sort': 1019},
+	},
+}

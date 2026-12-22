@@ -1,0 +1,51 @@
+// 编辑模式 PreviewScene 离屏渲染 prefab 局部（不进 Play、不弄脏场景、不写资产）。
+// SPEC 由 python 替换：prefab|crop节点|out.png|W|H|pad  再跟若干行  A:<相对路径>=0/1   T:<相对路径>=文本
+string SPEC = @"__SPEC__";
+UnityEngine.Transform Find(UnityEngine.Transform r, string p){ if(p==""||p==".")return r; var t=r.Find(p); if(t==null)throw new System.Exception("node absent: "+p); return t; }
+void SetText(UnityEngine.GameObject g, string s){ foreach(var c in g.GetComponents<UnityEngine.Component>()){ if(c==null)continue; var pr=c.GetType().GetProperty("text"); if(pr!=null&&pr.PropertyType==typeof(string)&&pr.CanWrite){ pr.SetValue(c,s); return; } } throw new System.Exception("no text comp: "+g.name); }
+var lines = SPEC.Replace("\r","").Split('\n');
+var head = lines[0].Split('|');
+string prefabPath=head[0], cropPath=head[1], outPath=head[2]; int W=int.Parse(head[3]), H=int.Parse(head[4]), pad=int.Parse(head[5]);
+var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+var rt = new UnityEngine.RenderTexture(W,H,24,UnityEngine.RenderTextureFormat.ARGB32);
+var log = "";
+try {
+  var camGo = new UnityEngine.GameObject("cam"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(camGo, scene);
+  var cam = camGo.AddComponent<UnityEngine.Camera>(); cam.scene=scene; cam.orthographic=true; cam.clearFlags=UnityEngine.CameraClearFlags.SolidColor;
+  cam.backgroundColor=new UnityEngine.Color(0.17f,0.15f,0.22f,1); cam.targetTexture=rt; cam.cullingMask=~0; cam.nearClipPlane=0.1f; cam.farClipPlane=100f;
+  var cvGo = new UnityEngine.GameObject("cv", typeof(UnityEngine.RectTransform)); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(cvGo, scene);
+  cvGo.layer=5;
+  var cv = cvGo.AddComponent<UnityEngine.Canvas>(); cv.renderMode=UnityEngine.RenderMode.ScreenSpaceCamera; cv.worldCamera=cam; cv.planeDistance=10;
+  cvGo.AddComponent<UnityEngine.UI.CanvasScaler>();
+  var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>(prefabPath);
+  if(prefab==null) throw new System.Exception("prefab absent "+prefabPath);
+  var inst = (UnityEngine.GameObject)UnityEngine.Object.Instantiate(prefab, cvGo.transform, false);
+  var irt = inst.GetComponent<UnityEngine.RectTransform>();
+  for(int i=1;i<lines.Length;i++){ var l=lines[i]; if(l.Trim()=="")continue; var k=l.Substring(2); var eq=k.IndexOf('='); var p=k.Substring(0,eq); var v=k.Substring(eq+1);
+    var tr=Find(inst.transform,p);
+    if(l.StartsWith("A:")) tr.gameObject.SetActive(v=="1");
+    else if(l.StartsWith("T:")) SetText(tr.gameObject, v.Replace("\\n","\n"));
+    else if(l.StartsWith("P:")) { var a=v.Split(','); var r=(UnityEngine.RectTransform)tr; r.anchorMin=r.anchorMax=new UnityEngine.Vector2(0.5f,0.5f); r.pivot=new UnityEngine.Vector2(0.5f,0.5f); r.localScale=UnityEngine.Vector3.one; r.anchoredPosition=new UnityEngine.Vector2(float.Parse(a[0]),float.Parse(a[1])); if(a.Length>3) r.sizeDelta=new UnityEngine.Vector2(float.Parse(a[2]),float.Parse(a[3])); }
+  }
+  for(int k2=0;k2<4;k2++){ UnityEngine.Canvas.ForceUpdateCanvases(); UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate((UnityEngine.RectTransform)cvGo.transform); foreach(var f in inst.GetComponentsInChildren<UnityEngine.UI.ContentSizeFitter>(true)) UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate((UnityEngine.RectTransform)f.transform); }
+  UnityEngine.Canvas.ForceUpdateCanvases();
+  cam.Render();
+  var crop=(UnityEngine.RectTransform)Find(inst.transform,cropPath);
+  var wc=new UnityEngine.Vector3[4]; crop.GetWorldCorners(wc);
+  var a0=cam.WorldToScreenPoint(wc[0]); var a2=cam.WorldToScreenPoint(wc[2]);
+  int x0=UnityEngine.Mathf.Clamp((int)UnityEngine.Mathf.Floor(a0.x)-pad,0,W), y0=UnityEngine.Mathf.Clamp((int)UnityEngine.Mathf.Floor(a0.y)-pad,0,H);
+  int x1=UnityEngine.Mathf.Clamp((int)UnityEngine.Mathf.Ceil(a2.x)+pad,0,W), y1=UnityEngine.Mathf.Clamp((int)UnityEngine.Mathf.Ceil(a2.y)+pad,0,H);
+  var prev=UnityEngine.RenderTexture.active; UnityEngine.RenderTexture.active=rt;
+  var tex=new UnityEngine.Texture2D(x1-x0,y1-y0,UnityEngine.TextureFormat.RGBA32,false);
+  tex.ReadPixels(new UnityEngine.Rect(x0,y0,x1-x0,y1-y0),0,0); tex.Apply();
+  UnityEngine.RenderTexture.active=prev;
+  System.IO.File.WriteAllBytes(outPath, UnityEngine.ImageConversion.EncodeToPNG(tex));
+  UnityEngine.Object.DestroyImmediate(tex);
+  // 量线和字：回报 line / 文字的屏幕宽度
+  foreach(var r in inst.GetComponentsInChildren<UnityEngine.RectTransform>(true)){ if(!r.gameObject.activeInHierarchy)continue; if(r.name=="line"||r.name=="originalprice"||r.name=="Img"||r.name=="Txt"||r.name=="OriginalPrice"){ r.GetWorldCorners(wc); var s0=cam.WorldToScreenPoint(wc[0]); var s2=cam.WorldToScreenPoint(wc[2]); log+=r.name+" x="+s0.x.ToString("F1")+".."+s2.x.ToString("F1")+" y="+s0.y.ToString("F1")+".."+s2.y.ToString("F1")+"; "; } }
+  log = "ok "+outPath+" "+(x1-x0)+"x"+(y1-y0)+" | "+log;
+} finally {
+  UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+  rt.Release(); UnityEngine.Object.DestroyImmediate(rt);
+}
+return log;

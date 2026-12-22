@@ -1,0 +1,511 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Globalization;
+using GameCommon.Task;
+using GameCommon.Const;
+using GameCommon.Cfg;
+using GameEvent;
+using TFW;
+using ErrorCode=System.Int32;
+public class ActivityMeta{public void TriggerUsedItem(int id,long n,string reason){}}
+public class ResData{public Dictionary<int,long> Values=new(){{1002,100000}};public long GetRes(int id)=>Values.GetValueOrDefault(id);public void ReduceRes(int id,long n)=>Values[id]=GetRes(id)-n;}
+public class ResMeta{public ServerProbe Server;public ResData Data=new();public object Player;public FakeLog Logger=new();public T GetMeta<T>()=>Server.GetMeta<T>();public bool IsResIDValid(int x)=>x==1002;public void UpdateTypeRes(int x){}public void FlushGrowthBI(int x){}public void CheckAutoGrowth(int x){}public void MarkResUpdated(int x,string r){} 
+        /// <summary>
+        /// 尝试使用资源
+        /// </summary>
+        /// <param name="resID">资源ID</param>
+        /// <param name="resValue">资源量，必须是正值</param>
+        /// <param name="reason">原因说明</param>
+        // triggerTask=false 用于"非玩家主动消费"的扣减场景（如欠帐回收），跳过任务/活动触发器避免误打进度。
+        // BI / Logger / 客户端同步仍保留以便审计。
+        public ErrorCode TryUseRes(int resID, long resValue, string reason, bool triggerTask = true)
+        {
+            if (!IsResIDValid(resID))
+            {
+                return ErrCode.ErrCodeResIDInvalid;
+            }
+
+            if (resID == ResID.VIP_EXP)
+            {
+                return ErrCode.ErrCodeResIDInvalid;
+            }
+
+            if (resValue <= 0)
+            {
+                return ErrCode.ErrCodeResValueInvalid;
+            }
+
+            UpdateTypeRes(resID);
+
+            if (resValue > Data.GetRes(resID))
+            {
+                return ErrCode.ErrCodeResNotEnough;
+            }
+
+            FlushGrowthBI(resID);
+            Data.ReduceRes(resID, resValue);
+
+            Logger.InfoFormat("UseRes {0} {1} {2} {3}", resID, resValue, Data.GetRes(resID), reason);
+            BIUserAsset.UseItem(Player, resID, resValue, Data.GetRes(resID), reason);
+
+            if (triggerTask)
+            {
+                GetMeta<TriggerMeta>().TriggerUsedItem(resID, resValue, reason);
+                GetMeta<ActivityMeta>().TriggerUsedItem(resID, resValue, reason);
+            }
+            CheckAutoGrowth(resID);
+            MarkResUpdated(resID, reason);
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+ }
+public static class BIUserAsset{public static void UseItem(params object[] x){}}
+public class FakeLog{public void InfoFormat(string s,params object[] a){}public void ErrorFormat(string s,params object[] a)=>throw new Exception(string.Format(s,a));public void ErrorFormatWithoutStackTrace(string s,params object[] a)=>throw new Exception(string.Format(s,a));public void Warning(string s){}public void Debug(string s){}public void Error(string s)=>throw new Exception(s);}
+namespace TFW{public static class D{public static FakeLog I=new();}}
+public class TriggerMeta:IEventTriggerDataProvider{public TaskDataHandler Handler{get;}=new();public long LastDayUpdateUtcTs=>0;public int GetRefreshTaskInitProgressOffset(int a,int b,int c)=>0; 
+        /// <summary>
+        /// 触发使用物品
+        /// </summary>
+        /// <param name="typeid"></param>
+        /// <param name="num"></param>
+        /// <param name="reason"></param>
+        public void TriggerUsedItem(int typeid, long num, string reason)
+        {
+            if (SysOpReason.isGmReason(reason))
+            {
+                return;
+            }
+
+            var itemCfg = CItem.I(typeid);
+
+            if (itemCfg?.IsCount == true)
+            {
+                Handler.AddTriggerData(EventTaskType.ItemUsedTypeTotalCount, typeid, num);
+            }
+        }
+ }
+public class StorageMeta{public ServerProbe Server;public FakeLog Logger=new();public T GetMeta<T>()=>Server.GetMeta<T>();public StoreData Data=new();public QueueFake mItemExpireQueue;public void BIUseItem(params object[] x){}public void NotifyClientReduceItems(params object[] x){} 
+        /// <summary>
+        /// 扣除物品
+        /// </summary>
+        /// <param name="itemCfgID"></param>
+        /// <param name="num"></param>
+        /// <param name="reason"></param>
+        /// <param name="detailInfo"></param>
+        /// <returns></returns>
+        public ErrorCode ReduceItem(int itemCfgID, long num, string reason, ReduceItemDetailInfo detailInfo = null, Dictionary<long, long> removeItemDetailInfos = null)
+        {
+            if (num <= 0)
+            {
+                return ErrCode.ErrCodeStorageInvalidItemNum;
+            }
+
+            var config = CItem.I(itemCfgID);
+
+            if (config == null)
+            {
+                return ErrCode.ErrCodeItemCfgIDNotExisted;
+            }
+
+            var itemType = config.Type;
+
+            if (StorageConst.IsResType(itemType))
+            {
+                var res = GetMeta<ResMeta>().TryUseRes(itemCfgID, num, reason);
+
+                if (removeItemDetailInfos != null)
+                {
+                    removeItemDetailInfos[itemCfgID] = removeItemDetailInfos.GetValueOrDefault(itemCfgID) + num;
+                }
+                return res;
+            }
+
+            var itemNum = (int)num;
+            var storageType = StorageConst.ItemType2StorageType(itemType);
+            var storageData = Data.storageDatas[storageType];
+
+            if (!storageData.CheckCanReduceItem(itemCfgID, itemNum, detailInfo))
+            {
+                return ErrCode.ErrCodeStorageNotEnough;
+            }
+
+            Logger.InfoFormat("ReduceItem: itemCfgID: {0}, num: {1}, reason: {2}, itemId: {3}, lowQuality: {4}", itemCfgID, num, reason, detailInfo?.itemID ?? 0,
+                detailInfo?.lowItemQuality ?? ItemQualityType.White);
+            var reduceItemIDs = storageData.ReduceItem(itemCfgID, itemNum, detailInfo);
+
+            if (removeItemDetailInfos != null)
+            {
+                foreach (var kv in reduceItemIDs)
+                {
+                    var itemID = kv.Key;
+                    removeItemDetailInfos[itemID] = removeItemDetailInfos.GetValueOrDefault(itemID) + kv.Value;
+
+                    if (mItemExpireQueue?.CheckIsIn(itemID) == true)
+                    {
+                        mItemExpireQueue.Pop(itemID);
+                    }
+                }
+            }
+            GetMeta<TriggerMeta>().TriggerUsedItem(itemCfgID, itemNum, reason);
+            BIUseItem(itemCfgID, itemNum, reason, detailInfo?.lowItemQuality ?? ItemQualityType.White);
+            var reduceTmpItemIDs = new Dictionary<long, int>(reduceItemIDs.Count);
+
+            foreach (var tmpItemID in reduceItemIDs.Keys)
+            {
+                reduceTmpItemIDs[tmpItemID] = itemCfgID;
+            }
+            NotifyClientReduceItems(storageData, reduceTmpItemIDs);
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+ }
+public class ReduceItemDetailInfo{public long itemID;public int lowItemQuality;}
+public class StoreData{public Dictionary<int,StoreUnit> storageDatas=new();}
+public class StoreUnit{public bool CheckCanReduceItem(int x,int n,ReduceItemDetailInfo d)=>false;public Dictionary<long,long> ReduceItem(int x,int n,ReduceItemDetailInfo d)=>new();}
+public class QueueFake{public bool CheckIsIn(long id)=>false;public void Pop(long id){}}
+public static class ItemQualityType{public const int White=0;}
+public static class StorageConst{public static bool IsResType(int type)=>type==1;public static int ItemType2StorageType(int type)=>type;}
+public class ItemCfg{public int Type=1;public bool IsCount=true;}
+public static class CItem{public static ItemCfg I(int id)=>id==1002?new():null;}
+namespace GameCommon.Cfg{public static class CTaskType{public static TypeCfg Instance=new();public class TypeCfg{public HashSet<int> NeedRefreshInitProgressTypes=new();}}}
+namespace GameCommon.Const{public static class TaskPreTraceType{public const int USE_CURRENT=0,AFRESH=1;}}
+namespace GameCommon.Pool{
+ public class Lease:IDisposable{public void Dispose(){}}
+ public static class ListPool<T>{public static Lease Get(out List<T> x){x=new();return new();}}
+ public static class DictionaryPool<K,V> where K:notnull{public static Lease Get(out Dictionary<K,V> x){x=new();return new();}}
+ public static class HashSetPool<T>{public static Lease Get(out HashSet<T> x){x=new();return new();}}
+}
+namespace Play{public class Dummy{}}
+namespace GameEvent{public class Dummy{}}
+namespace GameCommon.Const{
+ public class KeyBase{public int PrimaryKey;public KeyBase(int n){PrimaryKey=n;}}
+ public class NoParameterKey:KeyBase{public NoParameterKey(int n):base(n){}}
+ public class OneParameterKey<T>:KeyBase{public OneParameterKey(int n):base(n){}}
+ public class TwoParameterKey<T,U>:KeyBase{public TwoParameterKey(int n):base(n){}}
+}
+public static class CommonTaskType{public const int PlayerTotalLoginDay=-1,PlayerDailyLogin=-2;public static Dictionary<int,int> NeedChangeLowLevelTasks=new();public static KeyBase GetTaskEventKeyType(int id)=>id==440?EventTaskType.ItemUsedTypeTotalCount:new NoParameterKey(id);}
+public static class EventTaskType{public static readonly OneParameterKey<int> ItemUsedTypeTotalCount=new(440);}
+public static class ActivityConst{public const int TRIGGER_TYPE_GUILD_REGATTA=93;}
+public class EventData{public Dictionary<(int,int,int),long> Values=new();public void SetValue(int k,long v)=>Values[(k,0,0)]=v;public void SetValue(int k,int p,long v)=>Values[(k,p,0)]=v;public void SetValue(int k,int p,int q,long v)=>Values[(k,p,q)]=v;public void AddValue(int k,long v)=>AddValue(k,0,0,v);public void AddValue(int k,int p,long v)=>AddValue(k,p,0,v);public void AddValue(int k,int p,int q,long v){Values[(k,p,q)]=Values.GetValueOrDefault((k,p,q))+v;}public long GetValue(int k,long d=0)=>GetValue(k,0,0,d);public long GetValue(int k,int p,long d=0)=>GetValue(k,p,0,d);public long GetValue(int k,int p,int q,long d=0)=>Values.GetValueOrDefault((k,p,q),d);}
+namespace GameCommon{public class SmartDictionary<K,V>:Dictionary<K,V>{public SmartDictionary(){}public SmartDictionary(IDictionary<K,V> d):base(d){}}public class SmartSet<T>:HashSet<T>{}}
+namespace GameCommon.Task{
+ public class TaskDataHandler{private EventData mData=new();private EventContainer<int> mTriggerDataEventContainer=new(); 
+        /// <summary>
+        /// 获取事件记录数据
+        /// </summary>
+        /// <param name="key"></param>
+        /// <param name="defaultValue"></param>
+        /// <returns></returns>
+        public long GetTriggerData(NoParameterKey key, long defaultValue = 0L)
+        {
+            return mData.GetValue(key.PrimaryKey, defaultValue);
+        }
+
+
+        /// <summary>
+        /// 获取事件记录数据
+        /// </summary>
+        /// <param name="key"></param>
+        /// <param name="param"></param>
+        /// <param name="defaultValue"></param>
+        public long GetTriggerData<T>(OneParameterKey<T> key, T param, long defaultValue = 0L) where T : IConvertible
+        {
+            var key1 = key.PrimaryKey;
+            var key2 = param.ToInt32(CultureInfo.InvariantCulture);
+            return mData.GetValue(key1, key2, defaultValue);
+        }
+
+
+        /// <summary>
+        /// 获取事件记录数据
+        /// </summary>
+        /// <param name="key"></param>
+        /// <param name="param1"></param>
+        /// <param name="param2"></param>
+        /// <param name="defaultValue"></param>
+        /// <returns></returns>
+        public long GetTriggerData<T1, T2>(TwoParameterKey<T1, T2> key, T1 param1, T2 param2, long defaultValue = 0L)
+            where T1 : IConvertible where T2 : IConvertible
+        {
+            var key1 = key.PrimaryKey;
+            var key2 = param1.ToInt32(CultureInfo.InvariantCulture);
+            var key3 = param2.ToInt32(CultureInfo.InvariantCulture);
+            return mData.GetValue(key1, key2, key3, defaultValue);
+        }
+
+
+        public void AddTriggerData(NoParameterKey noParameterKey, long value)
+        {
+            mData.AddValue(noParameterKey.PrimaryKey, value);
+            FireTriggerDataChangeEvent(noParameterKey, value);
+        }
+
+
+        public void AddTriggerData<T>(OneParameterKey<T> key, T param, long value) where T : IConvertible
+        {
+            var key1 = key.PrimaryKey;
+            var key2 = param.ToInt32(CultureInfo.InvariantCulture);
+            mData.AddValue(key1, key2, value);
+            FireTriggerDataChangeEvent(key, param, value);
+
+            if (!CommonTaskType.NeedChangeLowLevelTasks.TryGetValue(key1, out var level))
+            {
+                return;
+            }
+
+            for (var i = level; i < key2; i++)
+            {
+                mData.AddValue(key1, i, value);
+
+                try
+                {
+                    var otherParam = (T)Convert.ChangeType(i, typeof(T), CultureInfo.InvariantCulture);
+                    FireTriggerDataChangeEvent(key, otherParam, value);
+                }
+                catch (Exception e)
+                {
+                    D.I?.ErrorFormatWithoutStackTrace("AddTriggerData {0}", e);
+                }
+            }
+        }
+
+
+        public void AddTriggerData<T1, T2>(TwoParameterKey<T1, T2> key, T1 param1, T2 param2, long value) where T1 : IConvertible where T2 : IConvertible
+        {
+            var key1 = key.PrimaryKey;
+            var key2 = param1.ToInt32(CultureInfo.InvariantCulture);
+            var key3 = param2.ToInt32(CultureInfo.InvariantCulture);
+            mData.AddValue(key1, key2, key3, value);
+            FireTriggerDataChangeEvent(key, param1, param2, value);
+
+            if (!CommonTaskType.NeedChangeLowLevelTasks.TryGetValue(key1, out var level))
+            {
+                return;
+            }
+
+            for (var i = level; i < key3; i++)
+            {
+                mData.AddValue(key1, key2, i, value);
+
+                try
+                {
+                    var otherParam = (T2)Convert.ChangeType(i, typeof(T2), CultureInfo.InvariantCulture);
+                    FireTriggerDataChangeEvent(key, param1, otherParam, value);
+                }
+                catch (Exception e)
+                {
+                    D.I?.ErrorFormatWithoutStackTrace("AddTriggerData {0}", e);
+                }
+            }
+        }
+
+
+        public void SetTriggerData(NoParameterKey noParameterKey, long value)
+        {
+            mData.SetValue(noParameterKey.PrimaryKey, value);
+            FireTriggerDataChangeEvent(noParameterKey, value, isSet: true);
+        }
+
+
+        public void SetTriggerData<T>(OneParameterKey<T> key, T param, long value) where T : IConvertible
+        {
+            var key1 = key.PrimaryKey;
+            var key2 = param.ToInt32(CultureInfo.InvariantCulture);
+            mData.SetValue(key1, key2, value);
+            FireTriggerDataChangeEvent(key, param, value, isSet: true);
+        }
+
+
+        public void SetTriggerData<T1, T2>(TwoParameterKey<T1, T2> key, T1 param1, T2 param2, long value) where T1 : IConvertible where T2 : IConvertible
+        {
+            var key1 = key.PrimaryKey;
+            var key2 = param1.ToInt32(CultureInfo.InvariantCulture);
+            var key3 = param2.ToInt32(CultureInfo.InvariantCulture);
+            mData.SetValue(key1, key2, key3, value);
+            FireTriggerDataChangeEvent(key, param1, param2, value, isSet: true);
+        }
+
+
+
+        public void RegisterTriggerDataChangeEvent(NoParameterKey key, Action<long, bool> callback, object listener)
+        {
+            mTriggerDataEventContainer.AddEvent(key.PrimaryKey, callback, listener);
+        }
+
+
+        public void RegisterTriggerDataChangeEvent<T>(OneParameterKey<T> key, Action<T, long, bool> callback, object listener) where T : IConvertible
+        {
+            mTriggerDataEventContainer.AddEvent(key.PrimaryKey, callback, listener);
+        }
+
+
+        public void RegisterTriggerDataChangeEvent<T1, T2>(TwoParameterKey<T1, T2> key, Action<T1, T2, long, bool> callback, object listener) where T1 : IConvertible
+            where T2 : IConvertible
+        {
+            mTriggerDataEventContainer.AddEvent(key.PrimaryKey, callback, listener);
+        }
+
+
+        public void UnregisterTriggerDataChangeEvent(KeyBase key, object listener)
+        {
+            mTriggerDataEventContainer.RemoveEvent(key.PrimaryKey, listener);
+        }
+
+
+        public void UnregisterTriggerDataChangeEvent(object listener)
+        {
+            mTriggerDataEventContainer.RemoveEvent(listener);
+        }
+
+
+        private void FireTriggerDataChangeEvent(NoParameterKey noParameterKey, long value, bool isSet = false)
+        {
+            var events = mTriggerDataEventContainer.BeginQueryingEvent(noParameterKey.PrimaryKey);
+
+            if (events != null)
+            {
+                foreach (var kv in events)
+                {
+                    try
+                    {
+                        ((Action<long, bool>)kv.Value).Invoke(value, isSet);
+                    }
+                    catch (Exception e)
+                    {
+                        D.I?.ErrorFormatWithoutStackTrace("{0}\n{1}", e.Message, e.StackTrace);
+                    }
+                }
+            }
+
+            mTriggerDataEventContainer.EndQueryingEvent(noParameterKey.PrimaryKey);
+        }
+
+
+        private void FireTriggerDataChangeEvent<T>(OneParameterKey<T> key, T param, long value, bool isSet = false) where T : IConvertible
+        {
+            var events = mTriggerDataEventContainer.BeginQueryingEvent(key.PrimaryKey);
+
+            if (events != null)
+            {
+                foreach (var kv in events)
+                {
+                    try
+                    {
+                        ((Action<T, long, bool>)kv.Value).Invoke(param, value, isSet);
+                    }
+                    catch (Exception e)
+                    {
+                        D.I?.ErrorFormat("{0}\n{1}", e.Message, e.StackTrace);
+                    }
+                }
+            }
+
+            mTriggerDataEventContainer.EndQueryingEvent(key.PrimaryKey);
+        }
+
+
+        private void FireTriggerDataChangeEvent<T1, T2>(TwoParameterKey<T1, T2> key, T1 param1, T2 param2, long value, bool isSet = false) where T1 : IConvertible
+            where T2 : IConvertible
+        {
+            var events = mTriggerDataEventContainer.BeginQueryingEvent(key.PrimaryKey);
+
+            if (events != null)
+            {
+                foreach (var kv in events)
+                {
+                    try
+                    {
+                        ((Action<T1, T2, long, bool>)kv.Value).Invoke(param1, param2, value, isSet);
+                    }
+                    catch (Exception e)
+                    {
+                        D.I?.ErrorFormat("{0}\n{1}", e.Message, e.StackTrace);
+                    }
+                }
+            }
+
+            mTriggerDataEventContainer.EndQueryingEvent(key.PrimaryKey);
+        }
+ }
+}
+namespace GameCommon.Activity{
+ public class ActivityGuildRegattaCondition:ITaskDataProvider{
+  public ServerProbe Master;public IEventTriggerDataProvider EventTriggerDataProvider;private Dictionary<long,TaskManager> mTaskManagers=new();
+  public ActivityGuildRegattaCondition(ServerProbe m,TriggerMeta t){Master=m;EventTriggerDataProvider=t;}
+  public void Refresh(long id,List<int> tasks)=>OnActivityTaskListUpdate(id,tasks);
+  
+        private void OnActivityTaskListUpdate(long activityId, List<int> taskIds)
+        {
+            if (Master.CheckActivityIsValid(activityId, ActivityConst.TRIGGER_TYPE_GUILD_REGATTA) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+
+            if (!mTaskManagers.TryGetValue(activityId, out var taskManager))
+            {
+                taskManager = new TaskManager(this, EventTriggerDataProvider, CActvGuildRegattaTask.FileName);
+                mTaskManagers[activityId] = taskManager;
+            }
+            taskManager.RefreshTasks(taskIds, TaskProgressInitType.ComparedNew, activityId);
+        }
+
+
+
+        void ITaskDataProvider.SetTaskProgress(int taskCfgId, long progress, bool isCompleted, bool isInit, long activityId)
+        {
+#if !_CLIENTLOGIC_
+            // 登录/重启重建 TaskManager 时 AFRESH 会回调一次 0：以存档进度为准，忽略
+            if (progress == 0 && isInit)
+            {
+                return;
+            }
+            Master.GuildRegattaSetTaskProgress(activityId, taskCfgId, progress, isCompleted);
+#endif
+        }
+
+
+        long ITaskDataProvider.GetTaskProgress(int taskCfgId, long activityId)
+        {
+#if !_CLIENTLOGIC_
+            var cur = Master.GetActivityData(activityId)?.guildRegattaData?.curTask;
+            return cur != null && cur.cfgId == taskCfgId ? cur.progress : 0;
+#else
+            return 0;
+#endif
+        }
+
+
+        ITaskCfg ITaskDataProvider.GetTaskCfg(int taskCfgId)
+        {
+            return CActvGuildRegattaTask.I(taskCfgId);
+        }
+
+
+        bool ITaskDataProvider.IsCompleted(int taskCfgId, long activityId)
+        {
+#if !_CLIENTLOGIC_
+            var cur = Master.GetActivityData(activityId)?.guildRegattaData?.curTask;
+            return cur != null && cur.cfgId == taskCfgId && cur.completed;
+#else
+            return false;
+#endif
+        }
+
+ }
+}
+public static class CounterScenario{
+ static void Check(bool b,string s){if(!b)throw new Exception("ASSERT: "+s);}
+ static ServerProbe New(int cfg=9312517){var d=new GuildRegattaPlayerData();d.personalTasks.Add(new(){cfgId=cfg,questId=1});var s=new ServerProbe(d);Scenario.Server=s;return s;}
+ static void Accept(ServerProbe s){Check(s.Op(new(){type=GuildRegattaTaskType.GuildRegattaTaskPersonal,slot=0,questId=1})==0,"real accept");}
+ static object Buy3(ServerProbe s){var values=new List<long>();for(int i=0;i<3;i++){Check(s.Buy()==0,"real buy");values.Add(s.Value.curTask?.progress??-1);}return values;}
+ public static object Run(){
+  CActvGuildRegattaTask.Cfg[9312517]=new(){ID=9312517,TaskType=440,Parameter1=1002,Count=5000,PreTrace=1,Pool=9312,Score=110};
+  var results=new List<object>();var s=New();Accept(s);var p=Buy3(s);Check(s.Value.curTask.progress==600&&!s.Value.curTask.completed&&s.Value.buyTimes==3&&s.Resources.Data.GetRes(1002)==99400,"active diamond task counts 600");results.Add(new{scenario="accepted_440_1002_buy_100_200_300",progressAfterEach=p,progress=s.Value.curTask.progress,target=5000,score=110,completed=s.Value.curTask.completed,result="PASS_COUNTS_600"});
+  s=New();Buy3(s);Accept(s);Check(s.Value.curTask.progress==0,"preaccept consumption excluded AFRESH");Check(s.Store.ReduceItem(1002,50,"shop_buy")==0&&s.Value.curTask.progress==50,"other normal reason counted");results.Add(new{scenario="spent_before_accept_then_other_reason",preAcceptSpent=600,progressAfterAccept=0,progressAfterShop50=s.Value.curTask.progress,result="PASS_EXPECTED_RULE"});
+  s=New(9315001);Accept(s);Buy3(s);Check(s.Value.curTask.progress==0,"non diamond task unaffected");results.Add(new{scenario="actual_building_task_441_then_buy",progress=s.Value.curTask.progress,result="PASS_EXPECTED_RULE"});
+  s=New();Accept(s);s.GuildRegattaSetTaskProgress(1,9312517,5000,true);Buy3(s);Check(s.Value.curTask.progress==5000&&s.Value.curTask.completed,"completed task does not restart");results.Add(new{scenario="completed_unclaimed_task_then_buy",progress=s.Value.curTask.progress,result="PASS_EXPECTED_RULE"});
+  s=New();Accept(s);s.GuildRegattaSetTaskProgress(1,9312517,4500,false);p=Buy3(s);Check(s.Value.curTask.progress==5000&&s.Value.curTask.completed&&s.Value.buyTimes==3,"synchronous completion during purchase no loss");results.Add(new{scenario="cross_target_during_purchase",progressAfterEach=p,progress=s.Value.curTask.progress,completed=true,result="PASS_EXPECTED_RULE"});
+  s=New();Accept(s);s.Store.ReduceItem(1002,20,"gm_reduce_item");Check(s.Value.curTask.progress==0,"GM reason excluded");s.Resources.TryUseRes(1002,30,"debt_recover",false);Check(s.Value.curTask.progress==0,"explicit triggerTask false excluded");results.Add(new{scenario="excluded_gm_and_explicit_trigger_false",progress=s.Value.curTask.progress,result="PASS_EXPECTED_RULE"});
+  return new{fixedRef="4cdbb11f1114365b904bd557a05d15209e4e597b",scenarios=results,playerActualCfg="UNKNOWN",productionBuildEquivalence="NOT_VERIFIED",scope="real extracted server accept/buy/storage/resource/trigger/condition/TaskDataHandler methods plus complete real TaskManager, CommonTaskUpdater and EventContainer; fake underlying data/config/network infrastructure; not a live production or Unity test"};
+ }
+}
+public static class Scenario{public static ServerProbe Server;}

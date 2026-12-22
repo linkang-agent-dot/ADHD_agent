@@ -4,6 +4,8 @@ description: Create distinctive, production-grade frontend interfaces with high 
 license: Complete terms in LICENSE.txt
 ---
 
+> [GUI-SOP-ENTRY] 实际GUI实现/修复前先执行通用 [GUI开发与验收SOP](C:/ADHD_agent/KB/方法论/GUI开发与验收SOP.md)（技能入口 `C:/Users/linkang/.agents/skills/gui-implementation-sop/SKILL.md`）：先查布局/绑定，批量修改，验全部受影响状态，再按证据报完成。纯设计/只读评审不强制实现验收记录。
+
 This skill guides creation of distinctive, production-grade frontend interfaces that avoid generic "AI slop" aesthetics. Implement real working code with exceptional attention to aesthetic details and creative choices.
 
 The user provides frontend requirements: a component, page, application, or interface to build. They may include context about the purpose, audience, or technical constraints.

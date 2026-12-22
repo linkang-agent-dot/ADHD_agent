@@ -105,3 +105,11 @@ C:\ADHD_agent\KB\产出-本地化与美术\X2\UI图标\
 - "提取图标"、"复制图标"、"导出图标"
 - "Unity 截图提取"
 - "归档到 KB"、"保存到 KB"
+
+## 全自动规则补充（合并自 workflow_unity_icon_extraction，2026-12-01）
+- **不问任何中间步骤**：用户给 Inspector 截图+说提取/复制/归档/保存这个 ⇒ 直接出归档结果。用户要的是「看到截图→直接得到归档」一键流程。(原 unity_icon_auto_archive)
+- 项目判断顺序：对话上下文关键词(P2/机甲、X2/巨猿、X3/TimeCycle) → 截图路径/最近工作目录推断 → **只有完全无法判断才问项目**。(原 unity_icon_auto_archive)
+- 名称兜底：Inspector 面板读名 → 用户描述（"这个 icon_xxx"）→ 都没有用 `unity_icon_{timestamp}`。(原 unity_icon_auto_archive)
+- 完成回报一句：「已保存到 KB/产出-本地化与美术/{项目}/UI图标/{名称}.png」。(原 unity_icon_auto_archive)
+- ❌禁止：问存哪个项目 / 问要不要保存 / 先存桌面再问是否移动 / 列多个路径让用户选；用户说「归档到 KB」已是明确指令，不再确认细节。(原 unity_icon_auto_archive)
+- 相关：[[feedback_no_temp_for_ref_images]]（禁用临时路径）、[[reference_output_paths]]（全链路产出路径）。(原 unity_icon_auto_archive)

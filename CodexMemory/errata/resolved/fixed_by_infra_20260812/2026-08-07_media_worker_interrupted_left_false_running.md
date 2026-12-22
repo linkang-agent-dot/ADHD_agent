@@ -12,3 +12,5 @@
 - 归档 2026-08-12：已由基建修复（worker submit-first(Codex自修)），详见 CodexMemory\FIXLOG.md
 
 - 再犯 2026-08-25：中断 media-worker 后按早先读取的 running 状态尝试 apply_patch 标 failed；worker 已在中断边界写成 success，补丁因上下文不匹配失败。
+
+- 再犯 2026-11-03：3733关闭前只读状态查询遇10053，worker返回replayed=false

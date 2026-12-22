@@ -9,3 +9,7 @@
 - 再犯 2026-08-21：gdconfig导表 build 2961 在 git fetch 阶段报 cannot lock refs/remotes/origin/dev 等，尚未进入配置校验
 
 - 再犯 2026-08-25：D:\UGit\x2client 执行 git fetch origin --prune 返回 project not found
+
+- 再犯 2026-09-21：为只读核对 origin/master 的 LFS 对象，调用 git lfs fetch --dry-run origin master --include=... 返回 Invalid ref argument: [master]。
+
+- 再犯 2026-12-11：静态排布审计遇到本地缺 master LFS 图，接入 GitLab 后因脚本变量 os 遮蔽模块一度失败。

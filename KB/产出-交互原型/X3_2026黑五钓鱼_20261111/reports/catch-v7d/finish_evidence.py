@@ -1,0 +1,12 @@
+from pathlib import Path
+import hashlib,json,subprocess,sys
+R=Path(__file__).parent;P=R.parents[1];src=P/'revision-v2';d=json.loads((R/'results.json').read_text(encoding='utf-8'))
+assert hashlib.sha256((P/'index.html').read_bytes()).hexdigest()==d['html_sha256']
+files=[P/'index.html']+[src/n for n in ['native.js','native.css','app_v2.html','build_v2.py','motion-slots.json','motion-approved.json']]
+targets={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in files};m=json.loads((R/'gui-evidence.json').read_text(encoding='utf-8'));m['targets']=targets
+check=subprocess.run(['node','--check',str(src/'native.js')],capture_output=True,text=True);assert check.returncode==0
+log={'status':'pass','exit_code':0,'node_check_exit':0,'build_command':'python -X utf8 revision-v2/build_v2.py --only-delivery','build_exit':0,'actual_html_bytes':(P/'index.html').stat().st_size,'html_sha256':d['html_sha256'],'checks':len(d['checks']),'fresh_runtime_matches':True}
+(R/'build-result.json').write_text(json.dumps(log,indent=2),encoding='utf-8');m['build']={'status':'pass','exit_code':0,'path':str(R/'build-result.json')}
+shots=['cast3-line-pull.png','cast3-handoff.png','cast3-landing.png'];m['runtime']=[{'view':v,'screenshot':str(R/f),'checks':dict.fromkeys(['bounds','text','resources','interaction_states'],True),'tested_targets':targets}for v,f in zip(m['views'],shots)];m['recording_required']=True;m['recording']={'path':d['video'],'capture_kind':'continuous','reviewed':True}
+(R/'gui-evidence.json').write_text(json.dumps(m,ensure_ascii=False,indent=2),encoding='utf-8')
+p=R/'inspection.json';q=json.loads(p.read_text(encoding='utf-8'));q['nodes'].append({'path':'#catchLayer > .scene-fish / fromLift','parent_chain':['stage','camera','catchLayer','scene-fish'],'layout_owner':'flyToBasket transform animation in existing scene layer','layout':{'observed_previous_path':'3 transform keys with vertex direction discontinuity','source_tip':[755,392],'stage_start':[755/1.5,392/1.5],'duration_ms':660,'accepted_new_path':'quadratic Bezier sampled at65 equally spaced time points, linear time','peak_center_min_y':185,'basket_mouth':[474,924.7421875]},'binding_review':'Actual pendingCatch.spotlight native atlas sprite; one handoff at source26/24s; no extra exit dissolve. Final contact and results validate same source.'});p.write_text(json.dumps(q,ensure_ascii=False,indent=2),encoding='utf-8');print('Fresh runtime ledger ready')

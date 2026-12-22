@@ -1,0 +1,112 @@
+{
+  "shows": [
+    {
+      "sha": "65b0bc94c072c6c568e11de0f5bd22634315c3f0",
+      "target": "client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs",
+      "show": "commit 65b0bc94c072c6c568e11de0f5bd22634315c3f0\nAuthor:     jiangguanjue <jiangguanjue@nibirutech.com>\nAuthorDate: Wed Oct 28 16:32:19 2026 +0800\nCommit:     jiangguanjue <jiangguanjue@nibirutech.com>\nCommitDate: Wed Oct 28 16:32:19 2026 +0800\n\n    X3NEW-修复跑马灯遮挡人气栏（AI-43290）\n\ndiff --git a/client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs b/client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs\nnew file mode 100644\nindex 00000000000..346302f55f8\n--- /dev/null\n+++ b/client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs\n@@ -0,0 +1,74 @@\n+using TFW;\n+using UnityEngine;\n+\n+namespace UI\n+{\n+    public partial class UIMarqueeRuntip\n+    {\n+        protected override void RegisterEvent()\n+        {\n+            base.RegisterEvent();\n+            FrameUpdateRegistry.RegisterUpdate(this, RefreshRunTipLayout);\n+        }\n+\n+        protected override void UnregisterEvent()\n+        {\n+            FrameUpdateRegistry.UnregisterUpdate(this);\n+            base.UnregisterEvent();\n+        }\n+\n+        private void RefreshRunTipLayout(float _)\n+        {\n+            if (!mGoNormorTip.activeSelf)\n+            {\n+                return;\n+            }\n+\n+            RectTransform header = null;\n+            var topResource = WndMgr.Get<UITopResourcePanel>();\n+            if (topResource is { IsActive: true })\n+            {\n+                if (topResource != mLayoutTopResource || mLayoutAvatar == null || mLayoutTopContent == null)\n+                {\n+                    mLayoutTopResource = topResource;\n+                    mLayoutAvatar = (RectTransform)topResource.FindChild(\"content/AvatarRoot\").transform;\n+                    mLayoutTopContent = (RectTransform)topResource.FindChild(\"content/TopContent\").transform;\n+                }\n+\n+                // 主城头像区域还包含技能倒计时；售卖页只保留资源行，不沿用主城的高度。\n+                var headerRect = mLayoutAvatar.gameObject.activeInHierarchy ? mLayoutAvatar : mLayoutTopContent;\n+                if (headerRect.gameObject.activeInHierarchy)\n+                {\n+                    header = headerRect;\n+                }\n+            }\n+\n+            PositionRunTip(mRunTipBackground, RectTransform, header, UISafeArea.GetSafeArea());\n+        }\n+\n+        // 只移动普通提示；保留 Root/WonderTip 原布局，切换宿主或安全区时不会累加偏移。\n+        private static void PositionRunTip(RectTransform background, RectTransform canvasRoot, RectTransform header, Rect safeArea)\n+        {\n+            var safeTop = canvasRoot.rect.yMax - (Screen.height - safeArea.yMax) * canvasRoot.rect.height / Screen.height;\n+            var headerBottom = safeTop - DEFAULT_RESOURCE_ROW_HEIGHT;\n+            if (header != null)\n+            {\n+                var headerBottomWorld = header.TransformPoint(new Vector3(header.rect.center.x, header.rect.yMin, 0));\n+                headerBottom = Mathf.Min(safeTop, canvasRoot.InverseTransformPoint(headerBottomWorld).y);\n+            }\n+\n+            var backgroundTopWorld = background.TransformPoint(new Vector3(background.rect.center.x, background.rect.yMax, 0));\n+            var backgroundTop = canvasRoot.InverseTransformPoint(backgroundTopWorld).y;\n+            var shift = canvasRoot.TransformVector(Vector3.up * (headerBottom - HEADER_GAP - backgroundTop));\n+            var tip = background.parent.parent;\n+            tip.localPosition += tip.parent.InverseTransformVector(shift);\n+        }\n+\n+        private const float HEADER_GAP = 10;\n+        private const float DEFAULT_RESOURCE_ROW_HEIGHT = 90;\n+        private RectTransform mRunTipBackground;\n+        private UITopResourcePanel mLayoutTopResource;\n+        private RectTransform mLayoutAvatar;\n+        private RectTransform mLayoutTopContent;\n+    }\n+}\n"
+    },
+    {
+      "sha": "84c0223b8e17c6640577cf360fca326a3ffce031",
+      "target": "client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs",
+      "show": "commit 84c0223b8e17c6640577cf360fca326a3ffce031\nAuthor:     jiangguanjue <jiangguanjue@nibirutech.com>\nAuthorDate: Wed Oct 28 16:59:35 2026 +0800\nCommit:     jiangguanjue <jiangguanjue@nibirutech.com>\nCommitDate: Wed Oct 28 16:59:35 2026 +0800\n\n    X3NEW-修正跑马灯节点为UISaveData导出（AI-43290）\n\ndiff --git a/client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs b/client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs\nindex 346302f55f8..0ce33b8c12d 100644\n--- a/client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs\n+++ b/client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs\n@@ -28,22 +28,10 @@ namespace UI\n             var topResource = WndMgr.Get<UITopResourcePanel>();\n             if (topResource is { IsActive: true })\n             {\n-                if (topResource != mLayoutTopResource || mLayoutAvatar == null || mLayoutTopContent == null)\n-                {\n-                    mLayoutTopResource = topResource;\n-                    mLayoutAvatar = (RectTransform)topResource.FindChild(\"content/AvatarRoot\").transform;\n-                    mLayoutTopContent = (RectTransform)topResource.FindChild(\"content/TopContent\").transform;\n-                }\n-\n-                // 主城头像区域还包含技能倒计时；售卖页只保留资源行，不沿用主城的高度。\n-                var headerRect = mLayoutAvatar.gameObject.activeInHierarchy ? mLayoutAvatar : mLayoutTopContent;\n-                if (headerRect.gameObject.activeInHierarchy)\n-                {\n-                    header = headerRect;\n-                }\n+                header = topResource.GetMarqueeAvoidanceRect();\n             }\n \n-            PositionRunTip(mRunTipBackground, RectTransform, header, UISafeArea.GetSafeArea());\n+            PositionRunTip((RectTransform)mGoRunTipBackground.transform, RectTransform, header, UISafeArea.GetSafeArea());\n         }\n \n         // 只移动普通提示；保留 Root/WonderTip 原布局，切换宿主或安全区时不会累加偏移。\n@@ -66,9 +54,5 @@ namespace UI\n \n         private const float HEADER_GAP = 10;\n         private const float DEFAULT_RESOURCE_ROW_HEIGHT = 90;\n-        private RectTransform mRunTipBackground;\n-        private UITopResourcePanel mLayoutTopResource;\n-        private RectTransform mLayoutAvatar;\n-        private RectTransform mLayoutTopContent;\n     }\n }\n"
+    }
+  ],
+  "board_geometry_blame": [
+    {
+      "node": "Img_ChanceBg",
+      "line": 626,
+      "value": "m_AnchorMin: {x: 0.5, y: 1}",
+      "sha": "eb23c409a6333ef493aad740c0ed10226d1796f5",
+      "commit_summary": "X3NEW-公会远航赛: 任务板 UIActvGuildRegattaBoard（个人2槽+公会N槽+选中面板：接取/刷新/放弃/领奖/前往，冷却倒计时，购买次数）；去做任务/任务页签接任务板，预告期提示等待开赛、不画航道；主界面/任务板顶底木条改横向铺满（preserveAspect 导致两端露底）",
+      "committer_epoch": "1791532504"
+    },
+    {
+      "node": "Img_ChanceBg",
+      "line": 627,
+      "value": "m_AnchorMax: {x: 0.5, y: 1}",
+      "sha": "eb23c409a6333ef493aad740c0ed10226d1796f5",
+      "commit_summary": "X3NEW-公会远航赛: 任务板 UIActvGuildRegattaBoard（个人2槽+公会N槽+选中面板：接取/刷新/放弃/领奖/前往，冷却倒计时，购买次数）；去做任务/任务页签接任务板，预告期提示等待开赛、不画航道；主界面/任务板顶底木条改横向铺满（preserveAspect 导致两端露底）",
+      "committer_epoch": "1791532504"
+    },
+    {
+      "node": "Img_ChanceBg",
+      "line": 628,
+      "value": "m_AnchoredPosition: {x: 0, y: -177}",
+      "sha": "dd75e60fd3f3d154564d007ba86553bb47f3aecb",
+      "commit_summary": "X3NEW-公会远航赛: 任务板遮罩换金边胶囊底（次数/刷新剩余/限时/积分签，九宫格左右32）+圆形宝石绿加号；文字提亮并加 Outline 描边（标题/格子积分深棕、胶囊与面板深海蓝）；新增 add_text_fx.py",
+      "committer_epoch": "1791540977"
+    },
+    {
+      "node": "Img_ChanceBg",
+      "line": 629,
+      "value": "m_SizeDelta: {x: 415, y: 64}",
+      "sha": "dd75e60fd3f3d154564d007ba86553bb47f3aecb",
+      "commit_summary": "X3NEW-公会远航赛: 任务板遮罩换金边胶囊底（次数/刷新剩余/限时/积分签，九宫格左右32）+圆形宝石绿加号；文字提亮并加 Outline 描边（标题/格子积分深棕、胶囊与面板深海蓝）；新增 add_text_fx.py",
+      "committer_epoch": "1791540977"
+    },
+    {
+      "node": "Txt_Chance",
+      "line": 704,
+      "value": "m_AnchorMin: {x: 0.5, y: 0.5}",
+      "sha": "c20648df63648a095755bd5c9d5ccfcd7d83343c",
+      "commit_summary": "X3NEW-公会远航赛: 任务板顶部照其他活动改——标题左对齐、去掉左上返回（返回在页签栏）；参赛次数改为遮罩底+加号（价格进确认弹窗）；两处今日刷新剩余加遮罩底",
+      "committer_epoch": "1791540164"
+    },
+    {
+      "node": "Txt_Chance",
+      "line": 705,
+      "value": "m_AnchorMax: {x: 0.5, y: 0.5}",
+      "sha": "c20648df63648a095755bd5c9d5ccfcd7d83343c",
+      "commit_summary": "X3NEW-公会远航赛: 任务板顶部照其他活动改——标题左对齐、去掉左上返回（返回在页签栏）；参赛次数改为遮罩底+加号（价格进确认弹窗）；两处今日刷新剩余加遮罩底",
+      "committer_epoch": "1791540164"
+    },
+    {
+      "node": "Txt_Chance",
+      "line": 706,
+      "value": "m_AnchoredPosition: {x: -27, y: 0}",
+      "sha": "c20648df63648a095755bd5c9d5ccfcd7d83343c",
+      "commit_summary": "X3NEW-公会远航赛: 任务板顶部照其他活动改——标题左对齐、去掉左上返回（返回在页签栏）；参赛次数改为遮罩底+加号（价格进确认弹窗）；两处今日刷新剩余加遮罩底",
+      "committer_epoch": "1791540164"
+    },
+    {
+      "node": "Txt_Chance",
+      "line": 707,
+      "value": "m_SizeDelta: {x: 314, y: 55}",
+      "sha": "c20648df63648a095755bd5c9d5ccfcd7d83343c",
+      "commit_summary": "X3NEW-公会远航赛: 任务板顶部照其他活动改——标题左对齐、去掉左上返回（返回在页签栏）；参赛次数改为遮罩底+加号（价格进确认弹窗）；两处今日刷新剩余加遮罩底",
+      "committer_epoch": "1791540164"
+    },
+    {
+      "node": "BtnBuy",
+      "line": 787,
+      "value": "m_AnchorMin: {x: 0.5, y: 0.5}",
+      "sha": "c20648df63648a095755bd5c9d5ccfcd7d83343c",
+      "commit_summary": "X3NEW-公会远航赛: 任务板顶部照其他活动改——标题左对齐、去掉左上返回（返回在页签栏）；参赛次数改为遮罩底+加号（价格进确认弹窗）；两处今日刷新剩余加遮罩底",
+      "committer_epoch": "1791540164"
+    },
+    {
+      "node": "BtnBuy",
+      "line": 788,
+      "value": "m_AnchorMax: {x: 0.5, y: 0.5}",
+      "sha": "c20648df63648a095755bd5c9d5ccfcd7d83343c",
+      "commit_summary": "X3NEW-公会远航赛: 任务板顶部照其他活动改——标题左对齐、去掉左上返回（返回在页签栏）；参赛次数改为遮罩底+加号（价格进确认弹窗）；两处今日刷新剩余加遮罩底",
+      "committer_epoch": "1791540164"
+    },
+    {
+      "node": "BtnBuy",
+      "line": 789,
+      "value": "m_AnchoredPosition: {x: 169, y: 0}",
+      "sha": "dd75e60fd3f3d154564d007ba86553bb47f3aecb",
+      "commit_summary": "X3NEW-公会远航赛: 任务板遮罩换金边胶囊底（次数/刷新剩余/限时/积分签，九宫格左右32）+圆形宝石绿加号；文字提亮并加 Outline 描边（标题/格子积分深棕、胶囊与面板深海蓝）；新增 add_text_fx.py",
+      "committer_epoch": "1791540977"
+    },
+    {
+      "node": "BtnBuy",
+      "line": 790,
+      "value": "m_SizeDelta: {x: 55, y: 55}",
+      "sha": "dd75e60fd3f3d154564d007ba86553bb47f3aecb",
+      "commit_summary": "X3NEW-公会远航赛: 任务板遮罩换金边胶囊底（次数/刷新剩余/限时/积分签，九宫格左右32）+圆形宝石绿加号；文字提亮并加 Outline 描边（标题/格子积分深棕、胶囊与面板深海蓝）；新增 add_text_fx.py",
+      "committer_epoch": "1791540977"
+    }
+  ]
+}

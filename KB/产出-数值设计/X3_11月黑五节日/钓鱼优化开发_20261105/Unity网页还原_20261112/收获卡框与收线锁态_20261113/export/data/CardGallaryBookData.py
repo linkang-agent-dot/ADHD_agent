@@ -1,0 +1,8 @@
+
+tableData = {
+	'CfgCount': 2,
+	'Configs': {
+		1081001:{'Id': 1081001, 'GroupID': [11071001, 11071002, 11071003, 11071004, 11071005, 11071006, 11071007, 11071008, 11071009, 11071010, 11071011, 11071012, 11071013, 11071014, 11071015, 11071016], 'DisplayKey': 'DK_img_card_v2_grand_collector', 'DisplayKey1': 'DK_img_card_v2_grand_collector', 'DisplayKey2': 'DK_Album_bg_Normal02', 'DisplayKey3': 'DK_img_reserve_bg_7', 'FXDisplayKey': '', 'LcName': 'TXT_CardGallaryBook_LcName_1081001', 'LcDesc': 'TXT_CardGallaryBook_LcDesc_1081001', 'DisplayOrder': 99999999, 'CardPackID': [230003, 230004, 230005], 'Rewards': 825253, 'OpenTime': [-1, -1], 'OpenReq': {'Op': '', 'Typ': '', 'Id': 0, 'Ids': [], 'Val': 0, 'Arg1': 0.0, 'Arg2': '', 'Arg3': 0, 'Args': [], 'Conditionfrom': ''}, 'RecycleCoin': 0},
+		1081002:{'Id': 1081002, 'GroupID': [11071017, 11071018, 11071019, 11071020, 11071021, 11071022], 'DisplayKey': 'DK_img_card_v2_festival_emblem', 'DisplayKey1': 'DK_img_card_v2_festival_emblem', 'DisplayKey2': 'DK_img_card_v2_festival_header', 'DisplayKey3': 'DK_img_card_v2_festival_cover', 'FXDisplayKey': '', 'LcName': 'TXT_CardGallaryBook_LcName_1081002', 'LcDesc': 'TXT_CardGallaryBook_LcDesc_1081002', 'DisplayOrder': 99999998, 'CardPackID': [230012, 230013, 230016, 230017], 'Rewards': 826169, 'OpenTime': [-1, -1], 'OpenReq': {'Op': 'and', 'Typ': '', 'Id': 0, 'Ids': [], 'Val': 0, 'Arg1': 0.0, 'Arg2': '', 'Arg3': 0, 'Args': [{'Op': 'ge', 'Typ': 'actvstart', 'Id': 106911, 'Ids': [], 'Val': 1, 'Arg1': 0.0, 'Arg2': '', 'Arg3': 0, 'Args': [], 'Conditionfrom': ''}, ], 'Conditionfrom': ''}, 'RecycleCoin': 230015},
+	},
+}

@@ -1,0 +1,1 @@
+SELECT max(created_at) global_asset_latest,max(CASE WHEN user_id='2234406' THEN created_at END) player_asset_latest FROM iceberg.v1090.ods_user_asset WHERE partition_date='2026-11-16'

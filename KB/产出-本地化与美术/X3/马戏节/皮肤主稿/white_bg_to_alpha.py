@@ -14,6 +14,9 @@ r"""纯白底立绘 → 透明 RGBA（本地确定性抠图，不依赖 GRFal）
 用法: python white_bg_to_alpha.py <输入.png> <输出.png> [--tol 12] [--feather 1.0]
      --tol      判定"接近白"的容差(每通道与255的最大差值)，默认12
      --feather  边缘羽化半径(像素)，默认1.0
+     --hole-min 被身体围住的封闭白洞(腋下/叉腰臂弯)面积≥N 像素也当背景，默认0=关。
+                2026-10-09 琥珀 B_open 腋下/臂弯两块白底 flood fill 灌不进去而残留，开 3000 解决；
+                阈值要大于高光/眼白这类小白块，免得挖洞。
 """
 import sys
 import numpy as np
@@ -42,13 +45,21 @@ def flood_bg(near_white, h, w):
     return bg
 
 
-def main(src, dst, tol=12, feather=1.0):
+def main(src, dst, tol=12, feather=1.0, hole_min=0):
     im = Image.open(src).convert('RGB')
     a = np.asarray(im).astype(np.int16)
     h, w = a.shape[:2]
 
     near_white = (255 - a).max(axis=2) <= tol
     bg = flood_bg(near_white, h, w)
+    if hole_min > 0:
+        from scipy import ndimage
+        lab, n = ndimage.label(near_white & ~bg)
+        sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
+        big = [i + 1 for i, sz in enumerate(sizes) if sz >= hole_min]
+        if big:
+            bg |= np.isin(lab, big)
+        print(f'  封闭白洞 ≥{hole_min}px 并入背景: {len(big)} 块')
     print(f'  背景像素占比 {bg.mean()*100:.1f}%  (孤立白点未被误判: {int(near_white.sum()-bg.sum())} 个保留为前景)')
 
     alpha = np.where(bg, 0, 255).astype(np.uint8)
@@ -80,4 +91,6 @@ if __name__ == '__main__':
     tol = int(args[args.index('--tol') + 1]) if '--tol' in args else 12
     fe = float(args[args.index('--feather') + 1]) if '--feather' in args else 1.0
     pos = [x for x in args if not x.startswith('--') and args[args.index(x) - 1] not in ('--tol', '--feather')]
-    main(pos[0], pos[1], tol, fe)
+    hm = int(args[args.index('--hole-min') + 1]) if '--hole-min' in args else 0
+    pos = [x for x in pos if args[args.index(x) - 1] != '--hole-min']
+    main(pos[0], pos[1], tol, fe, hm)

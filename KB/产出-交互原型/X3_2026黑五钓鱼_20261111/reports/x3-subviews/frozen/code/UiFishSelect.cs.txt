@@ -1,0 +1,74 @@
+using System.Collections.Generic;
+using System.Linq;
+using GameCommon;
+using GameCommon.Cfg;
+using GameEvent;
+using Logic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace UI
+{
+    public partial class UiFishSelect : UIBase<FishingGameUIData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mGrid = new FishingGameFishGrid(mLoopListView, WidgetContainer, "ItemGroup", 3);
+        }
+        protected override void OnShown()
+        {
+            base.OnShown();
+            mSelected = Data.FishId;
+            RefreshSelection();
+        }
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.FishingGameStateChanged, OnState, this);
+            EventMgr.I.RegisterEvent(TEventType.FishingGameCollectionChanged, RefreshSelection, this);
+        }
+        protected override void UnregisterEvent() { EventMgr.I.UnregisterEvent(this); base.UnregisterEvent(); }
+        private void OnState(long id) { if (id == Data.ActivityId) RefreshSelection(); }
+        private void RefreshSelection()
+        {
+            var meta = G.Player.GetMeta<ActivityMeta>();
+            var state = meta.GetFishingGameData(Data.ActivityId);
+            var cfg = meta.GetFishingGameConfig(Data.ActivityId);
+            var collection = meta.GetFishingGameCollection();
+            bool Eligible(int id) => meta.IsFishingGameFishUnlocked(Data.ActivityId, id) && collection?.selfMaxWeightByFish.ContainsKey(id) == true;
+            var farm = Data.FarmId > 0 ? Data.FarmId : state?.farmId ?? cfg.DefaultFarmID;
+            mFishIds = CActvFishingGameFish.Instance.Configs.Values.Where(f => f.FarmID == farm)
+                .OrderByDescending(f => Eligible(f.ID))
+                .ThenBy(f => f.DisplayOrder).Select(f => f.ID).ToList();
+            if (!mFishIds.Contains(mSelected)) mSelected = mFishIds.FirstOrDefault();
+            mGrid.Refresh(mFishIds, mSelected, Eligible, Select);
+            var allowed = Eligible(mSelected) && (state?.wantedFishId > 0 || meta.GetFishingGameItemCount(cfg.AssistanceItemID) > 0);
+            mGoBtnGrayM1.SetActive(!allowed);
+            mGoBtnGoldM2.SetActive(allowed && state?.wantedFishId is not > 0);
+            mGoBtnGoldM3.SetActive(allowed && state?.wantedFishId > 0);
+            mAssistanceText.text = "x1";
+            UIHelper.SetImageWithDisplayKey(mAssistanceImage, CItem.I(cfg.AssistanceItemID).DKIcon);
+        }
+        private void Select(int id) { mSelected = id; RefreshSelection(); }
+        private void OnEventTriggerListenerBtnCloseTrigger(GameObject go, PointerEventData data) => CloseSelf();
+        private void OnEventTriggerListenerBtnInfoTrigger(GameObject go, PointerEventData data) => WndMgr.Show<UIBubbleTip>(new BubbleTipData
+        {
+            desc = FishingGameText.Get("LC_EVENT_actv_fishing_attract_tip_1"),
+            pos = go.transform.position,
+            rectTransform = go.transform as RectTransform,
+            arrowDir = ArrowDir.Auto,
+        });
+        private void OnEventTriggerListenerBtnGoldM2Trigger(GameObject go, PointerEventData data) => Submit();
+        private void OnEventTriggerListenerBtnGoldM3Trigger(GameObject go, PointerEventData data) => Submit();
+        private void Submit()
+        {
+            var error = G.Player.GetMeta<ActivityMeta>().ReqFishingGameSetWantedFish(Data.ActivityId, mSelected);
+            UIHelper.PopErrCodeTips(error);
+            if (error == ErrCodeCommon.ErrCodeSuccess) CloseSelf();
+        }
+        private FishingGameFishGrid mGrid;
+        private List<int> mFishIds;
+        private int mSelected;
+    }
+}

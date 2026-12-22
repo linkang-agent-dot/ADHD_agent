@@ -67,4 +67,4 @@ metadata:
   - ⚠️330游戏时钟=2026-08-02/开服07-31。排查工具箱见[[reference_x3_kadmin_deploy]]。
 
 ## 关联
-[[project-x3-hero-handbook]](骨架源·ActvType27双档机制/程序方案A) · [[reference-x3-actvtype-enum]](27=养成手册) · [[reference-x3-gdconfig-repo]] · [[workflow-x3-auto-jolt-export]]
+[[project-x3-hero-handbook]](骨架源·ActvType27双档机制/程序方案A) · [[reference-x3-actvtype-enum]](27=养成手册) · [[reference-x3-gdconfig-truth]] · [[workflow-x3-auto-jolt-export]]

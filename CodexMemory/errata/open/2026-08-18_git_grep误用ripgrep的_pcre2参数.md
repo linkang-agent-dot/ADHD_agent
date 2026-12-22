@@ -7,3 +7,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-24：对冲突文件执行rg -E时被解析成encoding参数并报unknown encoding
+
+- 再犯 2026-11-12：rg -n -E 复合表达式报unknown encoding

@@ -1,0 +1,830 @@
+{
+  "goal": "在beta真实购买/领奖/退款链路验证方案A，资产/欠款/邮件/幂等闭环",
+  "stage": "ROUND2_CONSUMED_WAIT_EXISTING_STAGE40_ATTACHMENT",
+  "environment_changes_approved": true,
+  "test_execution_started": true,
+  "cases": [
+    {
+      "id": "T1",
+      "name": "扣清",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "实测结果_20261106_游戏侧.md",
+        "execution_20261106/",
+        "execution_20261109/round2_explicit_host_1801/"
+      ],
+      "reason": "GM扣清should10/deducted10/debt0、3000020请求及TGS成功回执已验证；加5测试资金明示。冷加载金砖0/欠款0通过；尚未走真人买领收信完整链路。 11-09第二笔99.99仅扣本金10500；四高档825未发，不能冒充真实扣清返利测试。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL"
+    },
+    {
+      "id": "T2",
+      "name": "欠款",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "实测结果_20261106_游戏侧.md",
+        "execution_20261106/",
+        "冷加载复验与真人测试号_20261106.md"
+      ],
+      "reason": "欠款/抵扣/3000021模拟子项正确；14:51要求的正常下线销毁后真实重登，GM与Mongo欠款均0，冷加载子项PASS，撤销先前功能FAIL。完整真实买领退链路尚未执行。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL",
+      "subchecks": [
+        {
+          "name": "Normal logout, entity destruction, real Robot login, GM+Mongo debt0",
+          "status": "PASS",
+          "evidence": "execution_20261106/cold_reload_1451/"
+        }
+      ]
+    },
+    {
+      "id": "T3",
+      "name": "部分档已领+退款后再领",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "实测结果_20261106_游戏侧.md",
+        "execution_20261106/",
+        "execution_20261109/round2_explicit_host_1801/"
+      ],
+      "reason": "GM5976退款后GM5980请求500门槛档，消费端effective0/blocked，无奖励邮件；非真实平台领取操作。 11-09真实四档领取回调在P600被Guard2拦下，无825发奖；离线交错见T16，已发返利退款后的再次领取仍待补。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL"
+    },
+    {
+      "id": "T4",
+      "name": "再买回补发",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "实测结果_20261106_游戏侧.md",
+        "execution_20261106/"
+      ],
+      "reason": "退款后GM买回，P100、两条最低档各补5并清相应revoked；基础200还旧欠5+返利10=205。正常下线重登债务0，之前持久化FAIL撤销；真人支付补发未做。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL"
+    },
+    {
+      "id": "T5",
+      "name": "Guard0",
+      "status": "BLOCKED",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/"
+      ],
+      "reason": "待官方临时配置入口切Guard0，当前仍1。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "BLOCKED"
+    },
+    {
+      "id": "T6",
+      "name": "Guard1",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/"
+      ],
+      "reason": "Guard1在P0时领100门槛39档，出现alert-only并发送3000019附5金砖，delivered/stageCodes落盘且无revoked；退款alert-only仍待窗口内订单。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL_GAME_SIDE",
+      "subchecks": [
+        {
+          "name": "Guard1 P0低于100门槛时发送3000019",
+          "status": "PASS",
+          "gm_id": 5952,
+          "evidence": [
+            "execution_1137/T6_Guard1_below_threshold_deliver/gm_detail.json",
+            "execution_1137/T6_T10_T11_combined_server_logs.stdout.txt",
+            "execution_1137/T6_T10_T11_actor_after.json"
+          ],
+          "scope_limit": "附件尚未领取；仅覆盖低于门槛放行与告警，不覆盖退款告警"
+        }
+      ]
+    },
+    {
+      "id": "T7",
+      "name": "Guard2",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "execution_20261106/runtime_guard_probe/",
+        "实测结果_20261106_游戏侧.md",
+        "execution_20261106/",
+        "execution_20261109/round2_explicit_host_1801/"
+      ],
+      "reason": "12档Guard2拦截、共同UTC宽窗、revoked持久化和无发奖已验证；扣清/欠款/拦截/补发及欠款冷加载有模拟证据；真实平台完整链路未做。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL",
+      "subchecks": [
+        {
+          "name": "All12 Guard2 runtime gate and common UTC window",
+          "status": "PASS",
+          "scope": "GM notification consumer; not real platform purchase/refund"
+        }
+      ]
+    },
+    {
+      "id": "T8",
+      "name": "窗口外订单",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/"
+      ],
+      "reason": "游戏侧模拟窗外订单确认后P0，本金10500退款后归零；真实deliveryTime与窗内对照、含已领档的返利排除仍未覆盖。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL_GAME_SIDE",
+      "subchecks": [
+        {
+          "name": "窗外GM订单不计累计且本金退款清零",
+          "status": "PASS",
+          "evidence": [
+            "execution_1137/T8_actor_after_buy.json",
+            "execution_1137/T8_actor_after_refund.json",
+            "execution_1137/T8_combined_server_logs.stdout.txt"
+          ],
+          "scope_limit": "无窗内对照、无真实平台deliveryTime，首次退款前无已领档"
+        }
+      ]
+    },
+    {
+      "id": "T9",
+      "name": "左闭右开边界",
+      "status": "BLOCKED",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/"
+      ],
+      "reason": "未构造Start/End精确边界；不改共享物理钟。",
+      "local_scope": "PARTIAL_LOCAL",
+      "local_status": "NOT_RUN",
+      "beta_status": "BLOCKED"
+    },
+    {
+      "id": "T10",
+      "name": "发奖重复推送",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/"
+      ],
+      "reason": "历史stage两次及本轮新stage一次重复均在GM入口提前返回；新stage仅一条mail sent/一项delivered，未覆盖消费端真实重复回调；重登后GM防重水位保持。",
+      "local_scope": "PARTIAL_LOCAL",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL_GAME_SIDE",
+      "subchecks": [
+        {
+          "name": "历史stage的GM入口重复两次",
+          "status": "PASS",
+          "gm_ids": [
+            5942,
+            5943
+          ],
+          "scope_limit": "未进入OnOapTopupDeliverNtf消费端防重分支"
+        },
+        {
+          "name": "本轮新stage的GM入口防重",
+          "status": "PASS",
+          "gm_ids": [
+            5952,
+            5953
+          ],
+          "evidence": [
+            "execution_1137/T6_T10_T11_combined_server_logs.stdout.txt",
+            "execution_1137/T6_T10_T11_actor_after.json"
+          ]
+        },
+        {
+          "name": "Robot真实重登后重复请求，水位与余额保持",
+          "status": "PASS",
+          "gm_id": 5955,
+          "evidence": [
+            "execution_1137/relogin_duplicates_server_logs.stdout.txt",
+            "execution_1137/actor_after_relogin_duplicates.json"
+          ],
+          "scope_limit": "T10仍仅GM入口；T11仍非返利追回后的幂等"
+        }
+      ]
+    },
+    {
+      "id": "T11",
+      "name": "退款重复推送",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "实测结果_20261106_游戏侧.md",
+        "execution_20261106/"
+      ],
+      "reason": "原Guard1重复退款/重登子项保留；本次Guard2对同gm订单重复退款2次，消费端duplicate、无额外revoke及回收邮件。未走平台退款重推与本轮冷加载。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL",
+      "subchecks": [
+        {
+          "name": "历史真实退款单消费端重复两次",
+          "status": "PASS",
+          "gm_ids": [
+            5944,
+            5945
+          ],
+          "evidence": [
+            "execution_1137/T10_T11_combined_server_logs.stdout.txt",
+            "execution_1137/16431_pay_before_gm.json",
+            "execution_1137/16431_pay_after_duplicates.json"
+          ],
+          "scope_limit": "未覆盖本版本返利追回后的重复/重登"
+        },
+        {
+          "name": "本版本新模拟订单退款防重",
+          "status": "PASS",
+          "gm_id": 5954,
+          "evidence": [
+            "execution_1137/T8_actor_after_refund.json",
+            "execution_1137/T6_T10_T11_actor_after.json",
+            "execution_1137/T6_T10_T11_combined_server_logs.stdout.txt"
+          ]
+        },
+        {
+          "name": "Robot真实重登后重复请求，水位与余额保持",
+          "status": "PASS",
+          "gm_id": 5956,
+          "evidence": [
+            "execution_1137/relogin_duplicates_server_logs.stdout.txt",
+            "execution_1137/actor_after_relogin_duplicates.json"
+          ],
+          "scope_limit": "T10仍仅GM入口；T11仍非返利追回后的幂等"
+        }
+      ]
+    },
+    {
+      "id": "T12",
+      "name": "补发幂等",
+      "status": "BLOCKED",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/"
+      ],
+      "reason": "欠款正常下线冷加载子项PASS；尚未覆盖一次补发完成后相同真实订单确认/发货重复与重登的资产幂等。",
+      "local_scope": "PARTIAL_LOCAL",
+      "local_status": "NOT_RUN",
+      "beta_status": "BLOCKED"
+    },
+    {
+      "id": "T13",
+      "name": "部分退款/剩余支撑",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "execution_20261109/",
+        "execution_20261109/round2_explicit_host_1801/"
+      ],
+      "reason": "真实PayerMax99.99退款已回调成功，10500本金扣回，P10600→600、余额11255→755、欠款0；39/40仍达标，未撤且无返利追回符合预期。剩余支撑子项PASS；原计划中“部分高档失支撑并追回”尚未触发，待新4.99→领1000档25→退款补测。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL",
+      "subchecks": [
+        {
+          "name": "Real partial refund keeps supported lower tiers",
+          "status": "PASS",
+          "order": "T2026110610712310195952",
+          "principal_removed": 10500,
+          "remaining_effective": 600,
+          "remaining_gold": 755,
+          "debt": 0,
+          "gm_id": 6071,
+          "evidence": "execution_20261109/"
+        }
+      ]
+    },
+    {
+      "id": "T14",
+      "name": "正常玩家回归",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "execution_20261106/normal_sdk_role_recovery/",
+        "execution_20261106/real_purchase_16657/"
+      ],
+      "reason": "真实SDK号16657/510已买0.99并网页领39、正常客户端收3000019/mail103177905附件×5，Ack0、资产200→205通过。随后用户另买4.99与99.99并领40，当前P10600、3单、原始金砖11255。正常流程子项PASS；尚未完成不退款条件下的重登，完整用例未通过。 当前快照以11-09 GM6167为准：4单/2退款/P600/原始755/欠款0。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL",
+      "subchecks": [
+        {
+          "name": "Real web buy -> stage39 -> client mail attachment claim",
+          "status": "PASS",
+          "raw_balance_before": 200,
+          "raw_balance_after": 205,
+          "effective_value": 100,
+          "evidence": "execution_20261106/real_purchase_16657/14..19"
+        }
+      ]
+    },
+    {
+      "id": "T15",
+      "name": "追回后改Guard0再买回",
+      "status": "BLOCKED",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/"
+      ],
+      "reason": "待Guard2追回及Guard0切换。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "BLOCKED"
+    },
+    {
+      "id": "T16",
+      "name": "离线/订单待确认",
+      "status": "PASS",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "execution_20261109/round2_explicit_host_1801/"
+      ],
+      "reason": "真实沙盒订单离线：4个领取→买入→退款共6条可靠消息，由既有16657登录全部消费。四档在P600被拦；退款遇订单时间待确认先deferred，真实时间confirmed后最终P600、本金10500扣回、无825错发、无重复，Mongo待处理0。此用例通过不代表已领返利追回通过；持续回查失败分支未强造。",
+      "local_scope": "BETA_REQUIRED_CORE",
+      "local_status": "NOT_RUN",
+      "beta_status": "PASS",
+      "subchecks": [
+        {
+          "name": "Real offline claim/purchase/refund and pending-order confirmation",
+          "status": "PASS",
+          "gm_id": 6167,
+          "evidence": "execution_20261109/round2_explicit_host_1801/"
+        }
+      ]
+    },
+    {
+      "id": "T17",
+      "name": "活动结束后退款",
+      "status": "BLOCKED",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/"
+      ],
+      "reason": "待窗口内已领档和测试窗口结束后的退款。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "BLOCKED"
+    },
+    {
+      "id": "T18",
+      "name": "未领邮件再退款",
+      "status": "PARTIAL",
+      "evidence": [
+        "进度_1137_游戏侧实测.md",
+        "execution_1137/",
+        "实测结果_20261106_游戏侧.md",
+        "execution_20261106/"
+      ],
+      "reason": "旧未领最低档附件对应5，模拟退款后应追10/扣5/欠5及3000021已验证；正常重登欠款0通过。尚未领取旧附件验证抵债闭环。",
+      "local_scope": "LOCAL_GAME",
+      "local_status": "NOT_RUN",
+      "beta_status": "PARTIAL"
+    }
+  ],
+  "plan": "执行_最新授权_1053.md",
+  "supersedes": "环境操作待批清单.md (v1)",
+  "approval": "LEADER_DISPATCH 2026-11-05 10:53 latest user approval",
+  "deployment": {
+    "commit": "1e5d311a9d3cf84b6639e0cfd93aea64f871f442",
+    "build_history": 402580,
+    "deploy_history": [
+      269398,
+      269399
+    ],
+    "readiness": "GUARD2_RUNTIME_READBACK_PASS",
+    "evidence": "execution_20261106/",
+    "rollback_tag": "2921d4a8ddd9c222d1bdf4c7f951f4a0a8c12b0a"
+  },
+  "platform_activity2_changed": true,
+  "guard_or_window_changed": true,
+  "last_updated_utc": "2026-11-09T10:10:29.291735+00:00",
+  "beta_auth_readonly": "PASS",
+  "server_clock_changed": false,
+  "platform_activity2_operator": "Claude child window with Chrome per LEADER_DISPATCH 14:14; Codex provides target values",
+  "full_case_totals": {
+    "PASS": 1,
+    "PARTIAL": 12,
+    "BLOCKED": 5,
+    "FAIL": 0
+  },
+  "owned_test_robot_running": false,
+  "platform_refund_operator": "Claude child window after leader conveys user confirmation for exact new order",
+  "tgs_beta_login": "LATEST_RETRY_LOGIN_REQUIRED; no new query without fresh login confirmation",
+  "tgs_activity_and_refund_mcp_routes_available": false,
+  "browser_status": "The browser access host is unavailable",
+  "latest_handoff": "真人购买核对_16657_20261106.md",
+  "backend_values_handoff": "后台需改值_给Claude子窗口.md",
+  "actual_center_id": 73,
+  "server_clock_alignment": "APPROVED_KEEP_CURRENT_CLOCK_AND_ALIGN_ACTIVITY_WINDOWS; no rollback required",
+  "tmpcfg_connectivity": "ABANDONED per LEADER_DISPATCH 2026-11-06 13:50; use config+beta deployment",
+  "purchase_ready": false,
+  "handoff_1414_check": {
+    "passed": 7,
+    "total": 7,
+    "blockers": 0,
+    "warnings": 0,
+    "scope": "backend handoff checklist only; not functionality or purchase readiness"
+  },
+  "platform_activity2": {
+    "state": "enabled",
+    "start_utc": "2026-11-04T00:00:00Z",
+    "end_utc_exclusive": "2026-12-13T00:00:00Z",
+    "start_time": 1793750400,
+    "end_time": 1797120000,
+    "reward_stages": 12,
+    "value_rules": 8,
+    "restored": false,
+    "source": "Claude browser window readback + LEADER_DISPATCH 14:29",
+    "backup": "后台活动2_原值_20261105_1419.json",
+    "record": "后台活动2_修改记录.md"
+  },
+  "game_guard_or_window_changed": true,
+  "prepared_tmpcfg_plan": "execution_1429/tmpcfg_guard2_window_plan.json",
+  "platform_evidence_receipt": "execution_1429/backend_handoff_verified.json",
+  "tmpcfg_deployed_source_present": true,
+  "handoff_1429_check": {
+    "passed": 7,
+    "total": 7,
+    "blockers": 0,
+    "open_warnings": 0,
+    "scope": "backend receipt and unexecuted tmpcfg plan only",
+    "evidence": "execution_1429/acceptance.json"
+  },
+  "server_time_policy": {
+    "decision": "KEEP_CURRENT_SERVER_TIME_NO_ROLLBACK",
+    "approved_by": "LEADER_DISPATCH 2026-11-05 15:55",
+    "center73_500_2370": "do not change",
+    "test_window_start_utc": "2026-11-04T00:00:00Z",
+    "test_window_end_utc_exclusive": "2026-12-13T00:00:00Z",
+    "game_guard_target": 2,
+    "actual_clock_reset_required": false
+  },
+  "door_failure_handoff": "Door入口失败_给QA_三行.txt",
+  "config_deploy_20261106": {
+    "approval": "LEADER_DISPATCH 2026-11-06 13:50",
+    "base_and_rollback": "2921d4a8ddd9c222d1bdf4c7f951f4a0a8c12b0a",
+    "branch": "test-oap-guard2-window-20261106",
+    "source_commit": "aa5e8cb40a1755bf8952f221fe2e0a755a264fd2",
+    "export_exit": 0,
+    "servers": [
+      510,
+      511
+    ],
+    "center_changed": false,
+    "server_clock_changed": false,
+    "build_402578": "source-only; superseded before deployment to include OapTopUp.bytes",
+    "evidence": "execution_20261106/",
+    "commit": "1e5d311a9d3cf84b6639e0cfd93aea64f871f442",
+    "build_history": 402580,
+    "image_status": "SUCCESS",
+    "oap_bytes_md5": "02dd5bd1ca44c22c79f1c0531f6dd9b8",
+    "generated_files": [
+      "client/Assets/Res/Config/ProtoGen/OapTopUp.bytes",
+      "client/Assets/Res/Config/ProtoGen/AllTableDataMd5.txt"
+    ],
+    "deploy_history": [
+      269398,
+      269399
+    ],
+    "runtime_readback": "PASS: all12 blocked at P0; only valid period Nov4-Dec13; all12 revoked persisted; gold0->0; no probe mail sent",
+    "runtime_evidence": "execution_20261106/runtime_guard_probe/",
+    "real_purchase_role_limitation": "16431 legacy stage39 already delivered; leader coordinate unclaimed role or platform readback before buying"
+  },
+  "game_environment_ready": true,
+  "purchase_hold_recommended": false,
+  "purchase_hold_reason": "Already purchased exactly once; no repeat purchase needed",
+  "functional_failures_20261106": [
+    {
+      "case": "T2",
+      "player": 3001137,
+      "memory_debt": 0,
+      "mongo_debt": 5,
+      "functional_status": "RETRACTED_AFTER_COLD_RELOAD_PASS",
+      "cold_reload_reproduction": "PASS: debt0 after destroy+actual login",
+      "root_cause": "Prior empty-meta hypothesis unconfirmed; before manual logout Mongo already debt0, normal full-save destruction+reload correct",
+      "evidence": [
+        "execution_20261106/T2_persistence_status_confirm/gm_detail.json",
+        "execution_20261106/T2_persistence_db_confirm.json"
+      ],
+      "code_changed": false,
+      "superseded_by": "冷加载复验与真人测试号_20261106.md"
+    }
+  ],
+  "tool_defects_20261106": [
+    {
+      "name": "GM delivery reply says mail sent despite Guard2 blocked",
+      "source": "PayMeta.OapTopupDeliver.cs:67,73,237-238",
+      "fixed": false
+    }
+  ],
+  "purchase_role_20261106": {
+    "verified_utc": "2026-11-06T08:57:41.293530+00:00",
+    "environment": "beta",
+    "server_id": 510,
+    "player_id": 16657,
+    "nickname": "Player16657",
+    "platform_activity_id": 2,
+    "created_via": "normal client SDK and TGS platform-assigned character_id",
+    "platform_character_readback": "CharacterId16657/ServerId510/NickNamePlayer16657 after normal SDK relogin",
+    "activity2_delivered_stage_count": 0,
+    "orders": 0,
+    "pending_reissues": 0,
+    "gold": 0,
+    "debt": 0,
+    "gm_readonly_id": 5990,
+    "normal_sdk_verified": true,
+    "h5_login_ui_verified": false,
+    "ui_note": "Native browser channel unavailable; do not label actual H5 submission as PASS",
+    "simulation_allowed": false,
+    "supersedes_player": 3001138,
+    "evidence": "execution_20261106/normal_sdk_role_recovery/purchase_role.json",
+    "platform_activity": 2,
+    "delivered_stages": 0,
+    "web_login_status": "PLATFORM_PROGRESS100_REAL_CALLBACK_MATCHED_ROLE16657",
+    "withdrawn": false
+  },
+  "debt_cold_reload_20261106": {
+    "status": "PASS",
+    "gm_logout_id": 5987,
+    "gm_after_login_id": 5988,
+    "destroy_proven": true,
+    "actual_client_login": true,
+    "mongo_before_manual_logout_debt": 0,
+    "mongo_after_login_debt": 0,
+    "memory_after_login_debt": 0,
+    "evidence": "execution_20261106/cold_reload_1451/",
+    "business_fail_retracted": true
+  },
+  "active_functional_failures": [],
+  "web_login_10102": {
+    "player_id": 3001138,
+    "nickname": "Player3001138",
+    "server_id": 510,
+    "user_error_code": 10102,
+    "normal_platform_registration_verified": false,
+    "source_findings": "Robot default STRESS branch bypasses JWT and supplies game playerID; platform-assigned character creation is separate fast-login branch",
+    "platform_error_dictionary_confirmed": false,
+    "mcp_status": "Login required again after user confirmation; no further calls pending fresh successful auth",
+    "source_sha": "1e5d311a9d3cf84b6639e0cfd93aea64f871f442",
+    "evidence": "execution_20261106/web_login_10102/"
+  },
+  "withdrawn_purchase_role_3001138": {
+    "environment": "beta",
+    "server_id": 510,
+    "player_id": 3001138,
+    "nickname": "Player3001138",
+    "platform_activity": 2,
+    "delivered_stages": 0,
+    "orders": 0,
+    "pending_reissues": 0,
+    "robot_process_id": 41832,
+    "evidence": "execution_20261106/clean_role_1451/purchase_role.json",
+    "simulation_allowed": false,
+    "web_login_status": "ERROR_10102",
+    "eligible": false,
+    "withdrawn": true,
+    "reason": "Stress Robot game-only character; normal TGS registration not performed; game/Mongo existence cannot prove OAP recognition",
+    "web_error_evidence": "execution_20261106/web_login_10102/",
+    "next_action": "leader schedule normal SDK beta510 blank character or confirm an existing platform-registered unclaimed character"
+  },
+  "real_purchase_16657": {
+    "user_reported_bought": true,
+    "payment_success_verified": true,
+    "actual_order_id": "26110600000152545394",
+    "gm_ids": [
+      5991,
+      5992,
+      5993,
+      5994,
+      5995,
+      5996,
+      5997
+    ],
+    "effective_value": 600,
+    "order_count": 4,
+    "gold": 755,
+    "claimed_stages": 6,
+    "debt": 0,
+    "awaiting": "先核并领取既有500门槛档20金砖邮件，再由用户退原4.99订单；不需新购",
+    "evidence": "execution_20261106/real_purchase_16657/",
+    "refund_executed": true,
+    "platform_progress_screenshot": 100,
+    "payment_callback_verified": true,
+    "notify_time_utc": "2026-11-06T09:08:23Z",
+    "channel": "pingpong",
+    "amount": "5.450 BRL",
+    "local_amount": "0.990 USD",
+    "game_delivery_enqueued": true,
+    "reliable_message_id": 7712775564460294144,
+    "reliable_message_timeout": -1,
+    "game_delivery_consumed": true,
+    "gold_unit": "raw Item1700 count; GM RealInnerCurrency displays2 = raw200",
+    "pending_messages": 0,
+    "actual_client_pid": 16657,
+    "actual_client_sid": 510,
+    "evidence_after_login": "execution_20261106/real_purchase_16657/11_client_login_state.json,13_mongo_after_login.json,13_delivery_consumed_logs.txt",
+    "stage_codes": [
+      "oap_topup_39",
+      "oap_topup_40"
+    ],
+    "minimum_stage_mail_id": 103177905,
+    "minimum_stage_attachment_claimed": true,
+    "minimum_stage_attachment_raw_gold": 5,
+    "minimum_stage_claim_balance": 205,
+    "minimum_stage_claim_evidence": "execution_20261106/real_purchase_16657/17_claim_attachment.json,18_attachment_logs.txt,19_claim_confirm/gm_detail.json",
+    "refund_user_reported": true,
+    "refund_callback_received": true,
+    "refund_order_count_game": 2,
+    "refund_target_order_unconfirmed": false,
+    "orders_current": [
+      {
+        "order_id": "26110600000152545394",
+        "channel": "pingpong",
+        "usd": 0.99,
+        "topup_value": 100,
+        "base_gold": 200
+      },
+      {
+        "order_id": "26110600000352545862",
+        "channel": "pingpong",
+        "usd": 4.99,
+        "topup_value": 500,
+        "base_gold": 550
+      },
+      {
+        "order_id": "T2026110610712310195952",
+        "channel": "payermax",
+        "usd": 99.99,
+        "topup_value": 10000,
+        "base_gold": 10500
+      },
+      {
+        "order_id": "T2026110909115010265427",
+        "channel": "payermax",
+        "usd": 99.99,
+        "topup_value": 10000,
+        "base_gold": 10500,
+        "refunded": true
+      }
+    ],
+    "expected_if_only_9999_refunded": {
+      "remaining_topup_value": 600,
+      "remaining_gold_before_unclaimed_attachment": 755,
+      "rebate_stages_39_40_remain_supported": true,
+      "rebate_revoke_expected": false,
+      "note": "100与500门槛仍达标；不可以总余额回0为PASS判据。40档附件是否已领另核。"
+    },
+    "refunded_order_ids": [
+      "T2026110610712310195952",
+      "T2026110909115010265427"
+    ],
+    "refund_platform_at_utc": "2026-11-06T11:40:03Z",
+    "refund_actual_deducted_gold": 10500,
+    "rebate_revoke_expected": false,
+    "last_gm_id": 6167,
+    "last_verified_utc": "2026-11-09T10:10:29.291735+00:00",
+    "latest_verdict_text": "第二笔99.99真实退款已消费：10500本金扣回，P600、金砖755、欠款0、待处理0。四高档先被Guard2拦截，825未发放，不能算已领返利追回通过。",
+    "next_action_text": "先领取既有500门槛档20金砖邮件并确认755→775；再由用户退原4.99订单26110600000352545862，预期本金550及返利20扣回，最终金砖205、P100、3000020。若未领取旧附件则最终应185，须区分。",
+    "refund_evidence": "execution_20261109/"
+  },
+  "owned_client_test_active": false,
+  "owned_client_role": {
+    "pid": 16657,
+    "server": 510,
+    "editor_port": 21891,
+    "restore_backup_private": "C:/Users/linkang/AppData/Local/Temp/oap_client_before_realbuy_20261106.json",
+    "restore_when": "this real-pay test round finishes or shared owner needs client"
+  },
+  "next_real_refund_plan": {
+    "role": 16657,
+    "server": 510,
+    "new_purchase_required": false,
+    "first": "claim existing stage40 mail20; verify raw755→775",
+    "then_user_refund_order": "26110600000352545862",
+    "principal": 550,
+    "rebate": 20,
+    "expected_effective": 100,
+    "expected_raw_after_claim_and_refund": 205,
+    "expected_debt": 0,
+    "expected_mail": 3000020,
+    "state": "WAIT_MAIL_LOOKUP_AUTH_OR_USER_CLAIM; refund not executed"
+  },
+  "round2_20261109": {
+    "read_utc": "2026-11-09T09:41:43.252325+00:00",
+    "order_id": "T2026110909115010265427",
+    "channel": "payermax",
+    "usd": 99.99,
+    "payment_callback_at": "2026-11-09T09:28:23Z",
+    "refund_callback_at": "2026-11-09T09:31:44Z",
+    "claimed_codes_callback_order": [
+      "oap_topup_31",
+      "oap_topup_32",
+      "oap_topup_33",
+      "oap_topup_34"
+    ],
+    "pending_message_count": 0,
+    "pending_message_order": [
+      "stage31",
+      "stage32",
+      "stage33",
+      "stage34",
+      "purchase",
+      "refund"
+    ],
+    "consumer_state_before_login": {
+      "effective": 600,
+      "raw_gold": 755,
+      "refunds": 1,
+      "orders": 3,
+      "debt": 0
+    },
+    "current_shared_editor": {
+      "port": 21891,
+      "isPlaying": false,
+      "actual_player_id": 0,
+      "environment": "Dev",
+      "owner": "Claude linkang-ed",
+      "owner_state_updated": "2026-11-09T16:30:44+08:00"
+    },
+    "owner_transfer_required": false,
+    "no_client_mutation_this_round": true,
+    "expected_if_guard2_and_callbacks_consume_in_recorded_order": {
+      "claim_before_purchase": "P600 blocks four tiers",
+      "purchase_then_reissue": "P10600; four newly eligible tiers may reissue total825 directly",
+      "refund": "P600; principal10500 plus new rebate825 should be reclaimed; finalrawgold755 debt0; mail3000020"
+    },
+    "expected_is_not_actual_result": true,
+    "evidence": [
+      "execution_20261109/refund_round2_173740/",
+      "execution_20261109/round2_player_093742.json",
+      "execution_20261109/round2_recent_callbacks_1738.txt"
+    ],
+    "user_scope_latest": "用户：这个不测嘛；还得领一下。用独立QA客户端消费真实回调，不接管共享Unity；下一步先领既有20金砖邮件再退对应4.99。",
+    "client_operation_allowed_this_step": true,
+    "refund_receipt_confirmed": true,
+    "refund_msg_id": 7713894837232599040,
+    "refund_consumed": true,
+    "unity_handoff_request_superseded_by_user": true,
+    "client_method": "isolated .NET8 host invoking existing Robot Login case for exact16657/510; no payment/refund/reward simulation",
+    "no_shared_unity_mutation": true,
+    "principal_removed": 10500,
+    "rebate_825_issued": false,
+    "rebate_825_clawed": false,
+    "recovery_mail_3000020_sent": false,
+    "actual": {
+      "effective": 600,
+      "raw_gold": 755,
+      "orders": 4,
+      "refunds": 2,
+      "debt": 0,
+      "pending": 0,
+      "blocked_codes": [
+        "oap_topup_31",
+        "oap_topup_32",
+        "oap_topup_33",
+        "oap_topup_34"
+      ],
+      "revoked_flags_are_not_proof_of_paid_clawback": true
+    },
+    "actual_result": "四个领取回调在P600先被拦下；买入与退款离线同批消费，订单时间确认后有效累计仍600，四档没有补发825。10500本金真实扣回，不能据此判已领返利追回PASS。",
+    "evidence_after_consumption": "execution_20261109/round2_explicit_host_1801/"
+  },
+  "latest_debt_check_16657": {
+    "gm_id": 6167,
+    "memory_debt": 0,
+    "mongo_debt_field_present": false,
+    "mongo_debt_interpretation": 0,
+    "raw_gold": 755,
+    "new_refund_consumed": true,
+    "pending_reliable_messages": 0,
+    "recent_2h_debt_processing_logs": 0,
+    "scope": "actual existing role headless Login + read-only GM/Mongo; no Unity",
+    "evidence": [
+      "execution_20261109/round2_explicit_host_1801/gm_after/gm_detail.json",
+      "execution_20261109/round2_explicit_host_1801/mongo_after.json",
+      "execution_20261109/round2_explicit_host_1801/server_logs.txt",
+      "execution_20261109/round2_explicit_host_1801/revoke_logs.txt"
+    ]
+  }
+}

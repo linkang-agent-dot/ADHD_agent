@@ -1,0 +1,1 @@
+LEADER_DISPATCH 2026-11-20 16:00 leader linkang-25批准D主城特效40005炫光舞台，来源报审批03/manifest.json。前10款已上线，本批只增量接40005，不重接前10、不扩到40013或40008。绑定原bundle/PathID与R3原零容量容器证据，保原源及pending标记不改，新文件D、E只读。

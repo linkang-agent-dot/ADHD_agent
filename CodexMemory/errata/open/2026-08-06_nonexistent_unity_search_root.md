@@ -18,3 +18,13 @@
 - 再犯 2026-08-20：rg 同时传 client/Assets/Scripts/Utils 与 UI，前者不存在导致 exit 1
 
 - 再犯 2026-08-26：直接拼 Assets/Scripts/Utils/Camera/CameraOperateCtl.cs，Get-Content 报路径不存在并导致空数组索引
+
+- 再犯 2026-10-30：只读交接核实时rg指向不存在的Scripts/Logic/G.cs
+
+- 再犯 2026-11-03：只读查询误写Scripts/Utils/UIHelper目录，不存在。
+
+- 再犯 2026-11-16：rg内容查询给了不存在的Scripts GMDebug目录
+
+- 再犯 2026-11-20：定位登录链路时直接读不存在Scripts/GameBoot.cs
+
+- 再犯 2026-12-03：复用旧 GameMainLogic.rsp 初跑报大量 CS2001，路径指向已回收的旧工作树

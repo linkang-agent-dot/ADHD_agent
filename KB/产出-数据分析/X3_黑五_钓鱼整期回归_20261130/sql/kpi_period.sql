@@ -1,0 +1,12 @@
+WITH s AS (SELECT DISTINCT server_id FROM v1090.ods_user_activity WHERE partition_date BETWEEN '2026-11-25' AND '2026-11-26' AND activity_type='0' AND try(json_extract_scalar(attribute1,'$.activityCfgID'))='10072106' AND activity_start_time=TIMESTAMP '2026-11-25 08:00:00'),
+o AS (SELECT server_id,user_id,iap_id,(CASE WHEN currency_type='usd' THEN actual_charge ELSE pay_price END) amt,
+  1+CAST(floor(date_diff('second',TIMESTAMP '2026-11-25 08:00:00',created_at)/86400.0) AS integer) d
+ FROM v1090.ods_user_order WHERE partition_date BETWEEN '2026-11-24' AND '2026-11-30' AND created_at>=TIMESTAMP '2026-11-25 08:00:00' AND created_at<TIMESTAMP '2026-11-30 08:00:00' AND pay_status=1 AND server_id IN (SELECT server_id FROM s)),
+pu AS (SELECT server_id,user_id,sum(amt) all_spend,sum(CASE WHEN iap_id IN ('4903063','4903064','4903065','4903066','4903067','4903068','4903069','4903070','4903077','4903078','4903079','4903080','4903081','4903082','4903083','4903084','4903086','4903087','4903088','4903089','4903120','4903121','4903122','4903123','4903124','4903130','4903131') THEN amt ELSE 0 END) fish,count_if(iap_id IN ('4903063','4903064','4903065','4903066','4903067','4903068','4903069','4903070','4903077','4903078','4903079','4903080','4903081','4903082','4903083','4903084','4903086','4903087','4903088','4903089','4903120','4903121','4903122','4903123','4903124','4903130','4903131')) ford,count(DISTINCT CASE WHEN iap_id IN ('4903063','4903064','4903065','4903066','4903067','4903068','4903069','4903070','4903077','4903078','4903079','4903080','4903081','4903082','4903083','4903084','4903086','4903087','4903088','4903089','4903120','4903121','4903122','4903123','4903124','4903130','4903131') THEN d END) fdays FROM o GROUP BY 1,2),
+r AS (SELECT user_id,max(rlevel) rlevel FROM v1090.dl_user_rlevel_all_info WHERE partition_date='2026-11-24' GROUP BY 1),
+x AS (SELECT pu.*,COALESCE(r.rlevel,'none') rl FROM pu LEFT JOIN r ON r.user_id=pu.user_id)
+SELECT rl,count(*) payers,round(sum(all_spend),2) all_rev,count_if(fish>0) buyers,round(sum(fish),2) fish_rev,sum(ford) orders,
+ count_if(fdays>=2) multi_day,count_if(ford>=2) multi_order,round(max(fish),2) max_fish,
+ round(approx_percentile(CASE WHEN fish>0 THEN fish END,0.5),2) med,count_if(fish>=100) b100,round(sum(CASE WHEN fish>=100 THEN fish END),2) rev100,
+ count_if(fish>=300) b300,round(sum(CASE WHEN fish>=300 THEN fish END),2) rev300
+FROM x GROUP BY ROLLUP(rl) ORDER BY 1

@@ -1,0 +1,569 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameEvent;
+using Logic;
+using Red;
+using TFW.Localization;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using Utils;
+
+//第一次会自动生成.后面不会再次覆盖
+using UnityEngine.UI;
+
+using TFW;
+namespace UI
+{
+    public class UIShipPersonalizationData : UIData
+    {
+        public int shipId;
+    }
+
+    public partial class UIShipPersonalization : UIBase<UIShipPersonalizationData>
+    {
+        public enum ShowTabType
+        {
+            ShipModelSkin = 0,
+            ShipMoveSkin,
+
+            /// <summary>皮肤套装（ShipSkinSuit 表）——与船只装备套装无关</summary>
+            ShipSkinSuit,
+        }
+
+        public override bool IsInputDataRequired => false;
+
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mUIShipAttribute = new UIShipAttribute(mGoUIShipAttribute);
+            // 套装页的属性区照搬主城 UIPlayerSkin：同一个 UICommonAttribute + 同一套 VerticalLayoutGroup 参数。
+            // 另外两页继续用 UIShipAttribute —— 它的子项由池化的 ChildGroupController 管、高度不随内容走，
+            // 排不到「属性行 + 集齐N个部位汇总行」紧挨着的效果。两者同在 DescArea 下，按页签切显隐。
+            mGoSuitAttribute = GameObject.FindByFullPath("Root/Animation/DescArea/UICommonAttribute");
+
+            if (mGoSuitAttribute != null)
+            {
+                mSuitAttribute = new UICommonAttribute(mGoSuitAttribute);
+            }
+
+            mSlotGroup = WidgetContainer.AddSingle<ShipSlotGroup>(mGoShipSlotGroup);
+            mSlotGroup.mOnClickSlot = OnClickSlot;
+
+            mLoopVerticalScrollRectPages.Create<UIShipSkinUnit>(mGoUIShipSkinUnit, OnRefreshSkinUnit);
+            mTabGroupControllerTabs.AddStyleEvent(ButtonStyle.Hide,
+                static (index, _) => index != (int)ShowTabType.ShipSkinSuit || !ClientConst.HideSkinSuitEntrances, insert: true);
+            mTabGroupControllerTabs.AddAnyButtonClickEvent(OnClickSkinTab);
+        }
+
+        private void OnClickSkinTab(int index)
+        {
+            SetSkinSuitWidgetsVisible((ShowTabType)index == ShowTabType.ShipSkinSuit);
+            RefreshSkinList();
+            RefreshSelectUI();
+        }
+        
+        protected override void OnShown()
+        {
+            base.OnShown();
+            G.Player.GetMeta<SkinMeta>().ReqSkinSuitUnlockTimes();
+            mTabGroupControllerTabs.RefreshButtonVisible();
+            RefreshTab();
+            if (Data.shipId > 0)
+            {
+                mSlotGroup.SwitchTab(Data.shipId);
+            }
+            else
+            {
+                mSlotGroup.SwitchTab(PanelTabRecord.TabIndex.ShipTab);
+            }
+
+            mTabGroupControllerTabs.SwitchTab();
+        }
+
+        protected override void OnHidden()
+        {
+            SetSkinSuitWidgetsVisible(false);
+            mModelDisplayConfigShipModel.CancelAllEffect();
+            mModelDisplayConfigShipModel.DisplayKey = string.Empty;
+            base.OnHidden();
+        }
+
+        private void RefreshTab()
+        {
+            mSlotGroup.Show(false, RedPointType.None);
+        }
+
+        private void RefreshSkinList()
+        {
+            mSkinIDs.Clear();
+            switch (ShowType)
+            {
+                case ShowTabType.ShipModelSkin:
+                    using (GameCommon.Pool.ListPool<int>.Get(out var modelSkinIds))
+                    {
+                        CollectModelOnlyShipSkinIds(modelSkinIds);
+                        UIHelper.GetShowCfgListByGain(G.Player.GetMeta<ShipMeta>().IsHaveSkin, modelSkinIds, mSkinIDs);
+                    }
+
+                    break;
+                case ShowTabType.ShipMoveSkin:
+                    using (GameCommon.Pool.ListPool<int>.Get(out var visibleModelSkinIds))
+                    {
+                        CollectModelOnlyShipSkinIds(visibleModelSkinIds);
+                        if (!visibleModelSkinIds.Contains(mSelectDic.GetValueOrDefault((int)ShowTabType.ShipModelSkin)))
+                        {
+                            mSelectDic[(int)ShowTabType.ShipModelSkin] = visibleModelSkinIds.FirstOrDefault();
+                        }
+                    }
+
+                    var ids = CSkin.Instance.SkinType2SkinIds.GetValueOrDefault(2, null);
+                    if (ids != null)
+                    {
+                        UIHelper.GetShowCfgListByGain(G.Player.GetMeta<SkinMeta>().IsUnlockSkin, ids.Vals, mSkinIDs);
+                    }
+
+                    break;
+                case ShowTabType.ShipSkinSuit:
+                    ResetShowDataWithSkinSuit();
+
+                    break;
+            }
+
+            if (!mSkinIDs.Contains(mSelectDic.GetValueOrDefault((int)ShowType)))
+            {
+                mSelectDic[(int)ShowType] = mSkinIDs.FirstOrDefault();
+                mSuitPreview = false;
+                mSelectedSuitPartId = 0;
+                mSelectedSuitHullId = 0;
+            }
+
+            mLoopVerticalScrollRectPages.totalCount = mSkinIDs.Count;
+            mLoopVerticalScrollRectPages.RefreshCells(true);
+        }
+
+        /// <summary>
+        /// 装扮页要列的「船」。<c>ShipSkin</c> 表没有类型字段、这一页又是全表直出，所以得反查套装表来筛：
+        /// - **翅膀 / 炮台 / 特效永远排除** —— 它们不是船（表里连 UnitTroopID 都是空的），
+        ///   混进来会被当成一条船列出（2026-09-10 实机发现）；
+        /// - **船体位（基础 / 高级）只在套装已合成后排除** —— 未合成时它们就是两条能单独换的船，正常列出；
+        /// - **最终形态始终保留** —— 合成后唯一能穿的就是它。
+        ///
+        /// ⚠ 别图省事把 <c>PartSkinIDs</c> 整个排掉：那会连两个船体位和最终形态一起删掉，装扮页就少了三条船。
+        /// 主城岛屿页是同一套规则，只是它不需要处理部件 —— 主城的翅膀 / 炮台 SkinType 是 3 / 5，
+        /// 压根不在 <c>CITY_SKIN_TYPE</c> 的列表里。
+        /// </summary>
+        private static void CollectModelOnlyShipSkinIds(List<int> result)
+        {
+            var shipMeta = G.Player.GetMeta<ShipMeta>();
+            var skinMeta = G.Player.GetMeta<SkinMeta>();
+            using var _ = GameCommon.Pool.HashSetPool<int>.Get(out var excluded);
+
+            foreach (var kv in CShipSkinSuit.Instance.Configs)
+            {
+                var suitCfg = kv.Value;
+                // 翅膀 / 炮台 / 特效（下标 2~4）根本不是一条船 —— 它们在 ShipSkin 表里连 UnitTroopID 都是空的，
+                // 混进装扮页会被当成船列出来。船体位（0/1）与最终形态是完整的船，正常保留。
+                for (var i = ShipConst.SHIP_SKIN_SUIT_IDX_WING; i < suitCfg.PartSkinIDs.Count; i++)
+                {
+                    excluded.Add(suitCfg.PartSkinIDs[i]);
+                }
+
+                // 未到服务器配置开放时间时，船体位与最终形态也不在普通船只列表展示。
+                if (!skinMeta.IsShipSkinSuitReleased(suitCfg.ID))
+                {
+                    for (var i = 0; i < ShipConst.SHIP_SKIN_SUIT_IDX_WING && i < suitCfg.PartSkinIDs.Count; i++)
+                    {
+                        excluded.Add(suitCfg.PartSkinIDs[i]);
+                    }
+
+                    if (suitCfg.FinalSkinID > 0)
+                    {
+                        excluded.Add(suitCfg.FinalSkinID);
+                    }
+                }
+
+                // 套装一旦合成，服务端把整套掩码钉死，两个船体位再也换不回来
+                // （客户端 ReqWearSkinSuitPart 会把请求升级成整套），列在这里就是点不动的死项 —— 收起来。
+                // 最终形态不能收：那是合成后唯一能穿的那条船。与主城岛屿页同一套规则。
+                if (!shipMeta.IsSkinSuitActive(suitCfg.ID))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < ShipConst.SHIP_SKIN_SUIT_IDX_WING && i < suitCfg.PartSkinIDs.Count; i++)
+                {
+                    excluded.Add(suitCfg.PartSkinIDs[i]);
+                }
+            }
+
+            foreach (var cfgId in CShipSkin.Instance.Configs.Keys)
+            {
+                if (!excluded.Contains(cfgId) && skinMeta.IsShipSkinReleased(cfgId))
+                {
+                    result.Add(cfgId);
+                }
+            }
+        }
+
+        private void RefreshSkinSelect()
+        {
+            mLoopVerticalScrollRectPages.RefreshCells();
+        }
+
+        private void OnRefreshSkinUnit(UIShipSkinUnit unit, int index)
+        {
+            var selectSkinID = mSelectDic[(int)ShowType];
+            unit.Refresh(mSkinIDs[index], (int)ShowType, CurShipId);
+            unit.SetSelect(selectSkinID == unit.SkinID);
+            unit.OnClick = OnClickSkinUnit;
+        }
+
+        private void RefreshShipInfo()
+        {
+            UIHelper.RefreshShipNameLabel(CurShipId, mTFWTextShipName);
+            // 统一「船只身份」徽章（需求方 2026-09-10）：船剪影托队列编号 / 实心预设小标，与船只主界面同款
+            mImgShipBadge ??= GameObject.GetComponent<Image>("Root/Animation/Content/Top/Name/ShipBadge");
+            mImgShipBadgeIcon ??= GameObject.GetComponent<Image>("Root/Animation/Content/Top/Name/ShipBadge/Icon");
+            mTextShipBadgeNum ??= GameObject.GetComponent<Text>("Root/Animation/Content/Top/Name/ShipBadge/Num");
+            UIHelper.RefreshShipSilhouetteBadge(mImgShipBadge, mImgShipBadgeIcon, mTextShipBadgeNum, CurShipId, ((ShipID)CurShipId).IsPayShip);
+        }
+
+        private void RefreshSelectUI()
+        {
+            if (mSkinIDs.Count == 0)
+            {
+                ClearSkinPreview();
+                mGoSuitEmptyTip?.SetActive(ShowType is ShowTabType.ShipModelSkin or ShowTabType.ShipSkinSuit);
+                return;
+            }
+
+            mGoSuitEmptyTip?.SetActive(false);
+            switch (ShowType)
+            {
+                case ShowTabType.ShipModelSkin:
+                    RefreshSelectWithModel();
+                    break;
+                case ShowTabType.ShipMoveSkin:
+                    RefreshSelectWithMoveEffect();
+                    break;
+                case ShowTabType.ShipSkinSuit:
+                    RefreshSelectWithSkinSuit();
+                    break;
+            }
+        }
+
+        private void RefreshPreviewFraming(int modelSkinId)
+        {
+            const int LADYBUG_SKIN_ID = 42;
+            const float LADYBUG_SCREEN_LEFT_OFFSET = 0.4f;
+            var display = mModelDisplayConfigShipModel;
+            display.KeepExtraModelsAtUnshiftedPosition = modelSkinId == LADYBUG_SKIN_ID;
+            display.ModelPosition = modelSkinId == LADYBUG_SKIN_ID
+                ? Quaternion.Euler(0f, display.lookAtAngle.y, 0f) * Vector3.left * LADYBUG_SCREEN_LEFT_OFFSET
+                : Vector3.zero;
+        }
+
+        private void ClearSkinPreview()
+        {
+            SetSkinSuitWidgetsVisible(false);
+            mTFWTextShipSkinName.text = string.Empty;
+            mBtnBtnUse.SetActive(false);
+            mBtnBtnClaim.SetActive(false);
+            mGoDescArea.SetActive(false);
+            mGoUIShipAttribute.SetActive(false);
+            mGoSuitAttribute?.SetActive(false);
+            mModelDisplayConfigShipModel.CancelAllEffect();
+            mModelDisplayConfigShipModel.DisplayKey = string.Empty;
+        }
+
+        private void RefreshSelectWithModel()
+        {
+            var selectSkinId = mSelectDic[(int)ShowTabType.ShipModelSkin];
+            if (!mSkinIDs.Contains(selectSkinId) || !G.Player.GetMeta<SkinMeta>().IsShipSkinReleased(selectSkinId))
+            {
+                ClearSkinPreview();
+                return;
+            }
+
+            var isCanUse = G.Player.GetMeta<ShipMeta>().IsHaveSkin(selectSkinId);
+            var isCurSkin = G.Player.GetMeta<ShipMeta>().GetShipData(CurShipId).skinId == selectSkinId;
+            UIHelper.SetEventEnabled(mBtnBtnUse, !isCurSkin);
+            mBtnBtnUse.SetActive(isCanUse);
+            mBtnBtnClaim.SetActive(!isCanUse);
+            var cSkinCfg = CShipSkin.I(selectSkinId);
+            mTFWTextShipSkinName.text = cSkinCfg.Name;
+            mUIShipAttribute.Refresh(cSkinCfg.AffixInfos, false);
+            mGoDescArea.SetActive(cSkinCfg.AffixInfos.Count > 0);
+            // 本页用 UIShipAttribute，套装页那套让位；DescArea 的 Layout 也要停掉
+            // （它按主城参数配的 childControlHeight 会把 UIShipAttribute 压成 0 高）
+            SetDescAreaLayoutEnabled(false);
+            mGoUIShipAttribute.SetActive(true);
+            mGoSuitAttribute?.SetActive(false);
+            var unitCfg = CUnitConfigTroop.I(cSkinCfg.UnitTroopID);
+            RefreshPreviewFraming(selectSkinId);
+            mModelDisplayConfigShipModel.DisplayKey = unitCfg.DKPrefab;
+            UIModelDisplayManager.Instance.RefreshAttachedModelTransforms(mModelDisplayConfigShipModel);
+            mModelDisplayConfigShipModel.CancelAllEffect();
+        }
+
+        private void RefreshSelectWithMoveEffect()
+        {
+            var selectSkinId = mSelectDic[(int)ShowTabType.ShipMoveSkin];
+            var isCanUse = G.Player.GetMeta<SkinMeta>().IsUnlockSkin(selectSkinId);
+            var isCurSkin = G.Player.GetMeta<ShipMeta>().GetShipData(CurShipId).moveEffectId == selectSkinId;
+            UIHelper.SetEventEnabled(mBtnBtnUse, !isCurSkin);
+            mBtnBtnUse.SetActive(isCanUse);
+            mBtnBtnClaim.SetActive(!isCanUse);
+
+            var cSkinCfg = CSkin.I(selectSkinId);
+            mTFWTextShipSkinName.text = cSkinCfg.Name;
+            mUIShipAttribute.Refresh(cSkinCfg.AffixInfos, false);
+            mGoDescArea.SetActive(cSkinCfg.AffixInfos.Count > 0);
+            // 本页用 UIShipAttribute，套装页那套让位；DescArea 的 Layout 也要停掉
+            // （它按主城参数配的 childControlHeight 会把 UIShipAttribute 压成 0 高）
+            SetDescAreaLayoutEnabled(false);
+            mGoUIShipAttribute.SetActive(true);
+            mGoSuitAttribute?.SetActive(false);
+
+            var selectModelSkinId = mSelectDic[(int)ShowTabType.ShipModelSkin];
+            var cShipSkinCfg = CShipSkin.I(selectModelSkinId);
+            if (cShipSkinCfg == null || !G.Player.GetMeta<SkinMeta>().IsShipSkinReleased(selectModelSkinId))
+            {
+                ClearSkinPreview();
+                return;
+            }
+
+            var unitCfg = CUnitConfigTroop.I(cShipSkinCfg.UnitTroopID);
+            RefreshPreviewFraming(selectModelSkinId);
+            mModelDisplayConfigShipModel.DisplayKey = unitCfg.DKPrefab;
+            UIModelDisplayManager.Instance.RefreshAttachedModelTransforms(mModelDisplayConfigShipModel);
+            mModelDisplayConfigShipModel.CancelAllEffect();
+            mModelDisplayConfigShipModel.CreateEffect(cSkinCfg.DKPrefab, ClientConst.EFFECT_MOVE_MOUNT);
+        }
+
+        #region 消息处理
+
+        private void OnShipChangeName(int arg1, string arg2)
+        {
+            RefreshShipInfo();
+        }
+
+        private void OnShipChangeSkin(int obj)
+        {
+            RefreshSkinSelect();
+            RefreshSelectUI();
+        }
+
+        private void OnShipChangeMoveSkin(int obj)
+        {
+            RefreshSkinSelect();
+            RefreshSelectUI();
+        }
+
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.OnShipChangeName, OnShipChangeName, this);
+            EventMgr.I.RegisterEvent(TEventType.OnShipChangeSkin, OnShipChangeSkin, this);
+            EventMgr.I.RegisterEvent(TEventType.OnShipSkinUnlock, OnShipSkinUnlock, this);
+            EventMgr.I.RegisterEvent(TEventType.OnShipChangeMoveSkin, OnShipChangeMoveSkin, this);
+            EventMgr.I.RegisterEvent(TEventType.OnShipSkinSuitChange, OnShipSkinSuitChange, this);
+            EventMgr.I.RegisterEvent(TEventType.SkinSuitUnlockTimesUpdate, OnSkinSuitUnlockTimesUpdate, this);
+        }
+
+        private void OnSkinSuitUnlockTimesUpdate()
+        {
+            RefreshSkinList();
+            RefreshSelectUI();
+        }
+
+        private void OnShipSkinUnlock(Dictionary<int, long> obj)
+        {
+            RefreshSkinSelect();
+        }
+
+        protected override void UnregisterEvent()
+        {
+            base.UnregisterEvent();
+            EventMgr.I.UnregisterEvent(this);
+        }
+
+        #endregion
+
+        #region 点击
+
+        private void OnBtnInfoTrigger(GameObject go, PointerEventData data)
+        {
+        }
+
+        private void OnBtnBtnCloseTrigger(GameObject go, PointerEventData data)
+        {
+            CloseSelf();
+        }
+
+        private void OnBtnBtnUseTrigger(GameObject go, PointerEventData data)
+        {
+            var selectSkinID = mSelectDic[(int)ShowType];
+
+            // 套装页走整套穿戴（ReqWearSkinSuitPart），与下面的单件换肤是两条链路，不参与排他二次确认
+            if (ShowType == ShowTabType.ShipSkinSuit)
+            {
+                OnClickSkinSuitUse(selectSkinID);
+
+                return;
+            }
+
+            var isMoveSkin = ShowType == ShowTabType.ShipMoveSkin;
+            // 皮肤已被其他编队的船穿着 → 二次确认。
+            // ⚠️ 需求方 2026-08-17 推翻了 Q8「皮肤不排他、可同穿」：现在船体皮肤**排他**，确认后服务端
+            // （ShipMeta.ResetSkinOnOtherShips）会把原持有船顶回原皮。航行特效皮肤仍是同穿语义（未纳入本次变更）。
+            var usedByShipID = G.Player.GetMeta<ShipMeta>().GetSkinUsedByOtherShip(selectSkinID, CurShipId, isMoveSkin);
+            if (usedByShipID > 0)
+            {
+                // 需求方 2026-09-16 撤销出征限制：被顶替的船在出征中也放行（服务端 ResetSkinOnOtherShips 同批放开），
+                // 「已在飞的部队船体突变」即是预期表现。旧判定注释保留便于回退。
+                // 被顶的船正在出征时不能改外观（会让已在飞的部队船体突变），服务端会整笔拒掉。
+                // 本地先拦一次省一次往返；多条冲突船的漏检由服务端兜底（GetSkinUsedByOtherShip 只返回编号最小的一条）。
+                // if (!isMoveSkin && G.Player.GetMeta<TroopMeta>().ShipIsInTroop(usedByShipID))
+                // {
+                //     UIHelper.PopErrCodeTips(ErrCode.ErrCodeShipIsInTroop);
+                //     return;
+                // }
+
+                // 显示船名而非编队号（question.md 2026-08-28 #2）：玩家给船改过名后「编队 N」对不上他的认知，
+                // GetShipNameWithIndex 口径「自定义名（普通/传奇 N 号船只）」两头都能对上
+                var content = LocalizationMgr.Format("Text_Ship_Skin_Occupied_Desc", UIHelper.GetShipNameWithIndex(usedByShipID));
+                UIHelper.ShowMsgBoxOptions("Text_Ship_Skin_Occupied_Title", content, () => ChangeSkin(selectSkinID, isMoveSkin));
+                return;
+            }
+
+            ChangeSkin(selectSkinID, isMoveSkin);
+        }
+
+        /// <summary>下发换肤（X3NEW-2607 R5.3）：从 <see cref="OnBtnBtnUseTrigger"/> 抽出，供二次确认回调复用</summary>
+        private void ChangeSkin(int selectSkinID, bool isMoveSkin)
+        {
+            var shipMeta = G.Player.GetMeta<ShipMeta>();
+            UIHelper.CheckErrorCode(isMoveSkin
+                ? shipMeta.OnShipChangeMoveSkin(CurShipId, selectSkinID)
+                : shipMeta.OnShipChangeSkin(CurShipId, selectSkinID));
+        }
+
+        private void OnBtnBtnClaimTrigger(GameObject go, PointerEventData data)
+        {
+            switch (ShowType)
+            {
+                case ShowTabType.ShipModelSkin:
+                    var selectSkinId = mSelectDic[(int)ShowTabType.ShipModelSkin];
+                    if (CItem.Instance.ShipSkinIDs.TryGetValue(selectSkinId, out var skinIDs))
+                    {
+                        var itemID = skinIDs.Vals[0];
+                        foreach (var val in skinIDs.Vals)
+                        {
+                            var cfg = CItem.I(val);
+                            if (cfg == null)
+                            {
+                                continue;
+                            }
+
+                            if (cfg.ObtainID.Count > 0)
+                            {
+                                itemID = val;
+                                break;
+                            }
+                        }
+
+                        UIHelper.ShowItemObtain(itemID, 1);
+                    }
+
+                    break;
+                case ShowTabType.ShipMoveSkin:
+                    var skinId = mSelectDic[(int)ShowTabType.ShipMoveSkin];
+                    if (CItem.Instance.CitySkinIDs.TryGetValue(skinId, out var skinIDsMove))
+                    {
+                        var itemID = skinIDsMove.Vals[0];
+                        foreach (var val in skinIDsMove.Vals)
+                        {
+                            if (UIHelper.CanShowItemObtain(itemID))
+                            {
+                                UIHelper.ShowItemObtain(itemID, 1);
+                                break;
+                            }
+                        }
+                    }
+
+                    var skinCfg = CSkin.I(skinId);
+                    UIHelper.PopTips(skinCfg.SourceDesc);
+                    break;
+                case ShowTabType.ShipSkinSuit:
+                    OnClickSkinSuitClaim();
+                    break;
+            }
+        }
+
+        private void OnBtnNameChangeTrigger(GameObject go, PointerEventData data)
+        {
+            WndMgr.Show<UIShipChangeName>(new UIShipChangeNameData() { shipID = CurShipId });
+        }
+
+        private void OnClickSlot(int shipId)
+        {
+            var shipDetailData = G.Player.GetMeta<ShipMeta>().GetShipData(CurShipId);
+            if (shipDetailData is null)
+            {
+                return;
+            }
+
+            PanelTabRecord.TabIndex.ShipTab = shipId;
+            mSelectDic[(int)(ShowTabType.ShipModelSkin)] = shipDetailData.skinId;
+            mSelectDic[(int)(ShowTabType.ShipMoveSkin)] = shipDetailData.moveEffectId;
+            mSelectDic[(int)ShowTabType.ShipSkinSuit] = GetDefaultSkinSuitCfgId(CurShipId);
+            RefreshSkinList();
+            RefreshShipInfo();
+            RefreshSelectUI();
+        }
+
+        private void OnClickSkinUnit(UIShipSkinUnit obj)
+        {
+            mSelectDic[(int)ShowType] = obj.SkinID;
+            RefreshSkinSelect();
+            RefreshSelectUI();
+        }
+
+        #endregion
+
+        private Dictionary<int, int> mSelectDic = new();
+        private List<int> mSkinIDs = new();
+        private UIShipAttribute mUIShipAttribute;
+
+        /// <summary>套装页专用的属性区（主城同款组件），与 <see cref="mUIShipAttribute"/> 并存、按页签切显隐</summary>
+        private GameObject mGoSuitAttribute;
+        private UICommonAttribute mSuitAttribute;
+
+        private ShowTabType ShowType
+        {
+            get
+            {
+                var index = mTabGroupControllerTabs.ActivaIndexGet();
+                if (index >= 0)
+                {
+                    return (ShowTabType)index;
+                }
+
+                return ShowTabType.ShipModelSkin;
+            }
+        }
+
+        private int CurShipId => mSlotGroup.CurShipId;
+
+        private ShipSlotGroup mSlotGroup;
+
+        private Image mImgShipBadge;
+        private Image mImgShipBadgeIcon;
+        private Text mTextShipBadgeNum;
+    }
+}

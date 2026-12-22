@@ -8,3 +8,7 @@
 - 状态：open
 
 - 再犯 2026-08-13：rg --files -g AGENTS.md 零命中返回 exit 1，Promise.all 将整组资料读取判失败
+
+- 再犯 2026-11-17：Kingshot已完成报告但README主推荐段和可得性仍称未找到可读配置
+
+- 再犯 2026-11-19：rg读取不存在的resource_hub_template.html

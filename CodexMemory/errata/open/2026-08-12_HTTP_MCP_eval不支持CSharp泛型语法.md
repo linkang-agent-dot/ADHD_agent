@@ -27,3 +27,9 @@
 - 再犯 2026-08-26：eval --code UnityEditor.EditorApplication.isPlaying = false 返回FormatException，无法识别等号
 
 - 再犯 2026-08-27：PushPopupPackCommon(GetMeta().GetGiftInfoByID()) 报 FormatException
+
+- 再犯 2026-08-28：client.py eval 调用 UI.WndMgr.Show<T>() 返回无法识别字符 <
+
+- 再犯 2026-09-01：client.py eval 调 UnityEngine.Object.FindObjectOfType(typeof(UI.UIActvTaskTemplate)) 返回 FormatException 无法解析 typeof
+
+- 再犯 2026-11-23：4078只读Editor基线查询使用字符串加号拼接，ExpressionParser返回FormatException无法识别加号

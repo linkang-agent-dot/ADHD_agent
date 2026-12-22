@@ -1,0 +1,75 @@
+{
+  "df": {
+    "iid": 5492,
+    "tip": "0e2f9f6c071a39f3d815b8addbdcc3797e241a8e",
+    "remote_sha": "0e2f9f6c071a39f3d815b8addbdcc3797e241a8e",
+    "state": "merged",
+    "draft": false,
+    "has_conflicts": false,
+    "merge_status": "can_be_merged",
+    "merge_commit_sha": "bcd7c9cb1d9c00ca288e2d0fa47e2ce92fe47faf",
+    "merged_at": "2026-11-12T19:53:29.706+08:00",
+    "merged_by": {
+      "id": 1021,
+      "username": "linkang",
+      "public_email": "",
+      "name": "linkang",
+      "state": "active",
+      "locked": false,
+      "avatar_url": null,
+      "web_url": "https://git.tap4fun.com/linkang"
+    },
+    "changed_from_parent": [
+      "gdconfig/tsv/ActvExchange__ActvExchange.tsv"
+    ],
+    "table_sha_stable": true,
+    "other_29_tsv_stable": false,
+    "new_source_ai_comments": [],
+    "closed_then_reopened": true
+  },
+  "dev": {
+    "iid": 5490,
+    "tip": "beec48f58fb3dbcabc9629fa1271c9d9d77e1eec",
+    "remote_sha": "beec48f58fb3dbcabc9629fa1271c9d9d77e1eec",
+    "state": "opened",
+    "draft": false,
+    "has_conflicts": false,
+    "merge_status": "unchecked",
+    "merge_commit_sha": null,
+    "merged_at": null,
+    "merged_by": null,
+    "changed_from_parent": [
+      "gdconfig/tsv/ActvExchange__ActvExchange.tsv"
+    ],
+    "table_sha_stable": true,
+    "other_29_tsv_stable": true,
+    "new_source_ai_comments": [
+      {
+        "id": 892671,
+        "author": "chenxiaoli",
+        "at": "2026-11-12T19:53:16.785+08:00",
+        "body": "## ⚠ 需处理（不拦合并）：配置审查：代码风险 2 / 已排除 1\n\n> 同一问题已在 !5483 提醒过（钉钉 1 小时内不重复发），本 MR 的评论仍然保留。\n\n**AI 结论**：本次重做了钓鱼类活动的配置：删除发布线（origin/master）上已有的 20 行兑换（ContentID 8502）、2 行鱼竿等级（Level 3、5）和 59 行 Reward 子项，并大幅改动相邻鱼竿行的数值。payload 里没有该活动已在线上开放、玩家已持有鱼竿道具或已有兑换记录的证据，因此不判 high。但被删行都在发布线上，需人工确认活动是否曾在 gold 开放；若开放过，存量兑换次数和鱼竿道具会失去配置。\n\nL1 命中 3 处，AI 判定：**代码风险 2** / 流程待办 0 / 已排除 1（已排除的不在此展开）\n\n### 代码风险 —— 需要改代码或补兜底（2）\n\n**1. `ActvFishingGameRod__ActvFishingGameRod`**　[场景2]\n- **依据**：删除发布线上已有的 Level 3 鱼竿（21219118，ItemID 9201074）和 Level 5 鱼竿（21219120，ItemID 9201076）。同时改了相邻行 21219117、21219119、21219123：HitAreaBp 统一改为 3000，FishCoinBonusBp 和 BigFishLowerBoundBp 归 0，21219117 的 MaxCatchCount 由 2 改为 5，21219123 的 MaxCatchCount 由 50 改为 10。这是鱼竿体系重做，不是追加新行。\n- **老包表现**：如果活动曾在线上开放，玩家背包里的 9201074、9201076 鱼竿道具按 ID 反查不到配置。根据读取方式，后果是 NRE、鱼竿加成静默失效或无法使用，已花钱或兑换得到的道具会变成废品。窗口期内，若客户端还是老配置、服务端已是新配置，客户端会按 HitAreaBp 4500~6000、带鱼币加成展示命中和收益，服务端按 3000、加成为 0 结算，玩家看到的和实际拿到的不一致。code_context 显示 CActvFishingGameRod 在客户端和服务端的直接引用都是 0，无法确认读取口径是否由服务端权威下发。\n- **兜底与缺口**：确认钓鱼活动是否在任何 gold 服开放过，以及是否有玩家持有 9201074 或 9201076。若开放过：保留这两行，或配套做道具回收和补偿迁移，并给按 ItemID 反查鱼竿的地方补判空。确认钓鱼命中和收益由服务端权威计算，客户端只做展示。安排客户端 DLC 与服务端配置同步生效，避免窗口期展示和结算分叉。若活动尚未开放，只需在发布流程里注明首发时前后端配置同时下发。\n\n**2. `ActvExchange__ActvExchange`**　[场景2]\n- **依据**：删除 ContentID 8502 下发布线上已有的 850104–850123 共 20 行兑换（以鱼币 9201077 兑换 81195、160110、55101、19003、1015 等道具，Limit 从 1 到 9999 不等）。新增 850124–850140 共 16 行，这些行不在发布线上（中间没有 850127）。被删和新增的 ID 不对应，不是原地改号。\n- **老包表现**：如果活动 8502 已有在线实例，玩家对旧兑换 ID 的已兑换次数会成为孤儿记录。新 ID 的兑换次数全部从 0 开始，Limit=1 的稀有档（81195、160110、9201082）可能被重复兑换。客户端仍是老配置时，会展示旧兑换项，服务端已无对应行，兑换会被拒或报错。新增行老包读不到，这部分本身是安全的。\n- **兜底与缺口**：确认活动 8502 是否已在线上开放过，以及是否有玩家兑换记录。若有：评估新旧限购档能否叠加兑换，必要时把旧兑换次数迁到对应的新 ID，或在新活动期次重置时上线。确认服务端遇到客户端提交的旧兑换 ID 时会安全返回错误码。若活动尚未开放，这条降为发布流程提醒。\n\n\n逐项按「老包表现」推演：属可接受取舍 → 在 MR 描述写明理由；否则补兼容后推新提交（网关对新 sha 重审）。\n\n*by mr_compat_gate · 本结论针对 beec48f58fb3*"
+      }
+    ],
+    "closed_then_reopened": true
+  },
+  "master": {
+    "iid": 5483,
+    "tip": "34b69be31db052030bebee55c2082d4ac8124179",
+    "remote_sha": "34b69be31db052030bebee55c2082d4ac8124179",
+    "state": "opened",
+    "draft": false,
+    "has_conflicts": false,
+    "merge_status": "can_be_merged",
+    "merge_commit_sha": null,
+    "merged_at": null,
+    "merged_by": null,
+    "changed_from_parent": [
+      "gdconfig/tsv/ActvExchange__ActvExchange.tsv"
+    ],
+    "table_sha_stable": true,
+    "other_29_tsv_stable": true,
+    "new_source_ai_comments": [],
+    "closed_then_reopened": true
+  }
+}

@@ -7,3 +7,7 @@
 - 状态：已修正
 
 - 再犯 2026-08-24：YamlDotNet 诊断时又把 -g 放在路径后，且把嵌入包 client/Packages/com.tfw.resources@0.3.32 猜成 Library/PackageCache 路径
+
+- 再犯 2026-08-28：rg同时搜索Packages和猜测的PackageCache固定版本目录，两处不存在导致os error 2。
+
+- 再犯 2026-11-12：子代理按猜测Common/Rules/FishingGameRules.cs读取失败

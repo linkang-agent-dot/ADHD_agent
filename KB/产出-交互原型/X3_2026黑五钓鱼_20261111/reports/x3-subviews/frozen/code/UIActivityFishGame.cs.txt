@@ -1,0 +1,180 @@
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using TFW.Localization;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace UI
+{
+    public partial class UIActivityFishGame
+    {
+        private RectTransform mActivitySafeArea;
+        private readonly Vector3[] mActivityFrameCorners = new Vector3[4];
+        private TFWText mActivityName;
+        private TFWText mActivityTime;
+        private GameObject mActivityTimeRoot;
+        private GameObject mActivityRule;
+        private UITopResourceActiveConfig mActivityTopResources;
+        private TFWImage mControlDeckProgress;
+        private bool mShortcutRowsPending;
+        private int mShortcutRowsRequestedFrame;
+        private Animation mShortcutAnimation;
+        private static readonly (string Node, string Key)[] ShortcutLabels =
+        {
+            ("BtnBook", "Text_FishingGame_EVENT_actv_fishing_guide"),
+            ("BtnRank", "Text_RankNoReward_Title"),
+            ("BtnPkg", "Text_FishingGame_EVENT_actv_fishing_lvl_pkg"),
+            ("BtnGift", "Text_FishingGame_EVENT_actv_fishing_rod_pkg"),   // v2.6 定稿：「升级鱼竿」
+            ("BtnPiggyBank", "Text_FishingGame_IAP_fishing_piggy_bank_pkg"),
+        };
+
+        private void FitShortcutLabels()
+        {
+            const int captionSize = 24;
+            const float captionWidth = 136;
+            foreach (var label in ShortcutLabels)
+            {
+                var text = GameObject.transform.Find("SafeArea/Content/" + label.Node + "/Text").GetComponent<TFWText>();
+                text.fontSize = captionSize;
+                text.resizeTextForBestFit = false;
+                text.lineSpacing = 1.2f;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+                var settings = text.GetGenerationSettings(Vector2.zero);
+                settings.resizeTextForBestFit = false;
+                settings.scaleFactor = 1;
+                settings.horizontalOverflow = HorizontalWrapMode.Overflow;
+                settings.verticalOverflow = VerticalWrapMode.Overflow;
+                float Width(string value) => text.cachedTextGeneratorForLayout.GetPreferredWidth(value, settings);
+                var lines = new List<string>();
+                var line = string.Empty;
+                var content = LocalizationMgr.Get(label.Key);
+                // 中文鱼竿入口在“精品鱼竿”和“特卖”之间分行，避免末字单独占一行。
+                const int rodCaptionBreak = 4;
+                if (label.Node == "BtnGift" && LocalizationMgr.CurrentLanguage is "cn" or "zh" && content.Length > rodCaptionBreak)
+                    content = content.Insert(rodCaptionBreak, "\n");
+                // 先在空格和连字符处换行；过长的单词再按实际字宽拆开，不省略原文。
+                foreach (var token in Regex.Split(content, @"(?<=\s)|(?<=-)"))
+                {
+                    if (line.Length > 0 && Width(line + token.TrimEnd()) > captionWidth)
+                    {
+                        lines.Add(line.TrimEnd());
+                        line = string.Empty;
+                    }
+                    foreach (var character in token)
+                    {
+                        if (character == '\n' || line.Length > 0 && Width(line + character) > captionWidth)
+                        {
+                            lines.Add(line.TrimEnd());
+                            line = string.Empty;
+                        }
+                        if (character != '\n' && (line.Length > 0 || !char.IsWhiteSpace(character))) line += character;
+                    }
+                }
+                if (line.Length > 0) lines.Add(line.TrimEnd());
+                text.text = string.Join("\n", lines);
+                var bounds = text.rectTransform.sizeDelta;
+                bounds.y = Mathf.Max(64, text.preferredHeight);
+                text.rectTransform.sizeDelta = bounds;
+            }
+            mShortcutAnimation = GameObject.transform.Find("SafeArea/Content").GetComponent<Animation>();
+            mShortcutRowsRequestedFrame = Time.frameCount;
+            mShortcutRowsPending = true;
+        }
+
+        private void FitShortcutRows()
+        {
+            if (!mShortcutRowsPending || Time.frameCount <= mShortcutRowsRequestedFrame ||
+                mShortcutAnimation != null && mShortcutAnimation.isPlaying) return;
+            // 等入场动画播放完再按文字排版，避免位移动画覆盖长译文所需的行距。
+            var contentRoot = GameObject.transform.Find("SafeArea/Content");
+            if (mTargetColumn != null)
+            {
+                // v2.6 定稿：右侧竖板占了原两列按钮的位置，礼包按钮改排在竖板下方一列（见 UIActivityFishGame.RankColumn.cs）。
+                PlaceSideButtons(contentRoot);
+                mShortcutRowsPending = false;
+                return;
+            }
+            var firstRowHeight = Mathf.Max(contentRoot.Find("BtnBook/Text").GetComponent<TFWText>().preferredHeight,
+                contentRoot.Find("BtnRank/Text").GetComponent<TFWText>().preferredHeight);
+            var firstRowY = ((RectTransform)contentRoot.Find("BtnBook")).anchoredPosition.y;
+            // 2026-11：图鉴 / 排行挪到钓鱼活动组页签后第一行整行收起，第二行（等级礼包 / 鱼竿）顶到第一行位置。
+            var firstRowVisible = contentRoot.Find("BtnBook").gameObject.activeSelf || contentRoot.Find("BtnRank").gameObject.activeSelf;
+            var secondRowY = firstRowVisible ? firstRowY - Mathf.Max(192, firstRowHeight + 144) : firstRowY;
+            foreach (var name in new[] { "BtnPkg", "BtnGift" })
+            {
+                var rect = (RectTransform)contentRoot.Find(name);
+                rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, secondRowY);
+            }
+            var secondRowHeight = Mathf.Max(contentRoot.Find("BtnPkg/Text").GetComponent<TFWText>().preferredHeight,
+                contentRoot.Find("BtnGift/Text").GetComponent<TFWText>().preferredHeight);
+            var piggy = (RectTransform)contentRoot.Find("BtnPiggyBank");
+            piggy.anchoredPosition = new Vector2(piggy.anchoredPosition.x, secondRowY - Mathf.Max(192, secondRowHeight + 144));
+            mShortcutRowsPending = false;
+        }
+
+        private void LoadActivityInfo()
+        {
+            var info = GameObject.transform.Find("SafeArea/Anima/ActivityInfo");
+            mActivityName = info.Find("txt_title").GetComponent<TFWText>();
+            mActivityTimeRoot = info.Find("Time").gameObject;
+            mActivityTime = mActivityTimeRoot.GetComponentInChildren<TFWText>(true);
+            mActivityRule = info.Find("Info").gameObject;
+            mActivityTopResources = GameObject.GetComponent<UITopResourceActiveConfig>();
+            mControlDeckProgress = GameObject.transform.Find("SafeArea/Anima/BG/Bubble/DeckProgress/Fill")?.GetComponent<TFWImage>();
+            Click(mActivityRule, () => Open<UiFishingGuide>());
+        }
+
+        private void ShowActivityInfo()
+        {
+            UIHelper.SetActivityBaseInfo(Data.ActivityId, mActivityName, time: mActivityTime,
+                goTime: mActivityTimeRoot);
+            mActivityRule.SetActive(true);
+            mActivityTopResources.SetResIDs(FishingGameNavigation.GetTopResources(Data.ActivityId));
+        }
+
+        private void RefreshControlDeckProgress(int current, int required)
+        {
+            if (mControlDeckProgress != null)
+                mControlDeckProgress.fillAmount = required <= 0 ? 1 : Mathf.Clamp01(current / (float)required);
+        }
+
+        private void FitActivityContent()
+        {
+            var activityCenter = WndMgr.Get<UIActvMainPanel>();
+            var panel = activityCenter?.FindChild("Panel")?.transform;
+            if (panel == null || !GameObject.transform.IsChildOf(panel)) return;
+            var viewport = GameObject.transform as RectTransform;
+            var header = panel.Find("Top") as RectTransform;
+            var tabs = panel.Find("TitleList") as RectTransform;
+            mActivitySafeArea ??= GameObject.transform.Find("SafeArea") as RectTransform;
+            if (viewport == null || header == null || tabs == null || mActivitySafeArea == null) return;
+
+            header.GetWorldCorners(mActivityFrameCorners);
+            var top = viewport.rect.yMax;
+            for (var i = 0; i < mActivityFrameCorners.Length; i++)
+                top = Mathf.Min(top, viewport.InverseTransformPoint(mActivityFrameCorners[i]).y);
+            tabs.GetWorldCorners(mActivityFrameCorners);
+            var bottom = viewport.rect.yMin;
+            for (var i = 0; i < mActivityFrameCorners.Length; i++)
+                bottom = Mathf.Max(bottom, viewport.InverseTransformPoint(mActivityFrameCorners[i]).y);
+            if (top <= bottom) return;
+
+            var min = mActivitySafeArea.offsetMin;
+            var max = mActivitySafeArea.offsetMax;
+            min.y = bottom - viewport.rect.yMin;
+            max.y = top - viewport.rect.yMax;
+            if (mActivitySafeArea.offsetMin != min) mActivitySafeArea.offsetMin = min;
+            if (mActivitySafeArea.offsetMax != max) mActivitySafeArea.offsetMax = max;
+        }
+
+        private void CloseActivity()
+        {
+            var activityCenter = WndMgr.Get<UIActvMainPanel>();
+            var panel = activityCenter?.FindChild("Panel")?.transform;
+            if (panel != null && GameObject.transform.IsChildOf(panel))
+                WndMgr.Hide<UIActvMainPanel>();
+            else CloseSelf();
+        }
+    }
+}

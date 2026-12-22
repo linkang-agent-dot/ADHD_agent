@@ -1,0 +1,9 @@
+"""Reuse exact successful compatibility selector, excluding all already staged own IDs."""
+from pathlib import Path
+import json,shutil
+R=Path(__file__).resolve().parent;p=R/'lw_light_sprint_next10_01a1f6a7.py';s=p.read_text(encoding='utf-8-sig')
+s=s.replace("OUT=E/'冲刺准备_第一10'","OUT=E/'冲刺准备_第二10'").replace("samples={'16166','16216','16054'}","samples={'16166','16216','16054'}|{sid for stage in E.glob('冲刺准备_*/sample_stage.json') for sid in read(stage)['ids']}").replace("D/'下一10_离线兼容计划.json'","D/'下一20_离线兼容计划.json'")
+anchor="\ns=read(D/'状态.json');";assert s.count(anchor)==1;s=s[:s.index(anchor)]+"\nprint(json.dumps({'selected_ids':report['selected_ids'],'compatible_remaining':len(plans),'deferred':len(defer),'stage':str(OUT)},ensure_ascii=False))\n"
+if not (R.parent/'美术资产/交付暂存/A主城_20261119/LW角色发黑_01a1f6a7/冲刺_1356/下一20_离线兼容计划.json').is_file():exec(compile(s,str(p),'exec'),{'__file__':str(p),'__name__':'isolated_selector'})
+# Catalog size is an upper estimate for normalized source bytes not yet in the existing hash cache.
+E=Path('E:/CompetitorRender/LWLight_01a1f6a7_20261120');D=R.parent/'美术资产/交付暂存/A主城_20261119/LW角色发黑_01a1f6a7/冲刺_1356';plan=json.loads((D/'下一20_离线兼容计划.json').read_text());catalog=json.loads(Path('D:/gamelab_cache/last_war/city_dlc_20261119/city_root_dlc_map.json').read_text())['bundle_index'];by={r['name']:r for r in catalog.values()};missing={b['sha256']:b for r in plan['records'] for b in r['source_bundles'] if not (E/'immutable_bundles'/b['sha256']).is_file()};estimated=sum(by[b['name']]['size']+128 for b in missing.values());free=shutil.disk_usage(E).free;estimate={'unique_new_bundles':len(missing),'upper_estimated_new_source_bytes':estimated,'E_free_bytes':free,'source_staging_safe_with_512MiB_reserve':free>estimated+512*2**20,'media_fetch_still_requires_measured_space':True};(D/'第二10_源空间估算.json').write_text(json.dumps(estimate,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(estimate))

@@ -1,0 +1,85 @@
+{
+ "task": "钓鱼 P2 原版 4 个水面特效找回并接回（运行时挂载，不改 prefab）",
+ "exported_from": "origin/dev_festival@3632a379b6e UIActivityFishGame.prefab YAML 解析 + 旧版 713e66e82f6^ 的 SurfEffect 节点",
+ "existing_case": "P2 原版 UIActivityFishGame.cs PlayRodEff/RegisterUpdate（p2/client bugfix，文件:268-283/241-265）；X3 10-13~10-15 曾挂在 SafeArea/Anima/BG/SurfEffect（anchoredPosition -265,-216，4 子特效偏移 (0,41)/(12,-49)/(12,32)/(-12,49)）；运行时挂特效现役做法 = DK + EffectManager.CreateEffect（UIHelper.Hero.cs:1150）",
+ "references": [
+  "C:/x3-project/client/Assets/GameMainLogicEditor/Tools/FishingGame/FishingGamePortraitBuilder.cs",
+  "C:/x3p-wt-fish-surf-dev-20261105/client/Assets/Res/Config/DisplayKey/Path_Effect.asset",
+  "C:/x3-project/client/Assets/Res/UI/Prefab/FishingGame/UIActivityFishGame.prefab"
+ ],
+ "targets": [
+  "C:/x3p-wt-fish-surf-dev-20261105/client/Assets/Scripts/UI/Actv/FishingGame/UIActivityFishGame.SurfEffect.cs",
+  "C:/x3p-wt-fish-surf-dev-20261105/client/Assets/Scripts/UI/Actv/FishingGame/UIActivityFishGame.cs",
+  "C:/x3p-wt-fish-surf-dev-20261105/client/Assets/Scripts/Config/DisplayKeyConfig.cs",
+  "C:/x3p-wt-fish-surf-dev-20261105/client/Assets/Editor/Config/DisplayKey/Display_Effect.asset",
+  "C:/x3p-wt-fish-surf-dev-20261105/client/Assets/Res/Config/DisplayKey/Path_Effect.asset"
+ ],
+ "nodes": [
+  {
+   "path": "UIActivityFishGame/SafeArea/Anima/BG",
+   "parent_chain": [
+    "UIActivityFishGame",
+    "SafeArea",
+    "Anima"
+   ],
+   "layout_owner": "Anima 拉满(anchor 0-1)；BG 拉满(anchor 0-1)，无 LayoutGroup",
+   "layout": {
+    "anchorMin": "0,0",
+    "anchorMax": "1,1",
+    "children": [
+     "FIshBasket ap(140,495) anchor(0,0)",
+     "Info anchor(1,0.5)",
+     "Bubble(1) inactive",
+     "Bubble ap(270,-330) anchor(0,1)"
+    ]
+   },
+   "binding_review": "BG 下现役子节点按顺序渲染；SurfEffect 运行时建在 BG 第 0 位（SetAsFirstSibling）→ 在视频(根节点下 VideoBackground，排在 SafeArea 前=更底层)之上、鱼篓/气泡之下。旧 BG/Model、BG/Line、BG/SurfEffect 由 FishingGamePortraitBuilder.LegacyVisualPaths 声明为遗留并已摘除，本次不恢复 prefab 节点，避免 Builder 重建时再次删除"
+  },
+  {
+   "path": "UIActivityFishGame/VideoBackground",
+   "parent_chain": [
+    "UIActivityFishGame"
+   ],
+   "layout_owner": "根节点第 0 个子节点，anchor 0-1 拉满",
+   "layout": {
+    "anchorMin": "0,0",
+    "anchorMax": "1,1",
+    "children": [
+     "Poster(TFWImage)",
+     "VideoRoot(prefab instance)"
+    ],
+    "sibling_index": 0
+   },
+   "binding_review": "UIActivityFishGame.cs:29-31 mVideoBackground/mVideoRoot/mVideoPoster；视频里鱼线入水点约在屏幕归一化 (0.5125, 0.3023)（实机 720x1280 帧 369,893 / 海报 205/400,497/711 对位），作为 SurfEffect 锚点，参数化可调"
+  },
+  {
+   "path": "UIActivityFishGame/SafeArea/Anima/BG/SurfEffect(运行时新建)",
+   "parent_chain": [
+    "UIActivityFishGame",
+    "SafeArea",
+    "Anima",
+    "BG"
+   ],
+   "layout_owner": "自身 anchorMin=anchorMax=锚点归一化坐标，pivot 0.5，sizeDelta 124x198（沿用旧 prefab）",
+   "layout": {
+    "anchor": "(0.5125,0.3023)",
+    "sizeDelta": "124,198",
+    "children": "4 个 DK 特效：Shuibowen(0,41) Waterln(12,-49) Tiganshuihua(12,32) Jiangchi(-12,49)"
+   },
+   "binding_review": "UIActivityFishGame.SurfEffect.cs 运行时创建/销毁；阶段切换照抄 P2 PlayRodEff（Jiangchi 在 Tiganshuihua 时同显）；僵持阶段锚点小范围游走（P2 RegisterUpdate 的随机游走缩到 ±60/±30）；OnHidden 销毁"
+  }
+ ],
+ "success_conditions": [
+  "待机：入水点有循环水波纹",
+  "抛竿：落水水花 0.3s 后回待机水波纹",
+  "收线：每次点击提竿水花+僵持水花跟随游走",
+  "钓起：吊起水花",
+  "层级：在视频之上、鱼篓/转轮/弹窗之下；缩放与 720x1280/1080x1920 都对得上"
+ ],
+ "affected_views": [
+  "钓鱼-待机",
+  "钓鱼-抛竿",
+  "钓鱼-收线",
+  "钓鱼-钓起"
+ ]
+}

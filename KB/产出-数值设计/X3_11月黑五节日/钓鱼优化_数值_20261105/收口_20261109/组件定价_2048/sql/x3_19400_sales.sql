@@ -1,0 +1,1 @@
+SELECT partition_date,count(*) orders,count(DISTINCT user_id) buyers,round(sum(pay_price),2) revenue,count(DISTINCT server_id) servers FROM v1090.ods_user_order WHERE partition_date BETWEEN '2026-09-01' AND '2026-11-09' AND pay_status=1 AND actual_charge>0 AND iap_id='19400' GROUP BY 1 ORDER BY 1

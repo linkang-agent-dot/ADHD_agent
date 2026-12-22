@@ -1,0 +1,1 @@
+select * from v1090.ods_user_asset where partition_date='2026-11-26' and asset_id='Item_8501001' and reason_id='dig_keys' limit 1

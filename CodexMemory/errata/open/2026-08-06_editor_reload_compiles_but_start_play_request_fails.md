@@ -28,3 +28,17 @@
 - 再犯 2026-08-26：为替换至尊套装按钮样式时，在 Unity 仍处 Play Mode 的窗口直接修改了 FrostCraftingFeatureInstaller.cs
 
 - 再犯 2026-08-26：editor_reload start等待结束时HTTP和feval都未就绪，Unity进程仍存活且日志继续启动
+
+- 再犯 2026-08-28：recompile返回hasErrors=false，但Editor.log显示MealOrderFixProbe新增partial类字段无法解析，Play Mode自动退出
+
+- 再犯 2026-08-31：装扮页标题、属性和缩略图正常，但主城大图区域完全空；ModelDisplayConfig.DisplayManager 为 null
+
+- 再犯 2026-09-01：editor_reload start 返回 Editor HTTP not reachable
+
+- 再犯 2026-09-01：Play 启动脚本等待 180 秒后因 feval 端口未出现返回失败
+
+- 再犯 2026-11-09：editor_reload stop超时；随后HTTP短暂超时，但日志显示正在正常卸载，最终isPlaying=false且ping恢复。
+
+- 再犯 2026-11-16：Stop Play返回后未等Editor空闲稳定就发Start脚本，Unity Responding false，HTTP与MCP超时
+
+- 再犯 2026-11-16：重编后HTTP start报not reachable，但6401原生桥已读到isPlaying=false/compiling=false/failed=false及新MVID；首次取证发现未进Play，及时停在守卫。

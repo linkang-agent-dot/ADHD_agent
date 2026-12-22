@@ -1,0 +1,2 @@
+SELECT reason_id, change_type, count(DISTINCT user_id) u, count(*) n FROM v1090.ods_user_asset
+WHERE partition_date BETWEEN '2026-11-13' AND '2026-11-19' AND created_at>=TIMESTAMP '2026-11-13 08:00:00' AND created_at<TIMESTAMP '2026-11-19 08:00:00' AND asset_id BETWEEN 'Card_11232601' AND 'Card_11233109' AND reason_id IN ('card_gallary_donate','card_gallary_recycle') GROUP BY 1,2

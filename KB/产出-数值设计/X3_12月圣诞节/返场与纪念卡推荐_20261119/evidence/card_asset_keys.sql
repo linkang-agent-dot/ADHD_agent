@@ -1,0 +1,1 @@
+SELECT asset_id,count(distinct user_id) users,max(asset_level) max_level FROM iceberg.v1090.dl_active_user_asset_balance_d WHERE partition_date='2026-11-18' AND asset_id LIKE 'Card_%' GROUP BY 1 ORDER BY users DESC LIMIT 35

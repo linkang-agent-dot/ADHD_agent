@@ -1,0 +1,313 @@
+{
+  "at": "2026-11-03T15:38:07.923541+08:00",
+  "goal": "将多倍券界面嵌入现役礼包购买过程，先明确界面缺口与节点合同；不新建空页面入口，不改已修收据业务和未批数值",
+  "mode": "read_only_audit; no source/config/runtime mutation",
+  "source_commit": "eae88ca69bf0d5f02c974d49007dc95c8bf4e650",
+  "current_chain": [
+    "UIBtnPurchase.OnClicked/DoBuy",
+    "GiftMeta.ReqBuyGift resolves actual chain/achievement tier and CheckCanBuyGift",
+    "TrySelectGiftCoupon before native cash/gold-brick branch",
+    "First eligible rule only -> shared UIConfirmPopup",
+    "No coupon -> SkipOnce -> existing ReqBuyGift; use -> Prepare req/ack -> couponExtra -> existing ReqBuyGift",
+    "Native gold-brick/local BuyGiftReq or cash/web SDK follows original path",
+    "SDK definite cancellation or missing pay token -> Cancel req; unknown stays reserved",
+    "Existing delivery/BuyGiftAck/BuyGiftSuccessNtf/EndowReward UI; no coupon-specific result receipt in client"
+  ],
+  "user_visible_gaps": [
+    {
+      "gap": "Only the first matching rule is presented; no coupon choice or owned count",
+      "evidence": "GiftMeta.Coupon.TrySelectGiftCoupon returns inside foreach(rules.Configs.Values)"
+    },
+    {
+      "gap": "No item-level base/extra/total preview; short generic prompt can be read as entire-pack multiplier",
+      "evidence": "UIConfirmPopupData.content uses coupon name/multiplier only"
+    },
+    {
+      "gap": "No visible cancel-purchase button configured; Not this time continues payment without coupon",
+      "evidence": "Coupon caller omits closeBtnData; UIConfirmPopup.mGoReturn only active when closeBtnData!=null; btn1 calls ReqBuyGift"
+    },
+    {
+      "gap": "No independent expiry display; passing endTime does not create a countdown control in this already formatted prompt",
+      "evidence": "UIConfirmPopup.RefreshContent formats Data.content with a time argument; coupon string has no remaining time placeholder"
+    },
+    {
+      "gap": "Prepare has no visible busy/retry/timeout; lost ack keeps per-gift guard until ack or GiftMeta.OnDestroy",
+      "evidence": "GiftCouponPreparingGifts/GiftCouponPending only removed in ack callback and OnDestroy"
+    },
+    {
+      "gap": "Cancel request has no client CancelAck handling/status; immediate local extra clear is not server confirmation of release",
+      "evidence": "CancelGiftCoupon sends Req and nulls extra; only PrepareAck handler exists in coupon partial"
+    },
+    {
+      "gap": "Downstream gold-brick-shortage or payment-channel window close retains reservation without coupon-specific explanation",
+      "evidence": "UIGoldBrickShortageDialog.OnHidden and GiftMeta.WebPay.OnCancel do not invoke CancelGiftCoupon; only two SDK proofs are authorized"
+    },
+    {
+      "gap": "No coupon-specific delivery breakdown; SDK success is not authoritative bonus delivery",
+      "evidence": "Generic UIBtnPurchase purchase feedback; server adds bonus to normal endow list; generic reward notification lacks coupon settlement identifier"
+    },
+    {
+      "gap": "Three current Text_GiftCoupon keys not found in this WT Text__Text.tsv; prompt has English fallback",
+      "evidence": "Static source/TSV check only; runtime localization not queried"
+    }
+  ],
+  "shared_confirm_reuse_boundary": {
+    "good_for": "One rule, brief yes/no text, standard frame/colors/button units",
+    "does_not_supply": [
+      "multiple coupon options",
+      "item preview rows",
+      "owned/reserved distinction",
+      "persistent prepare state",
+      "separate expiry label",
+      "confirmed cancellation/settlement state"
+    ],
+    "recommendation": "Create a dedicated UIGiftCouponSelect by cloning the existing X3 dialog/frame and reusing UICommonButtonUnit/ItemUnitView; do not add coupon-only semantics to global UIConfirmPopup"
+  },
+  "proposed_minimum_contract": {
+    "entry": "Existing TrySelectGiftCoupon interception; no independent activity page or unsolicited empty entry",
+    "data_context": [
+      "actual giftID/packID/priceID after chain/achievement resolution",
+      "frozen original BuyGiftExtraInfo",
+      "all eligible ruleIDs and current instance endTime",
+      "original onItemBought continuation"
+    ],
+    "nodes": {
+      "Root/Pack": [
+        "Icon(optional existing pack display)",
+        "Name:TFWText",
+        "Price:TFWText actual formatted price/payment currency"
+      ],
+      "Root/Coupons/Viewport/Content/Template": [
+        "Icon:TFWImage",
+        "Name:TFWText",
+        "HeldCount:TFWText",
+        "Multiplier:TFWText",
+        "Selected:GameObject",
+        "Unavailable:GameObject"
+      ],
+      "Root/Preview/RewardItems/Template": [
+        "ItemUnitView or existing icon/count/tip template",
+        "BaseCount",
+        "BonusCount",
+        "TotalCount"
+      ],
+      "Root/Expiry": "Dedicated TFWText timer bound to active instance; no timer hidden inside prose",
+      "Root/Exclusions": "Only configured eligible ordinary items increase; payment price/diamonds/VIP/recharge points unchanged",
+      "Root/State": "Preparing, retryable condition change, waiting payment/delivery, confirmed cancellation (after authoritative ack)",
+      "Root/Buttons": [
+        "NoCoupon: do not use a coupon and continue original purchase",
+        "Confirm: explicitly use one selected coupon and continue",
+        "Close: abandon purchase before Prepare without paying or reserving"
+      ]
+    },
+    "selection": "Default no automatic use; multiple rules explicitly choose ruleID, no implicit highest-multiplier or business-priority choice",
+    "inventory_label": "Call the inventory value Held/Owned, not Available: reserved counts are DB-only and not synchronized",
+    "preview": "Read actual pack preview and explicit BonusItemIDs; ordinary allowed items only; extra=base*(Multiplier-1), total=base+extra; noneligible items unchanged. No whole-pack multiplier or unapproved numbers",
+    "confirm": "Callback into existing PrepareGiftCoupon then original ReqBuyGift exactly once; do not put nested UIBtnPurchase in the selector and recursively re-enter it",
+    "busy_and_late_ack": "Disable repeat confirm while preparing; use requestID/retry context; if view closes/times out, a late PrepareAck must not automatically launch payment without a current user intent",
+    "cancellation": "Closing before Prepare is a local abort; closing after Prepare or unknown payment is not a server-authorized cancel proof. Never fabricate IAS_ERROR_PAYMENT_IS_CANCEL or time-based release",
+    "delivery": "Keep native payment and normal reward display. Do not say coupon spent/bonus arrived merely from SDK callback; accurate extra-delivery result UI needs a reliable correlated receipt/event, which current client protocol does not expose"
+  },
+  "acceptance_contract": [
+    "Enter selector from a real eligible pack purchase",
+    "User can see rule/owned count/exact eligible item preview/unchanged price",
+    "NoCoupon follows original purchase once; Close before Prepare makes no order",
+    "Rapid confirm and retry cannot cause two payments; late ack after dismissal cannot start cashier",
+    "Expired/inventory-change conditions refresh/reject with intelligible UI without guessing error reason",
+    "Definite SDK cancel, unknown payment, and actual delivery are visually distinct",
+    "QA fixture remains labeled test-only; formal rule/pack/item/multiplier not enabled"
+  ],
+  "business_boundary": {
+    "formal_whitelist": "not approved",
+    "formal_coupon_item": "not approved",
+    "formal_multiplier_and_distribution": "not approved",
+    "qa_fixture": "1244/2810005/2x is test-only, not a production recommendation"
+  },
+  "actual_changes": "Only this audit artifact and required persistent checkpoint; no source/config writes",
+  "verification": "Static complete client entry/payment/confirmation/notification read; no Unity/bridge/server/SDK invocation; no runtime claims",
+  "unresolved": [
+    "User-facing text localization and final visual review",
+    "Future implementation ownership/inspection for dedicated selector prefab and bindings",
+    "Whether coupon-specific result UI must have authoritative correlated client message; do not invent settled status"
+  ],
+  "root_next": "After closing current slot GUI round, implement dedicated selector at current purchase interception under a fresh GUI inspection; preserve all existing receipt/payment safeguards",
+  "evidence": [
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\Scripts\\UI\\Gift\\UIBtnPurchase.cs",
+      "sha256": "af4fbd856f84d7f4501a0f23fd54d33739fc75a694571be077471271092157f2",
+      "anchors": [
+        {
+          "line": 512,
+          "text": "private void DoBuy()"
+        },
+        {
+          "line": 524,
+          "text": "private void OnItemBought(ErrorCode errCode, string message)"
+        }
+      ]
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\Scripts\\Entity\\Player\\Gift\\GiftMeta.cs",
+      "sha256": "7ca546d5ff35719bfaadb25cd6f0f05b12ac1e3606a0e512dc5d457d3f267103",
+      "anchors": [
+        {
+          "line": 55,
+          "text": "GiftCouponPending.Clear();"
+        },
+        {
+          "line": 110,
+          "text": "public void ReqBuyGift(long giftID, BuyGiftExtraInfo extraInfo, Action<ErrorCode, string> onItemBought = null)"
+        },
+        {
+          "line": 147,
+          "text": "if (TrySelectGiftCoupon(giftID, giftCfgID, extraInfo, onItemBought))"
+        },
+        {
+          "line": 383,
+          "text": "private void OnBuyGiftAck(BuyGiftAck ack)"
+        },
+        {
+          "line": 395,
+          "text": "private void OnBuyGiftSuccessNtf(BuyGiftSuccessNtf ntf)"
+        }
+      ]
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\Scripts\\Entity\\Player\\Gift\\GiftMeta.Coupon.cs",
+      "sha256": "5d57b6158527feb2ab6eb5f652348e425bb7956cb0a51aed5dcceb555fe8772a",
+      "anchors": [
+        {
+          "line": 17,
+          "text": "public void CancelGiftCoupon(BuyGiftExtraInfo extra, string proof)"
+        },
+        {
+          "line": 28,
+          "text": "private bool TrySelectGiftCoupon(long giftID, int packID, BuyGiftExtraInfo extra, Action<ErrorCode, string> onItemBought)"
+        },
+        {
+          "line": 47,
+          "text": "foreach (var rule in rules.Configs.Values)"
+        },
+        {
+          "line": 73,
+          "text": "var popup = WndMgr.Show<UIConfirmPopup>(new UIConfirmPopupData"
+        },
+        {
+          "line": 105,
+          "text": "private void PrepareGiftCoupon(long giftID, int packID, int ruleID, BuyGiftExtraInfo extra, Action<ErrorCode, string> onItemBought)"
+        },
+        {
+          "line": 131,
+          "text": "private void OnPrepareGiftCouponAck(PrepareGiftCouponAck ack)"
+        }
+      ]
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\Scripts\\Entity\\Player\\Gift\\GiftMeta.WebPay.cs",
+      "sha256": "dd7fd03cf133c6c3d1f04f3d43debef3bffe3715af09e19418b4fd85704f2273",
+      "anchors": [
+        {
+          "line": 95,
+          "text": "private void DoPlatformPay(long giftID, int giftCfgID, string packPriceId, BuyGiftExtraInfo extraInfo, Action<ErrorCode, string> onItemBought,"
+        },
+        {
+          "line": 155,
+          "text": "OnCancel = () =>"
+        }
+      ]
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\Scripts\\Sdk\\TGS\\TgsHelper.Pay.cs",
+      "sha256": "4b52c6af234a31d87ab3ff9a77a551f663c5726983794f5c21142af057e6a86c",
+      "anchors": [
+        {
+          "line": 554,
+          "text": "WebBI.PaymentResult(webPayAttemptId, \"missing_pay_token\");"
+        },
+        {
+          "line": 558,
+          "text": "G.Player?.GetMeta<GiftMeta>().CancelGiftCoupon(extension.ExtraInfo, \"missing_pay_token\");"
+        },
+        {
+          "line": 676,
+          "text": "if (extension.ExtraInfo?.couponExtraInfo != null && code == SDKPayV3ErrorCode.IAS_ERROR_PAYMENT_IS_CANCEL)"
+        },
+        {
+          "line": 692,
+          "text": "// 针对聚合支付，默认先通知支付失败，后续待平台给出更优雅的处理方案 by cbc"
+        }
+      ]
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\Scripts\\UI\\Gift\\UIGoldBrickShortageDialog.cs",
+      "sha256": "0fc4a75a382e386e8e3251a0d2eed908c489b6ef5e03958f97d5760a653731d7",
+      "anchors": [
+        {
+          "line": 89,
+          "text": "protected override void OnHidden()"
+        }
+      ]
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\Scripts\\UI\\Common\\Box\\UIConfirmPopup.cs",
+      "sha256": "fdf9e2acef69f457a1b68da204e84018c09cba0e4f825340b0c10bf131da9caf",
+      "anchors": [
+        {
+          "line": 230,
+          "text": "mGoReturn.SetActive(Data.closeBtnData != null);"
+        },
+        {
+          "line": 286,
+          "text": "private void RefreshContent()"
+        },
+        {
+          "line": 371,
+          "text": "private void OnClickBtn1(UICommonButtonUnit unit)"
+        },
+        {
+          "line": 399,
+          "text": "private void OnClickBtn2(UICommonButtonUnit unit)"
+        }
+      ]
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\Scripts\\UI\\Gen\\Auto_UIConfirmPopup.cs",
+      "sha256": "75e859dd78a05a46d03c46b6ecbbbb0e50c6d2ef1f55fd1cd77c976bd7a425d0",
+      "anchors": []
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\TFWConfig\\Protobuf\\gift.proto",
+      "sha256": "3131a62b1d6393157c4ebff1651aec74009bca2f607aa1e36ea7fd7d67bdb745",
+      "anchors": [
+        {
+          "line": 555,
+          "text": "message BuyGiftCouponExtraInfo {"
+        },
+        {
+          "line": 572,
+          "text": "message PrepareGiftCouponAck {"
+        },
+        {
+          "line": 584,
+          "text": "message CancelGiftCouponAck {"
+        }
+      ]
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\Scripts\\Entity\\Player\\Storage\\StorageMeta.cs",
+      "sha256": "4bdeaf1264dbe52ee552ead9d12cad9e68abe32fe27739f810ad706a6708a7f2",
+      "anchors": []
+    },
+    {
+      "path": "C:\\x3p-wt-bf-week3-mech-20261030\\client\\Assets\\TFWConfig\\Protobuf\\storage.proto",
+      "sha256": "291b7885ce9bfffaeebf47f558dc2e97d6743af268930cf2f7fead19ca9594ba",
+      "anchors": [
+        {
+          "line": 154,
+          "text": "message EndowRewardNtf { repeated items; string reason; overflow map; no orderID/purchaseToken/coupon result fields }"
+        }
+      ]
+    }
+  ],
+  "protocol_limit_confirmed": "storage.proto EndowRewardNtf lines154-158 only items/reason/overflow; BuyGiftAck/Success only gift identifiers. Reliable coupon-specific post-delivery breakdown cannot be asserted from SDK success or generic endow alone."
+}

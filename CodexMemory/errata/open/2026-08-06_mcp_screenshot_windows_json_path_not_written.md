@@ -14,3 +14,15 @@
 - 再犯 2026-08-26：核对三张Unity meta时把带星号的完整Windows路径直接传给rg，命令因路径语法错误失败。
 
 - 再犯 2026-08-27：新增_baseline子目录后截图一直等不到文件并超时
+
+- 再犯 2026-08-28：rg client/.../UIMechaSkin* 在 Windows 报路径语法错误，另夹带未验证 TFWCore 根
+
+- 再犯 2026-08-31：ScreenCapture调用返回成功后立刻view_image，文件尚未创建。
+
+- 再犯 2026-08-31：API返回成功但预期工程根截图文件20秒内不存在
+
+- 再犯 2026-11-02：按通用getApp路径形式选择Unity被工具拒绝
+
+- 再犯 2026-11-02：Unity依赖闭包分析先于准备脚本完成，assembly_candidates.json尚未落盘导致FileNotFound
+
+- 再犯 2026-12-08：R7 Unity 流水线恢复三服时旧 GameServer PID 被回收或复用，单用 pid_exists 误判原进程尚存，恢复被阻断

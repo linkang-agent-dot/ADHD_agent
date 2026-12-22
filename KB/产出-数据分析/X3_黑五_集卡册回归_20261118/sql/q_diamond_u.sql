@@ -1,0 +1,2 @@
+SELECT count(DISTINCT user_id) u, sum(cast(change_count AS bigint)) gems FROM v1090.ods_user_asset
+WHERE partition_date BETWEEN '2026-11-16' AND '2026-11-19' AND created_at>=TIMESTAMP '2026-11-16 08:00:00' AND created_at<TIMESTAMP '2026-11-19 08:00:00' AND asset_id='Item_1002' AND change_type='2' AND reason_id='shopitem_buy_item' AND (reason_sub_id LIKE '1602%' OR reason_sub_id LIKE '1603%')

@@ -1,0 +1,1708 @@
+[
+  {
+    "file": "server/GameServer/BI/BIUserLogin.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "51a1c4bdd747e29c793770be82d6663cbd35687087218fca78692f0d15cc55b1",
+    "excerpts": [
+      {
+        "line": 152,
+        "text": "            // Build              *string                // 系统build number"
+      },
+      {
+        "line": 153,
+        "text": "            log.Write(clientInfo.build);"
+      },
+      {
+        "line": 154,
+        "text": ""
+      },
+      {
+        "line": 155,
+        "text": "            // NewOpenUDID        string                 // 留空"
+      },
+      {
+        "line": 156,
+        "text": "            log.Write(clientInfo.newOpenUDID);"
+      },
+      {
+        "line": 157,
+        "text": ""
+      },
+      {
+        "line": 158,
+        "text": "            // Attribute1         map[string]interface{} // 给项目组预留字段,json格式(建议层级不超过三层,不要使用数组)，不使用留空"
+      },
+      {
+        "line": 159,
+        "text": "            log.WriteJson(extraInfo);"
+      },
+      {
+        "line": 160,
+        "text": ""
+      },
+      {
+        "line": 161,
+        "text": "            // FirebaseInstanceID *string                // firebase的设备id，用于google event买量预测，"
+      },
+      {
+        "line": 162,
+        "text": "            log.Write(clientInfo.firebaseInstanceID);"
+      },
+      {
+        "line": 163,
+        "text": ""
+      },
+      {
+        "line": 164,
+        "text": "            // OAID               *string                // 华为广告标识符"
+      },
+      {
+        "line": 165,
+        "text": "            log.WriteEmpty();"
+      },
+      {
+        "line": 166,
+        "text": ""
+      },
+      {
+        "line": 167,
+        "text": "            // Attribute4         string           // path版本号"
+      },
+      {
+        "line": 168,
+        "text": "            log.Write(clientInfo.patchVer);"
+      },
+      {
+        "line": 169,
+        "text": ""
+      }
+    ]
+  },
+  {
+    "file": "client/Assets/TFWConfig/AppInfos.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "ed532d97e391497f59f644563895b27c45e91942a3af6370ffe16eb080ffa39c",
+    "excerpts": [
+      {
+        "line": 78,
+        "text": "        /// <summary>启动流程内部状态，不是版本号查询：初始 \"none\"，拉到远端版本后为目标版，失败置 \"error\"。"
+      },
+      {
+        "line": 79,
+        "text": "        /// 仅 entrance 下发含 UpdateInLogo 的 bundle 源（且版本号可解析、不低于 minPatchVersion）时才会被赋值；"
+      },
+      {
+        "line": 80,
+        "text": "        /// 否则恒为 \"none\"/\"error\" —— 它的值由运营配置决定，不由客户端版本决定。"
+      },
+      {
+        "line": 81,
+        "text": "        /// 禁止用于版本新旧判定（登录协议、AB 分组等）——线上恒为非数字，读到的都是回落值（2026-09-22 实证）。"
+      },
+      {
+        "line": 82,
+        "text": "        /// 查当前热更版本号：AOT 侧用 ResVersion；GameMainLogic 热更侧用 TgsHelper.GetResVersion()；"
+      },
+      {
+        "line": 83,
+        "text": "        /// GameBoot.Hotfix 侧用 Boot.GetAppliedResVersion()；服务端用登录协议 patchVer（新热更包上报为热更号）。</summary>"
+      },
+      {
+        "line": 84,
+        "text": "        public static string PatchVersion { get; set; } = \"none\";"
+      },
+      {
+        "line": 85,
+        "text": ""
+      },
+      {
+        "line": 86,
+        "text": "        /// <summary>"
+      },
+      {
+        "line": 87,
+        "text": "        /// 资源版本号。优先取已缓存 bundle source \"main\" 的最新版本；无缓存时回退到整包版本号(Version)的 Build 段。"
+      },
+      {
+        "line": 88,
+        "text": "        /// 仅 UILoginLogo(AOT 侧)已改用本属性；Boot.Res.ShowVersionInfo 在热更程序集，不可调用本(新增 AOT)属性"
+      },
+      {
+        "line": 89,
+        "text": "        /// ——线上老包 AOT 里无此成员，热更调用会 MissingMethodException——故意保留独立实现，勿合并。"
+      },
+      {
+        "line": 90,
+        "text": "        /// </summary>"
+      },
+      {
+        "line": 91,
+        "text": "        public static string ResVersion"
+      },
+      {
+        "line": 92,
+        "text": "        {"
+      },
+      {
+        "line": 93,
+        "text": "            get"
+      },
+      {
+        "line": 94,
+        "text": "            {"
+      },
+      {
+        "line": 95,
+        "text": "                // \"main\" 为主资源 bundle source 名（历史约定写死）"
+      },
+      {
+        "line": 96,
+        "text": "                var resVersion = BundleSourceMgr.Cached?.Get(\"main\")?.LatestVersion;"
+      },
+      {
+        "line": 97,
+        "text": "                if (string.IsNullOrEmpty(resVersion))"
+      },
+      {
+        "line": 98,
+        "text": "                {"
+      },
+      {
+        "line": 99,
+        "text": "                    // 本属性高扇出(每次 BI 打点 / Firebase init 都读)，用 TryParse 兜底，避免 Version 格式异常抛到打点路径"
+      },
+      {
+        "line": 100,
+        "text": "                    resVersion = System.Version.TryParse(Version, out var v) ? v.Build.ToString() : Version;"
+      },
+      {
+        "line": 101,
+        "text": "                }"
+      },
+      {
+        "line": 102,
+        "text": ""
+      },
+      {
+        "line": 103,
+        "text": "                return resVersion;"
+      },
+      {
+        "line": 104,
+        "text": "            }"
+      },
+      {
+        "line": 105,
+        "text": "        }"
+      }
+    ]
+  },
+  {
+    "file": "client/Assets/Scripts/Sdk/TGS/TgsHelper.AICS.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "c1ceff279ea857e6d5bd6a3dca750ab29763d26cf727d989b8fce47c119f332d",
+    "excerpts": [
+      {
+        "line": 127,
+        "text": "        }"
+      },
+      {
+        "line": 128,
+        "text": ""
+      },
+      {
+        "line": 129,
+        "text": "        private void UpdateAICSConfig()"
+      },
+      {
+        "line": 130,
+        "text": "        {"
+      },
+      {
+        "line": 131,
+        "text": "            var config = AicsParamConfig.Current();"
+      },
+      {
+        "line": 132,
+        "text": "            config.Udid = GetUdid();"
+      },
+      {
+        "line": 133,
+        "text": "            config.GameLanguage = LocalizationMgr.CurrentLanguage;"
+      },
+      {
+        "line": 134,
+        "text": "            config.GameVersion = $\"{AppInfos.Version}.{GetResVersion()}\";"
+      },
+      {
+        "line": 135,
+        "text": "            // TODO: 预防万一不整包更新，防止出错"
+      },
+      {
+        "line": 136,
+        "text": "            try"
+      },
+      {
+        "line": 137,
+        "text": "            {"
+      },
+      {
+        "line": 220,
+        "text": ""
+      },
+      {
+        "line": 221,
+        "text": "        /// <summary>"
+      },
+      {
+        "line": 222,
+        "text": "        /// 资源版本号，与登录页 \"Res:\" 展示、BI 打点 res_version 同源。"
+      },
+      {
+        "line": 223,
+        "text": "        /// 本类在热更程序集 GameMainLogic，不可调用 AOT 新增的 AppInfos.ResVersion"
+      },
+      {
+        "line": 224,
+        "text": "        /// ——线上老包 AOT 里无此成员，热更调用会 MissingMethodException——故复刻其取值逻辑，与 Boot.Res.ShowVersionInfo 同理。"
+      },
+      {
+        "line": 225,
+        "text": "        /// 不能用 AppInfos.PatchVersion：它线上恒为 \"none\"/\"error\"，回退后与整包构建号同源，第 4 位会退化成第 3 位。"
+      },
+      {
+        "line": 226,
+        "text": "        /// </summary>"
+      },
+      {
+        "line": 227,
+        "text": "        internal static string GetResVersion()"
+      },
+      {
+        "line": 228,
+        "text": "        {"
+      },
+      {
+        "line": 229,
+        "text": "            // \"main\" 为主资源 bundle source 名（历史约定写死）"
+      },
+      {
+        "line": 230,
+        "text": "            var resVersion = BundleSourceMgr.Cached?.Get(\"main\")?.LatestVersion;"
+      },
+      {
+        "line": 231,
+        "text": "            if (string.IsNullOrEmpty(resVersion))"
+      },
+      {
+        "line": 232,
+        "text": "            {"
+      },
+      {
+        "line": 233,
+        "text": "                resVersion = System.Version.TryParse(AppInfos.Version, out var v) ? v.Build.ToString() : AppInfos.Version;"
+      },
+      {
+        "line": 234,
+        "text": "            }"
+      },
+      {
+        "line": 235,
+        "text": ""
+      },
+      {
+        "line": 236,
+        "text": "            return resVersion;"
+      }
+    ]
+  },
+  {
+    "file": "client/Assets/GameBootLogic/Install/UI/UILoginLogo.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "71aee28ed23a079932697d2d7bc926abefe04c54c398beade648a821d581f85b",
+    "excerpts": [
+      {
+        "line": 248,
+        "text": "        private void OnBtnRepairTrigger(GameObject go, PointerEventData data)"
+      },
+      {
+        "line": 249,
+        "text": "        {"
+      },
+      {
+        "line": 250,
+        "text": "            var contentText = Extensions.GetLanguageText(\"Text_Repair_Tips\","
+      },
+      {
+        "line": 251,
+        "text": "                \"Game will restart. Assets revert to the installed version, so some features may not work until the download finishes and you restart. Continue?\");"
+      },
+      {
+        "line": 252,
+        "text": "            var btnConfirmText = Extensions.GetLanguageText(\"Text_Brn_Confirm\", \"Confirm\");"
+      },
+      {
+        "line": 253,
+        "text": "            var btnCancelText = Extensions.GetLanguageText(\"Text_Cancel\", \"Cancel\");"
+      },
+      {
+        "line": 254,
+        "text": "            ShowTip(contentText, btnConfirmText, GameBoot.MarkClearResCache, btnCancelText, null);"
+      },
+      {
+        "line": 255,
+        "text": "        }"
+      }
+    ]
+  },
+  {
+    "file": "client/Assets/GameBootLogic/Install/GameBoot/GameBoot.Res.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "b64ca1afdeeef04a8ae8017e446b69a25e42909b426d8d3a948cbd18068ea02e",
+    "excerpts": [
+      {
+        "line": 15,
+        "text": "        public static void MarkClearResCache()"
+      },
+      {
+        "line": 16,
+        "text": "        {"
+      },
+      {
+        "line": 17,
+        "text": "            MarkClearResCacheOnly();"
+      },
+      {
+        "line": 18,
+        "text": "            UniTask.Action(async () =>"
+      },
+      {
+        "line": 19,
+        "text": "            {"
+      },
+      {
+        "line": 20,
+        "text": "                await UniTask.NextFrame();"
+      },
+      {
+        "line": 21,
+        "text": "                PlatformUtil.RestartGame();"
+      },
+      {
+        "line": 22,
+        "text": "            })();"
+      },
+      {
+        "line": 33,
+        "text": "                var clearCacheMarkFilepath = GetClearCacheMarkFilepath();"
+      },
+      {
+        "line": 34,
+        "text": "                var needClearCache = File.Exists(clearCacheMarkFilepath);"
+      },
+      {
+        "line": 35,
+        "text": "                if (needClearCache)"
+      },
+      {
+        "line": 36,
+        "text": "                {"
+      },
+      {
+        "line": 37,
+        "text": "                    await ResourceMgr.ClearCacheAsync();"
+      },
+      {
+        "line": 38,
+        "text": "                    File.Delete(clearCacheMarkFilepath);"
+      },
+      {
+        "line": 39,
+        "text": "                }"
+      },
+      {
+        "line": 40,
+        "text": ""
+      },
+      {
+        "line": 41,
+        "text": "                sw.Stop();"
+      },
+      {
+        "line": 42,
+        "text": "                attr[\"needClearCache\"] = needClearCache.ToString();"
+      },
+      {
+        "line": 43,
+        "text": "                attr[\"clearCache_spendTime\"] = sw.ElapsedMilliseconds.ToString();"
+      },
+      {
+        "line": 44,
+        "text": ""
+      },
+      {
+        "line": 45,
+        "text": "                sw.Restart();"
+      },
+      {
+        "line": 46,
+        "text": "                ResourceMgr.LoadType = assetType;"
+      },
+      {
+        "line": 47,
+        "text": "                await ResourceMgr.Init();"
+      },
+      {
+        "line": 76,
+        "text": "        private static void MarkClearResCacheOnly()"
+      },
+      {
+        "line": 77,
+        "text": "        {"
+      },
+      {
+        "line": 78,
+        "text": "            D.I?.Info(\"MarkClearResCache\");"
+      },
+      {
+        "line": 79,
+        "text": "            var clearCacheMarkFilepath = GetClearCacheMarkFilepath();"
+      },
+      {
+        "line": 80,
+        "text": "            if (!File.Exists(clearCacheMarkFilepath))"
+      },
+      {
+        "line": 81,
+        "text": "            {"
+      },
+      {
+        "line": 82,
+        "text": "                try"
+      },
+      {
+        "line": 83,
+        "text": "                {"
+      },
+      {
+        "line": 84,
+        "text": "                    File.WriteAllText(clearCacheMarkFilepath, \"clear cache\");"
+      },
+      {
+        "line": 85,
+        "text": "                }"
+      },
+      {
+        "line": 86,
+        "text": "                catch (Exception e)"
+      },
+      {
+        "line": 87,
+        "text": "                {"
+      },
+      {
+        "line": 88,
+        "text": "                    D.I?.Error(\"MarkClearResCache\", e);"
+      },
+      {
+        "line": 89,
+        "text": "                }"
+      },
+      {
+        "line": 90,
+        "text": "            }"
+      },
+      {
+        "line": 91,
+        "text": "        }"
+      },
+      {
+        "line": 92,
+        "text": ""
+      },
+      {
+        "line": 93,
+        "text": "        private static string GetClearCacheMarkFilepath()"
+      },
+      {
+        "line": 94,
+        "text": "        {"
+      },
+      {
+        "line": 95,
+        "text": "            return $\"{Application.persistentDataPath}/{AppInfos.Version.Replace('.', '_')}_ClearCache\";"
+      }
+    ]
+  },
+  {
+    "file": "client/Assets/GameBootLogic/Hotfix/Boot/Boot.Res.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "66c808536be6455b29257a1b033d61de112c839a1356d88d17473718ee9d3f74",
+    "excerpts": [
+      {
+        "line": 382,
+        "text": "        /// <summary>当前已应用的资源版本号（BundleSourceMgr main 最新版，如 3838），取不到返回空串。"
+      },
+      {
+        "line": 383,
+        "text": "        /// 本程序集（GameBoot.Hotfix）内 res_version 上报统一走这里；与 TgsHelper.GetResVersion() 同源，"
+      },
+      {
+        "line": 384,
+        "text": "        /// 差异仅在取不到时的处理：展示类保留 build 回落（见 ShowVersionInfo），BI 上报要 raw 空串以区分“未知”。</summary>"
+      },
+      {
+        "line": 385,
+        "text": "        internal static string GetAppliedResVersion()"
+      },
+      {
+        "line": 386,
+        "text": "        {"
+      },
+      {
+        "line": 387,
+        "text": "            return BundleSourceMgr.Cached?.Get(\"main\")?.LatestVersion ?? string.Empty;"
+      },
+      {
+        "line": 388,
+        "text": "        }"
+      },
+      {
+        "line": 389,
+        "text": ""
+      },
+      {
+        "line": 390,
+        "text": "        /// <summary>"
+      },
+      {
+        "line": 391,
+        "text": "        /// 线上老包也要正确显示资源版本号"
+      },
+      {
+        "line": 392,
+        "text": "        /// </summary>"
+      },
+      {
+        "line": 393,
+        "text": "        private static void ShowVersionInfo()"
+      },
+      {
+        "line": 394,
+        "text": "        {"
+      },
+      {
+        "line": 395,
+        "text": "            var textVersionNum = GameObject.Find(\"GameBoot/UILoginLogo/Root/VersionNum\").GetComponent<Text>();"
+      },
+      {
+        "line": 396,
+        "text": "            if (!textVersionNum)"
+      },
+      {
+        "line": 397,
+        "text": "            {"
+      },
+      {
+        "line": 398,
+        "text": "                return;"
+      },
+      {
+        "line": 399,
+        "text": "            }"
+      },
+      {
+        "line": 400,
+        "text": ""
+      },
+      {
+        "line": 401,
+        "text": "            var resVersion = GetAppliedResVersion();"
+      },
+      {
+        "line": 402,
+        "text": "            if (string.IsNullOrEmpty(resVersion))"
+      },
+      {
+        "line": 403,
+        "text": "            {"
+      },
+      {
+        "line": 404,
+        "text": "                resVersion = new System.Version(AppInfos.Version).Build.ToString();"
+      },
+      {
+        "line": 405,
+        "text": "            }"
+      },
+      {
+        "line": 406,
+        "text": ""
+      },
+      {
+        "line": 407,
+        "text": "            textVersionNum.text = $\"VERSION:{AppInfos.Version} Res:{resVersion}\";"
+      },
+      {
+        "line": 410,
+        "text": "        private static int ExtractPatchVersion()"
+      },
+      {
+        "line": 411,
+        "text": "        {"
+      },
+      {
+        "line": 412,
+        "text": "            if (BundleSourceMgr.Cached is { sources: { Count: > 0 } })"
+      },
+      {
+        "line": 413,
+        "text": "            {"
+      },
+      {
+        "line": 414,
+        "text": "                var source = BundleSourceMgr.Cached.sources.Find(s => s.update_type == UpdateType.UpdateInLogo);"
+      },
+      {
+        "line": 415,
+        "text": "                AppInfos.PatchVersion = source?.version ?? AppInfos.PatchVersion;"
+      },
+      {
+        "line": 416,
+        "text": "            }"
+      },
+      {
+        "line": 417,
+        "text": ""
+      },
+      {
+        "line": 418,
+        "text": "            var cachedPatch = int.TryParse(AppInfos.PatchVersion, out _) ? LoadCachedPatchVersion() : string.Empty;"
+      },
+      {
+        "line": 419,
+        "text": "            if (int.TryParse(cachedPatch, out var minPatchVersion))"
+      },
+      {
+        "line": 420,
+        "text": "            {"
+      },
+      {
+        "line": 421,
+        "text": "                D.I?.Debug($\"minPatchVersion:{minPatchVersion} from cached patch version\");"
+      },
+      {
+        "line": 422,
+        "text": "            }"
+      },
+      {
+        "line": 423,
+        "text": "            else if (int.TryParse(AppInfos.BuildVersion, out minPatchVersion))"
+      },
+      {
+        "line": 424,
+        "text": "            {"
+      },
+      {
+        "line": 425,
+        "text": "                D.I?.Debug($\"minPatchVersion:{minPatchVersion} from build version\");"
+      },
+      {
+        "line": 426,
+        "text": "            }"
+      },
+      {
+        "line": 427,
+        "text": "            else"
+      },
+      {
+        "line": 428,
+        "text": "            {"
+      },
+      {
+        "line": 429,
+        "text": "                D.I?.Error(\"Failed to parse minPatchVersion\");"
+      },
+      {
+        "line": 430,
+        "text": "            }"
+      },
+      {
+        "line": 431,
+        "text": ""
+      },
+      {
+        "line": 432,
+        "text": "            return minPatchVersion;"
+      },
+      {
+        "line": 433,
+        "text": "        }"
+      },
+      {
+        "line": 434,
+        "text": ""
+      },
+      {
+        "line": 435,
+        "text": "        private static void CreateRemoteBundleSource(int minPatchVersion)"
+      },
+      {
+        "line": 436,
+        "text": "        {"
+      },
+      {
+        "line": 437,
+        "text": "            var remote = new BundleSourceManifest();"
+      },
+      {
+        "line": 438,
+        "text": ""
+      },
+      {
+        "line": 439,
+        "text": "            var entranceInfo = TgsBoot.Instance.GetEntranceInfo();"
+      },
+      {
+        "line": 440,
+        "text": "            if (entranceInfo is { BundleSources: { Length: > 0 } })"
+      },
+      {
+        "line": 441,
+        "text": "            {"
+      },
+      {
+        "line": 442,
+        "text": "                var ignorePatchVersionCompare = entranceInfo.IgnorePatchVersionCompare;"
+      },
+      {
+        "line": 443,
+        "text": "                foreach (var bundleResource in entranceInfo.BundleSources)"
+      },
+      {
+        "line": 444,
+        "text": "                {"
+      },
+      {
+        "line": 445,
+        "text": "                    var source = new BundleSource { name = bundleResource.Name, version = bundleResource.Version, update_type = (UpdateType)bundleResource.UpdateType, };"
+      },
+      {
+        "line": 446,
+        "text": "                    if (source.update_type == UpdateType.UpdateInLogo"
+      },
+      {
+        "line": 447,
+        "text": "                        && !ignorePatchVersionCompare"
+      },
+      {
+        "line": 448,
+        "text": "                        && (!int.TryParse(source.version, out var version) || version < minPatchVersion))"
+      },
+      {
+        "line": 449,
+        "text": "                    {"
+      },
+      {
+        "line": 450,
+        "text": "                        if (BundleSourceMgr.Cached.Get(source.name) is { } cacheSource"
+      },
+      {
+        "line": 451,
+        "text": "                            && cacheSource.update_type == source.update_type)"
+      },
+      {
+        "line": 452,
+        "text": "                        {"
+      },
+      {
+        "line": 453,
+        "text": "                            D.I?.Debug($\"Remote bundle source {source.name} with version {source.version} is less than minPatchVersion {minPatchVersion}, use cached version {cacheSource.version}\");"
+      },
+      {
+        "line": 454,
+        "text": ""
+      },
+      {
+        "line": 455,
+        "text": "                            source.version = cacheSource.version;"
+      },
+      {
+        "line": 456,
+        "text": "                        }"
+      }
+    ]
+  },
+  {
+    "file": "client/Assets/Scripts/Entity/Player/Activity/ActivityMeta.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "b63663106412e8fb06ee4019bdc2aac68069cbd6de2a021d41707f4d829717e1",
+    "excerpts": [
+      {
+        "line": 441,
+        "text": "        public ErrorCode CheckActivityIsUnlock(int cfgId, bool checkLv = true)"
+      },
+      {
+        "line": 442,
+        "text": "        {"
+      },
+      {
+        "line": 443,
+        "text": "            var cfg = CActvOnline.I(cfgId);"
+      },
+      {
+        "line": 444,
+        "text": ""
+      },
+      {
+        "line": 445,
+        "text": "            if (cfg == null)"
+      },
+      {
+        "line": 446,
+        "text": "            {"
+      },
+      {
+        "line": 447,
+        "text": "                return ErrCode.ErrCodeActivityCfgNotFound;"
+      },
+      {
+        "line": 448,
+        "text": "            }"
+      },
+      {
+        "line": 449,
+        "text": ""
+      },
+      {
+        "line": 450,
+        "text": "            if (checkLv)"
+      },
+      {
+        "line": 451,
+        "text": "            {"
+      },
+      {
+        "line": 452,
+        "text": "                var ret = CheckActivityIsUnlock(cfgId, out _);"
+      },
+      {
+        "line": 453,
+        "text": "                if (ret != ErrCodeCommon.ErrCodeSuccess)"
+      },
+      {
+        "line": 454,
+        "text": "                {"
+      },
+      {
+        "line": 455,
+        "text": "                    return ret;"
+      },
+      {
+        "line": 456,
+        "text": "                }"
+      },
+      {
+        "line": 457,
+        "text": "            }"
+      },
+      {
+        "line": 458,
+        "text": ""
+      },
+      {
+        "line": 459,
+        "text": "            // 检查充值金额"
+      },
+      {
+        "line": 460,
+        "text": "            var rechargeAmount = cfg.RechargeAmount;"
+      },
+      {
+        "line": 461,
+        "text": "            if (rechargeAmount > 0)"
+      },
+      {
+        "line": 462,
+        "text": "            {"
+      },
+      {
+        "line": 463,
+        "text": "                if (GetMeta<PayMeta>().TotalPayMoney < rechargeAmount)"
+      },
+      {
+        "line": 464,
+        "text": "                {"
+      },
+      {
+        "line": 465,
+        "text": "                    return ErrCode.ErrCodeActivityRechargeAmountNotEnough;"
+      },
+      {
+        "line": 466,
+        "text": "                }"
+      },
+      {
+        "line": 467,
+        "text": "            }"
+      },
+      {
+        "line": 468,
+        "text": ""
+      },
+      {
+        "line": 469,
+        "text": "            // 检查功能开启"
+      },
+      {
+        "line": 470,
+        "text": "            if (cfg.RequireFunction != 0 && !GetMeta<FunctionUnlockMeta>().IsUnlock(cfg.RequireFunction))"
+      },
+      {
+        "line": 471,
+        "text": "            {"
+      },
+      {
+        "line": 472,
+        "text": "                return ErrCode.ErrCodeActivityIsNotOpened;"
+      },
+      {
+        "line": 473,
+        "text": "            }"
+      },
+      {
+        "line": 474,
+        "text": ""
+      },
+      {
+        "line": 475,
+        "text": "            if (cfg.FinshTask != 0 && !GetMeta<FunctionUnlockMeta>().IsTaskCompleted(cfg.FinshTask))"
+      },
+      {
+        "line": 476,
+        "text": "            {"
+      },
+      {
+        "line": 477,
+        "text": "                return ErrCode.ErrCodeActivityIsNotOpened;"
+      },
+      {
+        "line": 478,
+        "text": "            }"
+      },
+      {
+        "line": 479,
+        "text": ""
+      },
+      {
+        "line": 480,
+        "text": "            return ErrCodeCommon.ErrCodeSuccess;"
+      },
+      {
+        "line": 519,
+        "text": "        public ErrorCode CheckIsActivityOpen(long activityId, bool checkActvEndShowTime)"
+      },
+      {
+        "line": 520,
+        "text": "        {"
+      },
+      {
+        "line": 521,
+        "text": "            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))"
+      },
+      {
+        "line": 522,
+        "text": "            {"
+      },
+      {
+        "line": 523,
+        "text": "                return ErrCode.ErrCodeActivityIsNotOpened;"
+      },
+      {
+        "line": 524,
+        "text": "            }"
+      },
+      {
+        "line": 525,
+        "text": ""
+      },
+      {
+        "line": 526,
+        "text": "            var cfg = GetActivityCfg(activityId);"
+      },
+      {
+        "line": 527,
+        "text": "            if (cfg == null)"
+      },
+      {
+        "line": 528,
+        "text": "            {"
+      },
+      {
+        "line": 529,
+        "text": "                return ErrCode.ErrCodeActivityCfgNotFound;"
+      },
+      {
+        "line": 530,
+        "text": "            }"
+      },
+      {
+        "line": 531,
+        "text": ""
+      },
+      {
+        "line": 532,
+        "text": "            var errCode = CheckActivityIsUnlock(cfg.ID);"
+      },
+      {
+        "line": 533,
+        "text": "            if (errCode != ErrCodeCommon.ErrCodeSuccess)"
+      },
+      {
+        "line": 534,
+        "text": "            {"
+      },
+      {
+        "line": 535,
+        "text": "                return errCode;"
+      },
+      {
+        "line": 536,
+        "text": "            }"
+      },
+      {
+        "line": 537,
+        "text": ""
+      },
+      {
+        "line": 538,
+        "text": "            if (!cfg.CloseType && activityItem.allSubActivityFinished)"
+      },
+      {
+        "line": 539,
+        "text": "            {"
+      },
+      {
+        "line": 540,
+        "text": "                return ErrCode.ErrCodeActivityIsNotOpened;"
+      },
+      {
+        "line": 541,
+        "text": "            }"
+      },
+      {
+        "line": 542,
+        "text": ""
+      },
+      {
+        "line": 543,
+        "text": "            var now = GameTime.Time;"
+      },
+      {
+        "line": 544,
+        "text": "            if (checkActvEndShowTime)"
+      },
+      {
+        "line": 545,
+        "text": "            {"
+      },
+      {
+        "line": 546,
+        "text": "                if (now < activityItem.startTime || now > activityItem.actvEndShowTime)"
+      },
+      {
+        "line": 547,
+        "text": "                {"
+      },
+      {
+        "line": 548,
+        "text": "                    return ErrCode.ErrCodeActivityIsNotOpened;"
+      },
+      {
+        "line": 549,
+        "text": "                }"
+      },
+      {
+        "line": 550,
+        "text": "            }"
+      },
+      {
+        "line": 551,
+        "text": "            else"
+      },
+      {
+        "line": 552,
+        "text": "            {"
+      },
+      {
+        "line": 553,
+        "text": "                if (now < activityItem.startTime || now > activityItem.endTime)"
+      },
+      {
+        "line": 554,
+        "text": "                {"
+      },
+      {
+        "line": 555,
+        "text": "                    return ErrCode.ErrCodeActivityIsNotOpened;"
+      },
+      {
+        "line": 556,
+        "text": "                }"
+      },
+      {
+        "line": 557,
+        "text": "            }"
+      },
+      {
+        "line": 558,
+        "text": ""
+      },
+      {
+        "line": 559,
+        "text": "            return ErrCodeCommon.ErrCodeSuccess;"
+      },
+      {
+        "line": 1751,
+        "text": "        public Type GetActivityUIType(long activityId, bool checkActvEndShowTime = false)"
+      },
+      {
+        "line": 1752,
+        "text": "        {"
+      },
+      {
+        "line": 1753,
+        "text": "            var activityData = Data.activityDict.GetValueOrDefault(activityId, null);"
+      },
+      {
+        "line": 1754,
+        "text": "            var cfg = CActvOnline.I(activityData?.cfgID ?? 0);"
+      },
+      {
+        "line": 1755,
+        "text": "            if (cfg == null)"
+      },
+      {
+        "line": 1756,
+        "text": "            {"
+      },
+      {
+        "line": 1757,
+        "text": "                return null;"
+      },
+      {
+        "line": 1758,
+        "text": "            }"
+      },
+      {
+        "line": 1759,
+        "text": ""
+      },
+      {
+        "line": 1760,
+        "text": "            if (!mTriggerConditions.ContainsKey(cfg.ActvType))"
+      },
+      {
+        "line": 1761,
+        "text": "            {"
+      },
+      {
+        "line": 1762,
+        "text": "                return null;"
+      },
+      {
+        "line": 1763,
+        "text": "            }"
+      },
+      {
+        "line": 1794,
+        "text": "            if (mTriggerConditions[cfg.ActvType] is ActivityRedPackCondition redPackCondition)"
+      },
+      {
+        "line": 1795,
+        "text": "            {"
+      },
+      {
+        "line": 1796,
+        "text": "                return redPackCondition.GetActivityUIType(cfg);"
+      },
+      {
+        "line": 1797,
+        "text": "            }"
+      },
+      {
+        "line": 1798,
+        "text": ""
+      },
+      {
+        "line": 1799,
+        "text": "            return mTriggerConditions[cfg.ActvType].GetActivityUIType();"
+      },
+      {
+        "line": 1912,
+        "text": "        public IEnumerable<ActivityItem> EnumerateActivityInfos(bool checkActvEndShowTime = false)"
+      },
+      {
+        "line": 1913,
+        "text": "        {"
+      },
+      {
+        "line": 1914,
+        "text": "            foreach (var activityItem in Data.activityDict.Values)"
+      },
+      {
+        "line": 1915,
+        "text": "            {"
+      },
+      {
+        "line": 1916,
+        "text": "                if (CheckIsActivityOpen(activityItem.activityId, checkActvEndShowTime) != ErrCodeCommon.ErrCodeSuccess)"
+      },
+      {
+        "line": 1917,
+        "text": "                {"
+      },
+      {
+        "line": 1918,
+        "text": "                    continue;"
+      },
+      {
+        "line": 1919,
+        "text": "                }"
+      },
+      {
+        "line": 1920,
+        "text": ""
+      },
+      {
+        "line": 1921,
+        "text": "                yield return activityItem;"
+      },
+      {
+        "line": 1922,
+        "text": "            }"
+      }
+    ]
+  },
+  {
+    "file": "client/Assets/Scripts/UI/Main/UIMainLeftPart.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "8aee26f6fb2d8649f96a35c65998bcdde68cf6443e0d2f28ccb270daed03c829",
+    "excerpts": [
+      {
+        "line": 589,
+        "text": "        private void HandleActivityData()"
+      },
+      {
+        "line": 590,
+        "text": "        {"
+      },
+      {
+        "line": 591,
+        "text": "            mNeedShowActivityIDs.Clear();"
+      },
+      {
+        "line": 592,
+        "text": "            mHiddenGuildRegattaRaceStartTime = 0;"
+      },
+      {
+        "line": 593,
+        "text": "            mLeftPartChianPackDatas.Clear();"
+      },
+      {
+        "line": 594,
+        "text": "            mActivityChainIds.Clear();"
+      },
+      {
+        "line": 595,
+        "text": "            var functionUnlockMeta = G.Player.GetMeta<FunctionUnlockMeta>();"
+      },
+      {
+        "line": 596,
+        "text": "            if (!functionUnlockMeta.IsUnlock(FunctionType.Activity))"
+      },
+      {
+        "line": 597,
+        "text": "            {"
+      },
+      {
+        "line": 598,
+        "text": "                return;"
+      },
+      {
+        "line": 599,
+        "text": "            }"
+      },
+      {
+        "line": 600,
+        "text": ""
+      },
+      {
+        "line": 601,
+        "text": "            var activityMeta = G.Player.GetMeta<ActivityMeta>();"
+      },
+      {
+        "line": 602,
+        "text": "            var groupIDs = new HashSet<int>();"
+      },
+      {
+        "line": 603,
+        "text": "            var groupDatas = new List<UIActivityData>();"
+      },
+      {
+        "line": 604,
+        "text": "            var activityDatas = new List<UIActivityData>();"
+      },
+      {
+        "line": 605,
+        "text": "            foreach (var activityInfo in activityMeta.EnumerateActivityInfos(checkActvEndShowTime: true))"
+      },
+      {
+        "line": 606,
+        "text": "            {"
+      },
+      {
+        "line": 607,
+        "text": "                var cfg = activityMeta.GetActivityCfg(activityInfo.activityId);"
+      },
+      {
+        "line": 608,
+        "text": "                if (cfg == null)"
+      },
+      {
+        "line": 609,
+        "text": "                {"
+      },
+      {
+        "line": 610,
+        "text": "                    continue;"
+      },
+      {
+        "line": 611,
+        "text": "                }"
+      },
+      {
+        "line": 612,
+        "text": ""
+      },
+      {
+        "line": 613,
+        "text": "                var groupCfg = CActvGroup.I(activityInfo.RealGroupID);"
+      },
+      {
+        "line": 614,
+        "text": "                var uiType = activityMeta.GetActivityUIType(activityInfo.activityId, checkActvEndShowTime: true);"
+      },
+      {
+        "line": 615,
+        "text": ""
+      },
+      {
+        "line": 616,
+        "text": "                if (uiType == null)"
+      },
+      {
+        "line": 617,
+        "text": "                {"
+      },
+      {
+        "line": 618,
+        "text": "                    continue;"
+      },
+      {
+        "line": 675,
+        "text": "                if (cfg.MainEntrance == 0)"
+      },
+      {
+        "line": 676,
+        "text": "                {"
+      },
+      {
+        "line": 677,
+        "text": "                    continue;"
+      },
+      {
+        "line": 678,
+        "text": "                }"
+      },
+      {
+        "line": 679,
+        "text": ""
+      },
+      {
+        "line": 680,
+        "text": "                if (cfg.MainEntrance == 2 && activityMeta.CheckIsActivityOpen(activityInfo.activityId, false) != ErrCodeCommon.ErrCodeSuccess)"
+      },
+      {
+        "line": 681,
+        "text": "                {"
+      },
+      {
+        "line": 682,
+        "text": "                    continue;"
+      },
+      {
+        "line": 683,
+        "text": "                }"
+      },
+      {
+        "line": 684,
+        "text": ""
+      },
+      {
+        "line": 685,
+        "text": "                // 部分活动需要满足一定条件后才常驻"
+      },
+      {
+        "line": 686,
+        "text": "                if (cfg.MainEntrance == 2 && !CanShowActivityOnHud(cfg, activityInfo.activityId))"
+      },
+      {
+        "line": 687,
+        "text": "                {"
+      },
+      {
+        "line": 688,
+        "text": "                    continue;"
+      },
+      {
+        "line": 689,
+        "text": "                }"
+      },
+      {
+        "line": 690,
+        "text": ""
+      },
+      {
+        "line": 691,
+        "text": "                mNeedShowActivityIDs.Add(activityInfo.activityId);"
+      },
+      {
+        "line": 692,
+        "text": "                if (cfg.MainEntrance == 1 && !activityMeta.CheckCanShowRedPoint(activityInfo.activityId))"
+      },
+      {
+        "line": 693,
+        "text": "                {"
+      },
+      {
+        "line": 694,
+        "text": "                    continue;"
+      },
+      {
+        "line": 695,
+        "text": "                }"
+      },
+      {
+        "line": 726,
+        "text": "        private bool CanShowActivityOnHud(CActvOnlineCfg cfg, long activityId)"
+      },
+      {
+        "line": 727,
+        "text": "        {"
+      },
+      {
+        "line": 728,
+        "text": "            if (cfg.ActvType == ActivityConst.TRIGGER_TYPE_CHOICE_GIFT_PACK)"
+      },
+      {
+        "line": 729,
+        "text": "            {"
+      },
+      {
+        "line": 730,
+        "text": "                return CanShowChoiceGiftPackOnHud(activityId);"
+      },
+      {
+        "line": 731,
+        "text": "            }"
+      },
+      {
+        "line": 732,
+        "text": ""
+      },
+      {
+        "line": 733,
+        "text": "            if (cfg.ActvType == ActivityConst.TRIGGER_TYPE_GUILD_REGATTA)"
+      },
+      {
+        "line": 734,
+        "text": "            {"
+      },
+      {
+        "line": 735,
+        "text": "                return CanShowGuildRegattaOnHud(activityId);"
+      },
+      {
+        "line": 736,
+        "text": "            }"
+      },
+      {
+        "line": 737,
+        "text": ""
+      },
+      {
+        "line": 738,
+        "text": "            return true;"
+      },
+      {
+        "line": 739,
+        "text": "        }"
+      },
+      {
+        "line": 740,
+        "text": ""
+      },
+      {
+        "line": 741,
+        "text": "        /// <summary>"
+      },
+      {
+        "line": 742,
+        "text": "        /// 公会远航赛：预告期（公会自动报名、Center 分组中）不显示入口，开赛才出现（10-28 用户：报名阶段活动不应显示）。"
+      },
+      {
+        "line": 743,
+        "text": "        /// 被藏时记下开赛时刻，由 OnPerSecondCheckCardOptional 到点重建列表。"
+      },
+      {
+        "line": 744,
+        "text": "        /// </summary>"
+      },
+      {
+        "line": 745,
+        "text": "        private bool CanShowGuildRegattaOnHud(long activityId)"
+      },
+      {
+        "line": 746,
+        "text": "        {"
+      },
+      {
+        "line": 747,
+        "text": "            var activityMeta = G.Player.GetMeta<ActivityMeta>();"
+      },
+      {
+        "line": 748,
+        "text": ""
+      },
+      {
+        "line": 749,
+        "text": "            if (!activityMeta.IsGuildRegattaPreview(activityId))"
+      },
+      {
+        "line": 750,
+        "text": "            {"
+      },
+      {
+        "line": 751,
+        "text": "                return true;"
+      },
+      {
+        "line": 752,
+        "text": "            }"
+      },
+      {
+        "line": 753,
+        "text": "            var raceStartTime = activityMeta.GetGuildRegattaRaceStartTime(activityId);"
+      },
+      {
+        "line": 754,
+        "text": ""
+      },
+      {
+        "line": 755,
+        "text": "            if (mHiddenGuildRegattaRaceStartTime == 0 || raceStartTime < mHiddenGuildRegattaRaceStartTime)"
+      },
+      {
+        "line": 756,
+        "text": "            {"
+      },
+      {
+        "line": 757,
+        "text": "                mHiddenGuildRegattaRaceStartTime = raceStartTime;"
+      },
+      {
+        "line": 758,
+        "text": "            }"
+      },
+      {
+        "line": 759,
+        "text": "            return false;"
+      }
+    ]
+  },
+  {
+    "file": "client/Assets/Scripts/CSSharedHotfix/Game/Activity/ActivityTriggerConditions/ActivityGuildRegattaCondition.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "eb3cbaaa6a7c5bdacc731559e8090868f3452b617c343edd551c5a58bd2a5f25",
+    "excerpts": [
+      {
+        "line": 150,
+        "text": "#endif"
+      },
+      {
+        "line": 151,
+        "text": "        }"
+      },
+      {
+        "line": 152,
+        "text": ""
+      },
+      {
+        "line": 153,
+        "text": "        #endregion"
+      },
+      {
+        "line": 154,
+        "text": ""
+      },
+      {
+        "line": 155,
+        "text": "#if _CLIENTLOGIC_"
+      },
+      {
+        "line": 156,
+        "text": "        public override Type GetActivityUIType() => typeof(UIActvGuildRegatta);"
+      },
+      {
+        "line": 157,
+        "text": ""
+      },
+      {
+        "line": 158,
+        "text": "        public override void GetSubActivityData(long activityId, ref List<UISubActivityData> allSubActivityDatas)"
+      }
+    ]
+  },
+  {
+    "file": "client/Assets/Scripts/UI/Tools/UIHelper.Activity.cs",
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "sha256": "5246467797eb76f60047ac9d475e29f0f8288500991837c085c326ad89aae0c2",
+    "excerpts": [
+      {
+        "line": 1062,
+        "text": "            // 公会远航赛：独立全屏页面，不进通用活动中心（10-09 用户定；入口 = 主城 HUD 右侧按钮 + 公会主页横幅）"
+      },
+      {
+        "line": 1063,
+        "text": "            if (actvType == GameCommon.Const.ActivityConst.TRIGGER_TYPE_GUILD_REGATTA)"
+      },
+      {
+        "line": 1064,
+        "text": "            {"
+      },
+      {
+        "line": 1065,
+        "text": "                WndMgr.Show<UIActvGuildRegatta>(new UIActivityData { ActivityId = activityId, CfgId = cfgID });"
+      },
+      {
+        "line": 1066,
+        "text": "                return true;"
+      },
+      {
+        "line": 1067,
+        "text": "            }"
+      }
+    ]
+  }
+]

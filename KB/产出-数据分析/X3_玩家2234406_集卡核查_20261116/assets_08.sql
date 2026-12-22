@@ -1,0 +1,1 @@
+SELECT created_at,server_id,asset_id,change_type,change_count,balance,reason_id,reason_sub_id FROM iceberg.v1090.ods_user_asset WHERE partition_date BETWEEN '2026-08-01' AND '2026-08-31' AND user_id='2234406' AND (asset_id LIKE 'Card_%' OR asset_id BETWEEN 'Item_230000' AND 'Item_230015' OR reason_id LIKE '%card_gallary%') ORDER BY created_at

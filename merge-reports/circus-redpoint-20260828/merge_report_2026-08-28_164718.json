@@ -1,0 +1,247 @@
+{
+  "merge_time": "2026-08-28_164718",
+  "branch_a": "merge-source/circus-redpoint-dev-festival-20260828",
+  "branch_b": "merge/circus-redpoint-dev-festival-20260828",
+  "base_commit": "44f192c4086bac73b6f7e837dfb73b6f2e67c775",
+  "summary": {
+    "total": 2,
+    "auto_resolved": 0,
+    "agent_needed": 2,
+    "errors": 0,
+    "prefab_agent": 0
+  },
+  "auto_resolved": [],
+  "agent_needed": [
+    {
+      "file": "client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs",
+      "category": "code",
+      "strategy": "agent_code",
+      "reason": "需要 agent 智能分析 (双侧均有修改，需分析内容)",
+      "agent_context": {
+        "category": "code",
+        "branch_a": "merge-source/circus-redpoint-dev-festival-20260828",
+        "branch_b": "merge/circus-redpoint-dev-festival-20260828",
+        "branch_type_a": "other",
+        "branch_type_b": "other",
+        "base_commit": "44f192c4086bac73b6f7e837dfb73b6f2e67c775",
+        "commits_a_count": 1,
+        "commits_b_count": 2,
+        "commits_a": [
+          {
+            "hash": "52b0f7ba",
+            "author": "linkang@nibirutech.com",
+            "email": "linkang@nibirutech.com",
+            "date": "2026-08-27 11:42:38 +0800",
+            "message": "X3NEW-第三档互动消耗数量改为2"
+          }
+        ],
+        "commits_b": [
+          {
+            "hash": "92e7ede4",
+            "author": "linkang@nibirutech.com",
+            "email": "linkang@nibirutech.com",
+            "date": "2026-08-27 11:48:08 +0800",
+            "message": "X3NEW-第三档互动消耗数量改为2"
+          },
+          {
+            "hash": "ceed57e9",
+            "author": "zhangli",
+            "email": "zhangli@nibirutech.com",
+            "date": "2026-08-27 11:19:34 +0800",
+            "message": "X3NEW-女仆俱乐部: 修互动层解锁浮层从「获取道具」返回后消失"
+          }
+        ],
+        "diff_a": "diff --git a/client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs b/client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs\nindex f9254227419..b68012da441 100644\n--- a/client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs\n+++ b/client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs\n@@ -134,7 +134,7 @@ namespace UI\n         /// 获取按钮、说明文案改成「集齐至尊套装后解锁」—— 那是「前置还没到」的态，不该引导去凑信物。\n         /// </para>\n         /// <para>\n-        /// 需求量恒为 1，与服务端 <c>TryUnlockInteractLayer</c> 的扣减量一致。\n+        /// 需求量按层固定：层2为1、层3为2，与服务端 <c>TryUnlockInteractLayer</c> 的扣减量一致。\n         /// </para>\n         /// </summary>\n         private void ShowInteractLayerLockPanel(int layer, int unlockItemID)\n@@ -181,17 +181,18 @@ namespace UI\n                 UIHelper.SetImageWithDisplayKey(mImgLayerLockItemIcon, itemCfg.DKIcon);\n             }\n \n-            // 信物够不够决定按钮的文案与行为：够 → 「解锁」点了消耗 1 个；不够 → 「获取道具」点了去拿。\n+            // 信物够不够决定按钮的文案与行为：够 → 「解锁」点了按层消耗；不够 → 「获取道具」点了去拿。\n             // 解锁必须玩家自己点 —— 信物是万能的（可用在任意英雄任意层），服务端不再自动消耗。\n             var owned = hasItem ? G.Player?.GetMeta<StorageMeta>()?.GetItemNum(unlockItemID) ?? 0 : 0;\n-            mLayerLockCanUnlock = owned >= 1;\n+            var needCount = hasItem ? GetLayerUnlockItemCount(layer) : 0;\n+            mLayerLockCanUnlock = hasItem && owned >= needCount;\n \n             if (mTxtLayerLockItemCount != null)\n             {\n-                // 不足时把持有数标红（对齐设计稿的「0/1」）；够了就正常色\n+                // 不足时把持有数标红；够了就正常色\n                 mTxtLayerLockItemCount.text = mLayerLockCanUnlock\n-                    ? $\"{owned}/1\"\n-                    : $\"<color=#FF3B30>{owned}</color>/1\";\n+                    ? $\"{owned}/{needCount}\"\n+                    : $\"<color=#FF3B30>{owned}</color>/{needCount}\";\n             }\n \n             if (mTxtLayerLockBtn != null)\n@@ -237,7 +238,7 @@ namespace UI\n             }\n \n             // 该道具没配 ObtainID / 途径当前不可展示时返回 false，此时补个 Tips 不静默\n-            if (!UIHelper.ShowItemObtain(unlockItemID, 1))\n+            if (!UIHelper.ShowItemObtain(unlockItemID, GetLayerUnlockItemCount(layer)))\n             {\n                 UIHelper.PopTips(LocalizationMgr.Get(TID_LAYER_LOCK_DESC));\n             }\n@@ -474,6 +475,16 @@ namespace UI\n             };\n         }\n \n+        private static int GetLayerUnlockItemCount(int layer)\n+        {\n+            return layer switch\n+            {\n+                LAYER_WHISPER => 1,\n+                LAYER_INTIMATE => 2,\n+                _ => 0,\n+            };\n+        }\n+\n         /// <summary>\n         /// 播该层的互动视频，播完回 idle 循环 —— 与原有部位互动共用 <c>PlayInteractVideo</c>\n         /// （双缓冲无缝衔接 + StreamedAssets 按需下载）。",
+        "diff_b": "diff --git a/client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs b/client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs\nindex f9254227419..03e86ad8b28 100644\n--- a/client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs\n+++ b/client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs\n@@ -134,7 +134,7 @@ namespace UI\n         /// 获取按钮、说明文案改成「集齐至尊套装后解锁」—— 那是「前置还没到」的态，不该引导去凑信物。\n         /// </para>\n         /// <para>\n-        /// 需求量恒为 1，与服务端 <c>TryUnlockInteractLayer</c> 的扣减量一致。\n+        /// 层2 消耗 1 个、层3 消耗 2 个，与服务端 <c>TryUnlockInteractLayer</c> 的扣减量一致。\n         /// </para>\n         /// </summary>\n         private void ShowInteractLayerLockPanel(int layer, int unlockItemID)\n@@ -181,17 +181,18 @@ namespace UI\n                 UIHelper.SetImageWithDisplayKey(mImgLayerLockItemIcon, itemCfg.DKIcon);\n             }\n \n-            // 信物够不够决定按钮的文案与行为：够 → 「解锁」点了消耗 1 个；不够 → 「获取道具」点了去拿。\n+            // 信物够不够决定按钮的文案与行为：够 → 「解锁」并按层扣除；不够 → 「获取道具」点了去拿。\n             // 解锁必须玩家自己点 —— 信物是万能的（可用在任意英雄任意层），服务端不再自动消耗。\n             var owned = hasItem ? G.Player?.GetMeta<StorageMeta>()?.GetItemNum(unlockItemID) ?? 0 : 0;\n-            mLayerLockCanUnlock = owned >= 1;\n+            var needCount = hasItem ? GetLayerUnlockItemCount(layer) : 0;\n+            mLayerLockCanUnlock = hasItem && owned >= needCount;\n \n             if (mTxtLayerLockItemCount != null)\n             {\n-                // 不足时把持有数标红（对齐设计稿的「0/1」）；够了就正常色\n+                // 不足时把持有数标红；够了就正常色\n                 mTxtLayerLockItemCount.text = mLayerLockCanUnlock\n-                    ? $\"{owned}/1\"\n-                    : $\"<color=#FF3B30>{owned}</color>/1\";\n+                    ? $\"{owned}/{needCount}\"\n+                    : $\"<color=#FF3B30>{owned}</color>/{needCount}\";\n             }\n \n             if (mTxtLayerLockBtn != null)\n@@ -211,7 +212,7 @@ namespace UI\n         /// <summary>\n         /// 底部按钮的双行为：\n         /// <list type=\"bullet\">\n-        /// <item>信物够 → 「解锁」：发 <c>HeroClubUnlockLayerReq</c> 消耗 1 个信物解锁本层。\n+        /// <item>信物够 → 「解锁」：发 <c>HeroClubUnlockLayerReq</c> 按层消耗信物并解锁本层。\n         ///       成功后服务端推 <c>HeroClubUpdateDataNtf</c>，走 <c>OnHeroClubDataChangedForInteractLayer</c> 刷按钮锁态。</item>\n         /// <item>信物不够 → 「获取道具」：拉起该信物的获取途径面板。</item>\n         /// </list>\n@@ -220,10 +221,10 @@ namespace UI\n         {\n             var layer = mLayerLockPanelLayer;\n             var unlockItemID = GetLayerUnlockItemID(layer);\n-            HideInteractLayerLockPanel();\n \n             if (unlockItemID <= 0)\n             {\n+                HideInteractLayerLockPanel();\n                 return;\n             }\n \n@@ -231,13 +232,18 @@ namespace UI\n             {\n                 // 服务端会再校验一遍（层号 / 已解锁 / 道具够不够），这里不抢着改本地数据。\n                 // 记下本层：解锁成功推 Ntf 回来时自动选中并播它的 CG（见 OnHeroClubDataChangedForInteractLayer）\n+                HideInteractLayerLockPanel();\n                 mPendingAutoPlayLayer = layer;\n                 G.Player?.GetMeta<HeroClubMeta>()?.ReqUnlockInteractLayer(GetViewBaseHeroCfgID(), layer);\n                 return;\n             }\n \n+            // 「获取道具」这条路**不收浮层**：获取面板是盖在它上面的，关掉后本层依旧未解锁，\n+            // 浮层该原样还在。之前进方法就无条件 Hide，导致从获取面板返回时浮层已经没了。\n+            // 买到信物则就地重刷，按钮从「获取道具」变成「解锁」。\n             // 该道具没配 ObtainID / 途径当前不可展示时返回 false，此时补个 Tips 不静默\n-            if (!UIHelper.ShowItemObtain(unlockItemID, 1))\n+            if (!UIHelper.ShowItemObtain(unlockItemID, GetLayerUnlockItemCount(layer),\n+                    buySuccessAction: () => ShowInteractLayerLockPanel(layer, unlockItemID)))\n             {\n                 UIHelper.PopTips(LocalizationMgr.Get(TID_LAYER_LOCK_DESC));\n             }\n@@ -297,6 +303,14 @@ namespace UI\n                 return;\n             }\n \n+            // onClickAny 是**全局**静态事件：盖在本界面之上的其它界面（点「获取道具」拉起的获取途径面板）\n+            // 里的点击同样会打到这里。只有点在本界面内才该收浮层 —— 否则玩家在获取面板上随便点一下\n+            // （含点它的关闭按钮）浮层就没了，退回来只剩立绘。go 为 null（点在空白处）时维持原行为\n+            if (go != null && GameObject != null && !go.transform.IsChildOf(GameObject.transform))\n+            {\n+                return;\n+            }\n+\n             for (var i = 0; i < LAYER_COUNT; i++)\n             {\n                 if (mGoLayerBtns[i] != null && go != null && go.transform.IsChildOf(mGoLayerBtns[i].transform))\n@@ -474,6 +488,17 @@ namespace UI\n             };\n         }\n \n+        /// <summary>层2 耳语消耗 1 个信物；层3 亲昵消耗 2 个信物。</summary>\n+        private static int GetLayerUnlockItemCount(int layer)\n+        {\n+            return layer switch\n+            {\n+                LAYER_WHISPER => 1,\n+                LAYER_INTIMATE => 2,\n+                _ => 0,\n+            };\n+        }\n+\n         /// <summary>\n         /// 播该层的互动视频，播完回 idle 循环 —— 与原有部位互动共用 <c>PlayInteractVideo</c>\n         /// （双缓冲无缝衔接 + StreamedAssets 按需下载）。",
+        "flow_suggestion": "同级或未知流向 (other<->other), 建议比较内容后决定",
+        "single_side": null,
+        "single_side_hint": "双侧均有修改，需分析内容",
+        "merge_history": [
+          {
+            "merge_commit": "2f37cc6b",
+            "chosen_side": "source",
+            "author": "zhangli",
+            "date": "2026-08-27",
+            "message": "Merge remote-tracking branch 'origin/dev_festival' into dev_festival"
+          },
+          {
+            "merge_commit": "f50c1d81",
+            "chosen_side": "source",
+            "author": "zhangli",
+            "date": "2026-08-26",
+            "message": "Merge remote-tracking branch 'origin/dev_festival' into dev_festival"
+          },
+          {
+            "merge_commit": "d9f3553f",
+            "chosen_side": "edited",
+            "author": "zhangli",
+            "date": "2026-08-25",
+            "message": "Merge remote-tracking branch 'origin/dev_festival' into dev_festival"
+          }
+        ],
+        "merge_history_suggestion": "历史合并记录显示此文件在最近 3 次合并中全部保留了源分支 (merge-source/circus-redpoint-dev-festival-20260828) 的版本，建议沿用历史决策取源分支"
+      },
+      "responsible": [
+        {
+          "name": "linkang@nibirutech.com",
+          "email": "linkang@nibirutech.com",
+          "summary": "在 merge-source/circus-redpoint-dev-festival-20260828 上提交 1 次: X3NEW-第三档互动消耗数量改为2 | 在 merge/circus-redpoint-dev-festival-20260828 上提交 1 次: X3NEW-第三档互动消耗数量改为2",
+          "branches": [
+            "merge-source/circus-redpoint-dev-festival-20260828",
+            "merge/circus-redpoint-dev-festival-20260828"
+          ],
+          "commits": [
+            {
+              "branch": "merge-source/circus-redpoint-dev-festival-20260828",
+              "hash": "52b0f7ba",
+              "message": "X3NEW-第三档互动消耗数量改为2",
+              "date": "2026-08-27 11:42:38 +0800"
+            },
+            {
+              "branch": "merge/circus-redpoint-dev-festival-20260828",
+              "hash": "92e7ede4",
+              "message": "X3NEW-第三档互动消耗数量改为2",
+              "date": "2026-08-27 11:48:08 +0800"
+            }
+          ]
+        },
+        {
+          "name": "zhangli",
+          "email": "zhangli@nibirutech.com",
+          "summary": "在 merge/circus-redpoint-dev-festival-20260828 上提交 1 次: X3NEW-女仆俱乐部: 修互动层解锁浮层从「获取道具」返回后消失",
+          "branches": [
+            "merge/circus-redpoint-dev-festival-20260828"
+          ],
+          "commits": [
+            {
+              "branch": "merge/circus-redpoint-dev-festival-20260828",
+              "hash": "ceed57e9",
+              "message": "X3NEW-女仆俱乐部: 修互动层解锁浮层从「获取道具」返回后消失",
+              "date": "2026-08-27 11:19:34 +0800"
+            }
+          ]
+        }
+      ],
+      "commits_a": [
+        {
+          "hash": "52b0f7ba",
+          "author": "linkang@nibirutech.com",
+          "email": "linkang@nibirutech.com",
+          "date": "2026-08-27 11:42:38 +0800",
+          "message": "X3NEW-第三档互动消耗数量改为2"
+        }
+      ],
+      "commits_b": [
+        {
+          "hash": "92e7ede4",
+          "author": "linkang@nibirutech.com",
+          "email": "linkang@nibirutech.com",
+          "date": "2026-08-27 11:48:08 +0800",
+          "message": "X3NEW-第三档互动消耗数量改为2"
+        },
+        {
+          "hash": "ceed57e9",
+          "author": "zhangli",
+          "email": "zhangli@nibirutech.com",
+          "date": "2026-08-27 11:19:34 +0800",
+          "message": "X3NEW-女仆俱乐部: 修互动层解锁浮层从「获取道具」返回后消失"
+        }
+      ],
+      "prefab_info": null
+    },
+    {
+      "file": "server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs",
+      "category": "code",
+      "strategy": "agent_code",
+      "reason": "需要 agent 智能分析 (双侧均有修改，需分析内容)",
+      "agent_context": {
+        "category": "code",
+        "branch_a": "merge-source/circus-redpoint-dev-festival-20260828",
+        "branch_b": "merge/circus-redpoint-dev-festival-20260828",
+        "branch_type_a": "other",
+        "branch_type_b": "other",
+        "base_commit": "44f192c4086bac73b6f7e837dfb73b6f2e67c775",
+        "commits_a_count": 1,
+        "commits_b_count": 1,
+        "commits_a": [
+          {
+            "hash": "52b0f7ba",
+            "author": "linkang@nibirutech.com",
+            "email": "linkang@nibirutech.com",
+            "date": "2026-08-27 11:42:38 +0800",
+            "message": "X3NEW-第三档互动消耗数量改为2"
+          }
+        ],
+        "commits_b": [
+          {
+            "hash": "92e7ede4",
+            "author": "linkang@nibirutech.com",
+            "email": "linkang@nibirutech.com",
+            "date": "2026-08-27 11:48:08 +0800",
+            "message": "X3NEW-第三档互动消耗数量改为2"
+          }
+        ],
+        "diff_a": "diff --git a/server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs b/server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs\nindex fbfd607a1e0..b4669970acb 100644\n--- a/server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs\n+++ b/server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs\n@@ -88,15 +88,16 @@ namespace Play\n         #endregion\n \n         /// <summary>\n-        /// 尝试解锁 cfg 对应英雄的某一层：道具够则扣 1 个并永久置位。\n+        /// 尝试解锁 cfg 对应英雄的某一层：层2扣1个、层3扣2个并永久置位。\n         /// 条件不满足（没配道具 / 已解锁 / 道具不够）都是常态，静默返回不打日志。\n         /// </summary>\n         /// <returns>本次是否真的置位了（决定要不要推 Ntf）</returns>\n         private bool TryUnlockInteractLayer(CHeroClubInteractCfg cfg, int layer)\n         {\n             var itemID = GetLayerUnlockItem(cfg, layer);\n+            var itemCount = GetLayerUnlockItemCount(layer);\n \n-            if (itemID <= 0)\n+            if (itemID <= 0 || itemCount <= 0)\n             {\n                 return false;\n             }\n@@ -110,7 +111,7 @@ namespace Play\n             }\n \n             var storageMeta = GetMeta<StorageMeta>();\n-            var needItems = new Dictionary<int, long> { [itemID] = 1 };\n+            var needItems = new Dictionary<int, long> { [itemID] = itemCount };\n \n             // 先校验后扣减（对齐 ActivityMeta.CircusGacha）；道具没到手是常态，静默返回\n             if (storageMeta.CheckItemEnoughForDict(needItems) != ErrCodeCommon.ErrCodeSuccess)\n@@ -120,7 +121,7 @@ namespace Play\n \n             var reduceItems = new List<ValueTuple<int, long, ReduceItemDetailInfo>>\n             {\n-                new ValueTuple<int, long, ReduceItemDetailInfo>(itemID, 1, null),\n+                new ValueTuple<int, long, ReduceItemDetailInfo>(itemID, itemCount, null),\n             };\n \n             var reduceErr = storageMeta.ReduceItemList(reduceItems, SysOpReason.PLAYER_HERO_CLUB_INTERACT_UNLOCK_COST);\n@@ -135,8 +136,8 @@ namespace Play\n             Data.heroInteractLayerUnlock[heroCfgID] =\n                 Data.heroInteractLayerUnlock.GetValueOrDefault(heroCfgID) | LayerBit(layer);\n \n-            Logger.InfoFormat(\"HeroClubInteractLayerUnlock success, heroCfgID:{0}, layer:{1}, costItemID:{2}\",\n-                heroCfgID, layer, itemID);\n+            Logger.InfoFormat(\"HeroClubInteractLayerUnlock success, heroCfgID:{0}, layer:{1}, costItemID:{2}, costItemCount:{3}\",\n+                heroCfgID, layer, itemID, itemCount);\n             return true;\n         }\n \n@@ -159,6 +160,16 @@ namespace Play\n             };\n         }\n \n+        private static long GetLayerUnlockItemCount(int layer)\n+        {\n+            return layer switch\n+            {\n+                InteractLayerWhisper => 1,\n+                InteractLayerIntimate => 2,\n+                _ => 0,\n+            };\n+        }\n+\n         /// <summary>层号 → bitmask 位。层1 不落盘，故其位恒不使用。</summary>\n         private static int LayerBit(int layer)\n         {",
+        "diff_b": "diff --git a/server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs b/server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs\nindex fbfd607a1e0..4e5819b7fbc 100644\n--- a/server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs\n+++ b/server/GameServer.Hotfix/PlayerMeta/HeroClub/HeroClubMeta.InteractLayer.cs\n@@ -88,15 +88,16 @@ namespace Play\n         #endregion\n \n         /// <summary>\n-        /// 尝试解锁 cfg 对应英雄的某一层：道具够则扣 1 个并永久置位。\n+        /// 尝试解锁 cfg 对应英雄的某一层：层2 扣 1 个、层3 扣 2 个，并永久置位。\n         /// 条件不满足（没配道具 / 已解锁 / 道具不够）都是常态，静默返回不打日志。\n         /// </summary>\n         /// <returns>本次是否真的置位了（决定要不要推 Ntf）</returns>\n         private bool TryUnlockInteractLayer(CHeroClubInteractCfg cfg, int layer)\n         {\n             var itemID = GetLayerUnlockItem(cfg, layer);\n+            var itemCount = GetLayerUnlockItemCount(layer);\n \n-            if (itemID <= 0)\n+            if (itemID <= 0 || itemCount <= 0)\n             {\n                 return false;\n             }\n@@ -110,7 +111,7 @@ namespace Play\n             }\n \n             var storageMeta = GetMeta<StorageMeta>();\n-            var needItems = new Dictionary<int, long> { [itemID] = 1 };\n+            var needItems = new Dictionary<int, long> { [itemID] = itemCount };\n \n             // 先校验后扣减（对齐 ActivityMeta.CircusGacha）；道具没到手是常态，静默返回\n             if (storageMeta.CheckItemEnoughForDict(needItems) != ErrCodeCommon.ErrCodeSuccess)\n@@ -120,23 +121,23 @@ namespace Play\n \n             var reduceItems = new List<ValueTuple<int, long, ReduceItemDetailInfo>>\n             {\n-                new ValueTuple<int, long, ReduceItemDetailInfo>(itemID, 1, null),\n+                new ValueTuple<int, long, ReduceItemDetailInfo>(itemID, itemCount, null),\n             };\n \n             var reduceErr = storageMeta.ReduceItemList(reduceItems, SysOpReason.PLAYER_HERO_CLUB_INTERACT_UNLOCK_COST);\n \n             if (reduceErr != ErrCodeCommon.ErrCodeSuccess)\n             {\n-                Logger.ErrorFormat(\"TryUnlockInteractLayer reduce cost failed, heroCfgID:{0}, layer:{1}, itemID:{2}, errCode:{3}\",\n-                    heroCfgID, layer, itemID, reduceErr);\n+                Logger.ErrorFormat(\"TryUnlockInteractLayer reduce cost failed, heroCfgID:{0}, layer:{1}, itemID:{2}, itemCount:{3}, errCode:{4}\",\n+                    heroCfgID, layer, itemID, itemCount, reduceErr);\n                 return false;\n             }\n \n             Data.heroInteractLayerUnlock[heroCfgID] =\n                 Data.heroInteractLayerUnlock.GetValueOrDefault(heroCfgID) | LayerBit(layer);\n \n-            Logger.InfoFormat(\"HeroClubInteractLayerUnlock success, heroCfgID:{0}, layer:{1}, costItemID:{2}\",\n-                heroCfgID, layer, itemID);\n+            Logger.InfoFormat(\"HeroClubInteractLayerUnlock success, heroCfgID:{0}, layer:{1}, costItemID:{2}, costItemCount:{3}\",\n+                heroCfgID, layer, itemID, itemCount);\n             return true;\n         }\n \n@@ -159,6 +160,16 @@ namespace Play\n             };\n         }\n \n+        private static long GetLayerUnlockItemCount(int layer)\n+        {\n+            return layer switch\n+            {\n+                InteractLayerWhisper => 1,\n+                InteractLayerIntimate => 2,\n+                _ => 0,\n+            };\n+        }\n+\n         /// <summary>层号 → bitmask 位。层1 不落盘，故其位恒不使用。</summary>\n         private static int LayerBit(int layer)\n         {",
+        "flow_suggestion": "同级或未知流向 (other<->other), 建议比较内容后决定",
+        "single_side": null,
+        "single_side_hint": "双侧均有修改，需分析内容",
+        "merge_history": [
+          {
+            "merge_commit": "2f37cc6b",
+            "chosen_side": "source",
+            "author": "zhangli",
+            "date": "2026-08-27",
+            "message": "Merge remote-tracking branch 'origin/dev_festival' into dev_festival"
+          }
+        ],
+        "merge_history_suggestion": "历史合并记录显示此文件在最近 1 次合并中全部保留了源分支 (merge-source/circus-redpoint-dev-festival-20260828) 的版本，建议沿用历史决策取源分支"
+      },
+      "responsible": [
+        {
+          "name": "linkang@nibirutech.com",
+          "email": "linkang@nibirutech.com",
+          "summary": "在 merge-source/circus-redpoint-dev-festival-20260828 上提交 1 次: X3NEW-第三档互动消耗数量改为2 | 在 merge/circus-redpoint-dev-festival-20260828 上提交 1 次: X3NEW-第三档互动消耗数量改为2",
+          "branches": [
+            "merge-source/circus-redpoint-dev-festival-20260828",
+            "merge/circus-redpoint-dev-festival-20260828"
+          ],
+          "commits": [
+            {
+              "branch": "merge-source/circus-redpoint-dev-festival-20260828",
+              "hash": "52b0f7ba",
+              "message": "X3NEW-第三档互动消耗数量改为2",
+              "date": "2026-08-27 11:42:38 +0800"
+            },
+            {
+              "branch": "merge/circus-redpoint-dev-festival-20260828",
+              "hash": "92e7ede4",
+              "message": "X3NEW-第三档互动消耗数量改为2",
+              "date": "2026-08-27 11:48:08 +0800"
+            }
+          ]
+        }
+      ],
+      "commits_a": [
+        {
+          "hash": "52b0f7ba",
+          "author": "linkang@nibirutech.com",
+          "email": "linkang@nibirutech.com",
+          "date": "2026-08-27 11:42:38 +0800",
+          "message": "X3NEW-第三档互动消耗数量改为2"
+        }
+      ],
+      "commits_b": [
+        {
+          "hash": "92e7ede4",
+          "author": "linkang@nibirutech.com",
+          "email": "linkang@nibirutech.com",
+          "date": "2026-08-27 11:48:08 +0800",
+          "message": "X3NEW-第三档互动消耗数量改为2"
+        }
+      ],
+      "prefab_info": null
+    }
+  ],
+  "errors": []
+}

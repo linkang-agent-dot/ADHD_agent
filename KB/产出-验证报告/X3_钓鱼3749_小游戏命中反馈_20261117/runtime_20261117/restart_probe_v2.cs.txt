@@ -1,0 +1,43 @@
+Close("UIHeroExchangePack");
+var w=UI.WndMgr.Get<UI.UIActivityFishGame>();
+if(w==null||!w.IsActive)throw new System.Exception("Keep native fishing page for restart probe");
+var meta=Logic.G.Player.GetMeta<Logic.ActivityMeta>();
+var aid=meta.GetActivityIdsByCfgID(10072106).Single();
+if(meta.GetFishingGameData(aid).pendingPreview.Count!=0)throw new System.Exception("Preserve real pending catch");
+if((bool)F(w,"mFishing"))throw new System.Exception("Preserve an existing reel");
+var token=((System.Threading.CancellationTokenSource)F(w,"mLifetime")).Token;
+var events=new System.Collections.Generic.List<string>();
+System.AppDomain.CurrentDomain.SetData("codex_5756_restart",null);
+Cysharp.Threading.Tasks.UniTask.Void(async()=>{try{
+await Cysharp.Threading.Tasks.UniTask.Yield(Cysharp.Threading.Tasks.PlayerLoopTiming.Update,token);
+var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+w.GetType().GetMethod("OnPreview",flags).Invoke(w,new object[]{aid,217700034});
+await Cysharp.Threading.Tasks.UniTask.WaitUntil(()=>!(bool)F(w,"mHookEntryActive")&&!(bool)F(w,"mFinishingTransition"),cancellationToken:token);
+await Cysharp.Threading.Tasks.UniTask.DelayFrame(4,Cysharp.Threading.Tasks.PlayerLoopTiming.LastPostLateUpdate,token);
+var material=(UnityEngine.Material)F(w,"mReelSuccessZoneMaterial");
+var baseline=(UnityEngine.Color)F(w,"mReelSuccessZoneColor");
+void Log(string tag){var c=material.GetColor("_Color");events.Add(Newtonsoft.Json.JsonConvert.SerializeObject(new{tag,real=(long)(UnityEngine.Time.realtimeSinceStartup*1000),delta=UnityEngine.Time.unscaledDeltaTime,color=new[]{c.r,c.g,c.b,c.a},tween=F(w,"mReelHitTween")!=null,hits=(int)F(w,"mHits")}));}
+var play=w.GetType().GetMethod("AnimateReelHitFeedback",flags);
+play.Invoke(w,null);
+var old=(DG.Tweening.Tween)F(w,"mReelHitTween");
+Log("first-start");
+await Cysharp.Threading.Tasks.UniTask.Delay(100,ignoreTimeScale:true,delayTiming:Cysharp.Threading.Tasks.PlayerLoopTiming.LastPostLateUpdate,cancellationToken:token);
+Log("first-mid");
+play.Invoke(w,null);
+var current=(DG.Tweening.Tween)F(w,"mReelHitTween");
+Log("restarted-base");
+if(System.Object.ReferenceEquals(old,current)||DG.Tweening.TweenExtensions.IsActive(old))throw new System.Exception("Old tween was not killed");
+if(UnityEngine.Vector4.Distance((UnityEngine.Vector4)material.GetColor("_Color"),(UnityEngine.Vector4)baseline)>.002f)throw new System.Exception("Restart did not reset base color");
+await Cysharp.Threading.Tasks.UniTask.Delay(60,ignoreTimeScale:true,delayTiming:Cysharp.Threading.Tasks.PlayerLoopTiming.LastPostLateUpdate,cancellationToken:token);
+Log("restarted-peak");
+if(material.GetColor("_Color").r<=baseline.r+.05f||F(w,"mReelHitTween")==null)throw new System.Exception("Restart did not visibly replay");
+
+await Cysharp.Threading.Tasks.UniTask.Delay(350,ignoreTimeScale:true,delayTiming:Cysharp.Threading.Tasks.PlayerLoopTiming.LastPostLateUpdate,cancellationToken:token);
+await Cysharp.Threading.Tasks.UniTask.DelayFrame(2,Cysharp.Threading.Tasks.PlayerLoopTiming.LastPostLateUpdate,token);
+Log("restored");
+if(UnityEngine.Vector4.Distance((UnityEngine.Vector4)material.GetColor("_Color"),(UnityEngine.Vector4)baseline)>.002f||F(w,"mReelHitTween")!=null)throw new System.Exception("Restart residual tween/color");
+if((int)F(w,"mHits")!=0)throw new System.Exception("Presentation probe changed hits");
+Close("UIActvMainPanel");if(w.IsActive)Close("UIActivityFishGame");
+System.AppDomain.CurrentDomain.SetData("codex_5756_restart",Newtonsoft.Json.JsonConvert.SerializeObject(new{pass=true,events=events.ToArray()}));
+}catch(System.Exception e){System.AppDomain.CurrentDomain.SetData("codex_5756_restart",Newtonsoft.Json.JsonConvert.SerializeObject(new{pass=false,error=e.ToString(),events=events.ToArray()}));}});
+return "restart probe scheduled without blocking screenshots until its peak";

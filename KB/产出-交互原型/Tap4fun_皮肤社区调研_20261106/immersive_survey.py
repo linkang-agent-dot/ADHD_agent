@@ -1,0 +1,46 @@
+"""Game-style ballot with a real, visible Google receipt after a native form POST."""
+import json,re
+from pathlib import Path
+from survey_runtime import LIVE_COPY
+
+KEYS=['savedTitle','savedDesc','storageOk','storageFail','restored','download','edit','restart','receiptTitle']
+ROWS={
+'zh-CN':['查看提交回执','请确认下方显示“回复已记录”。若出现错误或未显示回执，请返回重试。','填写内容已保留在此浏览器；是否提交成功请以上方回执为准。','浏览器无法保存本地副本；是否提交成功请以上方回执为准。','已恢复上次填写的内容，可继续修改。','下载选择记录','返回修改 / 重试','重新填写','Google 提交回执'],
+'en':['Check your submission receipt','Confirm that the panel below says your response has been recorded. If an error appears or no receipt loads, go back and try again.','Your choices are kept in this browser. The receipt above confirms whether submission succeeded.','This browser could not keep a local copy. Check the receipt above for the submission result.','Your previous choices have been restored. You can keep editing.','Download my choices','Edit / try again','Start over','Google submission receipt'],
+'es':['Consulta el comprobante','Confirma que el panel indique que tu respuesta se ha registrado. Si aparece un error o no carga, vuelve a intentarlo.','Tus elecciones se conservan en este navegador. El comprobante de arriba confirma el envío.','El navegador no pudo guardar una copia local. Consulta el resultado en el comprobante.','Se han recuperado tus elecciones anteriores. Puedes seguir editando.','Descargar mis elecciones','Editar / reintentar','Empezar de nuevo','Comprobante de Google'],
+'fr':['Vérifiez le reçu d’envoi','Vérifiez que le panneau confirme l’enregistrement de votre réponse. En cas d’erreur ou de reçu absent, revenez et réessayez.','Vos choix sont conservés dans ce navigateur. Le reçu ci-dessus confirme le résultat de l’envoi.','Le navigateur n’a pas pu conserver de copie locale. Consultez le reçu pour le résultat de l’envoi.','Vos choix précédents ont été restaurés. Vous pouvez les modifier.','Télécharger mes choix','Modifier / réessayer','Recommencer','Reçu d’envoi Google'],
+'id':['Periksa bukti pengiriman','Pastikan panel di bawah menyatakan jawaban telah direkam. Jika muncul kesalahan atau bukti tidak dimuat, kembali dan coba lagi.','Pilihanmu disimpan di browser ini. Bukti di atas memastikan hasil pengiriman.','Browser tidak dapat menyimpan salinan lokal. Periksa hasil pengiriman pada bukti di atas.','Pilihan sebelumnya dipulihkan. Kamu dapat melanjutkan mengedit.','Unduh pilihan saya','Edit / coba lagi','Mulai ulang','Bukti pengiriman Google'],
+'de':['Übermittlungsbeleg prüfen','Prüfe, ob das Feld unten die Aufzeichnung deiner Antwort bestätigt. Bei einem Fehler oder fehlendem Beleg gehe zurück und versuche es erneut.','Deine Auswahl bleibt in diesem Browser. Der Beleg oben bestätigt das Ergebnis der Übermittlung.','Der Browser konnte keine lokale Kopie speichern. Prüfe das Ergebnis im Beleg oben.','Deine vorige Auswahl wurde wiederhergestellt. Du kannst sie weiter bearbeiten.','Meine Auswahl herunterladen','Bearbeiten / erneut versuchen','Neu beginnen','Google-Übermittlungsbeleg'],
+'ko':['제출 확인 내역 확인','아래에 응답이 기록되었다는 안내가 표시되는지 확인해 주세요. 오류가 나타나거나 확인 내역이 표시되지 않으면 돌아가서 다시 시도하세요.','선택 내용은 이 브라우저에 보관됩니다. 제출 결과는 위의 확인 내역을 확인해 주세요.','브라우저에 사본을 보관하지 못했습니다. 제출 결과는 위의 확인 내역을 확인해 주세요.','이전에 선택한 내용을 불러왔습니다. 계속 수정할 수 있습니다.','내 선택 다운로드','수정 / 다시 시도','다시 작성','Google 제출 확인 내역'],
+'zh-TW':['查看提交回執','請確認下方顯示「回覆已記錄」。若出現錯誤或未顯示回執，請返回重試。','填寫內容已保留在此瀏覽器；是否提交成功請以上方回執為準。','瀏覽器無法儲存本機副本；是否提交成功請以上方回執為準。','已恢復上次填寫的內容，可繼續修改。','下載選擇紀錄','返回修改 / 重試','重新填寫','Google 提交回執'],
+'ru':['Проверьте подтверждение отправки','Убедитесь, что панель ниже подтверждает запись ответа. При ошибке или отсутствии подтверждения вернитесь и повторите попытку.','Ваш выбор сохранён в этом браузере. Результат отправки подтверждает квитанция выше.','Браузер не сохранил локальную копию. Проверьте результат отправки в квитанции выше.','Ваш предыдущий выбор восстановлен. Можно продолжить редактирование.','Скачать мой выбор','Изменить / повторить','Начать заново','Подтверждение Google'],
+'uk':['Перевірте підтвердження надсилання','Переконайтеся, що панель нижче підтверджує запис відповіді. У разі помилки або відсутності підтвердження поверніться й повторіть спробу.','Ваш вибір збережено в цьому браузері. Результат надсилання підтверджує квитанція вище.','Браузер не зберіг локальну копію. Перевірте результат надсилання у квитанції вище.','Ваш попередній вибір відновлено. Можна продовжити редагування.','Завантажити мій вибір','Змінити / повторити','Почати заново','Підтвердження Google']}
+COPY={code:dict(zip(KEYS,row)) for code,row in ROWS.items()}
+assert all(len(row)==len(KEYS) for row in ROWS.values())
+
+CSS=r'''
+.survey{position:relative;padding:32px!important;background:linear-gradient(145deg,#17202eeb,#0d121bea)!important;box-shadow:0 12px 45px #0005,inset 0 0 0 5px #b18c4110!important}
+.ballot-heading{display:flex;align-items:center;gap:15px;padding-bottom:24px;margin-bottom:25px;border-bottom:1px solid #a68c5040}.ballot-heading .eyebrow{margin:0;font-size:14px;letter-spacing:2px}.ballot-heading:before{content:'✦';font-size:26px;color:#d6b369}.ballot-heading:after{content:'';height:1px;background:linear-gradient(90deg,#b39758,transparent);flex:1}
+.vote-grid{gap:16px}.vote{min-height:142px;padding:24px 42px 24px 19px!important;gap:18px;isolation:isolate;background:linear-gradient(135deg,#273043,#171e2c)!important;border-color:#8c795d99!important;transition:border-color .18s,box-shadow .18s,background .18s}
+.vote:before{content:'A';display:grid;place-items:center;width:44px;height:58px;flex-shrink:0;font:32px Georgia,serif;color:#dec58b;background:linear-gradient(140deg,#84642b33,#20191088);border:1px solid #a3844b;box-shadow:inset 0 0 0 3px #18140c66}
+.vote:nth-child(2):before{content:'B'}.vote input{position:absolute;top:17px;right:16px;accent-color:#d4ac59}.vote strong{font-size:18px;line-height:1.6}.vote small{font-size:14px;line-height:1.7;margin-top:9px}.vote:hover{border-color:#dec084!important}.vote:has(input:checked){background:linear-gradient(135deg,#665033,#30291f)!important;border-color:#e4bf6d!important;box-shadow:inset 0 0 0 2px #c7a05b,0 0 24px #e9b64d12!important}.vote:has(input:checked):before{color:#fff0c7;background:linear-gradient(140deg,#a67a38,#44301b);border-color:#f3d08a}.vote:has(input:focus-visible){outline:2px solid #f6d38c;outline-offset:4px}
+.question legend{font-size:21px}.reason{padding:16px!important;min-height:60px;border-color:#8c795d88!important;background:#202a3b99!important}.reason:has(input:checked){background:#64503588!important;border-color:#c9a968!important;box-shadow:inset 0 0 0 1px #c9a96855}.reason input,.minor-vote input{accent-color:#d4ac59}.feedback-wrap textarea{background:#101827!important;border-color:#8c795d99!important;font-size:16px}.submit-row{padding-bottom:0!important}.submit-row .primary{min-width:205px;min-height:60px}
+.completion{max-width:820px!important}.completion .checkmark{color:#d8b571}.native-receipt{margin:24px 0;border:1px solid #ae8b47;border-radius:4px;padding:14px;background:#1b2432;text-align:left}.native-receipt h3{font-size:15px;margin:0 0 12px;color:#dfc794}.native-receipt iframe{display:block;width:100%;height:370px;border:0;border-radius:2px;background:#fff}.answer-card{margin-top:24px!important}.completion-actions .primary{font-size:15px}.completion-actions .secondary{font-size:14px}
+#receipt-value,#submitted-time,[data-t="receiptLabel"],[data-t="submittedAtLabel"]{display:none}
+@media(max-width:760px){.survey{padding:22px 17px!important}.vote{min-height:136px}.vote strong{font-size:17px}.question legend{font-size:18px}.native-receipt{padding:9px}.native-receipt iframe{height:400px}.completion-actions>*{min-height:52px}}
+'''
+
+def make(body,script,locales,state):
+    for code,entry in state.items():
+        assert re.fullmatch(r'https://docs\.google\.com/forms/d/e/[A-Za-z0-9_-]+/viewform',entry['responderUri'])
+    config={code:{'action':entry['responderUri'].replace('/viewform','/formResponse'),'entries':{key:'entry.'+str(int(value,16)) for key,value in entry['questions'].items()},'preferences':entry['preference_values'],'reasons':entry['reason_values']} for code,entry in state.items()}
+    body=body.replace('<form id="survey" class="survey" novalidate>','<form id="survey" class="survey" novalidate><div class="ballot-heading"><span class="eyebrow" data-t="tag"></span></div>')
+    body=body.replace('<strong>A · <span data-t="aTitle">','<strong><span data-t="aTitle">').replace('<strong>B · <span data-t="bTitle">','<strong><span data-t="bTitle">')
+    body=body.replace('>✓</div>','>✦</div>')
+    receipt='<div class="native-receipt"><h3 data-t="receiptTitle"></h3><iframe id="native-receipt" name="tavern-survey-receipt" title="Google submission receipt" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>'
+    body=body.replace('<dl class="answer-card">',receipt+'<dl class="answer-card">')
+    script=script.replace('__SUBMIT_HANDLER__',Path(__file__).with_name('immersive_submit.js').read_text(encoding='utf-8'))
+    script=script.replace('__CUSTOM_FORM_CONFIG__',json.dumps(config,ensure_ascii=False,separators=(',',':')))
+    locales={code:{**values,**LIVE_COPY[code],**COPY[code]} for code,values in locales.items()}
+    from survey_window import augment
+    return augment(body,script,locales,CSS)

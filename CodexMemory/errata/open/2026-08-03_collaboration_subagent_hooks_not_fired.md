@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯（由 2026-08-03_subagent_handoff_e2e_timeout.md 合并，2026-08-11）
+
+- 再犯 2026-11-20：spawn_agent task_name使用riding_K1_master被拒绝

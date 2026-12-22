@@ -16,3 +16,5 @@
 - 再犯 2026-08-17：指定 client.py --timeout 5，外层 10 秒仍未返回并被终止
 
 - 再犯 2026-08-20：查VideoDisplayKey时一个不存在的根导致rg输出路径错误
+
+- 再犯 2026-12-04：从 D 盘证据暂存向 C 盘 Unity Assets 原子替换时 WinError17，原文件未变。

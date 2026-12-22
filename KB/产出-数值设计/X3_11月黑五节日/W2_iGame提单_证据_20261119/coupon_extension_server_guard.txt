@@ -1,0 +1,15 @@
+276:             foreach (var bytes in notifications)
+277:             {
+278:                 if (ProtoUtility.BytesToMsg(bytes) is not UpdateItemsNtf changed) continue;
+279:                 foreach (var item in changed.items.Values) purchase.changedItemIDs[item.ID] = item.cfgID;
+280:             }
+281:         }
+282: 
+283:         private static bool IsCouponPackSelectionValid(BuyGiftExtraInfo extra, string priceID) =>
+284:             ProtoUtility.MsgToBytes(extra ?? new BuyGiftExtraInfo()).SequenceEqual(ProtoUtility.MsgToBytes(new BuyGiftExtraInfo()))
+285:             || (extra != null && extra.realPackPrice == priceID && IsCouponPackOnlyPrice(extra, priceID));
+286: 
+287:         private static bool IsCouponPackOnlyPrice(BuyGiftExtraInfo extra, string priceID) =>
+288:             ProtoUtility.MsgToBytes(extra).SequenceEqual(ProtoUtility.MsgToBytes(new BuyGiftExtraInfo { realPackPrice = priceID }));
+289: 
+290:         private static bool MatchesCouponPackRequest(GiftCouponPackPurchase p, PrepareGiftCouponReq req, byte[] extra) =>

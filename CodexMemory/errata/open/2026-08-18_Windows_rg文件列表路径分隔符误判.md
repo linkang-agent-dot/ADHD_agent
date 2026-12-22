@@ -7,3 +7,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-20：按猜测读取temp_dev下HeroSkin.bytes时报路径不存在
+
+- 再犯 2026-11-09：子任务检索PayMeta*、StorageMeta*及猜测文件路径产生os error 123或找不到路径

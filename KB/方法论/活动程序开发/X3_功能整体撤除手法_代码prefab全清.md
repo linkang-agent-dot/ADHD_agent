@@ -107,3 +107,14 @@ git diff --shortstat <真实父提交> <你的commit>     # 确认只有你那�
 ## 关联
 - [[workflow_x3_merge_conflict_audit]] · [[reference_x3_new_actvtype_playbook]] · [[workflow_x3_multiagent_worktree]]
 - [[project_x3_flashsale_reskin]]（首个案例）
+
+## 补充：memory 并入（2026-12-01 清理）
+
+> 以下原在 memory `workflow_x3_feature_wipe.md`（2026-08-04 限时抢购砍抽奖，代码+配置一起砍）。
+
+- ☠砍功能要连带放开 def schema 的必填校验（`Tools/table_exporter/def/<表>_def.py`）：清空配置列后导表 `exit 1`（如 `ActvFlashSale 8202 AssistThresholds/AssistRewardIds must be non-empty and same length`）。改成「配了才校验一致性」（`if thresholds or assistRewards:` 包起来），原规则留注释以便恢复。
+- 🔑别一把全放开：逐字段问「属于被砍的功能还是留下的功能」（同段 `PackGroup <= 0` 是留下的货架必填，必须保留）。导表遇错即停，要反复跑到 exit 0（该案跑 3 轮）。
+- 🔴`ActvOnline.ItemRecycle` 是成对的 `(道具id, Reward id)`（如 `1214,2022`），删道具要整对删；留奇数个会在 `actvonline_def.py:240` 报 `ItemRecycle配置错误`（`len % 2 != 0`）。清配置列前先看 def 里该列解析方式（`for i in range(0, len(x), 2)` 即成对）。
+- ☠判「某校验会不会阻断开活动」要看到 `return` / `throw` / `errCode=` 赋值，别被注释措辞（硬约束/必须/禁止）带偏——`ActivityFlashSaleCondition.OnAddActivity` 的「硬约束」只 `D.I?.Error` 打日志，从不阻止开启。
+- ☠铁律：脚本摘 C# 代码块用**纯字面替换**（整段原文抄进脚本当字面量替换为空，配 `assert a in t` 兜底），禁止「算括号边界」（`t.index('}', ...)` 之类）。08-04 同会话踩两次：止锚 `}` 匹配到内层 if 留 9 行孤儿代码 / 多吃一个 `}` 带走外层收尾。若用锚点，止锚用下一个方法的签名/注释。删完必须编译验证（`client.py recompile`），别信脚本「已删除 N 字符」。（`feature_strip.py` 的大括号配平仅用于高度规整的生成代码。）
+- 删道具行前的闸门：扫全表「row2『引用表』== Item 的列」确认目标 id 无残留引用，有就 BLOCK（注意其它表行 ID 撞数字的假阳性）。范式见 `KB\方法论\活动程序开发\tools\restore_flashsale_cfg.py`。

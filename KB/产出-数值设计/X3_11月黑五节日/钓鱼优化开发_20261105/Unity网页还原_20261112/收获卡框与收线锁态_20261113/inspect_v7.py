@@ -1,0 +1,10 @@
+from pathlib import Path
+import json
+case=Path(__file__).parent;p=case/'inspection.json';d=json.loads(p.read_text(encoding='utf-8'))
+for rel in ['client/Assets/Scripts/UI/Actv/FishingGame/FishingGameQualityArt.cs']:
+ target='E:/x3p-wt-fishing-review-fixes-20261113/'+rel
+ if target not in d['targets']:d['targets'].append(target)
+d['nodes'].append({'path':'UiFishingAtlas/Book/21201482 + page navigation + native ProgressView','parent_chain':['UIRoot','UiFishingAtlas','Book'],'layout_owner':'InitAtlasPages / ApplyAtlasTypography / original HorizontalLayoutGroup / native MilestoneWidget.Claim','layout':{'user_final_order':'8fish grid -> count28/32 -> page arrows/page number -> 图鉴收集奖励 -> original reward track','basis':'last cell sourceRect y755.333 height130; count moves y963 to892; pager moves y1110 to930; new title y974 before unchanged track y1008','remove':'Both cloned preview and CollectionRewardsDialog are rejected by user. Restore original native widgets and direct ReqFishingGameClaimMilestoneReward.'},'binding_review':'User explicitly supersedes prior separate reward modal. Use actual native claim handler; ready/unready/claimed conditions remain server validated. Retain narrow world-weight fix.'})
+d['nodes'].append({'path':'FishingGameQualityArt / card titles and frames / Atlas quality label','parent_chain':['UIRoot','Fishing UI components'],'layout_owner':'shared SetFrame and LabelColor; dedicated harvest material','layout':{'user_confirmed_palette':{'1':'green','2':'blue','3':'purple','4':'orange'},'existing_wrong_palette':'blue purple gold pink','shader_root_cause':'UI canvas batching makes v.vertex canvas-relative, not card-local. Derive paper mask from sprite UV affine mapping, robust to tight packing and atlas rotation.'},'binding_review':'Shift native Bg_CM_Item2..5 to1..4. Generated nameplates from GRFal map to same4 qualities, text remains localized native.'})
+p.write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding='utf-8')
+print('inspection revised for user exact scope')

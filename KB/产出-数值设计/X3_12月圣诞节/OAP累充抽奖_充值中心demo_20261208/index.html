@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>X3 充值中心 · 圣诞累充抽奖 demo（策划案原型）</title>
+<style>
+:root{
+  --page:#F4F5F7; --card:#fff; --ink:#1F2329; --sub:#8A8F99; --line:#E6E8EB;
+  --orange:#FF6B1A; --orange2:#FF9A2E; --peach1:#FBE3BC; --peach2:#F6CF95;
+  --pine:#0C3528; --pine2:#14513C; --pine3:#1C6B4F; --berry:#C0193A; --berry2:#E2364F;
+  --gold:#F3C14B; --gold2:#FFE08A; --cream:#FFF6E4;
+  --spec:#2B66F6; --spec-bg:rgba(43,102,246,.07);
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",sans-serif;
+  --serif:"Didot","Bodoni MT","Playfair Display",Georgia,"Songti SC","STSong","SimSun",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--page);color:var(--ink);font-family:var(--sans);font-size:14px;-webkit-text-size-adjust:100%}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+body[data-lang=zh] .en, body[data-lang=en] .zh{display:none!important}
+
+/* ---------- demo ribbon & header (replica) ---------- */
+.ribbon{background:repeating-linear-gradient(135deg,#1F2329 0 10px,#2A2F36 10px 20px);color:#FFE08A;font-size:11px;letter-spacing:.04em;text-align:center;padding:5px 8px;line-height:1.4}
+.ribbon b{color:#fff}
+header.top{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 6px rgba(0,0,0,.03)}
+.top-in{max-width:1040px;margin:0 auto;height:50px;display:flex;align-items:center;gap:10px;padding:0 16px}
+.logo{font-weight:800;font-size:19px;letter-spacing:-.02em;display:flex;align-items:center}
+.logo i{font-style:normal;display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#E8202A;color:#fff;font-size:13px;margin:0 1px;transform:translateY(-1px)}
+.top-sep{width:1px;height:14px;background:#333;margin:0 4px}
+.top-title{font-weight:600;font-size:13px;white-space:nowrap}
+@media (max-width:480px){.dock .lab{display:none}.dock{gap:5px}.top-sep,.top-title{display:none}.logo{font-size:17px}}
+.top-r{margin-left:auto;display:flex;gap:8px;align-items:center}
+.lang{white-space:nowrap;font-size:12px;color:#333;padding:6px 8px;border-radius:6px;display:flex;gap:4px;align-items:center}
+.lang:after{content:"";border:4px solid transparent;border-top:5px solid #555;margin-top:4px}
+.annot-tg{font-size:11px;color:var(--spec);border:1px dashed var(--spec);border-radius:20px;padding:4px 9px;background:var(--spec-bg);white-space:nowrap}
+body.noannot .annot-tg{color:#999;border-color:#bbb;background:#f6f6f6}
+
+/* ---------- layout ---------- */
+.shell{display:flex;justify-content:center;gap:24px;padding:14px 12px 110px}
+.store{width:100%;max-width:760px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.card h3{font-size:15px;font-weight:600;display:flex;align-items:center;gap:6px}
+.qhelp{display:inline-grid;place-items:center;width:15px;height:15px;border:1.3px solid #9aa0a8;border-radius:50%;font-size:10px;color:#9aa0a8;font-weight:700}
+
+/* player */
+.player{display:flex;align-items:center;gap:12px}
+.avatar{width:46px;height:46px;border-radius:50%;flex:none;background:radial-gradient(circle at 50% 38%,#f3c9a8 0 26%,transparent 27%),radial-gradient(circle at 50% 110%,#7a3b2a 0 48%,transparent 49%),linear-gradient(160deg,#5b2c1f,#2b1510);box-shadow:inset 0 0 0 2px #fff,0 0 0 1px #eadfd6}
+.pname{font-weight:600;font-size:14px}
+.pmeta{color:var(--sub);font-size:11.5px;margin-top:4px;display:flex;gap:12px;flex-wrap:wrap}
+.tkchip{margin-left:auto;display:flex;align-items:center;gap:6px;background:linear-gradient(180deg,#FFF3F0,#FFE5E2);border:1px solid #F5C1BD;border-radius:22px;padding:5px 10px 5px 6px;font-size:12px;color:#9B1630;font-weight:600;white-space:nowrap}
+.tkchip svg{width:26px;height:17px}
+
+/* topup activity (replica + xmas tiles) */
+.act-h{display:flex;align-items:flex-start;gap:8px}
+.act-h h3{flex:1;line-height:1.35}
+.cd{flex:none;font-size:11.5px;color:#555;background:#F3F4F6;border-radius:14px;padding:4px 9px;display:flex;gap:4px;align-items:center}
+.cd:before{content:"";width:10px;height:10px;border:1.4px solid #777;border-radius:50%;box-sizing:border-box}
+.act-desc{font-size:12px;color:#6B717B;margin:6px 0 2px;line-height:1.5}
+.total{font-size:13px;font-weight:600;margin:8px 0 4px}
+.total b{color:var(--orange)}
+.track-wrap{position:relative;margin-top:8px}
+.trow{position:relative;display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:0 10px;padding:0 4px}
+.trow.rev{direction:rtl}
+.trow>*{direction:ltr}
+.tcell{display:flex;flex-direction:column;align-items:center;position:relative;padding-top:6px}
+.tile{position:relative;width:100%;max-width:96px;aspect-ratio:1;border-radius:9px;overflow:hidden;cursor:default;
+  background:radial-gradient(120% 90% at 50% 30%,#1E6A4E 0%,#0F3D2E 55%,#082A1F 100%);
+  box-shadow:inset 0 0 0 1.5px #E7B850,inset 0 0 0 3.5px #0B2E22,inset 0 0 0 4.5px rgba(231,184,80,.55),0 2px 4px rgba(0,0,0,.18)}
+.tile:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 18% 22%,rgba(255,255,255,.55) 0 1px,transparent 1.6px),radial-gradient(circle at 72% 64%,rgba(255,255,255,.45) 0 1px,transparent 1.6px),radial-gradient(circle at 40% 82%,rgba(255,255,255,.35) 0 .8px,transparent 1.4px),radial-gradient(circle at 86% 30%,rgba(255,255,255,.4) 0 .8px,transparent 1.4px);opacity:.9}
+.tile .art{position:absolute;inset:16% 10% 22%;display:grid;place-items:center}
+.tile .art svg{width:100%;height:100%;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35))}
+.tile .lbl{position:absolute;left:0;right:0;bottom:6%;text-align:center;color:#fff;font-weight:700;font-size:clamp(10px,2.9vw,13px);text-shadow:0 1px 2px #000}
+.badge{position:absolute;top:0;right:0;background:linear-gradient(180deg,var(--berry2),var(--berry));color:#fff;font-weight:800;font-size:clamp(9px,2.5vw,11.5px);padding:3px 6px 3px 7px;border-bottom-left-radius:8px;line-height:1;display:flex;align-items:center;gap:2px;box-shadow:-1px 1px 0 rgba(255,215,120,.7)}
+.badge svg{width:13px;height:9px}
+.tile .chk{position:absolute;inset:0;display:none;place-items:center;background:rgba(0,0,0,.35)}
+.tile .chk svg{width:48%;height:48%}
+.tcell.claimed .tile .chk{display:grid}
+.tcell.ready .tile{cursor:pointer;animation:glow 1.4s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:inset 0 0 0 1.5px #FFE08A,inset 0 0 0 3.5px #0B2E22,inset 0 0 0 4.5px #FFE08A,0 0 0 2px rgba(255,140,40,.55),0 0 14px rgba(255,170,60,.65)}50%{box-shadow:inset 0 0 0 1.5px #FFE08A,inset 0 0 0 3.5px #0B2E22,inset 0 0 0 4.5px #FFE08A,0 0 0 2px rgba(255,140,40,.2),0 0 4px rgba(255,170,60,.25)}}
+.tw{position:relative;width:100%;max-width:96px}
+.tw .tile{max-width:none}
+.claimbtn{position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);z-index:3;background:linear-gradient(180deg,#FF9A2E,#FF5A1F);color:#fff;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:10px;box-shadow:0 2px 4px rgba(255,90,31,.35);display:none;white-space:nowrap}
+.tcell.ready .claimbtn{display:block}
+.node{width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #DADDE1;margin-top:12px;position:relative;z-index:2}
+.tcell.reached .node{border-color:#F3A42B;background:radial-gradient(circle,#F3A42B 0 3px,#fff 3.5px)}
+.th{font-size:10.5px;color:#9aa0a8;margin-top:3px}
+.tcell.reached .th{color:#E98F12}
+.tline{position:absolute;left:0;right:0;height:4px;background:#ECEEF1;border-radius:2px;z-index:1}
+.tline i{position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#F7C25A,#F39A1E);border-radius:2px}
+.tconn{position:absolute;width:4px;background:#ECEEF1;border-radius:2px;z-index:1}
+.tconn.on{background:#F3A42B}
+
+/* section label: NEW spec annotations */
+.spec{position:relative}
+body:not(.noannot) .spec{outline:1.5px dashed var(--spec);outline-offset:3px;border-radius:6px}
+.stag{display:none;position:absolute;z-index:5;top:-10px;left:6px;background:var(--spec);color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.03em;padding:2px 6px;border-radius:4px;white-space:nowrap;line-height:1.3;box-shadow:0 1px 3px rgba(43,102,246,.4)}
+.stag.r{left:auto;right:6px}
+body:not(.noannot) .stag{display:block}
+
+/* ---------- NEW module: lucky draw ---------- */
+.draw{position:relative;border-radius:14px;overflow:hidden;color:var(--cream);
+  background:
+   radial-gradient(1.2px 1.2px at 12% 18%,rgba(255,255,255,.7),transparent 2px),
+   radial-gradient(1.6px 1.6px at 78% 12%,rgba(255,255,255,.6),transparent 2px),
+   radial-gradient(1px 1px at 33% 52%,rgba(255,255,255,.55),transparent 2px),
+   radial-gradient(1.4px 1.4px at 88% 46%,rgba(255,255,255,.5),transparent 2px),
+   radial-gradient(1px 1px at 58% 84%,rgba(255,255,255,.5),transparent 2px),
+   radial-gradient(120% 60% at 50% 0%,#1E6B4F 0%,rgba(30,107,79,0) 60%),
+   linear-gradient(180deg,#0E3C2D 0%,#0A2E22 60%,#08261C 100%);
+  box-shadow:0 0 0 1px #E7B850 inset,0 6px 18px rgba(8,38,28,.25)}
+.draw .snow{position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(2px 2px at 20px 30px,#fff,transparent),radial-gradient(1.5px 1.5px at 90px 80px,#fff,transparent),radial-gradient(1.8px 1.8px at 160px 40px,#fff,transparent),radial-gradient(1.2px 1.2px at 230px 120px,#fff,transparent),radial-gradient(1.6px 1.6px at 300px 20px,#fff,transparent);background-size:320px 160px;opacity:.35;animation:snow 18s linear infinite}
+@keyframes snow{to{background-position:40px 160px}}
+.newflag{position:absolute;top:12px;left:-30px;transform:rotate(-45deg);background:var(--spec);color:#fff;font-weight:800;font-size:11px;letter-spacing:.12em;padding:3px 34px;z-index:6;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.draw-in{position:relative;padding:18px 14px 16px}
+.dhead{text-align:center;padding:4px 18px 0}
+.dkick{font-size:10.5px;letter-spacing:.28em;color:var(--gold);text-transform:uppercase;font-weight:600}
+.dtitle{font-family:var(--serif);font-weight:700;font-size:clamp(24px,7vw,32px);line-height:1.08;margin-top:4px;color:#FFF3D6;letter-spacing:.01em;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.dtitle em{font-style:italic;color:var(--gold2)}
+.dsub{font-size:12px;color:#CFE2D8;margin-top:6px;line-height:1.5}
+.holly{position:absolute;width:74px;height:54px;top:6px;right:6px;opacity:.95}
+.dbar{display:flex;justify-content:center;gap:8px;margin:12px 0 6px;flex-wrap:wrap}
+.pill{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.28);border:1px solid rgba(243,193,75,.5);border-radius:20px;padding:4px 11px 4px 6px;font-size:12px}
+.pill b{color:var(--gold2);font-size:15px}
+.pill svg{width:28px;height:18px}
+.lnk{font-size:12px;color:var(--gold2);text-decoration:underline;text-underline-offset:3px;padding:4px 6px}
+
+  background:radial-gradient(circle at 50% 35%,#E2364F,#9E0F2B 70%);box-shadow:0 0 0 4px #F3C14B,0 0 0 7px #0B2E22,0 6px 14px rgba(0,0,0,.45);color:#fff;font-weight:800;font-size:clamp(12px,3.6vw,15px);line-height:1.05;letter-spacing:.04em}
+
+.dbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 4px 4px}
+.dbtn{position:relative;border-radius:12px;padding:10px 8px 9px;font-weight:800;font-size:15px;color:#fff;text-align:center;line-height:1.15;transition:transform .1s}
+.dbtn:active{transform:translateY(1px)}
+.dbtn small{display:flex;justify-content:center;align-items:center;gap:4px;font-weight:600;font-size:11.5px;margin-top:3px;opacity:.95}
+.dbtn small svg{width:20px;height:13px}
+.dbtn.one{background:linear-gradient(180deg,#2A8A64,#176247);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 3px 0 #0A3A29}
+.dbtn.ten{background:linear-gradient(180deg,#F04A62,#B5122F);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 3px 0 #6E0A1C}
+.dbtn.ten:after{content:attr(data-tag);position:absolute;top:-8px;right:-4px;background:var(--gold);color:#5A2A00;font-size:10px;font-weight:800;padding:2px 6px;border-radius:8px}
+.dbtn[disabled]{filter:grayscale(.7) brightness(.8);cursor:not-allowed}
+.skip{display:flex;justify-content:center;align-items:center;gap:6px;font-size:11.5px;color:#BFD6CB;margin-top:8px}
+.skip input{accent-color:var(--gold)}
+
+
+.recs{margin:10px 2px 0;padding-top:22px;max-height:220px;overflow:auto;font-size:12px}
+.rec{display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px dashed rgba(255,255,255,.12)}
+.rec svg{width:26px;height:22px;flex:none}
+.rec .t{color:#8FB3A3;font-size:10.5px;margin-left:auto;white-space:nowrap}
+.rec.hi{color:var(--gold2);font-weight:700}
+.empty{color:#8FB3A3;text-align:center;padding:18px 0;font-size:12px}
+.rules{margin:12px 2px 0;font-size:11px;color:#A9C7B9;line-height:1.6}
+.rules li{margin-left:16px}
+
+
+/* non-replacement prize board */
+.board{position:relative;margin:14px 2px 4px;padding:10px;border-radius:14px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 1px rgba(243,193,75,.35)}
+.bhead{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#CFE2D8;margin:2px 2px 8px}
+.bhead b{color:var(--gold2)}
+.bgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cell{position:relative;border-radius:11px;padding:8px 4px 6px;text-align:center;color:#4A2B12;background:linear-gradient(180deg,#FFF9EC,#F3DFB8);box-shadow:inset 0 0 0 1px rgba(160,110,30,.3),0 2px 0 rgba(0,0,0,.25);transition:filter .3s,opacity .3s,transform .15s}
+.cell svg{width:64%;height:40px;display:block;margin:0 auto}
+.cell .n{font-size:12.5px;font-weight:800;margin-top:2px}
+.cell .nm{font-size:9.5px;color:#8E6A3C;line-height:1.2;min-height:11px}
+.cell .p{display:inline-block;margin-top:3px;font-size:10px;font-weight:700;color:#0E5B3F;background:rgba(14,91,63,.1);border-radius:8px;padding:0 6px}
+.cell.sup{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;text-align:left;padding:10px 14px;background:linear-gradient(110deg,#FFE7A6,#F4BB3E 60%,#E9A21E);box-shadow:inset 0 0 0 2px #B5122F,0 0 18px rgba(255,200,80,.35)}
+.cell.sup svg{width:86px;height:54px}
+.cell.sup .n{font-size:20px}
+.cell.sup .nm{font-size:11px;color:#7A1020;font-weight:700}
+.cell.sup .p{font-size:11px;color:#fff;background:#B5122F}
+.cell.got{background:linear-gradient(180deg,#5d6661,#4a524e);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.cell.got>*{filter:grayscale(1) brightness(.75);opacity:.55}
+.cell.sup.got{background:linear-gradient(110deg,#5d6661,#4a524e)}
+.cell.got:after{content:attr(data-got);position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) rotate(-14deg);border:2px solid #E2364F;color:#E2364F;background:rgba(255,255,255,.94);box-shadow:0 2px 6px rgba(0,0,0,.35);font-weight:900;font-size:12px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;white-space:nowrap;filter:none}
+.cell.sup.got:after{font-size:15px}
+.cell.hot{transform:scale(1.05);box-shadow:inset 0 0 0 3px #FFF,0 0 0 3px #FF8A3D,0 0 22px rgba(255,170,60,.9);z-index:2}
+.cell.pick{animation:pick .5s ease-out}
+@keyframes pick{0%{transform:scale(1.15)}100%{transform:scale(1)}}
+.subh{font-size:12.5px;color:var(--gold2);font-weight:700;margin:14px 2px 0;padding-bottom:6px;border-bottom:1px solid rgba(243,193,75,.25)}
+.rec .rd{font-size:10px;color:#8FB3A3;border:1px solid rgba(143,179,163,.4);border-radius:6px;padding:0 4px}
+@media (min-width:720px){.board{margin-top:6px}}
+
+.big1{display:block;width:calc(100% - 8px);margin:12px 4px 4px;padding:12px 8px 10px;font-size:17px}
+.donebox{display:none;margin:12px 4px 4px;border-radius:12px;padding:12px;text-align:center;background:rgba(0,0,0,.3);border:1px dashed rgba(243,193,75,.6)}
+.donebox b{display:block;color:var(--gold2);font-size:16px;font-family:var(--serif)}
+.donebox span{font-size:11.5px;color:#BFD6CB}
+.ended .big1,.ended .skip{display:none}.ended .donebox{display:block}
+.capn{font-size:10.5px;color:#BFD6CB;margin-left:2px}
+.tkchip .capn{color:#B0556A}
+#paneR>.stag{top:2px}
+/* products (replica) */
+.prods{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+.prod{position:relative;border-radius:10px;overflow:hidden;padding:12px 8px 10px;text-align:center;cursor:pointer;
+  background:linear-gradient(135deg,#FCE7C4 0%,#F8D9A6 55%,#F5CF94 100%);border:1.5px solid transparent}
+.prod:before{content:"";position:absolute;left:-20%;top:40%;width:140%;height:120%;background:rgba(255,255,255,.18);transform:rotate(-18deg)}
+.prod.sel{border-color:#FF7A1F;box-shadow:0 0 0 2px rgba(255,122,31,.18)}
+.prod .corner{position:absolute;top:0;right:0;background:linear-gradient(180deg,#FF8A2A,#FF5A1F);color:#fff;font-weight:800;font-size:14px;padding:5px 10px 6px 12px;border-bottom-left-radius:16px}
+.prod .tag{position:absolute;top:7px;left:7px;background:#fff;color:#E2541A;font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px}
+.prod .img{position:relative;height:60px;display:grid;place-items:center;margin-top:10px}
+.prod .img svg{height:100%;width:70%}
+.prod .amt{position:relative;margin-top:6px;font-size:15px;font-weight:600;display:flex;justify-content:center;align-items:center;gap:5px}
+.prod .amt span{font-size:11px;color:#E5532B;border:1px solid #F08A5D;border-radius:3px;padding:0 4px;font-weight:500;background:rgba(255,255,255,.4)}
+.prod .pr{position:relative;font-size:12px;color:#7A5A30;margin-top:3px}
+.prod.dis{opacity:.5;cursor:not-allowed}
+.pay{margin-top:14px}
+.pay h4{font-size:12.5px;font-weight:600;margin-bottom:8px}
+.pms{display:flex;flex-wrap:wrap;gap:6px}
+.pm{border:1px solid #DCDFE3;border-radius:6px;padding:6px 10px;font-size:11.5px;color:#444;background:#fff}
+.pm.on{border-color:#1F2329;box-shadow:inset 0 0 0 .5px #1F2329}
+.sum{background:#F7F8FA;border-radius:8px;padding:10px 12px;margin-top:12px;font-size:11.5px;color:#777;line-height:1.8}
+.sum .tot{font-size:14px;color:#1F2329;font-weight:600;border-top:1px solid #E6E8EB;margin-top:6px;padding-top:6px}
+.sum .tot b{color:#D4282F}
+.buy{margin-top:12px;background:#111;color:#fff;font-weight:700;font-size:13px;border-radius:6px;padding:11px 20px;letter-spacing:.02em}
+.buy small{display:block;font-weight:500;font-size:10px;opacity:.7;margin-top:2px}
+.faq h4{font-size:13.5px;margin:2px 0 6px}
+.faq p{font-size:11.5px;color:#777;line-height:1.5}
+.faq .q{border:1px solid #EEF0F2;border-radius:6px;padding:9px 10px;font-size:12px;color:#444;margin-top:6px;display:flex;justify-content:space-between}
+.faq .q:after{content:"";width:6px;height:6px;border-right:1.5px solid #999;border-bottom:1.5px solid #999;transform:rotate(45deg)}
+
+/* demo dock */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(20,24,30,.94);backdrop-filter:blur(8px);display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
+.dock .lab{color:#8EA0B8;font-size:10.5px;letter-spacing:.06em;margin-right:2px}
+.dock button{background:#2A313B;color:#E8EDF3;border-radius:8px;padding:7px 8px;font-size:11px;white-space:nowrap;font-weight:600;border:1px solid #3A4350}
+.dock button.hl{background:var(--spec);border-color:var(--spec);color:#fff}
+.dock button.warm{background:#3A2A12;border-color:#7A5420;color:#FFD58A}
+
+/* spec panel */
+.specp{position:fixed;inset:0;z-index:60;background:rgba(10,14,20,.5);display:none}
+.specp.open{display:block}
+.specp .sheet{position:absolute;left:0;right:0;bottom:0;top:6%;background:#FBFBF9;border-radius:16px 16px 0 0;display:flex;flex-direction:column;box-shadow:0 -10px 30px rgba(0,0,0,.25);animation:up .28s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:.4}}
+.sp-h{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;border-bottom:1px solid #ECECE6}
+.sp-h .k{font-size:10px;letter-spacing:.18em;color:var(--spec);font-weight:700}
+.sp-h h2{font-family:var(--serif);font-size:20px;font-weight:700;line-height:1.1}
+.sp-x{margin-left:auto;width:32px;height:32px;border-radius:50%;background:#EFEFEA;font-size:18px;line-height:1}
+.sp-b{overflow:auto;padding:4px 16px 40px;font-size:13px;line-height:1.65;color:#2A2E35}
+.sp-b h3{font-size:13px;letter-spacing:.04em;margin:18px 0 6px;display:flex;align-items:center;gap:8px;color:#111}
+.sp-b h3 .no{font-family:var(--serif);font-style:italic;color:var(--spec);font-size:17px;font-weight:700}
+.sp-b p{margin:4px 0}
+.sp-b ol,.sp-b ul{padding-left:18px}
+.sp-b li{margin:3px 0}
+.lead{font-family:var(--serif);font-size:17px;line-height:1.45;color:#111;border-left:3px solid var(--berry);padding:6px 0 6px 12px;margin:12px 0 4px}
+.cap{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin-top:6px}
+.cap .id{font-size:10.5px;font-weight:800;color:#fff;background:var(--spec);border-radius:4px;padding:1px 5px;height:fit-content;margin-top:3px;white-space:nowrap}
+.cap .d>b{display:block;font-size:13px}
+.cap .d>span{color:#5B616B;font-size:12px}
+.tbl.tight th,.tbl.tight td{padding:4px 4px;font-size:10.5px}
+.tw-x{overflow-x:auto;margin:0 -4px;padding:0 4px}
+.tbl{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px;font-variant-numeric:tabular-nums}
+.tbl th{background:#EFEFE9;font-weight:600;text-align:right;padding:5px 6px;white-space:nowrap}
+.tbl td{text-align:right;padding:4px 6px;border-bottom:1px solid #EEEEE8;white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl tr.em td{background:#FFF6E0;font-weight:600}
+.note{font-size:11.5px;color:#6B717B}
+.oq li{margin:5px 0}
+.oq b{color:#111}
+.chipline{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chipline span{font-size:11px;background:#EEF3FF;color:#1D4ED8;border-radius:10px;padding:2px 8px}
+
+/* modal */
+.mask{position:fixed;inset:0;z-index:70;background:rgba(5,15,10,.62);display:none;align-items:center;justify-content:center;padding:18px}
+.mask.open{display:flex}
+.modal{width:100%;max-width:420px;max-height:88vh;overflow:auto;border-radius:16px;position:relative;animation:pop .3s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+.m-dark{background:radial-gradient(120% 70% at 50% 0%,#1E6B4F,#0B3326 60%,#082419);color:var(--cream);box-shadow:0 0 0 1.5px #E7B850,0 20px 50px rgba(0,0,0,.5)}
+.m-light{background:#fff;color:var(--ink)}
+.m-h{text-align:center;padding:18px 16px 4px}
+.m-h .k{font-size:10.5px;letter-spacing:.26em;color:var(--gold);text-transform:uppercase}
+.m-h h3{font-family:var(--serif);font-size:24px;margin-top:4px;color:#FFF3D6}
+.m-light .m-h h3{color:#111}
+.m-b{padding:8px 16px 16px}
+.res{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.res.single{grid-template-columns:1fr;justify-items:center}
+.rc{background:linear-gradient(180deg,#FFF8EA,#F2DDB4);border-radius:10px;padding:7px 2px 6px;text-align:center;color:#4A2B12;opacity:0;animation:flip .45s cubic-bezier(.2,1.3,.4,1) forwards;box-shadow:inset 0 0 0 1px rgba(160,110,30,.3)}
+.rc svg{width:80%;height:36px}
+.rc .n{font-size:10.5px;font-weight:700}
+.rc.big{background:linear-gradient(180deg,#FFE9AE,#F0B43A);box-shadow:inset 0 0 0 1.5px #B5122F,0 0 16px rgba(255,200,80,.7)}
+.res.single .rc{width:150px;padding:16px 8px 12px}
+.res.single .rc svg{height:84px}
+.res.single .rc .n{font-size:15px;margin-top:4px}
+@keyframes flip{from{opacity:0;transform:rotateY(80deg) scale(.8)}to{opacity:1;transform:none}}
+.burst{position:absolute;inset:0;pointer-events:none;background:repeating-conic-gradient(from 0deg at 50% 38%,rgba(255,220,120,.16) 0 8deg,transparent 8deg 20deg);animation:rot 14s linear infinite;mask:radial-gradient(circle at 50% 38%,#000 10%,transparent 60%);-webkit-mask:radial-gradient(circle at 50% 38%,#000 10%,transparent 60%)}
+@keyframes rot{to{transform:rotate(360deg)}}
+.m-note{font-size:11px;color:#A9C7B9;text-align:center;margin-top:12px;line-height:1.5}
+.m-note b{color:var(--gold2)}
+.m-ok{display:block;margin:14px auto 0;background:linear-gradient(180deg,#FFD877,#F0A92B);color:#4A2600;font-weight:800;border-radius:22px;padding:10px 40px;box-shadow:0 3px 0 #9A5E0A}
+.m-light .tbl th{background:#F3F4F6}
+.marquee{margin-top:10px;background:rgba(0,0,0,.35);border-radius:8px;padding:6px 10px;font-size:11px;color:#FFE08A;text-align:center}
+.toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:90;background:rgba(17,22,28,.92);color:#fff;padding:9px 14px;border-radius:10px;font-size:12.5px;max-width:88vw;line-height:1.45;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;transition:opacity .25s,transform .25s;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(4px)}
+.toast b{color:#FFD877}
+
+/* desktop */
+@media (min-width:720px){
+  .prods{grid-template-columns:repeat(4,1fr)}
+  .card{padding:20px 22px}
+  .draw-in{padding:22px 26px 20px}
+  .dgrid{display:grid;grid-template-columns:380px 1fr;gap:22px;align-items:start}
+}
+@media (min-width:1280px){
+  .shell{padding-right:470px}
+  .specp{display:block;inset:50px 0 0 auto;width:450px;background:none}
+  .specp .sheet{top:0;border-radius:0;border-left:1px solid #E3E3DC;animation:none;box-shadow:-6px 0 20px rgba(0,0,0,.05)}
+  .specp:not(.open) .sheet{transform:translateX(100%)}
+  .specp:not(.open){pointer-events:none}
+  body.specoff .shell{padding-right:12px}
+  .dock{left:0;right:450px}
+  body.specoff .dock{right:0}
+}
+</style>
+</head>
+<body data-lang="zh">
+<!-- shared SVG defs -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <linearGradient id="gTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF2A8"/><stop offset=".55" stop-color="#FFD23F"/><stop offset="1" stop-color="#F2A713"/></linearGradient>
+  <linearGradient id="gL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7B81E"/><stop offset="1" stop-color="#C77B06"/></linearGradient>
+  <linearGradient id="gR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E39A0E"/><stop offset="1" stop-color="#9C5A02"/></linearGradient>
+  <linearGradient id="gTk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F2475F"/><stop offset="1" stop-color="#A50F2C"/></linearGradient>
+  <linearGradient id="gDia" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B9F1FF"/><stop offset=".5" stop-color="#3FB7F5"/><stop offset="1" stop-color="#1C5FD6"/></linearGradient>
+  <linearGradient id="gTok" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C69BFF"/><stop offset="1" stop-color="#6A2BC9"/></linearGradient>
+  <linearGradient id="gVip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE38A"/><stop offset="1" stop-color="#D08A12"/></linearGradient>
+  <radialGradient id="gHub" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#E2364F"/><stop offset="1" stop-color="#8E0C25"/></radialGradient>
+ </defs>
+</svg>
+
+<div class="ribbon"><span class="zh"><b>DEMO · 策划案原型</b>　复刻 X3 网页充值中心 + 新增「累充抽奖」模块；数据全为前端模拟，不连支付、不发奖</span><span class="en"><b>DEMO · Design proposal</b>　Replica of the X3 web store + NEW "Top-up Lucky Draw" module; all data is simulated locally, no payment</span></div>
+<header class="top">
+ <div class="top-in">
+  <div class="logo">tap<i>4</i>fun</div><div class="top-sep"></div><div class="top-title" data-t="store"></div>
+  <div class="top-r">
+   <button class="annot-tg" id="annotBtn" data-t="annot"></button>
+   <button class="lang" id="langBtn"></button>
+  </div>
+ </div>
+</header>
+
+<div class="shell">
+ <main class="store">
+  <!-- player (replica) -->
+  <section class="card player" id="secPlayer">
+   <div class="avatar"></div>
+   <div>
+    <div class="pname">Player16431</div>
+    <div class="pmeta num"><span data-t="char"></span><span>lv.16</span><span data-t="server"></span></div>
+   </div>
+   <div class="tkchip spec" title=""><span class="stag r">NEW · P1</span><svg viewBox="0 0 64 40"><use href="#icoTicket"/></svg><span><span data-t="myTk"></span> <b class="num" id="tkTop">0</b> <span class="capn num" id="tkCap2"></span></span></div>
+  </section>
+
+  <!-- top-up activity (replica layout, xmas skin, + ticket badges NEW) -->
+  <section class="card" id="secTopup">
+   <div class="act-h">
+    <h3><span data-t="actTitle"></span> <span class="qhelp">?</span></h3>
+    <div class="cd num" id="cd">--</div>
+   </div>
+   <p class="act-desc" data-t="actDesc"></p>
+   <div class="total"><span data-t="total"></span> <b class="num" id="totalNum">0</b></div>
+   <div class="track-wrap spec" id="trackBox"><span class="stag r"><span class="zh">NEW · P1 每档附带幸运券（右上角标）</span><span class="en">NEW · P1 tickets per tier (corner badge)</span></span><div id="track" style="position:relative"></div></div>
+  </section>
+
+  <!-- NEW: lucky draw -->
+  <section class="draw" id="secDraw">
+   <div class="snow"></div>
+   <div class="newflag">NEW</div>
+   <div class="draw-in">
+    <svg class="holly" viewBox="0 0 74 54"><g fill="#1F7A52" stroke="#0B3A27" stroke-width="1"><path d="M36 28c-6-10-18-12-30-8 6 2 6 8 2 10 8 0 8 6 6 10 8-6 18-6 22-12z"/><path d="M40 26c4-11 15-16 28-14-6 3-5 9-1 10-8 1-7 7-5 11-9-5-18-3-22-7z"/></g><circle cx="36" cy="30" r="5" fill="#D8213F"/><circle cx="44" cy="33" r="4.5" fill="#C0193A"/><circle cx="39" cy="38" r="4.5" fill="#E2364F"/><circle cx="34.5" cy="28.5" r="1.4" fill="#fff" opacity=".7"/></svg>
+    <div class="dhead">
+     <div class="dkick" data-t="dKick"></div>
+     <div class="dtitle" id="dTitle"></div>
+     <div class="dsub" data-t="dSub"></div>
+    </div>
+    <div class="dgrid">
+     <div>
+      <div class="dbar">
+       <div class="pill spec"><span class="stag"><span class="zh">P1 券账户 · 上限 10</span><span class="en">P1 Ticket account · cap 10</span></span><svg viewBox="0 0 64 40"><use href="#icoTicket"/></svg><span data-t="myTk"></span> <b class="num" id="tkNum">0</b><span class="capn num" id="tkCap"></span></div>
+       <button class="lnk spec" id="probBtn"><span class="stag r"><span class="zh">P4 概率公示 · 二级入口</span><span class="en">P4 Odds · secondary entry</span></span><span data-t="prob"></span></button>
+      </div>
+      <div class="board spec" id="board"><span class="stag"><span class="zh">P2 抽奖接口 · P3 不放回奖池</span><span class="en">P2 Draw API · P3 No-replacement pool</span></span>
+       <div class="bhead"><span data-t="boardH"></span><span><span data-t="drawnH"></span> <b class="num" id="drawnNo">0</b>/<span class="num" id="cellNo">10</span></span></div>
+       <div class="bgrid" id="bgrid"></div>
+      </div>
+      <button class="dbtn one big1" id="btn1"><span data-t="d1"></span><small><svg viewBox="0 0 64 40"><use href="#icoTicket"/></svg>×1</small></button>
+      <div class="donebox" id="doneBox"><b data-t="doneT"></b><span data-t="doneS"></span></div>
+      <label class="skip"><input type="checkbox" id="skipAnim"><span data-t="skip"></span></label>
+     </div>
+     <div>
+      <div class="subh" data-t="tabRec"></div>
+      <div id="paneR" class="recs spec"><span class="stag"><span class="zh">P5 抽奖记录</span><span class="en">P5 History</span></span></div>
+      <ul class="rules" id="rules"></ul>
+     </div>
+    </div>
+   </div>
+  </div>
+  </section>
+
+  <!-- products (replica) -->
+  <section class="card" id="secProd">
+   <h3 data-t="choose"></h3>
+   <div class="prods" id="prods"></div>
+   <div class="pay">
+    <h4 data-t="pm"></h4>
+    <div class="pms"><span class="pm on">Card</span><span class="pm">Google Pay</span><span class="pm">PayPal</span><span class="pm">Apple Pay</span><span class="pm">Pix</span><span class="pm">…</span></div>
+    <div class="sum num"><div><span data-t="prodInfo"></span> <span id="sumProd">-</span>　<span data-t="acct"></span> Player16431【Server:510】</div><div class="tot"><span data-t="tot"></span> <b id="sumTot">-</b></div></div>
+    <button class="buy" id="buyBtn"><span id="buyTxt"></span><small data-t="buyNote"></small></button>
+   </div>
+  </section>
+
+  <section class="card faq">
+   <h4 data-t="instrT"></h4><p data-t="instr"></p>
+   <h4 style="margin-top:12px" data-t="faqT"></h4>
+   <div class="q" data-t="q1"></div><div class="q" data-t="q2"></div><div class="q" data-t="q3"></div>
+  </section>
+ </main>
+</div>
+
+<!-- demo dock -->
+<div class="dock" id="dock">
+ <span class="lab">DEMO</span>
+ <button class="warm" data-buy="99.99" data-t="sim1"></button>
+ <button class="warm" data-buy="199.99" data-t="sim2"></button>
+ <button data-act="claimall" data-t="simClaim"></button>
+ <button data-act="reset" data-t="simReset"></button>
+ <button class="hl" data-act="spec" data-t="simSpec"></button>
+</div>
+
+<!-- spec panel -->
+<aside class="specp" id="specp">
+ <div class="sheet">
+  <div class="sp-h"><div><div class="k">FOR TGS PAY CENTER TEAM</div><h2 data-t="specT"></h2></div><button class="sp-x" id="specX">×</button></div>
+  <div class="sp-b" id="specBody"></div>
+ </div>
+</aside>
+
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="icoTicket" viewBox="0 0 64 40"><path d="M5 1H59a4 4 0 0 1 4 4V14a6 6 0 0 0 0 12V35a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V26a6 6 0 0 0 0-12V5a4 4 0 0 1 4-4Z" fill="url(#gTk)" stroke="#FFD877" stroke-width="2"/><path d="M44 5V35" stroke="#FFD877" stroke-width="1.6" stroke-dasharray="3 3"/><path d="M24 9l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7-5.4-4.7 7.1-.6z" fill="#FFE08A"/><circle cx="54" cy="20" r="3" fill="#FFE08A"/></symbol>
+ <symbol id="icoCheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#22C55E"/><path d="M6.5 12.5l3.8 3.8 7.4-8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<script>
+"use strict";
+/* ================= DATA（出处：OAP累充抽奖_方案v0.4_20261208.md §二 §三；calc_v0.4 复算一致） ================= */
+const TIERS=[ // 方案 v0.4（用户 12-08 重构，最高返利 15%）：th=门槛(基础金砖) gb=本档金砖 tk=本档券；前 10 档纯券（500~30,000 各 1 张，合计 10），后 5 档纯金砖 code=reward_code
+ {th:500,gb:0,tk:1,code:'oap_topup_55'},{th:1000,gb:0,tk:1,code:'oap_topup_56'},{th:2000,gb:0,tk:1,code:'oap_topup_57'},
+ {th:3000,gb:0,tk:1,code:'oap_topup_58'},{th:5000,gb:0,tk:1,code:'oap_topup_59'},{th:8000,gb:0,tk:1,code:'oap_topup_60'},
+ {th:10000,gb:0,tk:1,code:'oap_topup_61'},{th:15000,gb:0,tk:1,code:'oap_topup_62'},{th:20000,gb:0,tk:1,code:'oap_topup_63'},
+ {th:30000,gb:0,tk:1,code:'oap_topup_64'},{th:40000,gb:1600,tk:0,code:'oap_topup_65'},{th:50000,gb:1700,tk:0,code:'oap_topup_66'},
+ {th:60000,gb:1800,tk:0,code:'oap_topup_67'},{th:80000,gb:3700,tk:0,code:'oap_topup_68'},{th:100000,gb:3950,tk:0,code:'oap_topup_69'}];
+const TK_EXP=[0,37.4,78.2,123.6,175.7,238.3,317.9,428.1,601.3,979.9,2250]; // calc v0.3 第 k 抽期望累加 // 持 t 张券抽完的期望累计价值（calc v0.3 精确 DP）
+const BF_CUM=[25,50,50,150,350,350,850,1600,2350,2350,5350,5350,9350,13350,17350]; // 圣诞 43~54（同黑五）在各新门槛处的累计返利
+const POOL=[ // 方案 v0.3 §二：type gb金砖 dia钻石 tok万能传奇信物52003 vip=100VIP点数(2022)；v=金砖等价；avg=平均第几抽出；f1=首抽概率
+ {id:1,type:'gb',n:10,w:3000,v:10,avg:2.92},{id:2,type:'vip',n:2,w:2500,v:20,avg:3.21},{id:3,type:'dia',n:600,w:2000,v:30,avg:3.59},
+ {id:4,type:'gb',n:30,w:1500,v:30,avg:4.10},{id:5,type:'tok',n:1,w:1000,v:50,avg:4.85},{id:6,type:'gb',n:60,w:800,v:60,avg:5.26},
+ {id:7,type:'dia',n:2000,w:500,v:100,avg:6.10},{id:8,type:'tok',n:3,w:300,v:150,avg:6.94},{id:9,type:'gb',n:300,w:100,v:300,avg:8.37},
+ {id:10,type:'gb',n:1500,w:20,v:1500,avg:9.65,sup:1}];
+const TK_CAP=TIERS.reduce((a,x)=>a+x.tk,0); // 每人全活动券上限 = 奖池格数 10
+const PRODUCTS=[ // 出处：Pack__GoldPrice.tsv 101~108（Num 含赠送；累计按基础金砖）
+ {k:101,p:0.99,base:100,num:200,limit:1},{k:102,p:4.99,base:500,num:600,limit:1},{k:108,p:4.99,base:500,num:550,daily:1},
+ {k:103,p:9.99,base:1000,num:1050},{k:104,p:19.99,base:2000,num:2100},{k:105,p:49.99,base:5000,num:5250},
+ {k:106,p:99.99,base:10000,num:10500},{k:107,p:199.99,base:20000,num:21000}];
+const END_UTC=Date.UTC(2027,0,1,0,0,0);
+
+/* ================= I18N ================= */
+const T={
+ store:['官方支付中心','Official Store'],annot:['NEW 标注：开','NEW tags: on'],annotOff:['NEW 标注：关','NEW tags: off'],
+ char:['Character:16431','Character:16431'],server:['Server:510','Server:510'],myTk:['幸运券','Lucky Tickets'],
+ actTitle:['圣诞网页累充 · 领券抽大奖','Christmas Web Top-up · Tickets & Lucky Draw'],
+ actDesc:['活动期间在本页购买金砖，累计达到档位即可领取：前 10 档各送 1 张圣诞幸运券，之后各档送金砖。幸运券用于下方「圣诞幸运抽奖」。','Buy Gold Bricks here during the event. The first 10 tiers each grant 1 Christmas Lucky Ticket (used in the Lucky Draw below); later tiers grant Gold Bricks.'],
+ total:['累计充值：','Total recharge:'],claim:['领取','Claim'],
+ dKick:['Christmas Lucky Draw','Christmas Lucky Draw'],
+ dTitleH:['圣诞<em>幸运</em>抽奖','Christmas <em>Lucky</em> Draw'],
+ dSub:['10 格奖励全部可见 · 每次 1 张券抽 1 格 · 抽中置灰不放回 · 抽满 10 次可获得全部奖励','All 10 prizes visible · 1 ticket = 1 draw · drawn slots grey out · draw all 10 to win every prize'],
+ prob:['ⓘ 概率公示','ⓘ Odds'],d1:['抽 奖','DRAW'],skip:['跳过动画','Skip animation'],
+ boardH:['本期奖池 · 抽中不放回','This pool · no replacement'],drawnH:['已抽','Drawn'],tabRec:['抽奖记录','History'],got:['已获得','OBTAINED'],doneT:['奖池已抽完','Pool complete'],doneS:['10 格奖励已全部获得，本活动抽奖结束','All 10 prizes obtained — the draw has ended'],capTxt:['/ 全活动最多 {c} 张','/ max {c} per event'],tEmpty:['奖池已抽完','Pool complete'],
+ noRec:['还没有抽奖记录','No draws yet'],
+ choose:['选择充值档位','Select amount'],pm:['支付方式','Payment Method'],prodInfo:['商品：','Product:'],acct:['账号：','Account:'],tot:['合计：','Total:'],
+ buyNote:['DEMO：点击即模拟支付成功，不扣款','DEMO: simulates a successful payment, no charge'],purchase:['立即支付','PURCHASE'],
+ instrT:['充值说明','Recharge Instructions'],instr:['金砖可用于购买本游戏内所有可充值或可购买的增值服务（金砖本身除外）。','Gold Bricks can be used to purchase all rechargeable or purchasable value-added services in this game, except for Gold Bricks themselves.'],
+ faqT:['常见问题','Related Questions Help'],q1:['Q1：什么是金砖？','Q1: What are Gold Bricks?'],q2:['Q2：如何获得优惠券？','Q2: How do I get coupons?'],q3:['Q3：什么是月卡？','Q3: What is a Monthly Card?'],
+ sim1:['充 $99.99','+$99.99'],sim2:['充 $199.99','+$199.99'],simClaim:['一键领档','Claim all'],simReset:['重置演示','Reset demo'],simSpec:['策划说明','Spec'],
+ specT:['累充抽奖 · 策划说明','Top-up Lucky Draw · Spec'],
+ limit1:['限购1次','Limit 1'],daily:['每日','Daily'],
+ tNeed:['幸运券不足，去上方累充领券吧','Not enough tickets — claim top-up tiers above'],
+ tClaim:['已领取第 {i} 档：{g}幸运券 ×{t}','Claimed tier {i}: {g}Lucky Tickets ×{t}'],tGb:['金砖 ×{n}（邮件发往游戏）+ ','{n} Gold Bricks (via in-game mail) + '],
+ tBuy:['支付成功（模拟）：金砖 ×{n} 已发往游戏，累计充值 +{b}','Payment simulated: {n} Gold Bricks sent to game; total +{b}'],
+ tNothing:['没有可领取的档位','Nothing to claim'],
+ resK:['Rewards','Rewards'],resH:['恭喜获得','You got'],resNote:['奖励将通过游戏邮件发放，在游戏「系统」邮件页签领取','Rewards are delivered via in-game mail (System tab)'],
+ ok:['好的','OK'],marq:['【全服公告】Player16431 在圣诞幸运抽奖中抽中大奖 金砖×1,500！','[Server] Player16431 won the Grand Prize — 1,500 Gold Bricks!'],marqTag:['NEW（可选）大奖全服公告','NEW (optional) Grand Prize server announcement'],
+ probT:['概率公示','Odds Disclosure'],probItem:['奖励','Reward'],probP:['概率','Probability'],
+ probN1:['不放回：每抽中一格即从奖池移除并置灰，下一抽只在剩余格中按权重随机，概率随剩余格实时变化。','No replacement: a drawn slot is removed; the next draw is weighted among remaining slots, so odds change live.'],
+ probN2:['每位玩家全活动最多获得 {c} 张券、对应 {c} 格；抽满 {c} 次可获得全部奖励（含大奖），之后抽奖结束，奖池不重置。','Each player gets at most {c} tickets for {c} slots; drawing all {c} wins every prize (incl. Grand Prize), then the draw ends (no reset).'],
+ probCur:['当前剩余格概率','Current odds of remaining slots'],
+ supTag:['大奖','GRAND'],sup1:['每人限1','1/player'],
+ n_gb:['金砖','Gold Bricks'],n_dia:['钻石','Diamonds'],n_tok:['万能传奇信物','Universal Legendary Token'],n_vip:['100 VIP点数','100 VIP Points'],w_gb:['金砖','Bricks'],w_dia:['钻石','Diamonds'],w_tok:['传奇信物','Token'],w_vip:['VIP点数','VIP pts'],
+ r1:['幸运券通过本页累充领档获得，每人全活动最多 10 张（前 10 档 500 ~ 30,000 各 1 张，$300 即可抽满；40,000 ~ 100,000 共 5 档只给金砖）。','Tickets come only from top-up tiers, max 10 per player (first 10 tiers 500–30,000: one each, all 10 by $300; 5 tiers 40,000–100,000: bricks only).'],
+ r2:['每次消耗 1 张券，从剩余格中按权重抽 1 格；抽中的格子不再出现，<b>抽满 10 次可获得全部奖励（含大奖）</b>。10 格抽完即结束，不重置。','1 ticket per draw, weighted among remaining slots; drawn slots never return — <b>draw all 10 times to win every prize, including the Grand Prize</b>. Ends after 10, no reset.'],
+ r3:['结果由服务器决定，奖励通过游戏邮件发放。活动时间（拟）：UTC 12-23 00:00 ~ 01-01 00:00。','Server-decided; rewards via in-game mail. Event (planned): UTC Dec 23 00:00 – Jan 1 00:00.'],
+ r4:['发生退款时，已领取的档位奖励会被追回。','Refunds will claw back claimed tier rewards.'],
+};
+let L='zh';const li=()=>L==='zh'?0:1;
+const t=(k,o)=>{let s=(T[k]||[k,k])[li()];if(o)for(const x in o)s=s.split('{'+x+'}').join(o[x]);return s};
+const fmt=n=>n.toLocaleString('en-US');
+
+/* ================= SVG builders ================= */
+function brick(x,y){return `<g transform="translate(${x},${y})"><path d="M0 8L22 0L44 8L22 16Z" fill="url(#gTop)" stroke="#A86206" stroke-width=".8"/><path d="M0 8L22 16V27L0 19Z" fill="url(#gL)" stroke="#A86206" stroke-width=".8"/><path d="M22 16L44 8V19L22 27Z" fill="url(#gR)" stroke="#A86206" stroke-width=".8"/><path d="M6 8L22 2.4" stroke="#fff" stroke-width="1.4" opacity=".75" stroke-linecap="round"/></g>`}
+function stack(layers){ // layers e.g. [3,2,1]
+ const base=layers[0],W=base*40+4,H=27+(layers.length-1)*11;let s='';
+ layers.forEach((n,L)=>{const off=(base-n)*20,y=H-27-L*11;for(let i=0;i<n;i++)s+=brick(off+i*40,y)});
+ return `<svg viewBox="-2 -2 ${W+4} ${H+4}">${s}</svg>`}
+const gbLayers=n=>n>=2600?[4,3,2,1]:n>=2000?[3,2,1]:n>=1000?[3,2]:n>=300?[2,1]:n>=100?[2]:[1];
+const ticketSvg=()=>`<svg viewBox="0 0 64 40"><use href="#icoTicket"/></svg>`;
+const diaSvg=()=>`<svg viewBox="0 0 48 40"><path d="M10 4H38L46 14L24 38L2 14Z" fill="url(#gDia)" stroke="#123E9C" stroke-width="1.5"/><path d="M2 14H46M10 4L17 14L24 4L31 14L38 4M17 14L24 38L31 14" fill="none" stroke="#E6FAFF" stroke-width="1" opacity=".8"/></svg>`;
+const tokSvg=()=>`<svg viewBox="0 0 44 44"><path d="M22 2L40 12V32L22 42L4 32V12Z" fill="url(#gTok)" stroke="#F3C14B" stroke-width="2.2"/><path d="M22 10l3.6 8 8.4.8-6.4 5.6 1.9 8.4L22 28.4l-7.5 4.4 1.9-8.4-6.4-5.6 8.4-.8z" fill="#FFE08A" stroke="#B57A10" stroke-width=".8"/></svg>`;
+const vipSvg=()=>`<svg viewBox="0 0 48 44"><path d="M24 2L44 8V22C44 32 34 39 24 42C14 39 4 32 4 22V8Z" fill="url(#gVip)" stroke="#8A5300" stroke-width="1.6"/><text x="24" y="28" text-anchor="middle" font-family="Georgia,serif" font-weight="800" font-size="14" fill="#6A3A00">VIP</text></svg>`;
+function icon(type,n){return type==='gb'?stack(gbLayers(n)):type==='dia'?diaSvg():type==='tok'?tokSvg():type==='vip'?vipSvg():ticketSvg()}
+const pname=p=>t('n_'+p.type)+' ×'+fmt(p.n);
+
+/* ================= STATE ================= */
+let S;
+function fresh(){return{total:0,claimed:TIERS.map(()=>false),tk:0,tkGot:0,draws:0,got:{},recs:[],bought:{},sel:0,busy:false}}
+S=fresh();
+
+/* ================= RENDER: tiers ================= */
+function cols(){return innerWidth>=720?6:3}
+function renderTiers(){
+ const c=cols(),box=document.getElementById('track');box.innerHTML='';
+ const rows=Math.ceil(TIERS.length/c);
+ for(let r=0;r<rows;r++){
+  const row=document.createElement('div');row.className='trow'+(r%2?' rev':'');row.style.setProperty('--cols',c);
+  const idxs=[];for(let j=0;j<c;j++){const i=r*c+j;if(i<TIERS.length)idxs.push(i)}
+  idxs.forEach(i=>{
+   const T_=TIERS[i],reached=S.total>=T_.th,cl=S.claimed[i];
+   const cell=document.createElement('div');
+   cell.className='tcell'+(reached?' reached':'')+(cl?' claimed':'')+(reached&&!cl?' ready':'');
+   const art=T_.gb>0?stack(gbLayers(T_.gb)):ticketSvg();
+   const lbl=T_.gb>0?'x'+fmt(T_.gb):(L==='zh'?'券 x':'Ticket x')+T_.tk;
+   cell.innerHTML=`<div class="tw"><div class="tile" data-i="${i}"><div class="art">${art}</div>${T_.tk?`<div class="badge">+${T_.tk}<svg viewBox="0 0 64 40"><use href="#icoTicket"/></svg></div>`:''}<div class="lbl num">${lbl}</div><div class="chk"><svg viewBox="0 0 24 24"><use href="#icoCheck"/></svg></div></div><span class="claimbtn">${t('claim')}</span></div><div class="node"></div><div class="th num">${fmt(T_.th)}</div>`;
+   row.appendChild(cell);
+  });
+  const line=document.createElement('div');line.className='tline';
+  const fill=document.createElement('i');line.appendChild(fill);row.appendChild(line);
+  box.appendChild(row);
+ }
+ requestAnimationFrame(layoutTrack);
+}
+function layoutTrack(){
+ const box=document.getElementById('track');box.querySelectorAll('.tconn').forEach(e=>e.remove());
+ const rows=[...box.querySelectorAll('.trow')];const br=box.getBoundingClientRect();
+ rows.forEach((row,r)=>{
+  const nodes=[...row.querySelectorAll('.node')];if(!nodes.length)return;
+  const rr=row.getBoundingClientRect();const line=row.querySelector('.tline');
+  const n0=nodes[0].getBoundingClientRect();const cy=n0.top+n0.height/2-rr.top;
+  line.style.top=(cy-2)+'px';
+  const rev=row.classList.contains('rev');
+  // line spans from row edge (for continuity) to row edge
+  const xs=nodes.map(n=>{const b=n.getBoundingClientRect();return b.left+b.width/2-rr.left});
+  const isLast=r===rows.length-1,isFirst=r===0;
+  const edgeL=2,edgeR=rr.width-2;
+  let a,b; // line from a to b in px, in flow direction
+  if(!rev){a=isFirst?xs[0]-30:edgeL;b=isLast?xs[xs.length-1]:edgeR}else{a=isFirst?xs[0]:edgeR;b=isLast?xs[xs.length-1]:edgeL}
+  const lo=Math.min(a,b),hi=Math.max(a,b);line.style.left=Math.max(0,lo)+'px';line.style.right=(rr.width-hi)+'px';
+  // fill
+  const cells=[...row.querySelectorAll('.tcell')];let lastReached=-1;cells.forEach((c,k)=>{if(c.classList.contains('reached'))lastReached=k});
+  const prevFull=r>0&&rows[r-1].querySelectorAll('.tcell.reached').length===rows[r-1].querySelectorAll('.tcell').length;
+  const fill=line.querySelector('i');let fl=0;
+  if(lastReached>=0){fl=Math.abs(xs[lastReached]-a)}else if(prevFull){fl=0}
+  if(lastReached===cells.length-1&&!isLast&&S.total>=TIERS[(r+1)*cols()]?.th)fl=Math.abs(b-a);
+  const w=hi-lo;fl=Math.min(fl,w);
+  if(!rev){fill.style.left='0';fill.style.right='auto';fill.style.width=fl+'px'}else{fill.style.right='0';fill.style.left='auto';fill.style.width=fl+'px'}
+  // connector to next row
+  if(!isLast){
+   const next=rows[r+1];const nn=next.querySelector('.node').getBoundingClientRect();
+   const ny=nn.top+nn.height/2-br.top;const y0=rr.top-br.top+cy;
+   const conn=document.createElement('div');conn.className='tconn';
+   const x=rev?edgeL:edgeR;conn.style.left=(rr.left-br.left+x-2)+'px';conn.style.top=y0+'px';conn.style.height=(ny-y0)+'px';
+   const nextIdx=(r+1)*cols();if(TIERS[nextIdx]&&S.total>=TIERS[nextIdx].th)conn.classList.add('on');
+   box.appendChild(conn);
+  }
+ });
+}
+
+/* ================= RENDER: board (no replacement) ================= */
+const remain=()=>POOL.filter(p=>!S.got[p.id]);
+const remW=()=>remain().reduce((a,p)=>a+p.w,0);
+const pctOf=p=>{if(S.got[p.id])return '—';const f=p.w/remW();return (f*100).toFixed(f<0.1?2:1)+'%'};
+const BOARD_ORDER=[10,9,8,7,6,5,4,3,2,1]; // 超级大奖置顶，其余 3×3 按价值
+function renderBoard(){
+ document.getElementById('bgrid').innerHTML=BOARD_ORDER.map(id=>{const p=POOL.find(x=>x.id===id);
+  return `<div class="cell${p.sup?' sup':''}${S.got[id]?' got':''}" data-c="${id}" data-got="${t('got')}">${icon(p.type,p.n)}<div><div class="n num">×${fmt(p.n)}</div><div class="nm">${p.sup?t('supTag')+' · '+t('n_'+p.type):t('n_'+p.type)}</div></div></div>`}).join('');
+ document.getElementById('drawnNo').textContent=POOL.length-remain().length;document.getElementById('cellNo').textContent=POOL.length;
+ document.getElementById('secDraw').classList.toggle('ended',remain().length===0);
+}
+function renderRecs(){
+ const el=document.getElementById('paneR');const tag='<span class="stag"><span class="zh">P5 抽奖记录</span><span class="en">P5 History</span></span>';
+ el.innerHTML=tag+(S.recs.length?S.recs.slice(0,60).map(r=>{const p=POOL.find(x=>x.id===r.id);return `<div class="rec${p.v>=200?' hi':''}">${icon(p.type,p.n)}<span>${pname(p)}</span><span class="t num">#${r.no} · ${r.time}</span></div>`}).join(''):`<div class="empty">${t('noRec')}</div>`);
+}
+function renderRules(){document.getElementById('rules').innerHTML=['r1','r2','r3','r4'].map(k=>`<li>${t(k)}</li>`).join('')}
+function renderProds(){
+ document.getElementById('prods').innerHTML=PRODUCTS.map((p,i)=>{const bonus=Math.round((p.num-p.base)/p.base*100);const dis=p.limit&&S.bought[p.k]>=p.limit;
+  return `<div class="prod${S.sel===i?' sel':''}${dis?' dis':''}" data-p="${i}"><div class="corner">+${bonus}%</div>${p.daily?`<span class="tag">${t('daily')}</span>`:p.limit?`<span class="tag">${t('limit1')}</span>`:''}<div class="img">${stack(gbLayers(p.base>=20000?2600:p.base>=10000?2000:p.base>=5000?1000:p.base>=1000?300:p.base>=500?100:1))}</div><div class="amt num">${fmt(p.base)}<span>+${fmt(p.num-p.base)}</span></div><div class="pr num">US$${p.p}</div></div>`}).join('');
+ const p=PRODUCTS[S.sel];document.getElementById('sumProd').textContent=fmt(p.num);
+ document.getElementById('sumTot').textContent='US$'+p.p;document.getElementById('buyTxt').textContent=t('purchase')+' US$'+p.p;
+}
+function renderTk(){document.getElementById('tkNum').textContent=S.tk;document.getElementById('tkTop').textContent=S.tk;
+ document.getElementById('totalNum').textContent=fmt(S.total);
+ document.getElementById('btn1').disabled=S.busy;const c=t('capTxt',{c:TK_CAP});document.getElementById('tkCap').textContent=c;document.getElementById('tkCap2').textContent=c;}
+function renderStatic(){
+ document.body.dataset.lang=L;document.documentElement.lang=L==='zh'?'zh-CN':'en';
+ document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+ document.getElementById('annotBtn').textContent=t(document.body.classList.contains('noannot')?'annotOff':'annot');
+ document.getElementById('langBtn').textContent=L==='zh'?'简体中文':'English';
+ document.getElementById('dTitle').innerHTML=t('dTitleH');
+}
+function renderAll(){renderStatic();renderTiers();renderBoard();renderRecs();renderRules();renderProds();renderTk();renderSpec()}
+
+/* ================= countdown ================= */
+function tick(){const ms=Math.max(0,END_UTC-Date.now());const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4),s=Math.floor(ms%6e4/1e3);
+ document.getElementById('cd').textContent=`${d}d ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`}
+setInterval(tick,1000);tick();
+
+/* ================= actions ================= */
+function toast(html){const e=document.getElementById('toast');e.innerHTML=html;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)}
+function buy(price){const p=PRODUCTS.find(x=>x.p===price&&!x.daily)||PRODUCTS[S.sel];
+ if(p.limit&&(S.bought[p.k]||0)>=p.limit){return}
+ S.bought[p.k]=(S.bought[p.k]||0)+1;S.total+=p.base;toast(t('tBuy',{n:fmt(p.num),b:fmt(p.base)}));renderTiers();renderProds();renderTk()}
+function claim(i){if(S.claimed[i]||S.total<TIERS[i].th)return;S.claimed[i]=true;S.tk+=TIERS[i].tk;S.tkGot+=TIERS[i].tk;
+ const g=TIERS[i].gb?t('tGb',{n:fmt(TIERS[i].gb)}):'';toast(TIERS[i].tk?t('tClaim',{i:i+1,g,t:TIERS[i].tk}):(L==='zh'?`已领取第 ${i+1} 档：金砖 ×${fmt(TIERS[i].gb)}（邮件发往游戏）`:`Claimed tier ${i+1}: ${fmt(TIERS[i].gb)} Gold Bricks (via in-game mail)`));renderTiers();renderTk();bump()}
+function claimAll(){let any=false;TIERS.forEach((x,i)=>{if(!S.claimed[i]&&S.total>=x.th){S.claimed[i]=true;S.tk+=x.tk;S.tkGot+=x.tk;any=true}});
+ toast(any?(L==='zh'?'已领取全部可领档位，幸运券 <b>'+S.tk+'</b> 张':'All reached tiers claimed — tickets: <b>'+S.tk+'</b>'):t('tNothing'));renderTiers();renderTk();bump()}
+function bump(){const e=document.querySelector('.tkchip');e.animate([{transform:'scale(1)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:400})}
+function rnd(){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296}
+function roll(){const pool=remain();const tot=pool.reduce((a,p)=>a+p.w,0);let r=rnd()*tot;for(const p of pool){if((r-=p.w)<0)return p}return pool[pool.length-1]}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function draw(){
+ if(S.busy)return;if(!remain().length){toast(t('tEmpty'));return}
+ if(S.tk<1){toast(t('tNeed'));document.getElementById('secTopup').scrollIntoView({behavior:'smooth',block:'start'});return}
+ S.tk-=1;S.busy=true;renderTk();
+ const skip=document.getElementById('skipAnim').checked;const p=roll();
+ if(!skip){ // 跑马灯：在剩余格之间跳，减速停在抽中格
+  const ids=remain().map(x=>x.id);const steps=ids.length*2+ids.indexOf(p.id);
+  for(let i=0;i<=steps;i++){document.querySelectorAll('.cell.hot').forEach(e=>e.classList.remove('hot'));
+   const el=document.querySelector(`.cell[data-c="${ids[i%ids.length]}"]`);el&&el.classList.add('hot');await sleep(45+Math.pow(i/steps,3)*300)}
+  await sleep(220);
+ }
+ S.got[p.id]=true;S.draws++;S.recs.unshift({id:p.id,no:S.draws,time:new Date().toTimeString().slice(0,8)});
+ S.busy=false;renderBoard();renderTk();renderRecs();
+ const el=document.querySelector(`.cell[data-c="${p.id}"]`);el&&el.classList.add('pick');
+ setTimeout(()=>showResult(p),skip?30:300);
+}
+function showResult(p){
+ const left=remain().length;
+ openModal(`<div class="m-dark" style="position:relative;border-radius:16px"><div class="burst"></div><div class="m-h" style="position:relative"><div class="k">${t('resK')}</div><h3>${t('resH')}</h3></div>
+ <div class="m-b" style="position:relative"><div class="res single"><div class="rc${p.v>=200?' big':''}">${icon(p.type,p.n)}<div class="n num">${pname(p)}</div></div></div>
+ ${p.sup?`<div class="marquee spec" style="margin-top:18px"><span class="stag">${t('marqTag')}</span>${t('marq')}</div>`:''}<div class="m-note">${t('resNote')}<br>${L==='zh'?'奖池剩余':'Slots left'} <b>${left}/${POOL.length}</b> · ${L==='zh'?'剩余幸运券':'Tickets left'} <b>${S.tk}</b>${left===0?`<br><b>${t('doneS')}</b>`:''}</div><button class="m-ok" onclick="closeModal()">${t('ok')}</button></div></div>`);
+}
+function showProb(){
+ const tot=remW();
+ openModal(`<div class="m-light" style="border-radius:16px"><div class="m-h"><h3>${t('probT')}</h3><p class="note" style="margin-top:4px">${t('probCur')}（${L==='zh'?'已抽':'drawn'} ${POOL.length-remain().length}/${POOL.length}）</p></div><div class="m-b"><table class="tbl"><tr><th>${t('probItem')}</th><th>${t('probP')}</th></tr>${BOARD_ORDER.map(id=>POOL.find(x=>x.id===id)).map(p=>`<tr${p.sup?' class="em"':''}${S.got[p.id]?' style="color:#aaa"':''}><td>${pname(p)}${p.sup?' · '+t('supTag'):''}${S.got[p.id]?' ('+t('got')+')':''}</td><td>${S.got[p.id]?'—':(p.w/tot*100).toFixed(2)+'%'}</td></tr>`).join('')}</table>
+ <p class="note" style="margin-top:10px">· ${t('probN1')}<br>· ${t('probN2',{c:TK_CAP})}</p><button class="m-ok" onclick="closeModal()">${t('ok')}</button></div></div>`);
+}
+function openModal(h){document.getElementById('modal').innerHTML=h;document.getElementById('mask').classList.add('open')}
+function closeModal(){document.getElementById('mask').classList.remove('open')}
+function openSpec(on){const p=document.getElementById('specp');const o=on===undefined?!p.classList.contains('open'):on;p.classList.toggle('open',o);document.body.classList.toggle('specoff',!o);setTimeout(layoutTrack,50)}
+
+/* ================= spec panel content ================= */
+function renderSpec(){
+ const BF_TOT=BF_CUM;
+ const tierRows=TIERS.map((x,i)=>{const ct=TIERS.slice(0,i+1).reduce((a,b)=>a+b.tk,0),cg=TIERS.slice(0,i+1).reduce((a,b)=>a+b.gb,0),ex=TK_EXP[ct],tot=cg+ex;
+  return `<tr${i===TIERS.length-1?' class="em"':''}><td>${i+1} · ${x.code.replace('oap_topup_','')}</td><td>${fmt(x.th)}</td><td>${x.gb?fmt(x.gb):'—'}</td><td>${x.tk||'—'}</td><td>${ct}</td><td>${fmt(Math.round(ex))}</td><td>${fmt(Math.round(tot))}</td><td>${(tot/x.th*100).toFixed(1)}%</td><td>${((tot+BF_TOT[i])/x.th*100).toFixed(1)}%</td></tr>`}).join('');
+ const WT=POOL.reduce((a,p)=>a+p.w,0),VT=POOL.reduce((a,p)=>a+p.v,0);
+ const poolRows=BOARD_ORDER.map(id=>POOL.find(x=>x.id===id)).map(p=>`<tr${p.sup?' class="em"':''}><td>${pname(p)}${p.sup?' ★':''}</td><td>${fmt(p.w)}</td><td>${(p.w/WT*100).toFixed(1)}%</td><td>${p.avg.toFixed(2)}</td><td>${fmt(p.v)}</td></tr>`).join('');
+ const zh=`
+<p class="lead">在现有「网页累充」里，档位除金砖外再发「圣诞幸运券」（每人全活动最多 10 张）；玩家用券在同一页面的 10 格奖池里抽奖，抽中的格子置灰不放回，10 格抽完即结束；每个奖励回调游戏服发邮件。</p>
+<div class="chipline"><span>蓝色虚线框 = 新增需求</span><span>其余 = 现有充值中心复刻</span><span>数值 v0.4（12-08）</span></div>
+
+<h3><span class="no">01</span>玩家流程</h3>
+<ol><li>在充值中心买金砖 → 累计充值增加（规则同现有累充：按基础金砖计）。</li>
+<li>达到档位点「领取」→ 金砖照旧回调游戏发邮件；<b>同时幸运券记入玩家券账户</b>，页面显示持券数和上限。</li>
+<li>在「圣诞幸运抽奖」点「抽奖」（消耗 1 张券）→ 服务端在<b>剩余格</b>中按权重随机 1 格 → 弹出结果，该格置灰标「已获得」。</li>
+<li>每个奖励按该格 reward_code 回调游戏服 → 游戏发邮件，玩家在游戏「系统」邮件页签领取。</li>
+<li>10 格全部抽完 → 显示「奖池已抽完」，抽奖结束；不重置。</li></ol>
+
+<h3><span class="no">02</span>平台需新增的能力</h3>
+<div class="cap">
+ <span class="id">P1</span><div class="d"><b>幸运券账户（每人上限 10）</b><span>累充档位可配「附带券数」，领档时入账；按玩家（角色 + 服）记余额与累计获得数；全活动累计获得上限 = 奖池格数（10）；抽奖扣减。页面展示余额与上限。</span></div>
+ <span class="id">P2</span><div class="d"><b>抽奖接口（只有单抽）</b><span>一次请求抽 1 格；<b>随机必须在服务端</b>，前端只展示结果；请求带 requestId，重试 / 刷新不重复扣券；同一玩家串行。</span></div>
+ <span class="id">P3</span><div class="d"><b>不放回奖池（每人一盘）</b><span>每位玩家一份 10 格奖池状态，抽中的格子记为已获得、不再参与随机；下一抽只在剩余格里按权重抽；10 格抽完即结束，<b>不提供重置</b>。规则口径可参照游戏内已有的同类玩法「6901 至尊抽奖」（一格一奖、不放回、抽空即结束、无重置）。</span></div>
+ <span class="id">P4</span><div class="d"><b>奖池配置 + 实时概率公示</b><span>10 格：奖励图、名称、reward_code、权重。<b>抽奖第一界面（10 格、抽奖按钮、券数）不显示任何概率数字</b>；概率收在二级入口：抽奖区右上「ⓘ 概率公示」文字按钮，点开弹窗按<b>当前剩余格</b>实时换算概率（剩余格权重 ÷ 剩余权重合计），已获得格显示「—」，18 语。合规上须随时可查，只是不放第一界面。</span></div>
+ <span class="id">P5</span><div class="d"><b>抽奖记录</b><span>玩家可查看自己的抽奖记录（时间 + 奖励）；后台可按玩家查询奖池状态与记录，用于客服与对账。</span></div>
+ <span class="id">P6</span><div class="d"><b>发奖回调</b><span>每次中奖按该格 reward_code 回调游戏服，沿用现有 <code>/oap/topup/deliver</code> 的形式；<b>每一抽一个唯一 stageId</b>（游戏侧按 stageId 幂等）。</span></div>
+ <span class="id">P7</span><div class="d"><b>后台配置项</b><span>活动起止 / 抽奖截止、各档券数、奖池 10 格（奖励、权重）、多语言文案、启用开关；配置在活动启用后应锁定或留改动记录。</span></div>
+ <span class="id">P8</span><div class="d"><b>退款处理</b><span>退款导致档位失效时：未使用的券由平台扣回；已用掉的券对应的抽奖奖励无法追回（见开放问题）。档位金砖照现有 Guard 由游戏侧追回。</span></div>
+</div>
+
+<h3><span class="no">03</span>游戏侧负责</h3>
+<ul><li>为 15 档和 10 个奖池格各配 reward_code → Reward 组（沿用 <code>Pack__OapTopUp</code>）。</li>
+<li>接收回调：按 stageId 幂等发邮件（沿用累充邮件链路），未配置的 reward_code 拒收。</li>
+<li>档位奖励的退款追回（现有 Guard=2 链路）；每日对账脚本。</li>
+<li>奖励数值、券数、权重由游戏侧给出（见下表），平台按表配置；beta 联调。</li></ul>
+
+<h3><span class="no">04</span>数值表（方案 v0.4）</h3>
+<p class="note">口径：最高返利 15%——每个门槛的累计返利率（累计金砖 + 券期望）都不超过 15%，满档 = 15%。共 15 档：<b>前 10 档纯券</b>（500 ~ 30,000 各 1 张，$300 即可抽满 10 格），<b>后 5 档纯金砖</b>（40,000 ~ 100,000，按边际返利递增）；保留黑五门槛 11 个（去掉 100），新增 2,000 / 8,000 / 30,000 / 50,000。奖池不放外显；与圣诞累充 43~54 并行。</p>
+<div class="tw-x"><table class="tbl tight"><tr><th>档 · oap_topup_</th><th>门槛</th><th>金砖</th><th>券</th><th>累计券</th><th>券期望</th><th>合计</th><th>合计率</th><th>并行</th></tr>${tierRows}</table></div>
+<p class="note">券期望 = 持有这些券全部抽完的期望价值（不放回精确计算）。满档：档位金砖 12,750 + 全池 ${fmt(VT)} = 15,000 金砖等价 = <b>15.0%</b>；与 43~54 并行满档 <b>32.4%</b>（「并行」列 = 本期 + 43~54 在同一门槛的累计返利）。</p>
+<div class="tw-x"><table class="tbl" style="margin-top:10px"><tr><th>奖池格</th><th>权重</th><th>首抽概率</th><th>平均第几抽出</th><th>金砖等价</th></tr>${poolRows}</table></div>
+<p class="note">不放回 + 券数 = 格数：抽满 10 次<b>必得全部 10 格</b>（全池 ${fmt(VT)} 金砖等价），权重只决定出奖先后。大奖金砖 ×1,500 权重 20，约 81% 在第 10 抽出，相当于「抽满奖励」；规则里写明「抽满 10 次可获得全部奖励」。</p>
+
+<h3><span class="no">05</span>开放问题（需平台回答）</h3>
+<ol class="oq"><li><b>可行性与排期</b>：平台是否已有抽奖 / 虚拟券能力可复用？开发人天与可上线时间？（游戏侧目前无此信息）</li>
+<li><b>两期累充并行</b>：同一时间能否同时启用两期累充（与现有圣诞累充并行）？</li>
+<li><b>券存在哪</b>：本 demo 按「平台券账户」设计；若平台更倾向券作为游戏道具、由游戏侧扣减，需要另定接口。</li>
+<li><b>每人奖池状态</b>：平台能否按玩家保存 10 格的已获得状态，并在活动期内保证不丢、不重复？</li>
+<li><b>退款</b>：已抽掉的券如何处理（记欠券 / 不处理）？券被扣回后，已置灰的格子是否恢复？平台侧能否在退款回调里带上券与抽奖明细？</li>
+<li><b>剩余券</b>：抽奖截止后未用的券是作废、自动兑换金砖，还是转入游戏？</li>
+<li><b>大奖全服公告</b>：平台可选能力（抽中大奖时全服广播 / 页面公告）；游戏内兜底路线本期不播（游戏内不放回模式没有跑马灯）。</li>
+<li><b>合规</b>：付费随机的概率公示要求（各地区，含「随剩余格变化」的写法）、抽奖页是否需要额外条款——由法务确认。</li></ol>
+
+<h3><span class="no">06</span>关于本 demo</h3>
+<ul class="note"><li>外观按 10-26 黑五 beta 全流程录屏复刻（头部、玩家卡、累充档位蛇形轨道、商品卡）；档位图换成圣诞配色 CSS/SVG 绘制，非正式美术。</li>
+<li>所有随机在浏览器里按权重模拟，仅用于演示；正式版必须服务端随机。</li>
+<li>活动时间等标「拟」的内容不是对外承诺。</li></ul>`;
+ const en=`
+<p class="lead">On top of the existing web top-up event, tiers also grant "Christmas Lucky Tickets" (max 10 per player). Players spend them on a 10-slot prize board on the same page; a drawn slot greys out and is not replaced, and the draw ends when all 10 are taken. Each prize is delivered to the game server via callback.</p>
+<div class="chipline"><span>Blue dashed box = new requirement</span><span>Everything else = replica of current store</span><span>Numbers v0.4 (Dec 8)</span></div>
+<h3><span class="no">01</span>Player flow</h3>
+<ol><li>Buy Gold Bricks → total recharge grows (same rule as current top-up: base bricks).</li>
+<li>Claim a reached tier → bricks via callback as today; <b>tickets credited to the player's ticket account</b>, balance and cap shown on page.</li>
+<li>Press "Draw" (1 ticket) → server picks 1 of the <b>remaining</b> slots by weight → result popup; the slot greys out as "Obtained".</li>
+<li>Each prize triggers a callback with its reward_code → game sends mail.</li>
+<li>When all 10 slots are drawn → "Pool complete"; the draw ends, no reset.</li></ol>
+<h3><span class="no">02</span>New platform capabilities</h3>
+<div class="cap">
+ <span class="id">P1</span><div class="d"><b>Ticket account (cap 10)</b><span>Configurable "tickets per tier"; credited on claim; balance and lifetime total per player; lifetime cap = pool size (10); debited per draw.</span></div>
+ <span class="id">P2</span><div class="d"><b>Draw API (single draw only)</b><span>One slot per request; <b>RNG must be server-side</b>; requestId for idempotency; serial per player.</span></div>
+ <span class="id">P3</span><div class="d"><b>No-replacement pool (one board per player)</b><span>Per-player state of 10 slots; drawn slots are excluded from later draws; ends after 10; <b>no reset</b>. Same rules as our in-game "6901 Supreme Draw" (one prize per slot, no replacement, ends when empty, no reset).</span></div>
+ <span class="id">P4</span><div class="d"><b>Pool config + live odds</b><span>10 slots: image, name, reward_code, weight. <b>No odds on the main draw screen</b> (10 slots, Draw button, ticket count). Odds live behind a secondary entry: the small "ⓘ Odds" text button in the draw area opens a pop-up recomputed from <b>remaining</b> slots; obtained slots show "—". 18 languages. Must always be reachable for compliance, just not on the first screen.</span></div>
+ <span class="id">P5</span><div class="d"><b>Draw history</b><span>Player-facing history; admin lookup of board state and history per player.</span></div>
+ <span class="id">P6</span><div class="d"><b>Prize callback</b><span>Per prize, call the game server like the existing <code>/oap/topup/deliver</code>, <b>one unique stageId per draw</b>.</span></div>
+ <span class="id">P7</span><div class="d"><b>Admin config</b><span>Dates / draw cut-off, tickets per tier, 10-slot pool (rewards, weights), i18n copy, enable switch; lock or audit-log after enabling.</span></div>
+ <span class="id">P8</span><div class="d"><b>Refunds</b><span>Unused tickets clawed back by platform; prizes from spent tickets cannot be recovered (open question). Tier bricks recovered by game-side Guard as today.</span></div>
+</div>
+<h3><span class="no">03</span>Game side</h3>
+<ul><li>reward_code → Reward groups for 15 tiers and 10 slots (<code>Pack__OapTopUp</code>).</li><li>Idempotent mail delivery per stageId; reject unknown codes.</li><li>Refund claw-back for tier rewards (existing Guard=2); daily reconciliation.</li><li>Provide all numbers (tables below); joint test on beta.</li></ul>
+<h3><span class="no">04</span>Numbers (plan v0.4)</h3>
+<p class="note">Rule: max rebate 15% — cumulative rebate (bricks + ticket EV) never exceeds 15% at any threshold; 15% at full tier. 15 tiers: <b>first 10 tickets only</b> (500–30,000, one each; all 10 slots by $300), <b>last 5 bricks only</b> (40,000–100,000, rising marginal rate). No cosmetics; runs in parallel with Christmas top-up 43–54.</p>
+<div class="tw-x"><table class="tbl tight"><tr><th>Tier · oap_topup_</th><th>Thr.</th><th>Bricks</th><th>Tk</th><th>Cum.Tk</th><th>Tk EV</th><th>Total</th><th>Rate</th><th>Parallel</th></tr>${tierRows}</table></div>
+<p class="note">Full tier: 12,750 bricks + whole pool ${fmt(VT)} = 15,000 (<b>15.0%</b>); with 43–54 in parallel <b>32.4%</b>.</p>
+<div class="tw-x"><table class="tbl" style="margin-top:10px"><tr><th>Slot</th><th>Weight</th><th>1st-draw</th><th>Avg. draw #</th><th>Value</th></tr>${poolRows}</table></div>
+<p class="note">No replacement + tickets = slots: drawing all 10 <b>always wins all 10 prizes</b>; weights only set the order. Grand Prize (1,500 bricks, weight 20) comes out on draw 10 about 81% of the time.</p>
+<h3><span class="no">05</span>Open questions</h3>
+<ol class="oq"><li><b>Feasibility & schedule</b>: reusable lottery / virtual-currency features? Effort and earliest date?</li><li><b>Two top-up events at once</b>: supported?</li><li><b>Where tickets live</b>: this demo assumes a platform ticket account; alternative = in-game item debited by game.</li><li><b>Per-player board state</b>: can the platform persist it reliably for the whole event?</li><li><b>Refunds</b>: spent tickets? Do greyed slots come back if tickets are clawed back? Can refund callbacks carry ticket/draw details?</li><li><b>Leftover tickets</b>: void, auto-convert, or move to game?</li><li><b>Grand Prize announcement</b>: optional platform capability; the in-game fallback route will not broadcast it this time (the in-game no-replacement mode has no marquee).</li><li><b>Compliance</b>: odds-disclosure rules per region (incl. odds that change as slots are drawn) — legal to confirm.</li></ol>
+<h3><span class="no">06</span>About this demo</h3>
+<ul class="note"><li>Layout replicated from the Oct 26 Black Friday beta recording; tier art is CSS/SVG placeholder in Christmas colours.</li><li>RNG runs in the browser for demo only.</li><li>Items marked "planned / temporary / placeholder" are not commitments.</li></ul>`;
+ document.getElementById('specBody').innerHTML=L==='zh'?zh:en;
+}
+
+/* ================= events ================= */
+document.addEventListener('click',e=>{
+ const tile=e.target.closest('.tile');if(tile){claim(+tile.dataset.i);return}
+ const pr=e.target.closest('.prod');if(pr&&!pr.classList.contains('dis')){S.sel=+pr.dataset.p;renderProds();return}
+ const db=e.target.closest('[data-buy]');if(db){buy(+db.dataset.buy);return}
+ const da=e.target.closest('[data-act]');if(da){const a=da.dataset.act;if(a==='claimall')claimAll();if(a==='reset'){S=fresh();renderAll()}if(a==='spec')openSpec();return}
+ if(e.target.id==='mask')closeModal();
+});
+document.getElementById('btn1').onclick=()=>draw();
+document.getElementById('probBtn').onclick=showProb;
+document.getElementById('buyBtn').onclick=()=>{const p=PRODUCTS[S.sel];if(p.limit&&(S.bought[p.k]||0)>=p.limit)return;S.bought[p.k]=(S.bought[p.k]||0)+1;S.total+=p.base;toast(t('tBuy',{n:fmt(p.num),b:fmt(p.base)}));renderTiers();renderProds();renderTk()};
+document.getElementById('specX').onclick=()=>openSpec(false);
+document.getElementById('langBtn').onclick=()=>{L=L==='zh'?'en':'zh';renderAll()};
+document.getElementById('annotBtn').onclick=()=>{document.body.classList.toggle('noannot');renderStatic()};
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(renderTiers,120)});
+if(innerWidth>=1280)openSpec(true);else document.body.classList.add('specoff');
+renderAll();
+window.demo={buy,claimAll,draw,openSpec,showProb,state:()=>S,setLang:l=>{L=l;renderAll()},skip:v=>document.getElementById('skipAnim').checked=v};
+</script>
+</body>
+</html>

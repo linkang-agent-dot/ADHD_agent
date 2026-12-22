@@ -1,0 +1,1 @@
+SELECT server_id, cast(min(created_at) as varchar) t0 FROM v1090.ods_user_register WHERE partition_date BETWEEN '2026-07-27' AND '2026-12-01' AND try_cast(server_id as integer) BETWEEN 2600 AND 3210 AND mod(try_cast(server_id as integer),10)=0 GROUP BY 1 ORDER BY 1

@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯 2026-08-19：在PowerShell双引号参数中搜索含HTML双引号与正则分组，传给rg后模式被截断并报unclosed group
+
+- 再犯 2026-10-29：rg -e Hide( 报 unclosed group，目标文件未被检索

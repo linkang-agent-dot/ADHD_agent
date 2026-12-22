@@ -7,3 +7,7 @@
 - 状态：已修正
 
 - 再犯 2026-08-27：把 --port 放在 ping 子命令后，CLI 报 unrecognized arguments
+
+- 再犯 2026-08-27：调用 client.py ping --port 21891 报 unrecognized arguments
+
+- 再犯 2026-08-31：调用 client.py ping --port 21891 时 argparse 返回 unrecognized arguments。

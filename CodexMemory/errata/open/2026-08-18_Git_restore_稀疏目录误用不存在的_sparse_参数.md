@@ -13,3 +13,11 @@
 - 再犯 2026-08-26：git worktree add --no-checkout 后执行 sparse-checkout init/set，status 将未检出的全仓文件标记为 D
 
 - 再犯 2026-08-26：主仓已在 dev_festival 且本次文件范围明确，仍创建完整及稀疏 worktree，额外引发磁盘占满和清理成本
+
+- 再犯 2026-08-31：exec_command在git worktree add执行前即因workdir不存在报目录名称无效
+
+- 再犯 2026-09-01：exec_command 在启动 shell 前校验 workdir，目录尚未由同一命令创建导致 os error 267
+
+- 再犯 2026-09-01：在非cone worktree执行git sparse-checkout add --no-cone，当前Git版本报unknown option
+
+- 再犯 2026-10-29：在独立稀疏 worktree 对 x3-docs gitlink 执行 sparse-checkout add 报不是目录，submodule update 因稀疏跳过。

@@ -5,3 +5,5 @@
 - 根因：The command was composed for PowerShell while explicitly selecting cmd.exe.
 - 处理：All subsequent multi-command checks use separate exec_command calls or pwsh.
 - 状态：已修正
+
+- 再犯 2026-11-26：原生prefab已推且ls-remote一致，紧接MR GET仍旧SHA导致假失败

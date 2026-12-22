@@ -22,3 +22,7 @@
 - 再犯 2026-08-20：创建 gdconfig MR 前检查发现 GITLAB_TAP4FUN_TOKEN 未注入，API 请求无法按标准变量发起
 
 - 再犯 2026-08-26：当前进程 GITLAB_TAP4FUN_TOKEN 为空，首次 API 预检误报 token missing。
+
+- 再犯 2026-08-27：MR前首次只检查env:GITLAB_TAP4FUN_TOKEN，返回空
+
+- 再犯 2026-10-30：读取MR成功，但personal_access_tokens/self返回404

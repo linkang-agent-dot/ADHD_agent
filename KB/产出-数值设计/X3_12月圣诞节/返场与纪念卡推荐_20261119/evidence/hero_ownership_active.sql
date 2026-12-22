@@ -1,0 +1,3 @@
+WITH active AS (SELECT DISTINCT user_id FROM iceberg.v1090.ods_user_login WHERE partition_date BETWEEN '2026-11-12' AND '2026-11-18' AND try_cast(server_id AS bigint) BETWEEN 1000 AND 9997),
+ hero AS (SELECT DISTINCT user_id,hero_id FROM iceberg.v1090.ods_user_hero WHERE partition_date BETWEEN '2024-01-01' AND '2026-11-18' AND hero_id IN ('1030','1017','1034','1043','1022','1051','1052'))
+ SELECT hero_id,count(distinct h.user_id) owners,(SELECT count(*) FROM active) active_players FROM hero h JOIN active a ON h.user_id=a.user_id GROUP BY 1 ORDER BY 1

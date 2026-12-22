@@ -1,0 +1,1 @@
+SELECT min(created_at) first_register,max(created_at) last_register,count(*) rows FROM iceberg.v1090.ods_user_register WHERE partition_date BETWEEN '2026-01-01' AND '2026-11-23' AND user_id='2803199'

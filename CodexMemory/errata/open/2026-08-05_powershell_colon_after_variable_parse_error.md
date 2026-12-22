@@ -14,3 +14,13 @@
 - 再犯 2026-08-21：从既有HTML按关键词循环抽取摘要时，while条件中的IndexOf赋值与比较括号不匹配，ParserError提示缺少右花括号。
 
 - 再犯 2026-08-24：最终验收只读脚本报 Missing 'in' after variable in foreach loop
+
+- 再犯 2026-08-31：双引号中写变量紧接冒号导致Variable reference is not valid
+
+- 再犯 2026-08-31：用双引号包裹含转义双引号和--type等文本的rg模式时，PowerShell把--type解析为表达式并报ParserError
+
+- 再犯 2026-09-01：GitLab MR创建命令在description中使用Markdown反引号后触发ParserError，请求未发出
+
+- 再犯 2026-12-01：桥帮助脚本改写命令在传 C# 引号时报 PowerShell ParserError
+
+- 再犯 2026-12-08：rg 多文件简写出现 PowerShell ParserError

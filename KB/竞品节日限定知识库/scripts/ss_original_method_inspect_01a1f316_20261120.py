@@ -1,0 +1,5 @@
+"""Bounded read-only native method inspector using the verified SS relocation resolver."""
+import argparse
+from pathlib import Path
+ap=argparse.ArgumentParser();ap.add_argument('--type',required=True);ap.add_argument('--contains',required=True);ap.add_argument('--out',required=True);ap.add_argument('--source-contains',default='');a=ap.parse_args();assert '/' not in a.out and '\\' not in a.out
+p=Path(__file__).with_name('ss_original_component_disasm_01a1f316_20261120.py');code=p.read_text(encoding='utf-8-sig');start=code.index('\nselected=[')+1;end=code.index('\ndis=',start);code=code[:start]+"selected=[r for r in methods if r['type']=="+repr(a.type)+" and "+repr(a.contains)+" in r['signature'] and "+repr(a.source_contains)+" in r['source']]"+code[end:];code=code.replace("E/'原组件_Night_sorting_ARM64.txt'","E/"+repr(a.out+'.txt')).replace("E/'原组件调用摘要.json'","E/"+repr(a.out+'_calls.json'));code=code.replace("'calls':calls","'calls':[{'method':r['method'],'calls':[c for c in r['calls'] if not c.startswith('0x') and 'WrappersManager' not in c and 'ILFixDynamic' not in c]} for r in calls]");exec(compile(code,str(p),'exec'),{'__file__':str(p),'__name__':'__main__'})

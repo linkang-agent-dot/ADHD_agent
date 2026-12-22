@@ -15,3 +15,13 @@
 - 再犯 2026-08-26：editor_reload.py start 调 resolve_editor_port 时，HTTP 200 空响应被 json.loads 解析为 JSONDecodeError，命令 exit 1
 
 - 再犯 2026-08-26：重编译结束前发出的ping在桥恢复窗口拿到空HTTP响应，client.py解析JSON失败
+
+- 再犯 2026-08-31：触发 recompile 时 client.py 在 discover_editors 的 /ping 读取到空响应，json.loads 抛 JSONDecodeError。
+
+- 再犯 2026-11-20：SS前20逐款JSON有原图视频和引用闭包证据，但缺has_dynamic与直接原prefab路径SHA字段
+
+- 再犯 2026-11-20：域重载期间/invoke返回空体，轮询json.loads抛JSONDecodeError中断
+
+- 再犯 2026-11-26：R16精确还原时官方recompile入口超时exit1，Bee实际持续构建，随后桥JSON/HTTP暂不可用
+
+- 再犯 2026-12-01：R3 首编 CS0117，补挂两份精确提交依赖后异步刷新请求超时，但 Unity 日志证明请求已执行。

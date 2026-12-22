@@ -1,0 +1,26 @@
+
+tableData = {
+	'CfgCount': 20,
+	'Configs': {
+		1:{'id': 1, 'Color': '#007FFF'},
+		2:{'id': 2, 'Color': '#00FFFF'},
+		3:{'id': 3, 'Color': '#23238E'},
+		4:{'id': 4, 'Color': '#236B8E'},
+		5:{'id': 5, 'Color': '#238E23'},
+		6:{'id': 6, 'Color': '#238E68'},
+		7:{'id': 7, 'Color': '#5F9F9F'},
+		8:{'id': 8, 'Color': '#7093DB'},
+		9:{'id': 9, 'Color': '#7FFF00'},
+		10:{'id': 10, 'Color': '#871F78'},
+		11:{'id': 11, 'Color': '#99CC32'},
+		12:{'id': 12, 'Color': '#A67D3D'},
+		13:{'id': 13, 'Color': '#A8A8A8'},
+		14:{'id': 14, 'Color': '#CFB53B'},
+		15:{'id': 15, 'Color': '#DB70DB'},
+		16:{'id': 16, 'Color': '#E47833'},
+		17:{'id': 17, 'Color': '#FF0000'},
+		18:{'id': 18, 'Color': '#FF2400'},
+		19:{'id': 19, 'Color': '#FF6EC7'},
+		20:{'id': 20, 'Color': '#FFCC99'},
+	},
+}

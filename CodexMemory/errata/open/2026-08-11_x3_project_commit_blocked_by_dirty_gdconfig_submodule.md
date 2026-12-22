@@ -14,3 +14,9 @@
 - 再犯 2026-08-19：git commit 使用 fix: 前缀被项目提交钩子拒绝，未生成提交
 
 - 再犯 2026-08-27：git commit 提示 changes not staged，未生成提交。
+
+- 再犯 2026-08-28：先在代码仓检查代码 commit 后，复用同一命令检查配置 commit，git 报 Not a valid commit
+
+- 再犯 2026-10-29：在 x3-project 根执行 python scripts/pre_push_check.py，因文件实际在 gdconfig/scripts 而报找不到
+
+- 再犯 2026-12-03：直接传主仓根，预检 git show 查了根目录 tsv 路径并失败

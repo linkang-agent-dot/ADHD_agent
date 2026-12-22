@@ -1,0 +1,46 @@
+[
+  {
+    "key": "X3NEW-3455",
+    "url": "https://jira.tap4fun.com/browse/X3NEW-3455",
+    "summary": "【线上问题】玩家在制作克隆药水时选择用史诗品质材料替代普通材料后,后续持续无法制作,系统提示缺少橙色药水(Orange Tonic)。",
+    "description": "[复现优先级 P2] 暂无稳定复现步骤，别死磕，先记录观察，再出现/能复现再升级\n[评级依据] 单玩家个案 + 卡死/无法登录 → 等级A/优先级高\n前置信息: 玩家1739578 · 服1930 · android · session 6aa532eb177ef7\n【客服原单】AI-39471 (https://jira.tap4fun.com/browse/AI-39471 含玩家原话全文/截图/设备信息)\n【玩家原话】cant make any Clone tonic....despite making an orange tonic and having 35 in store... / it says I am missing an orange tonic despite 35 in stock and making one more. it is stuck. I have rhe orange tonics locked and then unlocked. i tried to reload the data in the game. / I made one, it asked me if I wanted to use an epic instead of an ordinary. I said yes and now I cannot make more.\n【客户端环境】客户端环境(BI 最近一次登录):ANDROID 0.10.4459 · samsung SM-G990B2 · OS 16\n\n【排查结论】玩家详细描述:在制作克隆药水时弹出\"是否用史诗材料替代普通材料\"提示,选择\"是\"后,后续再也无法制作,界面持续提示缺少橙色药水(Orange Tonic),但库存明确显示35个,且新制作了一个仍无效。玩家已尝试锁定/解锁橙色药水及重载游戏数据均未解决,对话记录经AI复述确认无误,时间锚点明确(2026-09-12 10:24-11:10 UTC)。GitLab关键词检索(n=0)未见已知同类记录,符合客户端制作逻辑判断异常的bug特征,应转研发排查。\n\n【策划层】➖不涉及(该 intent 路由未采集策划层,证据包标注\"本 intent 不涉策划层\")\n【研发层】已查无命中(GitLab 关键词检索\"Clone tonic crafting\",n=0,未搜到相关代码/文档记录,search_gitlab 查询成功但无匹配)\n【数据层】➖不涉及(该 intent 路由未采集数据层,证据包标注\"本 intent 不涉数据层\",collected=false)\n\n【建议去向】转研发排查\n(auto-L2 自动建单 · 已过自评reviewer:YELLOW)",
+    "status": "待PD审核",
+    "status_category": "indeterminate",
+    "resolution": "非缺陷",
+    "assignee": "邹翰翎",
+    "assignee_name": "zouhanling",
+    "created": "2026-09-12T19:22:20.000+0800",
+    "updated": "2026-09-24T15:20:19.000+0800",
+    "fix_versions": [
+      "线上版本"
+    ],
+    "issue_type": "缺陷/故障",
+    "ai_keys": [
+      "AI-39471"
+    ],
+    "aics_ticket_ids": [],
+    "session_prefixes": [
+      "6aa532eb177ef7"
+    ],
+    "user_ids": [
+      "1739578"
+    ],
+    "server_ids": [
+      "1930"
+    ],
+    "function": "玩家在制作克隆药水时选择用史诗品质材料替代普通材料后,后续持续无法制作,系统提示缺少橙色药水(Orange Tonic)。",
+    "latest_comments": [
+      {
+        "created": "2026-09-24T15:20:06.000+0800",
+        "author": "林章廷",
+        "body": "经排查，判定为 WAD (Working as Designed)。\n\n*判定依据：*\n* 配置口径：Blueprints__Blueprints.tsv 10055 分身药剂 Component1=10050(橙色药剂)、Component1Quality=1(需绿色及以上)、Num=1；同表共 9 个配方配置了品质要求。\n* 代码链路：客户端 StorageData.GetItemNum 只统计 lowQuality~橙色的未锁定库存；服务端 AddOrder 扣料带 lowItemQuality=Green。白色品质不计入。\n* 运行时证据(prod 1930 Loki + BI user_asset，UTC 2026-09-12)：10:21:49 产出绿、紫各 1(绿+库存=2) → 10:23:03/10:23:12 两次制作各扣 1(绿+库存 1→0，第二次为高稀有度替代弹窗) → 11:01 全品质库存 35 均为白色 → 11:18:37 产出 1 个绿色 → 11:18:46 制作成功。10:23~11:18 无 10055 下单请求到达服务端。\n\n*玩家为什么误认为 BUG：*\n材料格只显示需求数(红色)+品质框，无\"已有/需要\"与品质名；缺料/替代提示未说明\"需绿色及以上\"。\n\n*建议(本单不做，另开单)：*\n制作界面对有品质要求的材料显示已有/需要及品质名，缺料提示点明品质要求。"
+      }
+    ],
+    "repair_claims_in_comments": [],
+    "git_links": [],
+    "issue_links": [],
+    "stage": "pending_verification_or_review",
+    "online_recovery": "not_inferred_from_jira_state",
+    "has_aics_reference": true
+  }
+]

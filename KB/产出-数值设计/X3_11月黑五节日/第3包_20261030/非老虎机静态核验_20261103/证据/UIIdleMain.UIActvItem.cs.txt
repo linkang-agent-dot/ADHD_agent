@@ -1,0 +1,54 @@
+using GameCommon.Cfg;
+using Logic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+ 
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public partial class UIIdleMain
+    {
+        private partial class UIActvItem : UIWidget
+        {
+        
+            protected override void OnLoad()
+            {
+                OnAutoLoad();
+            }
+
+            public void BindData(UIIdleMain uiIdleMain, long activityId)
+            {
+                if (activityId == 0)
+                {
+                    mTFWTextTxt.text = "TXT_FunctionUnlock_ShowName_1049";
+                    UIHelper.SetImageWithDisplayKey(mTFWImageImg, CConstCfg.Instance.IdleFishBtnIcon);
+                }
+                else
+                {
+                    CActvOnlineCfg cfg = G.Player.GetMeta<ActivityMeta>().GetActivityCfg(activityId);
+                    mTFWTextTxt.text = cfg?.ActvName;
+                    UIHelper.SetImageWithDisplayKey(mTFWImageImg, cfg?.ActvIcon);
+                }
+                
+                mActivityId = activityId;
+                mUIIdleMain = uiIdleMain;
+            }
+
+            private void OnBtnItemTrigger(GameObject go, PointerEventData data)
+            {
+                if (mUIIdleMain.Data.MainActivityData?.ActivityID == mActivityId)
+                {
+                    return;
+                }
+
+                mUIIdleMain.OnChangeActv(mActivityId);
+            }
+
+
+            private UIIdleMain mUIIdleMain;
+
+            private long mActivityId;
+
+        }
+    }
+}

@@ -61,8 +61,8 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 # 模块分类 = Pack.PackType（config 原生分类）+ PACK_OVERRIDE 精确拆模块
 # ⚠️ 配置读取走 git show origin/dev（主仓工作树可能在 dev_festival/脏，直接读会拿到陈旧白名单——2026-07-03 铁律），
 #    git 失败才回退工作树，再失败回退 FALLBACK_PACK_IDS 快照。
-GDCONFIG_TSV = r"C:\x3\gdconfig\tsv"
-GDCONFIG_GIT = r"C:\x3\gdconfig\.git"
+GDCONFIG_TSV = r"C:\x3-project\gdconfig\tsv"
+GDCONFIG_GIT = r"C:\x3-project\.git"
 # ⚠️ 马戏节累充是双份：100599 马戏累充(W1) + 100600 寻宝累充(W2)。
 #   两行的 RechargePointPackWhitelist 完全相同（61 包，2026-07-31 origin/dev 实测 identical），读一份即可。
 RECHARGE_ACTV_ID = "100599"   # 马戏节-马戏累充 ContentID（其 RechargePointPackWhitelist = 马戏礼包全集 61 包）
@@ -241,7 +241,7 @@ def _gd_tsv_rows(relname):
     git 读不到再回退工作树文件。relname 如 'Pack__Pack.tsv'。"""
     import csv, io, subprocess
     try:
-        out = subprocess.run(["git", "--git-dir", GDCONFIG_GIT, "show", f"origin/dev:tsv/{relname}"],
+        out = subprocess.run(["git", "--git-dir", GDCONFIG_GIT, "show", f"origin/master:gdconfig/tsv/{relname}"],
                              capture_output=True, timeout=60)
         if out.returncode == 0 and out.stdout:
             return list(csv.reader(io.StringIO(out.stdout.decode("utf-8", "replace")), delimiter="\t"))
@@ -2291,4 +2291,6 @@ renderCompare();
 
 
 if __name__ == "__main__":
+    from _festival_autostop import autostop_if_ended  # 节日下线满1天自动禁用本任务收工
+    autostop_if_ended(FESTIVAL_END_TS)
     main()

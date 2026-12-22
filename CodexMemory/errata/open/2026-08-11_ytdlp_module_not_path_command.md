@@ -8,3 +8,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-15：直接调用yt-dlp命令报未识别，但python -m yt_dlp --version正常。
+
+- 再犯 2026-08-31：通过powershell -Command执行含.Name和多变量的脚本时变量被外层解释，造成.Name命令错误；另一次搜索夹带未验证Path目录导致rg失败

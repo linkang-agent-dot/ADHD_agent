@@ -1,0 +1,162 @@
+diff --git a/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/AssetBundleCollect.cs b/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/AssetBundleCollect.cs
+index b9984452f3f..af292fed994 100644
+--- a/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/AssetBundleCollect.cs
++++ b/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/AssetBundleCollect.cs
+@@ -293,7 +293,8 @@ namespace TFWEditor.AssetBundleCollect
+                         continue;
+                     }
+ 
+-                    if (HeroVideoLayoutValidator.IsPerFileBundleFolder(normalizedFolder))
++                    // 目录 filter 会把同扩展名的邻片一起打包。命中精确清单时逐片取来源，未列出的仍按原目录标记。
++                    if (range.Any(context.IsDeferredPackageSlimAsset) || HeroVideoLayoutValidator.IsPerFileBundleFolder(normalizedFolder))
+                     {
+                         CollectVideosSeparately(range, source, AB_NAME_PREFIX, normalizedFolder, context);
+                         continue;
+@@ -446,15 +447,18 @@ namespace TFWEditor.AssetBundleCollect
+                 .OrderBy(f => f, StringComparer.Ordinal);
+             foreach (var normalizedPath in files)
+             {
++                var videoSource = context.IsDeferredPackageSlimAsset(normalizedPath)
++                    ? context.CollectAssetInfos[normalizedPath].Sources[0]
++                    : source;
+                 var filter = new BuildAssetFilter
+                 {
+                     path = normalizedPath,
+                     filter = Tools.GetFilter(new[] { normalizedPath }),
+                     subdirs = false,
+                     assetType = AssetType.StreamedAssets,
+-                    abname = GetSeparatelyBundleName(bundleNamePrefix, normalizedPath, source),
+-                    source = source,
+-                    groups = context.GetGroup(source)
++                    abname = GetSeparatelyBundleName(bundleNamePrefix, normalizedPath, videoSource),
++                    source = videoSource,
++                    groups = context.GetGroup(videoSource)
+                 };
+                 context.AddScatterFilter(filter);
+                 using var __ = ListPool<string>.Get(out var deps);
+diff --git a/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/Context.cs b/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/Context.cs
+index ecb0474ecee..e6f0226fa1f 100644
+--- a/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/Context.cs
++++ b/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/Context.cs
+@@ -35,7 +35,7 @@ namespace TFWEditor.AssetBundleCollect
+                 ? FteSpriteManifest.Load()
+                 : null;
+             CollectOnDemandLayoutPaths();
+-            NativeAppearances = NativeAppearanceLayout.Create();
++            NativeAppearances = NativeAppearanceLayout.Create(PackageSlimOnDemandPaths);
+             phase.Lap("ondemand-layout");
+             BuildCollectAssetInfos();
+             phase.Lap("build-infos");
+@@ -793,13 +793,6 @@ namespace TFWEditor.AssetBundleCollect
+         private void CollectPackageSlimOnDemandPaths(IEnumerable<string> nativePaths, IEnumerable<string> nativeMixedPaths,
+             IEnumerable<string> heroSkinPaths)
+         {
+-            const string layout = "Assets/GameMainLogicEditor/Build/AssetBundleCollect/PackageSlimOnDemand.txt";
+-            var lines = File.ReadAllLines(layout);
+-            if (lines.Length == 0)
+-            {
+-                return;
+-            }
+-
+             var otherPaths = new HashSet<string>(nativePaths, StringComparer.OrdinalIgnoreCase);
+             otherPaths.UnionWith(nativeMixedPaths);
+             otherPaths.UnionWith(heroSkinPaths);
+@@ -807,6 +800,19 @@ namespace TFWEditor.AssetBundleCollect
+             otherPaths.UnionWith(SirenPortraitNames.Select(name => SirenPortraitRoot + name));
+ 
+             mPackageSlimOnDemandPaths = new HashSet<string>(StringComparer.Ordinal);
++            ReadPackageSlimPaths("Assets/GameMainLogicEditor/Build/AssetBundleCollect/PackageSlimOnDemand.txt", otherPaths);
++            if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android)
++            {
++                ReadPackageSlimPaths("Tools/SlimPackage/android_ondemand.txt", otherPaths, exactOnly: true);
++                // 联盟战旧片原由 VideoRes 子目录补收，没有 DK，须先登记才走逐文件分包和静态引用检查。
++                MainAssetPaths.AddRange(mPackageSlimOnDemandPaths.Where(path => path.EndsWith(".mp4", StringComparison.Ordinal))
++                    .Except(MainAssetPaths, StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal));
++            }
++        }
++
++        private void ReadPackageSlimPaths(string layout, HashSet<string> otherPaths, bool exactOnly = false)
++        {
++            var lines = File.ReadAllLines(layout);
+             for (var i = 0; i < lines.Length; i++)
+             {
+                 var entry = lines[i].Trim();
+@@ -816,7 +822,7 @@ namespace TFWEditor.AssetBundleCollect
+                 }
+ 
+                 IEnumerable<string> paths = new[] { entry };
+-                if (entry.EndsWith("/", StringComparison.Ordinal))
++                if (!exactOnly && entry.EndsWith("/", StringComparison.Ordinal))
+                 {
+                     var folder = entry[..^1];
+                     paths = AssetDatabase.IsValidFolder(folder)
+diff --git a/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/NativeAppearanceLayout.cs b/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/NativeAppearanceLayout.cs
+index d06afb62e6c..861a4c34ac3 100644
+--- a/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/NativeAppearanceLayout.cs
++++ b/client/Assets/GameMainLogicEditor/Build/AssetBundleCollect/NativeAppearanceLayout.cs
+@@ -38,11 +38,15 @@ namespace TFWEditor.AssetBundleCollect
+             mDisplayKeys = DisplayKeyExtension.GetTypedDisplayKeys();
+         }
+ 
+-        public static NativeAppearanceLayout Create()
++        public static NativeAppearanceLayout Create(IReadOnlyCollection<string> packageSlimPaths)
+         {
+             var betaDevelopment = BuildHelper.Env == "beta" && EditorUserBuildSettings.development;
+-            if (!IsEnabled(EditorUserBuildSettings.activeBuildTarget, BuildHelper.SyncDlc, betaDevelopment,
+-                    Array.IndexOf(Environment.GetCommandLineArgs(), "-nativeAppearanceOnDemand") >= 0))
++            var fullLayout = IsEnabled(EditorUserBuildSettings.activeBuildTarget, BuildHelper.SyncDlc, betaDevelopment,
++                Array.IndexOf(Environment.GetCommandLineArgs(), "-nativeAppearanceOnDemand") >= 0);
++            // 运行时按 x3.appearance_ 包名识别冷外观，先展示默认模型，再异步替换。
++            var slimModels = packageSlimPaths.Where(path => path.StartsWith(SHIP_ROOT, StringComparison.Ordinal)
++                || path.StartsWith(CITY_ROOT, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
++            if (!fullLayout && slimModels.Count == 0)
+             {
+                 return null;
+             }
+@@ -50,7 +54,17 @@ namespace TFWEditor.AssetBundleCollect
+             var layout = new NativeAppearanceLayout();
+             layout.CollectShips();
+             layout.CollectCities();
+-            layout.CollectFurniture();
++            if (fullLayout)
++            {
++                layout.CollectFurniture();
++            }
++            else
++            {
++                foreach (var path in layout.mModels.Keys.Except(slimModels, StringComparer.Ordinal).ToArray())
++                {
++                    layout.mModels.Remove(path);
++                }
++            }
+ 
+             foreach (var path in AssetDatabase.GetDependencies(BuildHelper.GetBuildScenes(), true))
+             {
+@@ -60,6 +74,14 @@ namespace TFWEditor.AssetBundleCollect
+                 }
+             }
+ 
++            foreach (var path in slimModels)
++            {
++                if (!layout.mModels.TryGetValue(path, out var model) || model.ResidentReason != null)
++                {
++                    throw new InvalidOperationException($"减包外观不可按需分包：{path} ({model?.ResidentReason ?? "未匹配外观配置"})");
++                }
++            }
++
+             return layout;
+         }
+ 
+diff --git a/client/Assets/Scripts/UI/Club/UIHeroClub.Interact.cs b/client/Assets/Scripts/UI/Club/UIHeroClub.Interact.cs
+index 7bfca6d4794..dabd10dc810 100644
+--- a/client/Assets/Scripts/UI/Club/UIHeroClub.Interact.cs
++++ b/client/Assets/Scripts/UI/Club/UIHeroClub.Interact.cs
+@@ -821,7 +821,7 @@ namespace UI
+         /// 缔结海誓婚纱：头纱与长发外沿是大片半透明（alpha 0.2–0.8），材质默认 smoothstep(0.06, 0.20) 会把它们硬切成不透明碎块。
+         /// 雅典娜 101890 头纱、露娜 104590 白色长发外沿、克利欧佩特拉 102390 背纱、夜玫瑰 104290、凌霜 104390、克里斯塔尔 100890 薄纱飘带与长发、哈珀 101190 红发与白纱裙外沿、赛米拉 101790、莎拉 101090 均使用柔边。
+         /// </summary>
+-        private static readonly HashSet<int> SeaVowSoftEdgeDressCfgIDs = new() { 101890, 104590, 104290, 104390, 102390, 100890, 101190, 102890, 100990, 101790, 101090, 101490, 101390, 102990, 100690, 100390, 102290, 104090, 101590, 103890 };
++        private static readonly HashSet<int> SeaVowSoftEdgeDressCfgIDs = new() { 101890, 104590, 104290, 104390, 102390, 100890, 101190, 102890, 100990, 101790, 101090, 101490, 101390, 102990, 100690, 100390, 102290, 104090 };
+ 
+         private const float SEA_VOW_EDGE_CHOKE = 0.0007f;
+         private const float SEA_VOW_ALPHA_ERODE = 0.025f;

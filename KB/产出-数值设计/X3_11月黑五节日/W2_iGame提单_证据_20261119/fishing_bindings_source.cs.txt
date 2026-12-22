@@ -1,0 +1,211 @@
+using cspb;
+using DataModel;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using TFW;
+
+namespace Play
+{
+    public sealed partial class ActivityMeta
+    {
+        private static readonly int[] FishingGameChildCfgIds = { 10072107, 10072108, 10072109, 10072120, 10072121 };
+
+        public static bool IsFishingGamePack(int cfgId) => cfgId >= 4903063 && cfgId <= 4903085 || IsFishingBattlePassPack(cfgId)
+            || FishingGameRules.PiggyThreshold(cfgId) >= 0 || FishingAchievementPackLevel(cfgId) > 0;
+
+        /// <summary>
+        /// 成就礼包解锁等级：4903063~4903070 = Lv1~Lv8；2026-11-10 用户加两档 $99.99 组件礼包 4903123（刺豚护卫）/
+        /// 4903124（蝠鲼风筝），按 Lv8 解锁。不是成就礼包返回 0。客户端 ActivityMeta.FishingGame.Gift 同口径。
+        /// </summary>
+        private static int FishingAchievementPackLevel(int packId) => packId switch
+        {
+            >= 4903063 and <= 4903070 => packId - 4903062,
+            4903123 or 4903124 => 8,
+            _ => 0,
+        };
+
+        private const int FishingBattlePassCfgId = 10072107;
+
+        /// <summary>
+        /// 钓鱼 BP 子活动 10072107 的付费包 = 其 BattlePassScore.Pack 列（2026-11-10 起两档 4903130 高级 / 4903131 至尊，
+        /// 原单包 4903085 下线）。按配置读，不写死包号；顺序与原生 GetBattlePassScorePackIds 一致：两档时 [0]=高级 [1]=至尊，单档=至尊。
+        /// </summary>
+        private static IReadOnlyList<int> FishingBattlePassPacks() =>
+            CBattlePassScore.I(CActvOnline.I(FishingBattlePassCfgId)?.ContentID ?? 0)?.Pack ?? (IReadOnlyList<int>)Array.Empty<int>();
+
+        public static bool IsFishingBattlePassPack(int packId) => packId > 0 && FishingBattlePassPacks().Contains(packId);
+
+        /// <summary>钓鱼 BP 付费包对应的奖励线（高级 / 至尊）；不是 BP 包返回 None。</summary>
+        private static ActivityBattlePassScoreRewardType FishingBattlePassTrack(int packId)
+        {
+            var packs = FishingBattlePassPacks();
+            for (var i = 0; i < packs.Count; i++)
+                if (packs[i] == packId)
+                    return packs.Count > 1 && i == 0 ? ActivityBattlePassScoreRewardType.AdvancePack : ActivityBattlePassScoreRewardType.SuperPack;
+            return ActivityBattlePassScoreRewardType.None;
+        }
+        // 存钱罐三档按天限购（UTC0），与每日补给包同一套按天计数 / 当日礼包实例。
+        private static bool IsFishingDailyPack(int cfgId) => cfgId >= 4903077 && cfgId <= 4903084 || FishingGameRules.PiggyThreshold(cfgId) >= 0;
+
+        private static string FishingPackCounterKey(int cfgId) => IsFishingDailyPack(cfgId)
+            ? $"{cfgId}:{GameTime.Time / GameTime.ONE_DAY}" : cfgId.ToString();
+
+        public ActivityItem FindFishingGameActivity() => Data.activityDict.Values.FirstOrDefault(x =>
+            CActvOnline.I(x.cfgID)?.ActvType == ActivityConst.TRIGGER_TYPE_FISHING_GAME &&
+            x.startTime <= GameTime.Time && x.endTime > GameTime.Time);
+
+        public ErrorCode CheckFishingGamePack(long giftId, int packId, bool requireGiftInstance)
+        {
+            if (!IsFishingGamePack(packId)) return ErrCodeCommon.ErrCodeSuccess;
+            var activity = FindFishingGameActivity();
+            if (activity == null) return ErrCode.ErrCodeFishingGameActivityClosed;
+            var unlockError = CheckActivityIsUnlock(activity.cfgID);
+            if (unlockError != ErrCodeCommon.ErrCodeSuccess) return unlockError;
+            var instance = GetFishingGameInstance(activity);
+            if (requireGiftInstance)
+            {
+                var gift = GetMeta<GiftMeta>().GetGiftInfoByID(giftId);
+                var ownerId = IsFishingBattlePassPack(packId) ? instance.childActivityIds.GetValueOrDefault(FishingBattlePassCfgId) : activity.activityId;
+                if (gift == null || gift.cfgID != packId || gift.activityId != ownerId || gift.startTime < activity.startTime ||
+                    gift.startTime >= activity.endTime)
+                    return ErrCode.ErrCodeFishingGameActivityClosed;
+            }
+            if (FishingAchievementPackLevel(packId) is > 0 and var unlockLevel && activity.fishingGameData.level < unlockLevel)
+                return ErrCode.ErrCodeFishingGameRewardNotReady;
+            // 存钱罐三档：服务端判门槛（进度 ≥ 本档解锁值才可买）。原 $2.99 单档 4903076 已下线（不再绑定）。
+            var piggyThreshold = FishingGameRules.PiggyThreshold(packId);
+            if (piggyThreshold >= 0 && instance.piggyScore < piggyThreshold)
+                return ErrCode.ErrCodeFishingGameRewardNotReady;
+            var limit = packId == 4903081 ? 10 : 1;
+            if (instance.packPurchaseCounts.GetValueOrDefault(FishingPackCounterKey(packId)) >= limit)
+                return ErrCode.ErrCodeGiftBuyLimit;
+            var cfg = CPack.I(packId);
+            foreach (var previous in cfg.Prepack)
+                if (IsFishingGamePack(previous) && instance.packPurchaseCounts.GetValueOrDefault(previous.ToString()) <= 0)
+                    return ErrCode.ErrCodeGiftCfgNotOn;
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        private void EnsureFishingGameBindings(ActivityItem activity)
+        {
+            var instance = GetFishingGameInstance(activity);
+            var missing = new Dictionary<int, long>();
+            // 子活动随主活动同窗开关：战令 / 兑换 / 每日补给，2026-11 起加图鉴 10072120、排行 10072121（ActvType 87 纯壳 + UIOverride 直达页签）。
+            // 配置里没有的行（如某分支没合这两行）跳过，不建实例。
+            foreach (var cfgId in FishingGameChildCfgIds)
+            {
+                if (CActvOnline.I(cfgId) == null) continue;
+                if (!instance.childActivityIds.TryGetValue(cfgId, out var id))
+                    instance.childActivityIds[cfgId] = id = IdGenerater.Instance.GenerateId();
+                if (!Data.activityDict.TryGetValue(id, out var child) || child.startTime != activity.startTime)
+                    missing[cfgId] = id;
+            }
+            if (missing.Count > 0) AddNewActivityIds(missing, activity.startTime, activity.endTime,
+                relationActivityId: activity.activityId, notify: true);
+            // 2026-11-10：删除开发期「AUTOUSE 经验被吞」补丁（按每日任务已领经验给 BP 分设下限）。
+            // BP 改常规积分组 9230 后它会把每日任务经验直接抬成 BP 分，口径错误。
+            var giftMeta = GetMeta<GiftMeta>();
+            foreach (var packId in CActvOnline.I(activity.cfgID).ActivityBoundPacks)
+            {
+                if (!IsFishingGamePack(packId)) continue;
+                if (IsFishingBattlePassPack(packId))
+                {
+                    // Native BP owns this gift and its giftId -> Advance/SuperPack map. Binding it to the main
+                    // activity would make GiftMeta unlock a non-BP ActivityItem instead of the child.
+                    var bpId = instance.childActivityIds[FishingBattlePassCfgId];
+                    foreach (var bpGift in giftMeta.GetGiftIdByActivityId(bpId).Select(giftMeta.GetGiftInfoByID))
+                        if (bpGift?.cfgID == packId) RememberFishingGameGift(activity, bpGift);
+                    continue;
+                }
+                var end = IsFishingDailyPack(packId) ? Math.Min(activity.endTime, (GameTime.Time / GameTime.ONE_DAY + 1) * GameTime.ONE_DAY) : activity.endTime;
+                // 同一配置可能暂存多天实例；不能取字典里最早的一份，否则每次刷新都会重复创建。
+                var gift = giftMeta.GetGiftIdByActivityId(activity.activityId).Select(giftMeta.GetGiftInfoByID)
+                    .FirstOrDefault(x => x != null && x.cfgID == packId && x.startTime >= activity.startTime
+                        && x.startTime <= GameTime.Time && x.endTime == end);
+                if (gift != null)
+                {
+                    RememberFishingGameGift(activity, gift);
+                    continue;
+                }
+                if (CheckFishingGamePack(0, packId, false) != ErrCodeCommon.ErrCodeSuccess) continue;
+                var start = IsFishingDailyPack(packId) ? Math.Max(activity.startTime, GameTime.Time - GameTime.Time % GameTime.ONE_DAY) : activity.startTime;
+                var giftId = IdGenerater.Instance.GenerateId();
+                giftMeta.CreateGift(giftId, packId, start, end, end,
+                    FishingReason, activityId: activity.activityId);
+                RememberFishingGameGift(activity, giftMeta.GetGiftInfoByID(giftId));
+            }
+            activity.fishingGameData.rodCfgId = GetFishingRod(activity, CActvFishingGameCfg.I(CActvOnline.I(activity.cfgID).ContentID)).ID;
+        }
+
+        /// <summary>
+        /// 鱼竿链式礼包（钓鱼活动自身 ChainPackID，giftId = activityId）买了单档或一键全购：重算竿并推状态。
+        /// 是钓鱼鱼竿链返回 true（调用方不再走钓鱼专属礼包分支）。
+        /// </summary>
+        private bool OnFishingRodChainBought(long giftId)
+        {
+            var activity = GetActivityData(giftId);
+            if (activity == null || CActvOnline.I(activity.cfgID) is not { ActvType: ActivityConst.TRIGGER_TYPE_FISHING_GAME, ChainPackID: > 0 } actvCfg)
+                return false;
+            var gift = GetMeta<GiftMeta>().GetGiftInfoByID(giftId);
+            if (gift == null || gift.ChainCfgID != actvCfg.ChainPackID) return false;
+            if (GameTime.Time < activity.startTime || GameTime.Time >= activity.endTime) return true;
+            var cfg = CActvFishingGameCfg.I(actvCfg.ContentID);
+            if (cfg == null || activity.fishingGameData == null) return true;
+            activity.fishingGameData.rodCfgId = GetFishingRod(activity, cfg).ID;
+            activity.fishingGameData.stateVersion++;
+            SendMsgToClient(new FishingGameStateNtf { activityId = activity.activityId, state = activity.fishingGameData });
+            return true;
+        }
+
+        private void RememberFishingGameGift(ActivityItem activity, GiftInfo gift)
+        {
+            if (gift == null || Data.fishingGameGiftSnapshots.ContainsKey(gift.ID)) return;
+            var pack = CPack.I(gift.cfgID);
+            var snapshot = new FishingGameGiftSnapshotData {
+                activityId = activity.activityId, instanceStartTime = activity.startTime, instanceEndTime = activity.endTime,
+                giftId = gift.ID, packId = gift.cfgID, periodStartTime = gift.startTime, periodEndTime = gift.endTime,
+                priceId = pack.Price, rewardGroupId = pack.Content,
+                eligibleLevel = activity.fishingGameData.level,
+                eligiblePiggyScore = GetFishingGameInstance(activity).piggyScore };
+            FreezeFishingGiftRewards(snapshot);
+            Data.fishingGameGiftSnapshots.Add(gift.ID, snapshot);
+        }
+
+        private void OnFishingGameGiftBought(long giftId, int packId)
+        {
+            if (OnFishingRodChainBought(giftId)) return;
+            if (!IsFishingGamePack(packId)) return;
+            var gift = GetMeta<GiftMeta>().GetGiftInfoByID(giftId);
+            var snapshot = Data.fishingGameGiftSnapshots.GetValueOrDefault(giftId);
+            var mainId = snapshot?.activityId ?? gift?.activityId ?? 0;
+            var activity = GetActivityData(mainId);
+            var purchasePeriodStart = snapshot?.periodStartTime ?? gift?.startTime ?? 0;
+            if (gift == null || activity == null || CActvOnline.I(activity.cfgID)?.ActvType != ActivityConst.TRIGGER_TYPE_FISHING_GAME ||
+                activity.startTime > purchasePeriodStart || activity.endTime <= purchasePeriodStart) return;
+            var instance = GetFishingGameInstance(activity);
+            var key = IsFishingDailyPack(packId) ? $"{packId}:{purchasePeriodStart / GameTime.ONE_DAY}" : packId.ToString();
+            instance.packPurchaseCounts[key] = checked(instance.packPurchaseCounts.GetValueOrDefault(key) + 1);
+            if (GameTime.Time >= activity.endTime) return;
+            var cfg = CActvFishingGameCfg.I(CActvOnline.I(activity.cfgID).ContentID);
+            activity.fishingGameData.rodCfgId = GetFishingRod(activity, cfg).ID;
+            activity.fishingGameData.stateVersion++;
+            EnsureFishingGameBindings(activity);
+            SendMsgToClient(new FishingGameStateNtf { activityId = activity.activityId, state = activity.fishingGameData });
+        }
+
+        private void RefreshFishingGameBindings()
+        {
+            foreach (var activity in Data.activityDict.Values.ToArray())
+            {
+                if (CActvOnline.I(activity.cfgID)?.ActvType != ActivityConst.TRIGGER_TYPE_FISHING_GAME ||
+                    GameTime.Time < activity.startTime || GameTime.Time >= activity.endTime) continue;
+                EnsureFishingGameBindings(activity);
+                RefreshFishingGameDay(activity);
+            }
+            _ = FlushFishingGameRecordsAsync();
+            _ = FlushFishingGameMailAsync();
+            PublishFishingUnionPayTotals();
+        }
+    }
+}

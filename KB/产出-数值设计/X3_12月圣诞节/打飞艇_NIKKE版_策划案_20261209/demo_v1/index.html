@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
+<title>平安夜炮击战 · NIKKE 版打飞艇 demo v1</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none}
+html,body{height:100%;background:#0b0f1a;color:#e8eefc;font-family:"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+#wrap{display:flex;height:100vh;align-items:center;justify-content:center;gap:24px;padding:12px}
+#phone{position:relative;width:540px;height:960px;transform-origin:center center;flex:none;border-radius:18px;overflow:hidden;box-shadow:0 0 0 2px #2a3550,0 20px 60px #000a;background:#000}
+#stage{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:none}
+#bg{position:absolute;inset:-20px;background:#0d1b38 url(assets/bg.jpg) center/cover no-repeat}
+#game{position:absolute;inset:0}
+#hero{position:absolute;left:20px;top:430px;width:380px;transform-origin:60% 100%;pointer-events:none}
+#hero img{width:100%;display:block;transform-origin:50% 100%;animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.006,1.014)}}
+#rail{position:absolute;left:-10px;right:-10px;bottom:40px;height:162px;background:url(assets/rail.png) center bottom/100% auto no-repeat;pointer-events:none}
+#railFallback{position:absolute;left:0;right:0;bottom:118px;height:46px;background:linear-gradient(#5a3a22,#2e1d10);border-top:6px solid #8a6a3a;box-shadow:0 -4px 10px #0008;pointer-events:none;display:none}
+#fx{position:absolute;inset:0;pointer-events:none}
+#vignette{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;box-shadow:inset 0 0 140px 40px rgba(90,190,255,.55)}
+#vignette.on{opacity:1}
+/* HUD */
+.hud{position:absolute;pointer-events:auto;cursor:default}
+#top{left:0;right:0;top:0;padding:10px 14px 8px;background:linear-gradient(#000c,#0000)}
+#title{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#b9c8ea}
+#title b{font-size:18px;color:#fff;letter-spacing:1px}
+#title .fault{color:#ff6b4a;font-weight:bold;margin-left:6px;display:none}
+#hpbar{position:relative;height:18px;margin-top:6px;border-radius:9px;background:#2a0f14;border:1px solid #ffffff40;overflow:hidden}
+#hpTrail{position:absolute;left:0;top:0;bottom:0;background:#fff6d8;width:100%;transition:width .35s ease-out .4s}
+#hpFill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#ff5d6c,#c3142d);width:100%}
+#hpText{position:absolute;inset:0;text-align:center;font-size:12px;line-height:16px;text-shadow:0 1px 2px #000}
+#sub{display:flex;justify-content:space-between;font-size:12px;color:#9fb0d6;margin-top:4px}
+#rank{left:10px;top:86px;width:150px;padding:6px 8px;border-radius:8px;background:#0a1430b0;font-size:12px}
+#rank h4{font-size:12px;color:#ffd77a;margin-bottom:3px;display:flex;justify-content:space-between}
+#rank .r{display:flex;justify-content:space-between;line-height:18px}
+#rank .me{color:#7fe3ff}
+#focusBtn{right:10px;top:86px;width:118px;padding:7px 8px;border-radius:8px;background:#3a0e18d0;border:1px solid #ff6b6b80;font-size:12px;text-align:center}
+#focusBtn b{display:block;font-size:14px;color:#ffb0a0}
+#focusBtn.on{background:#b0172cd0;animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 18px #ff3b3b}}
+#feed{right:10px;top:150px;width:150px;font-size:12px;pointer-events:none}
+#feed div{background:#0a1430a0;margin-bottom:3px;padding:2px 6px;border-radius:5px;animation:fin .25s}
+@keyframes fin{from{opacity:0;transform:translateX(20px)}}
+#bottom{left:0;right:0;bottom:0;height:118px;padding:8px 10px;background:linear-gradient(#0000,#000d 30%)}
+#mile{position:relative;height:22px;border-radius:11px;background:#ffffff18;margin-bottom:8px;font-size:11px;overflow:visible}
+#mileFill{position:absolute;left:0;top:0;bottom:0;border-radius:11px;background:linear-gradient(90deg,#4fb6ff,#b9e6ff)}
+#mileText{position:absolute;inset:0;text-align:center;line-height:22px;text-shadow:0 1px 2px #000}
+#mileIcon{position:absolute;right:-6px;top:-12px;width:40px;height:40px;border-radius:50%;border:2px solid #ffd77a;background:#222 center/cover;box-shadow:0 0 10px #ffd77a}
+#row{display:flex;align-items:center;gap:8px}
+.ammo{flex:1;font-size:12px;color:#b9c8ea;line-height:17px}
+.ammo b{font-size:20px;color:#fff}
+.btn{border:none;border-radius:10px;padding:0 10px;height:52px;font-size:13px;font-weight:bold;color:#fff;background:#2b3e6b;cursor:pointer;font-family:inherit}
+.btn:active{transform:scale(.95)}
+.btn.small{height:40px;padding:0 9px;font-size:12px}
+.btn.on{background:#1f8f5c}
+#burstBtn{position:relative;width:62px;height:62px;border-radius:50%;padding:0;background:#16264a;font-size:12px}
+#burstBtn svg{position:absolute;inset:0}
+#burstBtn.ready{animation:glow 1s infinite;background:#2a6fb8}
+@keyframes glow{50%{box-shadow:0 0 22px #8fe1ff}}
+#box{width:46px;text-align:center;font-size:11px;color:#ffd77a}
+#box .chest{font-size:24px;line-height:26px}
+/* crosshair */
+#cross{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;transition:transform .08s}
+#cross.weak{transform:scale(1.35)}
+#cross svg{width:100%;height:100%}
+/* overlays */
+.ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#000b;z-index:20;cursor:default}
+.ov.show{display:flex}
+.card{width:440px;background:#101a33;border:1px solid #3b5590;border-radius:14px;padding:16px}
+.card h3{text-align:center;margin-bottom:10px;color:#ffd77a}
+.pack{display:flex;justify-content:space-between;align-items:center;background:#1a2a50;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px}
+.pack .btn{height:36px;background:#c4882a}
+#burstOv{background:#000;z-index:30;opacity:0;transition:opacity .25s}
+#burstOv.show{opacity:1}
+#burstOv video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%;transform:scale(1.55);transform-origin:50% 10%}
+#burstOv .t{position:absolute;left:0;right:0;bottom:180px;text-align:center;font-size:44px;font-weight:900;letter-spacing:6px;color:#dff6ff;text-shadow:0 0 18px #5cc8ff,0 0 40px #2a8cff;font-style:italic;transform:skewX(-8deg)}
+#banner{position:absolute;left:0;right:0;top:330px;text-align:center;font-size:40px;font-weight:900;color:#ffe9a8;text-shadow:0 0 20px #ff8a00,0 3px 0 #7a3a00;display:none;z-index:15;pointer-events:none}
+#banner small{display:block;font-size:16px;color:#fff;text-shadow:0 1px 3px #000;font-weight:normal;margin-top:6px}
+/* side panel */
+#side{width:420px;max-height:96vh;overflow:auto;font-size:13px;line-height:1.65;color:#c7d3ee;background:#111a2e;border:1px solid #243256;border-radius:12px;padding:16px 18px}
+#side h2{font-size:17px;color:#fff;margin-bottom:4px}
+#side h3{font-size:14px;color:#ffd77a;margin:12px 0 4px}
+#side ul{padding-left:18px}
+#side .warn{color:#ff9f8a}
+#side .tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#side .tools button{background:#26375f;color:#fff;border:none;border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;font-family:inherit}
+@media (max-width:1000px){#side{display:none}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<div id="phone">
+  <div id="stage">
+    <div id="bg"></div>
+    <canvas id="game" width="540" height="960"></canvas>
+    <div id="hero"><img id="heroImg" src="assets/hero.png" alt=""></div>
+    <div id="railFallback"></div>
+    <div id="rail"></div>
+    <canvas id="fx" width="540" height="960"></canvas>
+    <div id="vignette"></div>
+    <div id="cross"><svg viewBox="0 0 64 64"><g id="crossG" fill="none" stroke="#bff3ff" stroke-width="2.5"><circle cx="32" cy="32" r="17"/><path d="M32 4v12M32 48v12M4 32h12M48 32h12"/><circle cx="32" cy="32" r="2.5" fill="#bff3ff"/></g></svg></div>
+    <div id="banner"></div>
+  </div>
+
+  <div class="hud" id="top">
+    <div id="title"><span><b>圣夜号</b><span class="fault" id="fault">故障中 伤害×1.5</span></span><span id="shipNo">第 1 艘</span></div>
+    <div id="hpbar"><div id="hpTrail"></div><div id="hpFill"></div><div id="hpText"></div></div>
+    <div id="sub"><span id="players">本服 128 人正在炮击</span><span id="leave">撤离倒计时 89:59</span></div>
+  </div>
+  <div class="hud" id="rank"><h4><span>本艘伤害榜</span><span id="rankOpen" style="color:#9fb0d6;cursor:pointer">全部 ›</span></h4><div id="rankList"></div></div>
+  <div class="hud" id="focusBtn"><b id="focusT">集火</b><span id="focusS">信标 ×2 · 全服跟打</span></div>
+  <div class="hud" id="feed"></div>
+
+  <div class="hud" id="bottom">
+    <div id="mile"><div id="mileFill"></div><div id="mileText"></div><div id="mileIcon" title="累计炮数大奖"></div></div>
+    <div id="row">
+      <div class="ammo">冰晶炮弹 <b id="ammo">0</b><br>今日免费 <span id="free">10/10</span> · <span id="sniper" style="color:#9dff9d"></span></div>
+      <div id="box"><div class="chest">🎁</div><span id="boxN">0/10</span></div>
+      <button class="btn small" id="autoBtn">自动<br>关</button>
+      <button class="btn small" id="b10">×10</button>
+      <button class="btn small" id="b50">×50</button>
+      <button class="btn" id="burstBtn"><svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="27" stroke="#ffffff22" stroke-width="5" fill="none"/><circle id="eRing" cx="31" cy="31" r="27" stroke="#8fe1ff" stroke-width="5" fill="none" stroke-dasharray="169.6" stroke-dashoffset="169.6" transform="rotate(-90 31 31)" stroke-linecap="round"/></svg><span style="position:relative">齐射</span></button>
+      <button class="btn small" id="shopBtn" style="background:#c4882a">补给</button>
+    </div>
+  </div>
+
+  <div class="ov" id="shop"><div class="card">
+    <h3>冰晶炮弹补给</h3>
+    <div class="pack"><span>炮弹 ×100</span><button class="btn" data-a="100" data-f="0">$4.99</button></div>
+    <div class="pack"><span>炮弹 ×450 · 集火信标 ×1</span><button class="btn" data-a="450" data-f="1">$19.99</button></div>
+    <div class="pack"><span>炮弹 ×1200 · 集火信标 ×2</span><button class="btn" data-a="1200" data-f="2">$49.99</button></div>
+    <div class="pack"><span>炮弹 ×2500 · 集火信标 ×5</span><button class="btn" data-a="2500" data-f="5">$99.99</button></div>
+    <div style="text-align:center;margin-top:6px"><button class="btn small" id="shopClose">关闭</button></div>
+  </div></div>
+  <div class="ov" id="rankOv"><div class="card">
+    <h3>伤害排行</h3>
+    <div id="rankFull" style="font-size:13px;line-height:24px"></div>
+    <div style="font-size:12px;color:#9fb0d6;margin-top:8px">跨服榜前列：爱莉希雅至尊外观组件 · 本服榜：养成材料</div>
+    <div style="text-align:center;margin-top:8px"><button class="btn small" id="rankClose">关闭</button></div>
+  </div></div>
+  <div class="ov" id="burstOv"><video id="burstVid" src="assets/burst.mp4" muted playsinline preload="auto"></video><div class="t">冰封齐射</div></div>
+</div>
+
+<div id="side">
+  <h2>平安夜炮击战（暂定名）· NIKKE 版打飞艇 demo v1</h2>
+  <div>策划案：<code>打飞艇_NIKKE版_策划案_20261209/策划案_v0.1.md</code>。这一版只验<b>视角、手感、演出节奏</b>，数值都是占位。</div>
+  <h3>怎么玩</h3>
+  <ul>
+    <li><b>按住画面</b>连射（0.2 秒一发），<b>拖动</b>移准星，松手停火。</li>
+    <li>敌舰上<b>红色光点</b>是弱点（×2），4 秒换位置；准星压上去会变红放大。打空落水算 MISS。</li>
+    <li>命中攒能量，满 30 点点<b>齐射</b>：黑屏切正面特写，然后 10 秒内伤害 ×3、炮弹变冰晶色。</li>
+    <li><b>集火</b>：消耗信标，60 秒内每发扣 10 弹、伤害 ×20，全服广播。</li>
+    <li><b>自动</b>：自动瞄弱点连射（弱点命中约 80%）；<b>×10 / ×50</b>：一次结算多发。</li>
+    <li>每 10 发开一个补给箱（75% 给「狙击能手」：接下来 3 发 ×1.5）；每发都从奖池抽一件，右侧滚动。</li>
+    <li>血条本服共享：其他玩家的炮火会实时打在船上（模拟）。血量 ≤20% 进入故障 ×1.5。击沉后发尾刀奖，下一艘血量 ×1.1。</li>
+  </ul>
+  <h3>素材说明</h3>
+  <ul>
+    <li><b>爱莉希雅背身图</b>：AI 按 104007 定妆生成的<b>静态占位</b>。正式版换成 Seedance 背身待机和后坐视频，身体晃动靠视频来做；这一版只能用程序做后坐位移和呼吸缩放。</li>
+    <li><b>齐射特写</b>：暂借 104007 换装展示视频（正面迎宾），正式版要单独出一段「回头抬手召唤冰晶」。</li>
+    <li><b>敌舰</b>：暂借远航赛圣诞三阶船（已过审的同一圣诞配色）。正式版要出约 1024 宽的大图，加半血、残血两个状态。</li>
+    <li>海面背景和船舷是 AI 占位；炮口、弹道、爆炸是网页画的，Unity 版换成 Christmas_ship、Explosion 系列特效。</li>
+  </ul>
+  <h3>演示工具</h3>
+  <div class="tools">
+    <button id="tLow">敌舰血量调到 3%（看击沉）</button>
+    <button id="tAmmo">炮弹 +500</button>
+    <button id="tEnergy">能量充满</button>
+    <button id="tFault">血量调到 19%（看故障）</button>
+  </div>
+  <h3>这一版请你看</h3>
+  <ul>
+    <li>背身视角和人物占比（现在约 45% 画面）合不合适。</li>
+    <li>开炮手感：射速、震屏、顿帧、飘字够不够爽。</li>
+    <li>齐射切入的时长和衔接。</li>
+  </ul>
+</div>
+</div>
+
+<script>
+(()=>{
+const W=540,H=960;
+const $=id=>document.getElementById(id);
+const phone=$('phone'),stage=$('stage'),gc=$('game').getContext('2d'),fc=$('fx').getContext('2d');
+function fit(){const side=window.innerWidth>1000?444:0;const s=Math.min((window.innerHeight-24)/H,(window.innerWidth-side-24)/W,1.2);phone.style.transform=`scale(${s})`;phone.style.margin=`${(H*s-H)/2}px ${(W*s-W)/2}px`;phone._s=s}
+window.addEventListener('resize',fit);fit();
+
+// ---------- assets ----------
+const shipImg=new Image();shipImg.src='assets/ship.png';
+let shipMask=null;
+shipImg.onload=()=>{const c=document.createElement('canvas');c.width=shipImg.width;c.height=shipImg.height;const x=c.getContext('2d');x.drawImage(shipImg,0,0);shipMask=x.getImageData(0,0,c.width,c.height)};
+const railImg=new Image();railImg.onerror=()=>{$('rail').style.display='none';$('railFallback').style.display='block'};railImg.src='assets/rail.png';
+$('heroImg').onerror=()=>{$('hero').innerHTML='<div style="height:520px;background:linear-gradient(#0000,#7a8fb8);border-radius:200px 200px 0 0;opacity:.6"></div>'};
+$('mileIcon').style.backgroundImage='url(assets/legend.png)';
+
+// ---------- state ----------
+const S={ammo:300,free:10,beacon:2,energy:0,shots:0,box:0,sniper:0,auto:false,burstT:0,focusT:0,
+  hp:0,maxHp:0,shipN:1,leave:90*60,alive:true,dmgMe:0,hitstop:0,shake:0};
+const others=['北海之狼','Kael','雪夜玫瑰','Ironclad','小鹿斑斑','Morgana','船长阿七','Frost','圣诞老人本人','Odin','航海家','Luna'].map(n=>({n,d:0}));
+function newShip(mult){S.maxHp=Math.round((S.maxHp||300000)*(mult||1));S.hp=S.maxHp;S.alive=true;S.dmgMe=0;others.forEach(o=>o.d=0);S.leave=90*60;wp.t=0;pickWeak();updHP(true)}
+// weak point anchors on ship image (relative)
+const WEAK=[{x:.90,y:.55,n:'驯鹿船首'},{x:.55,y:.33,n:'主帆'},{x:.13,y:.55,n:'船尾楼'},{x:.45,y:.83,n:'炮门'},{x:.60,y:.60,n:'礼物堆'}];
+const wp={act:[],t:0};
+function pickWeak(){const k=Math.random()<.45?2:1;const idx=[...WEAK.keys()].sort(()=>Math.random()-.5).slice(0,k);wp.act=idx;wp.t=4}
+// ship transform
+const ship={x:270,y:270,w:360,h:0,rot:0,sink:0,alpha:1};
+let T=0;
+function shipPos(dt){if(S.alive){ship.x=270+Math.sin(T*.39)*85;ship.y=270+Math.sin(T*1.3)*6;ship.rot=Math.sin(T*1.1)*.025}else{ship.sink+=dt*90;ship.rot+=dt*.12;ship.alpha=Math.max(0,ship.alpha-dt*.45)}ship.h=ship.w*(shipImg.height||900)/(shipImg.width||868)}
+function toShip(px,py){const dx=px-ship.x,dy=py-(ship.y+ship.sink);const c=Math.cos(-ship.rot),s=Math.sin(-ship.rot);const lx=dx*c-dy*s,ly=dx*s+dy*c;return{u:lx/ship.w+.5,v:ly/ship.h+.5}}
+function onShip(px,py){if(!shipMask)return true;const {u,v}=toShip(px,py);if(u<0||u>1||v<0||v>1)return false;const x=Math.floor(u*shipMask.width),y=Math.floor(v*shipMask.height);return shipMask.data[(y*shipMask.width+x)*4+3]>60}
+function weakPos(i){const a=WEAK[i];const lx=(a.x-.5)*ship.w,ly=(a.y-.5)*ship.h;const c=Math.cos(ship.rot),s=Math.sin(ship.rot);return{x:ship.x+lx*c-ly*s,y:ship.y+ship.sink+lx*s+ly*c}}
+function weakAt(px,py){for(const i of wp.act){const p=weakPos(i);if(Math.hypot(px-p.x,py-p.y)<30)return i}return -1}
+
+// ---------- particles ----------
+const P=[],F=[],B=[];
+function burstParticles(x,y,n,col,sp,life,size){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=sp*(.3+Math.random());P.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*.2,life,max:life,col,size:size*(.5+Math.random()),g:120})}}
+function smoke(x,y){P.push({x,y,vx:(Math.random()-.5)*12,vy:-25-Math.random()*20,life:2,max:2,col:'smoke',size:14+Math.random()*12,g:0})}
+function floatText(x,y,txt,kind){F.push({x:x+(Math.random()-.5)*70,y:y-Math.random()*40,txt,kind,t:0})}
+function shoot(tx,ty,ice,cb){const m=muzzle();B.push({x0:m.x,y0:m.y,x1:tx,y1:ty,t:0,dur:.14,ice,cb});flash(m.x,m.y,ice)}
+let flashes=[];function flash(x,y,ice){flashes.push({x,y,t:0,ice})}
+function muzzle(){return{x:324+heroOff.x,y:521+heroOff.y}}
+
+// ---------- sound ----------
+let AC=null;function boom(v,ice){try{AC=AC||new AudioContext();const t=AC.currentTime,len=.18;const buf=AC.createBuffer(1,AC.sampleRate*len,AC.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);const s=AC.createBufferSource();s.buffer=buf;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=ice?2400:900;const g=AC.createGain();g.gain.value=.25*v;s.connect(f).connect(g).connect(AC.destination);s.start(t)}catch(e){}}
+
+// ---------- combat ----------
+const POOL=[['圣诞币',5,40],['圣诞币',12,25],['加速 5 分钟',1,15],['英雄经验',500,10],['冰晶炮弹',2,6],['装扮兑换券',1,3],['金色雪花',1,1]];
+function roll(){let r=Math.random()*100;for(const p of POOL){if((r-=p[2])<0)return p}return POOL[0]}
+let feedQ=[];function feed(t,c){const d=document.createElement('div');d.textContent=t;if(c)d.style.color=c;const f=$('feed');f.prepend(d);while(f.children.length>6)f.lastChild.remove()}
+function costPerShot(){return S.focusT>0?10:1}
+function haveAmmo(n){return S.free+S.ammo>=n}
+function spend(n){const a=Math.min(S.free,n);S.free-=a;S.ammo-=n-a}
+function dmgCalc(weak){let d=100*(0.9+Math.random()*.2);const mul=[];if(weak){d*=2}if(S.hp/S.maxHp<=.2)d*=1.5;if(S.sniper>0){d*=1.5;S.sniper--}if(S.burstT>0)d*=3;if(S.focusT>0)d*=20;return Math.round(d)}
+let lastFeedT=0;
+function fireOne(tx,ty,opts={}){
+  if(!S.alive)return false;
+  const c=costPerShot();if(!haveAmmo(c)){openShop();return false}
+  spend(c);S.shots++;
+  const ice=S.burstT>0;
+  boom(S.focusT>0?1.4:1,ice);
+  heroKick();
+  shoot(tx,ty,ice,()=>{
+    const hit=onShip(tx,ty);
+    if(!hit){burstParticles(tx,ty,10,'#cfe9ff',120,.5,3);floatText(tx,ty,'MISS','miss');return}
+    const w=weakAt(tx,ty);const d=dmgCalc(w>=0);
+    S.dmgMe+=d;applyDmg(d,true);
+    S.energy=Math.min(30,S.energy+1);
+    burstParticles(tx,ty,w>=0?26:14,ice?'#9fe8ff':(w>=0?'#ffcf5a':'#ff9a4a'),w>=0?260:170,.6,w>=0?5:4);
+    floatText(tx,ty-10,(S.focusT>0?'CRIT ':w>=0?'WEAK! ':'')+d.toLocaleString(),S.focusT>0?'crit':w>=0?'weak':'n');
+    S.shake=Math.max(S.shake,w>=0||S.focusT>0?9:4);if(w>=0||S.focusT>0)S.hitstop=.075;
+  });
+  // per shot lottery
+  const r=roll();if(performance.now()-lastFeedT>350||r[2]<=6){feed(`${r[0]} ×${r[1]}`,r[2]<=3?'#ffd77a':null);lastFeedT=performance.now()}
+  S.box++;if(S.box>=10){S.box=0;openBox()}
+  ui();return true;
+}
+function openBox(){const lucky=Math.random()<.75;if(lucky){S.sniper=3}feed(lucky?'补给箱：狙击能手（3 发 ×1.5）':'补给箱：圣诞币 ×60','#9dff9d');const b=$('box');b.animate([{transform:'scale(1)'},{transform:'scale(1.5)'},{transform:'scale(1)'}],{duration:400})}
+function applyDmg(d,mine){if(!S.alive)return;S.hp=Math.max(0,S.hp-d);updHP();if(mine)rankRender();if(S.hp<=0)kill(mine)}
+function kill(mine){S.alive=false;S.hitstop=.18;S.shake=22;const c={x:ship.x,y:ship.y};
+  for(let i=0;i<5;i++)setTimeout(()=>{burstParticles(c.x+(Math.random()-.5)*260,c.y+(Math.random()-.5)*140,40,['#ffcf5a','#ff5a3a','#fff','#7fe3ff','#3cd65a'][i],320,1.1,6);S.shake=16;boom(1.8)},i*160);
+  const b=$('banner');b.innerHTML=`圣夜号 已击沉！<small>${mine?'你打出了最后一击 · 尾刀奖：金色雪花 ×1':'全服参与者获得击沉奖'}<br>本艘你造成 ${S.dmgMe.toLocaleString()} 伤害</small>`;b.style.display='block';
+  if(mine)feed('尾刀奖：金色雪花 ×1','#ffd77a');feed('击沉奖：圣诞币 ×200','#ffd77a');
+  setTimeout(()=>{b.style.display='none';S.shipN++;$('shipNo').textContent=`第 ${S.shipN} 艘`;ship.sink=0;ship.alpha=1;newShip(1.1)},4200)}
+function updHP(instant){const p=S.hp/S.maxHp*100;$('hpFill').style.width=p+'%';const tr=$('hpTrail');if(instant){tr.style.transition='none';tr.style.width=p+'%';tr.offsetWidth;tr.style.transition=''}else tr.style.width=p+'%';$('hpText').textContent=`${S.hp.toLocaleString()} / ${S.maxHp.toLocaleString()}`;$('fault').style.display=p<=20&&S.alive?'inline':'none'}
+function heroKick(){heroOff.vy+=10;heroOff.vr-=.012}
+const heroOff={x:0,y:0,vy:0,r:0,vr:0};
+
+// burst
+function doBurst(){if(S.energy<30||S.burstT>0||!S.alive)return;S.energy=0;ui();const ov=$('burstOv'),v=$('burstVid');ov.classList.add('show');ov.style.display='flex';v.currentTime=.3;v.play().catch(()=>{});paused=true;
+  setTimeout(()=>{ov.classList.remove('show');setTimeout(()=>{ov.style.display='none';v.pause();paused=false;S.burstT=10;$('vignette').classList.add('on');S.shake=12;flash(muzzle().x,muzzle().y,true)},250)},2500)}
+// focus
+function doFocus(){if(S.focusT>0)return;if(S.beacon<=0){openShop();return}S.beacon--;S.focusT=60;feed('你开启了集火！全服跟打','#ff9a8a');ui()}
+// batch
+function batch(n){if(!S.alive)return;const c=costPerShot()*n;if(!haveAmmo(c)){openShop();return}spend(c);let tot=0,weakN=0;for(let i=0;i<n;i++){const w=Math.random()<.5;if(w)weakN++;tot+=dmgCalc(w);}S.shots+=n;S.energy=Math.min(30,S.energy+n);
+  for(let i=0;i<Math.min(6,n);i++)setTimeout(()=>{const tx=ship.x+(Math.random()-.5)*ship.w*.6,ty=ship.y+(Math.random()-.3)*ship.h*.4;shoot(tx,ty,S.burstT>0,()=>{burstParticles(tx,ty,16,'#ffb05a',200,.6,4);S.shake=8});boom(1);heroKick()},i*90);
+  setTimeout(()=>{S.dmgMe+=tot;applyDmg(tot,true);floatText(ship.x,ship.y-40,`×${n} 齐发 ${tot.toLocaleString()}`,'crit')},600);
+  const got={};for(let i=0;i<n;i++){const r=roll();got[r[0]]=(got[r[0]]||0)+r[1]}Object.entries(got).slice(0,4).forEach(([k,v])=>feed(`${k} ×${v}`));
+  S.box+=n;let nb=0,lk=0;while(S.box>=10){S.box-=10;nb++;if(Math.random()<.75)lk++}if(nb){if(lk)S.sniper=3;feed(`补给箱 ×${nb}（狙击能手 ${lk} 次）`,'#9dff9d')}ui()}
+
+// ---------- input ----------
+let holding=false,aim={x:270,y:330},fireCD=0,paused=false;
+function pt(e){const r=stage.getBoundingClientRect(),s=phone._s;const t=e.touches?e.touches[0]:e;return{x:(t.clientX-r.left)/s,y:(t.clientY-r.top)/s}}
+stage.addEventListener('pointerdown',e=>{if(paused)return;holding=true;aim=pt(e);stage.setPointerCapture(e.pointerId)});
+stage.addEventListener('pointermove',e=>{const p=pt(e);aim=p});
+stage.addEventListener('pointerup',()=>holding=false);stage.addEventListener('pointercancel',()=>holding=false);
+$('autoBtn').onclick=()=>{S.auto=!S.auto;$('autoBtn').innerHTML='自动<br>'+(S.auto?'开':'关');$('autoBtn').classList.toggle('on',S.auto)};
+$('b10').onclick=()=>batch(10);$('b50').onclick=()=>batch(50);
+$('burstBtn').onclick=doBurst;$('focusBtn').onclick=doFocus;
+function openShop(){$('shop').classList.add('show')}
+$('shopBtn').onclick=openShop;$('shopClose').onclick=()=>$('shop').classList.remove('show');
+document.querySelectorAll('#shop .pack .btn').forEach(b=>b.onclick=()=>{S.ammo+=+b.dataset.a;S.beacon+=+b.dataset.f;feed(`购买成功（演示）：炮弹 +${b.dataset.a}`,'#9dff9d');$('shop').classList.remove('show');ui()});
+$('rankOpen').onclick=()=>{rankRender(true);$('rankOv').classList.add('show')};$('rankClose').onclick=()=>$('rankOv').classList.remove('show');
+$('tLow').onclick=()=>{S.hp=Math.round(S.maxHp*.03);updHP()};$('tAmmo').onclick=()=>{S.ammo+=500;ui()};$('tEnergy').onclick=()=>{S.energy=30;ui()};$('tFault').onclick=()=>{S.hp=Math.round(S.maxHp*.19);updHP()};
+
+// ---------- UI ----------
+const MILE=[100,300,1000,3000,6000];
+function ui(){$('ammo').textContent=S.ammo.toLocaleString();$('free').textContent=`${S.free}/10`;$('boxN').textContent=`${S.box}/10`;$('sniper').textContent=S.sniper>0?`狙击能手 ×${S.sniper}`:'';
+  $('eRing').setAttribute('stroke-dashoffset',169.6*(1-S.energy/30));$('burstBtn').classList.toggle('ready',S.energy>=30&&S.burstT<=0);
+  const next=MILE.find(m=>m>S.shots)||MILE[MILE.length-1];const prev=[0,...MILE].filter(m=>m<=S.shots).pop()||0;
+  $('mileFill').style.width=Math.min(100,(S.shots-prev)/(next-prev)*100)+'%';$('mileText').textContent=`累计炮数 ${S.shots} / ${next}　${next===6000?'大奖：爱莉希雅 冬日公主（传说外观）':'下一档：圣诞宝箱'}`;
+  $('focusT').textContent=S.focusT>0?`集火中 ${Math.ceil(S.focusT)}s`:'集火';$('focusS').textContent=S.focusT>0?'每发 10 弹 · 伤害 ×20':`信标 ×${S.beacon} · 全服跟打`;$('focusBtn').classList.toggle('on',S.focusT>0)}
+function rankRender(full){const arr=[...others.map(o=>({n:o.n,d:o.d})),{n:'我',d:S.dmgMe,me:1}].sort((a,b)=>b.d-a.d);
+  if(full){$('rankFull').innerHTML=arr.map((r,i)=>`<div style="display:flex;justify-content:space-between;${r.me?'color:#7fe3ff':''}"><span>${i+1}. ${r.n}</span><span>${r.d.toLocaleString()}</span></div>`).join('');return}
+  const top=arr.slice(0,3);const mi=arr.findIndex(r=>r.me);let h=top.map((r,i)=>`<div class="r ${r.me?'me':''}"><span>${i+1}. ${r.n}</span><span>${fmt(r.d)}</span></div>`).join('');if(mi>2)h+=`<div class="r me"><span>${mi+1}. 我</span><span>${fmt(S.dmgMe)}</span></div>`;$('rankList').innerHTML=h}
+function fmt(n){return n>=1e4?(n/1e4).toFixed(1)+'万':n}
+
+// ---------- loop ----------
+let last=performance.now(),otherCD=0,uiCD=0;
+newShip(1);ui();
+function loop(now){let dt=Math.min(.05,(now-last)/1000);last=now;
+  if(paused){requestAnimationFrame(loop);return}
+  if(S.hitstop>0){S.hitstop-=dt;dt*=.05}
+  T+=dt;shipPos(dt);
+  // weak rotate
+  if(S.alive){wp.t-=dt;if(wp.t<=0)pickWeak()}
+  // timers
+  if(S.burstT>0){S.burstT-=dt;if(S.burstT<=0){$('vignette').classList.remove('on');ui()}}
+  if(S.focusT>0){S.focusT-=dt;uiCD-=dt;if(uiCD<0){ui();uiCD=.5}if(S.focusT<=0)ui()}
+  if(S.alive){S.leave-=dt;const m=Math.max(0,S.leave);$('leave').textContent=`撤离倒计时 ${String(Math.floor(m/60)).padStart(2,'0')}:${String(Math.floor(m%60)).padStart(2,'0')}`}
+  // other players
+  otherCD-=dt;if(otherCD<=0&&S.alive){otherCD=.35+Math.random()*.5;const o=others[Math.floor(Math.random()*others.length)];const d=Math.round(300+Math.random()*1800);o.d+=d;applyDmg(d,false);
+    if(Math.random()<.6){const tx=ship.x+(Math.random()-.5)*ship.w*.55,ty=ship.y+(Math.random()-.2)*ship.h*.35;burstParticles(tx,ty,8,'#ffb05a',120,.45,3)}rankRender()}
+  // firing
+  fireCD-=dt;
+  const autoTarget=()=>{if(wp.act.length&&Math.random()<.8){const p=weakPos(wp.act[0]);return{x:p.x+(Math.random()-.5)*14,y:p.y+(Math.random()-.5)*14}}return{x:ship.x+(Math.random()-.5)*ship.w*.5,y:ship.y+(Math.random()-.1)*ship.h*.3}};
+  if(fireCD<=0&&S.alive&&$('shop').className.indexOf('show')<0){if(holding){fireOne(aim.x,aim.y);fireCD=.2}else if(S.auto){const t=autoTarget();aim=t;fireOne(t.x,t.y);fireCD=.2}}
+  // hero spring
+  heroOff.vy+=(-heroOff.y*260-heroOff.vy*18)*dt;heroOff.y+=heroOff.vy*dt*10;heroOff.vr+=(-heroOff.r*300-heroOff.vr*20)*dt;heroOff.r+=heroOff.vr*dt*10;
+  $('hero').style.transform=`translateY(${heroOff.y.toFixed(1)}px) rotate(${heroOff.r.toFixed(3)}rad)`;
+  // shake
+  S.shake*=Math.pow(.0015,dt);const sx=(Math.random()-.5)*S.shake,sy=(Math.random()-.5)*S.shake;stage.style.transform=`translate(${sx}px,${sy}px)`;
+  // crosshair
+  const cr=$('cross');cr.style.left=aim.x+'px';cr.style.top=aim.y+'px';const onW=S.alive&&weakAt(aim.x,aim.y)>=0;cr.classList.toggle('weak',onW);$('crossG').setAttribute('stroke',onW?'#ff4a4a':(S.burstT>0?'#8fe1ff':'#bff3ff'));
+  draw(dt);requestAnimationFrame(loop)}
+function draw(dt){
+  gc.clearRect(0,0,W,H);
+  // ship
+  if(shipImg.complete&&shipImg.width){gc.save();gc.globalAlpha=ship.alpha;gc.translate(ship.x,ship.y+ship.sink);gc.rotate(ship.rot);
+    // shadow on water
+    gc.fillStyle='rgba(0,10,30,.35)';gc.beginPath();gc.ellipse(0,ship.h*.45,ship.w*.45,14,0,0,7);gc.fill();
+    gc.drawImage(shipImg,-ship.w/2,-ship.h/2,ship.w,ship.h);
+    // damage tint
+    const hpP=S.hp/S.maxHp;if(hpP<.5){gc.globalCompositeOperation='source-atop';gc.fillStyle=`rgba(40,10,0,${(.5-hpP)*.6})`;gc.fillRect(-ship.w/2,-ship.h/2,ship.w,ship.h);gc.globalCompositeOperation='source-over'}
+    gc.restore();
+    const hpP2=S.hp/S.maxHp;if(S.alive&&hpP2<.5&&Math.random()<dt*(hpP2<.2?14:6)){const p=weakPos(Math.floor(Math.random()*5));smoke(p.x,p.y)}
+    if(S.alive&&hpP2<.2&&Math.random()<dt*10){const p=weakPos(Math.floor(Math.random()*5));burstParticles(p.x,p.y,3,'#ff7a2a',40,.5,4)}
+  }
+  // weak points
+  if(S.alive)for(const i of wp.act){const p=weakPos(i);const pul=1+Math.sin(T*8)*.15;const g=gc.createRadialGradient(p.x,p.y,0,p.x,p.y,30*pul);g.addColorStop(0,'rgba(255,60,60,.95)');g.addColorStop(.35,'rgba(255,40,40,.5)');g.addColorStop(1,'rgba(255,0,0,0)');gc.fillStyle=g;gc.beginPath();gc.arc(p.x,p.y,30*pul,0,7);gc.fill();gc.strokeStyle='rgba(255,180,180,.9)';gc.lineWidth=2;gc.beginPath();gc.arc(p.x,p.y,16*pul,0,7);gc.stroke();
+    const tl=wp.t/4;gc.strokeStyle='rgba(255,255,255,.7)';gc.beginPath();gc.arc(p.x,p.y,22,-Math.PI/2,-Math.PI/2+Math.PI*2*tl);gc.stroke()}
+  // fx canvas
+  fc.clearRect(0,0,W,H);
+  for(let i=B.length-1;i>=0;i--){const b=B[i];b.t+=dt;const k=Math.min(1,b.t/b.dur);const e=1-Math.pow(1-k,2);const x=b.x0+(b.x1-b.x0)*e,y=b.y0+(b.y1-b.y0)*e-Math.sin(k*Math.PI)*30;
+    const tx=b.x0+(b.x1-b.x0)*Math.max(0,e-.25),ty=b.y0+(b.y1-b.y0)*Math.max(0,e-.25);const gr=fc.createLinearGradient(tx,ty,x,y);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(1,b.ice?'rgba(150,230,255,.9)':'rgba(255,200,120,.9)');fc.strokeStyle=gr;fc.lineWidth=6*(1-k*.5);fc.lineCap='round';fc.beginPath();fc.moveTo(tx,ty);fc.lineTo(x,y);fc.stroke();
+    fc.fillStyle=b.ice?'#e6fbff':'#fff3c8';fc.beginPath();fc.arc(x,y,5*(1-k*.4),0,7);fc.fill();
+    if(k>=1){B.splice(i,1);b.cb&&b.cb()}}
+  for(let i=flashes.length-1;i>=0;i--){const f=flashes[i];f.t+=dt;const k=f.t/.09;if(k>1){flashes.splice(i,1);continue}const r=46*(1-k*.3);const g=fc.createRadialGradient(f.x,f.y,0,f.x,f.y,r);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.3,f.ice?'rgba(140,220,255,.9)':'rgba(255,190,90,.9)');g.addColorStop(1,'rgba(255,120,0,0)');fc.fillStyle=g;fc.beginPath();fc.arc(f.x,f.y,r,0,7);fc.fill()}
+  for(let i=P.length-1;i>=0;i--){const p=P[i];p.life-=dt;if(p.life<=0){P.splice(i,1);continue}p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;const a=p.life/p.max;
+    if(p.col==='smoke'){p.size+=dt*14;fc.fillStyle=`rgba(60,60,70,${a*.35})`}else{fc.fillStyle=p.col;fc.globalAlpha=a}
+    fc.beginPath();fc.arc(p.x,p.y,p.size*(p.col==='smoke'?1:a+.3),0,7);fc.fill();fc.globalAlpha=1}
+  for(let i=F.length-1;i>=0;i--){const f=F[i];f.t+=dt;if(f.t>.9){F.splice(i,1);continue}const k=f.t/.9;const pop=f.t<.12?1+(.12-f.t)*6:1;
+    const size={weak:26,crit:30,n:19,miss:16}[f.kind]*pop;fc.font=`900 italic ${size}px "Microsoft YaHei",sans-serif`;fc.textAlign='center';fc.globalAlpha=1-Math.max(0,k-.6)/.4;
+    fc.lineWidth=4;fc.strokeStyle='#000a';const y=f.y-k*50;fc.strokeText(f.txt,f.x,y);fc.fillStyle={weak:'#ffe14a',crit:'#ff8a2a',n:'#ffffff',miss:'#9aa7bd'}[f.kind];fc.fillText(f.txt,f.x,y);fc.globalAlpha=1}
+}
+requestAnimationFrame(loop);
+setInterval(()=>{if(S.free<10)S.free++;ui()},30*60*1000);
+rankRender();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+
+tableData = {
+	'CfgCount': 19,
+	'Configs': {
+		99390001:{'Id': 99390001, 'NPC': 9938001, 'TRIGGER': 0, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390001', 'Sound': 0},
+		99390002:{'Id': 99390002, 'NPC': 9938002, 'TRIGGER': 1, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390002', 'Sound': 0},
+		99390003:{'Id': 99390003, 'NPC': 9938003, 'TRIGGER': 8, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390003', 'Sound': 0},
+		99390004:{'Id': 99390004, 'NPC': 9938004, 'TRIGGER': 1, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390004', 'Sound': 0},
+		99390005:{'Id': 99390005, 'NPC': 9938005, 'TRIGGER': 200, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390005', 'Sound': 0},
+		99390006:{'Id': 99390006, 'NPC': 9938005, 'TRIGGER': 8, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390006', 'Sound': 0},
+		99390007:{'Id': 99390007, 'NPC': 9938006, 'TRIGGER': 201, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390007', 'Sound': 0},
+		99390008:{'Id': 99390008, 'NPC': 9938006, 'TRIGGER': 200, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390008', 'Sound': 0},
+		99390009:{'Id': 99390009, 'NPC': 9938006, 'TRIGGER': 8, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390009', 'Sound': 0},
+		99390101:{'Id': 99390101, 'NPC': 9938101, 'TRIGGER': 0, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390101', 'Sound': 0},
+		99390104:{'Id': 99390104, 'NPC': 9938106, 'TRIGGER': 1, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390104', 'Sound': 0},
+		99390105:{'Id': 99390105, 'NPC': 9938105, 'TRIGGER': 200, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390105', 'Sound': 0},
+		99390106:{'Id': 99390106, 'NPC': 9938105, 'TRIGGER': 8, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390106', 'Sound': 0},
+		99390107:{'Id': 99390107, 'NPC': 9938204, 'TRIGGER': 1, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390107', 'Sound': 0},
+		99390108:{'Id': 99390108, 'NPC': 9938301, 'TRIGGER': 0, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390108', 'Sound': 0},
+		99390109:{'Id': 99390109, 'NPC': 9938301, 'TRIGGER': 1, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390109', 'Sound': 0},
+		99390110:{'Id': 99390110, 'NPC': 9938605, 'TRIGGER': 100, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390110', 'Sound': 0},
+		99390111:{'Id': 99390111, 'NPC': 9938605, 'TRIGGER': 200, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390111', 'Sound': 0},
+		99390112:{'Id': 99390112, 'NPC': 9938605, 'TRIGGER': 8, 'Desc': 'TXT_FogfallQuarantineBroadcast_Desc_99390112', 'Sound': 0},
+	},
+}

@@ -1,0 +1,72 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using GameCommon.Activity;
+using GameCommon.Task;
+using GameCommon.Const;
+using GameCommon.Cfg;
+using System.Globalization;
+using ErrorCode=System.Int32;
+public sealed class MsgHandlerAttribute:Attribute{}
+public enum GuildRegattaTaskType{GuildRegattaTaskPersonal=1,GuildRegattaTaskUnion=2}
+public enum GuildRegattaTaskOp{GuildRegattaTaskAccept=0,GuildRegattaTaskRefresh=1,GuildRegattaTaskGiveUp=2}
+public enum TileState{Off,Doing,Done,Taken,Cooldown,Available}
+public static class ErrCodeCommon{public const int ErrCodeSuccess=0,ErrCodeParamError=1;}
+public static class ErrCode{public const int ErrCodeActivityGuildRegattaHasTask=1017266,ErrCodeActivityGuildRegattaNoChance=1017268,ErrCodeActivityGuildRegattaBuildingFull=1017272,ErrCodeActivityGuildRegattaResearchFull=1017273,ErrCodeActivityGuildRegattaTaskNotFound=1017274,ErrCodeActivityGuildRegattaTaskNotActive=1017275,ErrCodeActivityGuildRegattaRefreshCooling=1017282,ErrCodeActivityGuildRegattaNoRefresh=1017267,ErrCodeActivityGuildRegattaNoPermission=1017278,ErrCodeActivityGuildRegattaBusy=1017284,ErrCodeActivityGuildRegattaTaskNotCompleted=1017277,ErrCodeActivityCfgNotFound=20,ErrCodeActivityGuildRegattaBuyMax=1017270;}
+public static class GameTime{public static long Time=100000,UtcTodayStartTimestamp=1;}
+public static class TEventType{public const int OnActivityTaskListUpdate=1,OnRefreshGuildRegattaUI=2;}
+public static class SysOpReason{public const string ITEM_OP_ACTIVITY_GUILD_REGATTA="guild_regatta",ItemOPGMAddItem="gm_add_item",ItemOPGMReduceItem="gm_reduce_item",HERO_HURT_BY_GM="hero_hurt_by_gm"; __GM_REASON__ }
+public static class ResID{public const int GEM=1002;}
+public static class AlliancePermissionEnum{public const int UnionAuthorityActivityManage=33;}
+public class GuildRegattaTask{public int cfgId,questId;public long activeTime,startTime,playerId;public HashSet<long> abandon=new();}
+public class GuildRegattaCurTask{public GuildRegattaTaskType type;public int slot,questId,cfgId;public long progress;public bool completed;}
+public class GuildRegattaDailyCount{public long dayTime;public int count;}
+public class UnionData{public List<GuildRegattaTask> tasks=new();public int lifetimeCaptains,league=1;}
+public class GuildRegattaPlayerData{public GuildRegattaCurTask curTask;public List<GuildRegattaTask> personalTasks=new();public UnionData unionData=new();public int usedTimes,buyTimes,passLevel,completedTasks;public long initUnionId=50,score;public GuildRegattaDailyCount personalRefresh;}
+public class CActvGuildRegattaCfg{public List<int> BuyChancePrices=new(){100,200,300,500,800,1200};public int VoyageExtraChance=3,ShipGroup,IceBreakPool=9315;}
+public class CActvGuildRegattaLeagueCfg{public int UseTimes=15,PersonalRefreshCD=1;}
+public class CActvGuildRegattaTaskCfg:ITaskCfg{public int ID {get;set;} public int Count {get;set;} public int TaskType {get;set;} public int Parameter1 {get;set;} public int Parameter2 {get;set;} public int PreTrace {get;set;}=1; public bool NoProgressCap=>false; public int Score=60,ContentClass=1,Pool=9315,Quality=1,FullLvlIgnore;}
+public static class CActvGuildRegattaTask{public static Dictionary<int,CActvGuildRegattaTaskCfg> Cfg=new(){[9315001]=new(){ID=9315001,Count=250,TaskType=441},[9315002]=new(){ID=9315002,Count=800},[9312571]=new(){ID=9312571,Count=15,Pool=9312}};public static CActvGuildRegattaTaskCfg I(int id)=>Cfg.GetValueOrDefault(id);}
+public static class GuildRegattaUtils{__UTILS__ public static (int stage,int refreshBonus) GetShip(int a,int b)=>(1,0);public static int GetPersonalRefreshLimit(CActvGuildRegattaCfg a,CActvGuildRegattaLeagueCfg b,int c,int d)=>100;}
+public sealed class Defer:IDisposable{readonly Action a;Defer(Action action){a=action;}public static IDisposable DeferCall(Action a)=>new Defer(a);public void Dispose()=>a();}
+public class Ack{public long activityId;public int errCode;}
+public class GuildRegattaTaskOpAck:Ack{public GuildRegattaTaskType type;public int slot;public GuildRegattaTaskOp op;}
+public class GuildRegattaTaskOpReq{public long activityId=1;public GuildRegattaTaskType type;public int slot,questId;public GuildRegattaTaskOp op;}
+public class GuildRegattaBuyChanceReq{public long activityId=1;}
+public class GuildRegattaBuyChanceAck:Ack{public int buyTimes;}
+public class GuildRegattaTaskRewardReq{public long activityId=1;public GuildRegattaTaskType type;public int slot,questId;}
+public class GuildRegattaTaskRewardAck:Ack{public long addScore;}
+public class GuildRegattaUnionTaskOpAck:Ack{public int questId,cfgId;}
+public class GuildRegattaUnionTaskOpReq{public long activityId,playerId;public int slot,questId;public GuildRegattaTaskOp op;}
+public class GuildRegattaUnionTaskDoneNtf{public long activityId,playerId;public int slot,questId;}
+public class GuildRegattaUnionAddScoreReq{public long activityId,playerId,baseScore;public int contentClass,slot,questId;public bool firstTask;}
+public class GuildRegattaUnionAddScoreAck:Ack{public long finalScore=60;}
+public class BuildingMeta{public bool IsAllBuildingFullForGuildRegatta()=>false;}
+public class TechMeta{public bool IsAllResearchFullForGuildRegatta()=>false;}
+__STORAGE_CLASS__
+public class Member{public string name="test";}
+public class UnionMeta{public long UnionID=50;public bool CheckHavePermission(int x)=>true;public Member GetMember(long id)=>new();public void SendUnionMethod(long id,object msg){}public ValueTask<T> CallUnionMethodAsync<T>(long id,object req){object ack=req is GuildRegattaUnionAddScoreReq?new GuildRegattaUnionAddScoreAck():new GuildRegattaUnionTaskOpAck{questId=((GuildRegattaUnionTaskOpReq)req).questId,cfgId=9312571};return new((T)ack);}}
+public class ActivityItem{public GuildRegattaPlayerData guildRegattaData;public int cfgID=109401;public long startTime=0,endTime=999999;}
+public class RootData{public List<int> guildRegattaDoneIceBreak=new();}
+public class PlayerObj{public long ID=1;public T GetMeta<T>()=>Scenario.Server.GetMeta<T>();}
+public static class G{public static PlayerObj Player=new();}
+public static class BIUserActivity{public static int Events;public static void GuildRegattaTask(params object[] args)=>Events++;}
+public class EventBus{public ActivityGuildRegattaCondition Condition;public void FireEvent(int ev,long id,List<int> tasks)=>Condition?.Refresh(id,tasks);}
+public class ServerProbe{
+ public GuildRegattaPlayerData Value;public Ack LastAck;public int Syncs;public readonly StorageMeta Store=new(); public readonly ResMeta Resources=new(); public readonly TriggerMeta Triggers=new();public readonly CActvGuildRegattaCfg Main=new();public readonly CActvGuildRegattaLeagueCfg League=new();public PlayerObj Player=new();public RootData Data=new();public EventBus Event=new();private HashSet<long> mGuildRegattaBusy=new();
+ public ServerProbe(GuildRegattaPlayerData d){Value=d; Store.Server=this;Resources.Server=this; Event.Condition=new(this,Triggers);}
+ public T GetMeta<T>(){object x=typeof(T)==typeof(StorageMeta)?Store:typeof(T)==typeof(ResMeta)?Resources:typeof(T)==typeof(TriggerMeta)?Triggers:typeof(T)==typeof(ActivityMeta)?new ActivityMeta():typeof(T)==typeof(BuildingMeta)?new BuildingMeta():typeof(T)==typeof(TechMeta)?new TechMeta():new UnionMeta();return (T)x;}
+ public int CheckActivityIsValid(long id,int kind)=>0; private int CheckGuildRegattaOp(long a,out GuildRegattaPlayerData d){d=Value;return 0;}
+ private (CActvGuildRegattaCfg,CActvGuildRegattaLeagueCfg) GetGuildRegattaCfgs(long a,GuildRegattaPlayerData d)=>(Main,League);
+ public ActivityItem GetActivityData(long a)=>new(){guildRegattaData=Value};
+ private long GetGuildRegattaGroupId(GuildRegattaPlayerData d)=>1;
+ private void SendMsgToClient(Ack a)=>LastAck=a;
+ private void UpdateClientActivityData(long a)=>Syncs++;
+ private void SyncGuildRegattaPersonalRank(long a,GuildRegattaPlayerData d,CActvGuildRegattaCfg c){}
+ private int PickGuildRegattaPersonalTask(CActvGuildRegattaCfg c,CActvGuildRegattaLeagueCfg l,GuildRegattaPlayerData d,int replacedCfgId=0)=>9315002;
+ public int Op(GuildRegattaTaskOpReq req){OnGuildRegattaTaskOpReq(req).GetAwaiter().GetResult();return LastAck.errCode;}
+ public int Buy(){OnGuildRegattaBuyChanceReq(new());return LastAck.errCode;}
+ public int Reward(GuildRegattaTaskRewardReq req){OnGuildRegattaTaskRewardReq(req).GetAwaiter().GetResult();return LastAck.errCode;}
+ __SERVER__
+}

@@ -14,3 +14,15 @@
 - 再犯 2026-08-20：直接读取Assets Scripts UI下UIHelper.Hero.cs时报文件不存在
 
 - 再犯 2026-08-26：rg --files Tools def scripts 因仓根不存在def目录报os error 2
+
+- 再犯 2026-08-28：在配置 worktree 中把不存在的 Tools/gen_i18n 和 scripts 一并传给 rg --files，产生路径不存在错误
+
+- 再犯 2026-10-31：代码查询凭目录推测UIHelper和Setting路径，多次遇到不存在
+
+- 再犯 2026-11-02：搜索时猜Assets/TFW和UI/Helper不存在，rg报os error2
+
+- 再犯 2026-11-04：依据审查代理给的UIHelper.Activity.cs文件名猜到UI/Helper，真实层级不是该目录导致读取失败
+
+- 再犯 2026-11-17：下载WOS预览时helper断言items字段失败，输入是files详情响应。
+
+- 再犯 2026-11-21：rg --files已经列出真实static工具，但并列rg又传了两个猜测的attach文件名，均不存在。

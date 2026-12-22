@@ -6,3 +6,5 @@
 - 根因：已知验证目录仍对整个 TEMP 做递归搜索，扩大了无关权限面。
 - 处理：后续直接复用已知 isolate 绝对路径，或只枚举 TEMP 第一层的 `x3_siren_artbrief_verify_*` 目录，不再递归全 TEMP。
 - 状态：open
+
+- 再犯 2026-09-01：普通权限下执行fsutil volume diskfree C盘返回Access is denied

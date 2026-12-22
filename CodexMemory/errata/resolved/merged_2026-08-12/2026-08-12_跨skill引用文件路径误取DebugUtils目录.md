@@ -9,3 +9,9 @@
 - 强制新建理由：true
 
 - 再犯 2026-08-17：列出x3-feature-test references成功，但随后搜索DebugUtils SKILL.md零匹配exit1，整条shell被标失败
+
+- 再犯 2026-11-02：读取猜测的DebugUtils references/editor-multi-instance.md不存在
+
+- 再犯 2026-11-09：读取DebugUtils/references/recording-acceptance.md失败，真实入口属于x3-feature-test。
+
+- 再犯 2026-11-14：误读不存在的DebugUtils references/cli-reference.md

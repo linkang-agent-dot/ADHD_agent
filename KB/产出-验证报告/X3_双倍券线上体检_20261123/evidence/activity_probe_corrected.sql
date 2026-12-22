@@ -1,0 +1,1 @@
+SELECT activity_type,activity_id,attribute1,activity_start_time,activity_end_time,target_id,target_type FROM iceberg.v1090.ods_user_activity WHERE partition_date='2026-11-23' AND (activity_id='103741' OR attribute1 LIKE '%103741%') LIMIT 5

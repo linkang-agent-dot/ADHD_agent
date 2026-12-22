@@ -1,0 +1,15 @@
+{
+ "window": [
+  "2026-10-13",
+  "2026-11-11"
+ ],
+ "sql": "WITH u AS (SELECT user_id, max_by(country, created_at) country, max_by(locale_language, created_at) lang\n  FROM iceberg.v1090.ods_user_login WHERE partition_date BETWEEN '2026-10-13' AND '2026-11-11' GROUP BY user_id), p AS (SELECT user_id, sum(pay_price) rev FROM iceberg.v1090.ods_user_order\n  WHERE partition_date BETWEEN '2026-10-13' AND '2026-11-11' AND cast(pay_status as varchar)='1' GROUP BY user_id)\n  SELECT count(*) payers_all, sum(p.rev) rev_all, count(u.user_id) payers_with_login, sum(CASE WHEN u.user_id IS NOT NULL THEN p.rev END) rev_with_login\n  FROM p LEFT JOIN u ON u.user_id=p.user_id",
+ "rows": [
+  {
+   "payers_all": 7013,
+   "rev_all": 1455969.71,
+   "payers_with_login": 7013,
+   "rev_with_login": 1455969.71
+  }
+ ]
+}

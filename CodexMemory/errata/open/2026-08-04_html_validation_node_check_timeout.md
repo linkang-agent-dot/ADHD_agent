@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯（由 2026-08-10_node_check_full_embedded_media_timeout.md 合并，2026-08-11）
+
+- 再犯 2026-08-31：同一轮复验中第二次Playwright动态读值仍超时，Node内核再次重置

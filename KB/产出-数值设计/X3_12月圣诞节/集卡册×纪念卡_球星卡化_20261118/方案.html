@@ -1,0 +1,422 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>集卡册纪念卡球星卡化</title><style>body{background:#15110d;color:#eadfcb;font:16px/1.65 "Microsoft YaHei",sans-serif;max-width:1180px;margin:0 auto;padding:24px 16px}
+h1{color:#ffd88a;font-size:26px} h2{color:#ffcf7a;border-bottom:1px solid #4a3a26;padding-bottom:4px;margin-top:32px}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px;display:block;overflow-x:auto} th,td{border:1px solid #4a3a26;padding:6px 8px;vertical-align:top} th{background:#2a2017;color:#ffd88a}
+code{background:#2a2017;padding:1px 4px;border-radius:3px;color:#ffd9a0} blockquote{border-left:4px solid #8a6a3a;margin:0;padding:4px 12px;color:#cdbfa6;background:#1d1711}
+img{max-width:100%;border:1px solid #4a3a26;border-radius:6px} figure{margin:16px 0} figcaption{font-size:17px;color:#ffd88a;margin-bottom:6px;font-weight:bold} strong{color:#ffe2a6}</style></head><body><h1>X3 圣诞｜集卡册 × 纪念卡升级：照球星卡做整套（除外部交易）方案 v1（2026-11-18，待 leader 验收）</h1>
+<blockquote>
+<p>用户原话：「我想了下，集卡册奖励可以结合一波纪念卡升级，把球星卡的整套逻辑除了外部交易以外，都做进去」
+依据（只读）：黑五集卡册期中回归 <code>KB\产出-数据分析\X3_黑五_集卡册回归_20261118\README.md</code>（水位 11-18 05:00 UTC）；纪念卡 v5 <code>..\纪念卡表现优化_20261117\纪念卡表现优化_方案_v5.md</code>；代码事实 memory <code>reference_x3_memorial_card_code_map</code>。没改配置、没开 MR、没占共享 Unity。
+<strong>所有数值都只是建议，一律标「待用户定」。</strong></p>
+</blockquote>
+<h2>一句话</h2>
+<p><strong>集卡册负责「开、集」，纪念卡负责「养、晒」，中间用一条线连起来：集卡册的章奖、全齐奖、重复卡，变成纪念卡的升级张数。</strong>
+- <strong>中低 R</strong>：每章集齐就有纪念卡张数到手；开包有「新藏品保底」；有子集小目标。他们卡的是「张数不够」（回归第 4 条），这些直接对着解决。
+- <strong>头部</strong>：集齐 54 张以后接着追「闪卡平行版」全套，最后拿到纪念卡 LV7 的编号签名卡。回归里头部「集齐后没东西可买」，这条就是给他们的下一个目标。</p>
+<hr />
+<h2>1. 现状里要解决的两个问题（回归原数，不复述全文）</h2>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>回归里的数</th>
+<th>方案对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>头部毕业后没有目标</td>
+<td>94 人集齐 54 张；鉴赏证买家 69.8% 已集齐；超R 平均 51.6%、80 人全齐</td>
+<td>第 3 节「深度」：平行版闪卡全套 → 纪念卡 LV7 编号卡</td>
+</tr>
+<tr>
+<td>中低 R 卡在张数</td>
+<td>大R~非R 平均 22~33%，第 1 章完成 2.4~9.8%；3★/4★ 每张拥有率 31~40%，很平均，<strong>卡的是张数，不是某一张</strong></td>
+<td>第 3 节「广度」：新藏品保底 + 章 = 子集小目标 + 章奖给纪念卡张数</td>
+</tr>
+<tr>
+<td>自选宝箱没用完</td>
+<td>202 个没用（113 人）</td>
+<td>自选的去向保留；纪念卡张数改成直接到手，不再经过自选</td>
+</tr>
+</tbody>
+</table>
+<h2>2. 球星卡机制拆解表（逐条：X3 怎么落、挂哪边、要不要新代码）</h2>
+<table>
+<thead>
+<tr>
+<th>球星卡机制</th>
+<th>真实球星卡里是什么</th>
+<th>X3 怎么落</th>
+<th>挂在</th>
+<th>新代码？</th>
+<th>建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Base 普卡</strong></td>
+<td>一套里每个球员一张的基础版</td>
+<td>现有 54 张藏品（3★~6★），不变</td>
+<td>集卡册</td>
+<td>否</td>
+<td>保持</td>
+</tr>
+<tr>
+<td><strong>Parallel 平行版（颜色 / 折射）</strong></td>
+<td>同一张卡的稀有颜色版本，颜色越稀有越难开（Topps Chrome：绿 /99 → 金 /50 → 橙 /25 → 红 /5 → 1/1 超级折射）</td>
+<td><strong>闪卡</strong>：开包开出某张藏品时，有小概率开成它的「闪卡版」（同一张图，多一层折射工艺）。档位建议只做 <strong>1 档闪卡</strong>，别做颜色阶梯，免得 54 张 × N 色把收集面撑爆</td>
+<td>集卡册</td>
+<td><strong>要</strong>：开包时摇平行版、玩家每张卡记「有没有闪版」、卡面显示闪光</td>
+<td>12-23 第 3 包；<strong>待用户定</strong>闪卡概率</td>
+</tr>
+<tr>
+<td><strong>限编 /99 /25</strong></td>
+<td>卡背印「07/99」，印量写死</td>
+<td><strong>不做印量分档</strong>（用户 11-18 定）。编号只用来反馈排名：纪念卡 LV7 印「No.007」= 第几个升满</td>
+<td>纪念卡</td>
+<td>要（全球发号）</td>
+<td>按 v5</td>
+</tr>
+<tr>
+<td><strong>1/1 唯一卡</strong></td>
+<td>全世界只有一张</td>
+<td>不单列；「No.001」本身就是 1/1。名录第一位 = 那个人</td>
+<td>纪念卡</td>
+<td>同上</td>
+<td>按 v5</td>
+</tr>
+<tr>
+<td><strong>Insert 特卡</strong></td>
+<td>主套以外的主题小套，图案特别</td>
+<td><strong>特卡子集</strong>：一组额外的节日特卡（比如 6 张「黑金特卡」），不进 54 张主套，只从高档卡包或闪卡里出。集齐给纪念卡张数。配置上就是多一个组，<strong>零代码</strong>（组和卡都是配置），只是要出卡面美术</td>
+<td>集卡册</td>
+<td>否（配置 + 美术）</td>
+<td>可选；圣诞美术够就上</td>
+</tr>
+<tr>
+<td><strong>Rookie 新秀卡 / 首发</strong></td>
+<td>球员首年的卡，最保值</td>
+<td><strong>首发标</strong>：卡首次上线那一期升满的人，纪念卡上带「首发」，返场升满的没有（v5 已定）</td>
+<td>纪念卡</td>
+<td>要（发号时记期次，并进编号那块）</td>
+<td>按 v5</td>
+</tr>
+<tr>
+<td><strong>签名卡（Auto）</strong></td>
+<td>球员亲签，比贴纸签值钱</td>
+<td>她的签名 + 写给玩家的名字（用户已定 A+B：记录玩家当前名字，选样式和大小印上卡）</td>
+<td>纪念卡</td>
+<td>要（客户端渲染 + 存样式）</td>
+<td>按 v5 / A+B</td>
+</tr>
+<tr>
+<td><strong>球衣卡（Patch / Relic）</strong></td>
+<td>卡里嵌一块真球衣</td>
+<td><strong>不做</strong>：游戏里没有「实物」可嵌，硬做不合理</td>
+<td>—</td>
+<td>—</td>
+<td>不做</td>
+</tr>
+<tr>
+<td><strong>评级（PSA 1~10）</strong></td>
+<td>第三方按品相给分，封进亚克力盒</td>
+<td><strong>只做「封盒展示」，不做分数</strong>：游戏里的卡没有品相磨损，给分没有依据，玩家会觉得是编的。封盒 = 个人信息页珍藏卡的展示样式，标签写卡名、编号、首发、亲签</td>
+<td>纪念卡</td>
+<td>要（展示位）</td>
+<td>以后</td>
+</tr>
+<tr>
+<td><strong>卡包分档（Retail / Hobby）</strong></td>
+<td>零售包便宜、命中率低；Hobby 包贵、命中率高</td>
+<td>现有 3 档节日宝箱（t1~t3，靠光色和宝石区分品质）就是分档，不变</td>
+<td>集卡册</td>
+<td>否</td>
+<td>保持</td>
+</tr>
+<tr>
+<td><strong>整盒（Box）+ 保底命中</strong></td>
+<td>Hobby 盒「每盒保底 1 张签名卡」</td>
+<td><strong>整盒礼包</strong>：N 个普通宝箱 + 1 个高档宝箱，打包成一个礼包卖，高档那个就是保底。纯配置（礼包内容）</td>
+<td>集卡册</td>
+<td>否</td>
+<td>12-09 可上；<strong>待用户定</strong>价位和 N</td>
+</tr>
+<tr>
+<td><strong>追卡（Chase）</strong></td>
+<td>每套里最难开、最值钱的那几张</td>
+<td>现有 6★ 三张就是追卡（拥有率 4.8~6.3%）；以后再加闪卡 6★</td>
+<td>集卡册</td>
+<td>否</td>
+<td>保持</td>
+</tr>
+<tr>
+<td><strong>全套（Set）</strong></td>
+<td>把一套全集齐</td>
+<td>现有 54 张全齐奖</td>
+<td>集卡册</td>
+<td>否</td>
+<td>全齐奖改成给纪念卡张数（见第 3 节）</td>
+</tr>
+<tr>
+<td><strong>子集（Subset）</strong></td>
+<td>一套里按主题分的小组</td>
+<td>现有 6 章就是子集；再加「闪卡全套」「特卡子集」两个高阶子集</td>
+<td>集卡册</td>
+<td>闪卡全套要（判定闪版集齐）</td>
+<td>见第 3 节</td>
+</tr>
+<tr>
+<td><strong>新卡保底</strong></td>
+<td>球星卡没有（靠开盒运气），手游常见</td>
+<td><strong>开包新藏品保底</strong>：连续 N 包没开出新藏品，下一张必是没有的。对着「卡在张数」</td>
+<td>集卡册</td>
+<td><strong>要</strong>（服务端记连续次数，掉落时从「未拥有」里挑）</td>
+<td>12-09；<strong>待用户定</strong> N</td>
+</tr>
+<tr>
+<td>互赠 / 回收</td>
+<td>卡友之间换卡</td>
+<td>现有互赠、回收（回收换鉴赏星）保留</td>
+<td>集卡册</td>
+<td>否</td>
+<td>保持</td>
+</tr>
+<tr>
+<td><strong>外部交易 / 二级市场</strong></td>
+<td>卖卡、拍卖</td>
+<td><strong>不做</strong>（用户要求）</td>
+<td>—</td>
+<td>—</td>
+<td>不做</td>
+</tr>
+</tbody>
+</table>
+<h2>3. 跟纪念卡升级怎么绑（一条线连起来）</h2>
+<p>纪念卡升级吃的是「同一张纪念卡的张数」（<code>MemorialCardLevel.Num</code>）。所以绑法就是：<strong>集卡册各个产出口，产出的是本期节日纪念卡的张数。</strong></p>
+<table>
+<thead>
+<tr>
+<th>集卡册产出口</th>
+<th>现在给什么</th>
+<th>改成给什么（建议，张数全部待用户定）</th>
+<th>推动纪念卡哪一级</th>
+<th>主要给谁</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>每章集齐（6 章，= 子集）</td>
+<td>自选宝箱</td>
+<td>自选宝箱 <strong>+ 本期纪念卡 N 张</strong></td>
+<td>前 2~3 章推 LV1→LV3（获取卡面、回忆 1、第二卡面）</td>
+<td>中低 R：集一章就看得到卡在变</td>
+</tr>
+<tr>
+<td>54 张全齐</td>
+<td>永久铭牌 + 装饰物</td>
+<td>保留，<strong>再加纪念卡 N 张</strong></td>
+<td>推到 LV5~6（两条动态卡面）</td>
+<td>中高 R</td>
+</tr>
+<tr>
+<td>重复卡（回收 → 鉴赏星）</td>
+<td>鉴赏星换星商店货</td>
+<td>星商店<strong>加一档：鉴赏星换纪念卡</strong>，限购</td>
+<td>补 LV2~6 的缺口</td>
+<td>所有人；顺便消化回收星</td>
+</tr>
+<tr>
+<td><strong>闪卡全套</strong>（新）</td>
+<td>—</td>
+<td><strong>纪念卡 LV7 的那一张</strong>：LV7 需要的张数只能从这里拿</td>
+<td>解锁 LV7 → 编号、签名、首发（v5）</td>
+<td>头部：集齐 54 后的下一个目标</td>
+</tr>
+<tr>
+<td>特卡子集（可选）</td>
+<td>—</td>
+<td>纪念卡张数，或纪念卡的换装 / 换场景（v4 权益）</td>
+<td>LV7 以后的定制</td>
+<td>头部</td>
+</tr>
+<tr>
+<td>自选宝箱</td>
+<td>选一张卡</td>
+<td>不变</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>「7 级有、6 级没有」怎么成立</strong>：LV1~6 靠集卡册普通产出就能升满；<strong>LV7 的那一张只从闪卡全套来</strong>。所以 LV7 = 「我集齐了闪卡」的证明，编号排的就是谁先集齐闪卡全套。</li>
+<li><strong>为什么不把 LV7 直接卖</strong>：卖了，编号就是「谁先付钱」，不是「谁先集齐」，球星卡那种稀缺感就没了。<strong>待用户定。</strong></li>
+<li>服务端：纪念卡加 LV7 只要加一行配置（最高等级由配置决定，代码不用改）；编号和签名是新代码（见 v5）。</li>
+</ul>
+<h2>4. 圣诞 v1 范围 vs 以后再做（工期按 算法 / 状态 / 接线 三层拆，单位：人天，粗估待程序评估）</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>上线</th>
+<th>算法</th>
+<th>状态</th>
+<th>接线</th>
+<th>合计</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>章奖、全齐奖加纪念卡张数</td>
+<td><strong>v1 · 12-09</strong></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td><strong>配置 0.5</strong></td>
+<td>Reward 表加行</td>
+</tr>
+<tr>
+<td>星商店加「鉴赏星换纪念卡」</td>
+<td><strong>v1 · 12-09</strong></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td><strong>配置 0.5</strong></td>
+<td>限购</td>
+</tr>
+<tr>
+<td>整盒礼包（N 普通 + 1 高档）</td>
+<td><strong>v1 · 12-09</strong></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td><strong>配置 0.5</strong></td>
+<td>礼包内容</td>
+</tr>
+<tr>
+<td>新藏品保底</td>
+<td><strong>v1 · 12-09</strong></td>
+<td>0.5（从「未拥有」里挑）</td>
+<td>0.5（每人每册记连续未出新的次数）</td>
+<td>0.5（开包界面提示「再开 N 包必出新藏品」）</td>
+<td><strong>1.5</strong></td>
+<td>服务端改掉落；客户端只加一行提示</td>
+</tr>
+<tr>
+<td>纪念卡 LV7 行 + 本期节日纪念卡</td>
+<td><strong>v1 · 12-09</strong></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td><strong>配置 0.5</strong></td>
+<td>最高等级配置驱动</td>
+</tr>
+<tr>
+<td>纪念卡 LV7 编号 + 签名 + 首发</td>
+<td><strong>v1.5 · 12-23</strong></td>
+<td>0.5（发号）</td>
+<td>1.5~2（全球计数，<strong>X3 跨服计数能力没核</strong>；做不到就退成服号 + 编号）</td>
+<td>2（卡面渲染编号、签名，名录）</td>
+<td><strong>4~4.5</strong></td>
+<td>见 v5</td>
+</tr>
+<tr>
+<td><strong>闪卡平行版</strong></td>
+<td><strong>v1.5 · 12-23</strong></td>
+<td>0.5（开包摇闪版，按配置概率）</td>
+<td>1.5（每张卡记有无闪版、协议、存档迁移）</td>
+<td>2.5（卡面闪光、开包揭示、图鉴和手册显示、闪卡全套进度）</td>
+<td><strong>4.5 + TA 1</strong>（折射材质）</td>
+<td>头部深度的核心</td>
+</tr>
+<tr>
+<td>特卡子集</td>
+<td>可选 · 美术够就上</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td><strong>配置 0.5 + 美术</strong></td>
+<td>多一个组</td>
+</tr>
+<tr>
+<td>封盒展示（评级盒样式）</td>
+<td>以后</td>
+<td>0</td>
+<td>0.5</td>
+<td>1.5</td>
+<td><strong>2</strong></td>
+<td>个人信息页珍藏卡位</td>
+</tr>
+<tr>
+<td>换装 / 换场景（v4 权益）</td>
+<td>以后</td>
+<td>0</td>
+<td>0.5</td>
+<td>2</td>
+<td><strong>2.5 + 美术</strong></td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>v1（12-09）</strong>：全是配置，加一个新藏品保底，<strong>程序约 1.5 人天</strong>。中低 R 的问题这一包就能解决。</li>
+<li><strong>v1.5（12-23）</strong>：闪卡和 LV7 编号签名，<strong>程序约 9 人天 + TA 1 天</strong>，对的是头部。圣诞节日册一期就能让头部有「集齐 54 张以后」的目标。</li>
+<li>风险：全球编号要跨服计数，没核过。闪卡要改服务端存档结构，要做旧数据兼容。</li>
+</ul>
+<h2>5. 数值方向（全部待用户定）</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>建议</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>章奖给的纪念卡张数</td>
+<td>前 4 章各 1~2 张，后 2 章各 3 张</td>
+<td>LV1~3 共需约 10 张（卡 111 的曲线是 1/3/6）；集到第 3 章能看到第二卡面</td>
+</tr>
+<tr>
+<td>全齐奖</td>
+<td>纪念卡约 20 张</td>
+<td>推到 LV5 左右（动态卡面）</td>
+</tr>
+<tr>
+<td>星商店换纪念卡</td>
+<td>每张约 X 鉴赏星，每期限购 10 张</td>
+<td>X 按回收星的实际产出算（回归：1.4 万张回收 → 3.6 万星）</td>
+</tr>
+<tr>
+<td>闪卡概率</td>
+<td>每开 1 张卡约 3~5% 是闪版</td>
+<td>头部开包量大；要保证超R 两周能集齐闪卡全套，中R 也能开出几张</td>
+</tr>
+<tr>
+<td>新藏品保底 N</td>
+<td>10 包</td>
+<td>对着中位 13/54 张</td>
+</tr>
+<tr>
+<td>整盒礼包</td>
+<td>9 普通 + 1 高档</td>
+<td>照 hobby 盒的结构，价位按中R 舒适区（$4.99~19.99）</td>
+</tr>
+</tbody>
+</table>
+<h2>6. 效果图</h2><figure><figcaption>① 卡册主界面：章奖 / 全齐奖 产出纪念卡张数（真机帧）</figcaption><img src="效果图/1_卡册主界面_章奖改纪念卡.png"></figure><figure><figcaption>② 纪念卡册列表：LV7 编号签名卡（真机帧）</figcaption><img src="效果图/2_纪念卡册列表_LV7编号卡.png"></figure><figure><figcaption>③ 闪卡平行版：普通 vs 闪版（工艺待出）</figcaption><img src="效果图/3_闪卡平行版_普通vs闪版.png"></figure><h2>6. 效果图（真机帧打底，只换必需的部分；缺的标「待出」）</h2>
+<ul>
+<li><code>效果图\1_卡册主界面_章奖改纪念卡.png</code>：底图是黑五节日册的真实运行帧（11-14 实机验收抽帧 t_15）。只把章节奖励宝箱的位置换成纪念卡张数的图标（图标<strong>待出</strong>，先用卡面缩略占位）。数字不编。</li>
+<li><code>效果图\2_纪念卡册列表_LV7编号卡.png</code>：底图是纪念卡册列表的真实运行帧（11-09 Unity 实机）。只把一张卡换成 LV7 编号签名卡，样式用 v5 的拼图。</li>
+<li><code>效果图\3_闪卡平行版_普通vs闪版.png</code>：同一张节日藏品卡面，普通版和闪版并排。闪光是程序叠的占位，<strong>正式工艺待出</strong>（TA 折射材质）。</li>
+</ul>
+<h2>7. 要用户定的</h2>
+<ol>
+<li>绑法：章奖、全齐奖、星商店都产出本期纪念卡张数，LV7 那一张只从闪卡全套来。这样可以吗？</li>
+<li>圣诞分两包：12-09 v1（配置 + 新藏品保底），12-23 v1.5（闪卡 + LV7 编号签名）。这样可以吗？</li>
+<li>LV7 不直接卖，可以吗？</li>
+<li>第 5 节的数值方向。</li>
+<li>特卡子集做不做（要多出一组卡面美术）。</li>
+</ol></body></html>

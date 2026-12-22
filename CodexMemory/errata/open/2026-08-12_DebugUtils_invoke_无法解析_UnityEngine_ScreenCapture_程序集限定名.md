@@ -15,3 +15,7 @@
 - 再犯 2026-08-26：ScreenCapture invoke 使用 UnityEngine.CoreModule 后 TypeAccessException
 
 - 再犯 2026-08-27：以 UnityEngine.ScreenCapture, UnityEngine.CoreModule 调用截图，MCP 报 TypeAccessException
+
+- 再犯 2026-08-28：用 UnityEngine.ScreenCapture, UnityEngine.CoreModule 调 CaptureScreenshot，MCP 报 TypeAccessException 无法访问类型。
+
+- 再犯 2026-08-31：invoke UnityEngine.ScreenCapture, UnityEngine.CoreModule 返回 TypeAccessException 无法解析类型

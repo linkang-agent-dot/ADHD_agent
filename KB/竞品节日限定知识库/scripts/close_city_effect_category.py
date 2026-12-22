@@ -1,0 +1,48 @@
+"""Run the due full online regression and close the D-only interface change."""
+import argparse,json,shutil,subprocess,sys
+from datetime import datetime,timedelta
+from pathlib import Path
+from gallery_external_media import sha
+from gallery_media_volumes import read,write
+from core_appearance_scope import progress
+from close_lw_explicit_batch import run,SID
+from close_lw_configured_batch import prepend
+S=Path(__file__).resolve().parent;R=S.parent;A=R/'美术资产';C=Path('D:/gamelab_cache/skin_catalog_8games_20261117');T=C/'demo/index.html'
+def main():
+    ap=argparse.ArgumentParser();ap.add_argument('--evidence-dir',type=Path,required=True);ap.add_argument('--phase',choices=['full-online','close'],required=True);a=ap.parse_args();e=a.evidence_dir
+    if a.phase=='full-online':
+        receipts=[]
+        for name,script,extra,filename in [('native','verify_native_gallery.py',['--no-gui-write','--check-copy'],'online-verification.json'),('abc','verify_abc_appearance_scope.py',['--no-gui-write'],'online-verification.json'),('delta','verify_approved_delta4_gallery.py',[],'online-verification.json')]:
+            out=e/('full-'+name+'-online');out.mkdir(exist_ok=True);log=e/('full-'+name+'-online.log');print('RUN '+name,flush=True)
+            with log.open('w',encoding='utf-8') as f:r=subprocess.run([sys.executable,'-X','utf8',str(S/script),'--evidence-dir',str(e),'--output-dir',str(out),'--online',*extra],stdout=f,stderr=subprocess.STDOUT)
+            assert r.returncode==0,str(log);proof=out/filename;assert read(proof)['result']=='PASS';receipts.append(str(proof));print('PASS '+name,flush=True)
+        write(e/'full-online-suite.json',dict(result='PASS',receipts=receipts));return
+    before=read(e/'before.json');assert all(sha(p)==h for p,h in before['immutable_files'].items());assert read(e/'full-local-all-steps.json')['result']=='PASS' and read(e/'full-online-suite.json')['result']=='PASS'
+    files=[e/name for name in ['d-local/verification.json','d-online/verification.json','local/verification.json','online/verification.json','performance-local/verification.json','performance-online/verification.json','full-native-local/verification.json','full-native-online/online-verification.json','full-abc-local/verification.json','full-abc-online/online-verification.json','full-delta-local/verification.json','full-delta-online/online-verification.json']]
+    targets={p:sha(p) for p in read(e/'inspection.json')['targets']};runtime={}
+    for p in files:
+        proof=read(p);assert proof['result']=='PASS',p
+        for view in proof['views']:
+            assert all(view['tested_targets'].get(k)==h for k,h in targets.items()),(str(p),view['view']);runtime[view['view']]={**view,'tested_targets':targets,'receipt':str(p)}
+    assert read(e/'d-online/verification.json')['online'] is True and read(e/'online/verification.json')['online'] is True
+    perf=read(e/'performance-online/verification.json')['performance'];assert all(row.get('cold_first_screen_seconds_raw',row['cold_first_screen_seconds'])<2 and row['main_resource_body_bytes']<8_000_000 for row in perf)
+    g=read(e/'gui-evidence.json');g.update(targets=targets,runtime=list(runtime.values()),build=dict(status='not_applicable',reason='Current static HTML/JS exercised in Chromium; no game or media rebuild.'));write(e/'gui-evidence.json',g)
+    tool=Path('C:/ADHD_agent/KB/方法论/tools/gui_sop.py');finish=json.loads(run(tool,'check','--manifest',e/'gui-evidence.json','--phase','finish'));assert finish['passed'];complete=json.loads(run(tool,'complete','--session-id',SID));assert complete['passed'];write(e/'gui-close.json',dict(finish=finish,complete=complete))
+    matrix=progress(read(A/'八款游戏皮肤索引.json')['records']);categories=['city','march_skin','march_fx','city_fx'];gifs={c:sum(row['resource_gif_appearances'] for row in matrix if row['category']==c) for c in categories};accepted={c:sum(row['verified_appearances'] for row in matrix if row['category']==c) for c in categories};assert gifs==dict(city=418,march_skin=14,march_fx=0,city_fx=0) and accepted==dict(city=481,march_skin=14,march_fx=0,city_fx=0)
+    old_manifest=read(e/'inputs/media-manifest-before.json');new_manifest=read(T.parent/'media-manifest.json');binary=lambda m:{r['sha256']:r for r in m['files'] if r['mime']!='application/json'};assert binary(old_manifest)==binary(new_manifest)
+    now=datetime.now().astimezone();dest=A/'D主城特效入口_线上交付_20261120.json';doc=A/'D主城特效入口_交付与接管_20261120.md';audit=e/'主城特效_核查清单.json'
+    r=dict(result='PASS',operation='D主城特效并列入口',url='https://demo.tap4fun.com/gamelab-skin-library_c201/?verified=1&core=city_fx',reference_url='https://demo.tap4fun.com/gamelab-skin-library_c201/?verified=0&game=Last%20Asylum&core=city_fx',page_sha256=sha(T),page_bytes=T.stat().st_size,accepted_at=now.isoformat(),new_A_B_C=[0,0,0],new_A_B_C_D=[0,0,0,0],new_media=0,new_approved_assets=0,resource_gif_appearance_totals={k:v for k,v in gifs.items() if k!='city_fx'},resource_gif_appearance_totals_abcd=gifs,accepted_appearance_totals=accepted,accepted_appearances_by_game=read(e/'online/verification.json')['accepted_appearances_by_game'],verified_static_configurations=sum(row['verified_static_configurations'] for row in matrix),verified_static_appearances=sum(row['verified_static_appearances'] for row in matrix),D_matrix=[row for row in matrix if row['category']=='city_fx'],raw_D_record_count=36,default_or_empty_D_records=3,nondefault_original_configuration_gaps=27,unbound_public_references=6,reviewed_LA_client_references=6,D_qualified_appearances=0,LA_client_reference_only=True,city_effect_audit=dict(path=str(audit),sha256=sha(audit)),performance=perf,gui=dict(finish=finish,complete=complete),gui_views=len(runtime),gui_manifest=str(e/'gui-evidence.json'),proofs=[dict(path=str(p),sha256=sha(p)) for p in files],deployment=dict(path=str(e/'deployment.json'),sha256=sha(e/'deployment.json')),original_catalog_and_overlays_unchanged=True,original_binary_media_unchanged=True,full_web_regression_passed=True,root_device_leases=0,root_renders=0,free_GiB={d:round(shutil.disk_usage(d+':/').free/2**30,3) for d in ['C','D','E']});write(dest,r)
+    r['url']='https://demo.tap4fun.com/gamelab-skin-library_c201/?verified=1&core=city_fx&game=';write(dest,r)
+    run(S/'core_appearance_scope.py')
+    pp=A/'网页接库_批验收节奏_20261119.json';policy=read(pp);assert policy['published_batches_since_full_regression']==2;policy.setdefault('published_partition_receipts',[]).append(str(dest));policy.update(published_batches_since_full_regression=0,last_full_web_regression_at=now.isoformat(),last_full_web_regression_page_sha256=sha(T),full_web_regression_proofs=[str(p) for p in files],next_full_web_regression_due_at=(now+timedelta(hours=2)).isoformat(),last_incremental_at=now.isoformat(),last_incremental_page_sha256=sha(T),last_incremental_receipt=str(dest));write(pp,policy)
+    assert read(A/'网页接库_待接队列_20261119.json')['approved_pending_keys']==0
+    p=A/'LW后半154_当前封面清单_20261120.json';registry=read(p);current={v['key']:v for v in read(A/'八款游戏皮肤索引.json')['records']};assert all(current[v['key']]['preview_image']['sha256']==v['cover_sha256'] for v in registry['rows']);(e/'cover_registry_before.json').write_bytes(p.read_bytes());registry.update(current_page_sha256=sha(T),current_page_bytes=T.stat().st_size,last_site_receipt=str(dest),last_site_receipt_sha256=sha(dest),last_site_update_at=now.isoformat());write(p,registry)
+    if registry.get('coverage_receipt'):
+        p=Path(registry['coverage_receipt']);coverage=read(p);coverage.update(page_sha256=sha(T),last_site_receipt=str(dest),last_site_receipt_sha256=sha(dest),current_cover_registry_sha256=sha(A/'LW后半154_当前封面清单_20261120.json'),last_site_update_at=now.isoformat());write(p,coverage)
+    run(S/'record_skin_demo_deployment.py','--receipt',e/'index-upload-response.json','--change','D主城特效并列入口；原成品计数及媒体不变','--proof',e/'d-online/verification.json','--proof',e/'performance-online/verification.json','--proof',e/'full-native-online/online-verification.json')
+    doc.write_text(f'# D 主城特效：交付与接管\n\n[D 默认合格入口]({r["url"]}) · [LA 六款实拍参考]({r["reference_url"]})。D与A/B/C并列，游戏按钮和统计条显示D；默认D合格0，未完成组显示纯文字施工中，实拍参考6另计且可直达。\n\n完整来源、27个非默认原表配置待补及6条公开参考待绑定见[D核查与补齐清单](D主城特效_核查与补齐清单_20261120.md)。原始36记录保留；默认/无特效3项不作补图目标，其余四游戏来源总量未知不填0。未把LA六段MP4改算动态成品，未修改原资格字段。\n\n新增A/B/C/D均0；累计合格外观A481/B14/C0/D0，A资源GIF418另静图63，B资源GIF14。原目录、overlay、动态审计、分类原表及二进制媒体SHA保持；只补D分类元数据和界面，不创建新的媒体审批。\n\n本地/线上D入口、六款实际播放、390px、施工中/合格/全部资料/URL/登录正反通过；满第3批的全站本地及线上native --check-copy、ABC与既有增量回归通过，GUI{r["gui_views"]}状态finish/complete PASS。[机器回执]({dest.name}) · [手机截图]({e.name}/d-online/d_mobile.png)。主体{T.stat().st_size/1e6:.2f}MB，冷首屏桌面{perf[0]["cold_first_screen_seconds"]}s/手机{perf[1]["cold_first_screen_seconds"]}s，隔离登录/剪贴板stub，无带宽限速。\n\n维护：core_appearance_scope加入city_fx与空特效项排除，但不改原is_default；原核心三类进度矩阵路径保留兼容，内容已扩为8×4，同时生成核心四类_进度矩阵_20261120.json。city_effect_fourth_category.py冻结核查并投影36条JSON，沿用原媒体和已批ABC名单；verify_city_effect_category.py核D和LA参考，旧ABC回归继续验24个ABC组合，D另验。全站基线重置，下次第3批或{policy["next_full_web_regression_due_at"]}先到回归。\n',encoding='utf-8')
+    body=f'**当前执行状态（{now:%m月%d日%H:%M}）：** D主城特效独立入口及D统计已上线，合格A481/B14/C0/D0；D成品0/36来源，LA六段已验实拍参考另计可直达。待补原表配置27，另WOS公开参考6待绑定，默认/无特效3不补图；其他未取到类标未知。新增媒体/审批0，ABC和原资源不变，GUI{r["gui_views"]}状态及全站回归PASS。'
+    for p,prefix in [(A/'原资源动态还原_接管.md',''),(R/'README.md','美术资产/'),(R/'进度.md','美术资产/')]:prepend(p,'d-cityfx-fourth-current',body+f'[交付]({prefix}{doc.name}) · [回执]({prefix}{dest.name})。以下为历史。')
+    run(S/'write_skin_gallery_shift_summary.py','--receipt',dest)
+    print(json.dumps(dict(result='PASS',receipt=str(dest),gui_views=len(runtime),accepted=accepted),ensure_ascii=False))
+if __name__=='__main__':main()

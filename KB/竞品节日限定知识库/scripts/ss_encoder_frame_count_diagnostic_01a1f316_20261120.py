@@ -1,0 +1,6 @@
+"""Compare the actual source-native frame count with the exact Unity float32 frame formula."""
+import json,math,struct
+from pathlib import Path
+E=Path('E:/CompetitorRender/SSCity_01a1f316_20261120');read=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));f32=lambda x:struct.unpack('<f',struct.pack('<f',x))[0]
+cfg=read(E/'导出输入/ss_visibility_S402_encode_cp310_1627/requests/29200145-cycle.json');receipt=read(E/'导出作业/20261120-082708-560e51/out/device_receipt.json');row=next(r for r in receipt['runs'] if r['id']=='29200145');expected=math.ceil(f32(f32(cfg['seconds'])*cfg['fps']));old=math.ceil(cfg['seconds']*cfg['fps']-.00001);assert row['captured'] and row['frame_count']==expected and old!=expected
+out=E/'来源证据/29200145_帧数float32诊断_1638.json';report={'id':row['id'],'source_seconds':cfg['seconds'],'source_fps':cfg['fps'],'producer_formula':'Mathf.CeilToInt(cfg.seconds*cfg.fps), float32 multiply','actual_native_frames':row['frame_count'],'Unity_float32_expected':expected,'old_encoder_double_expected':old,'source_or_speed_changed':False,'root_cause':'Encoder used double arithmetic and insufficientepsilon at a Unity float32 integral boundary. Source-native output is consistent.'};out.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(report,ensure_ascii=False))

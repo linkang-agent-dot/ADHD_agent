@@ -7,3 +7,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-27：把--repo放在show子命令后，argparse报unrecognized arguments
+
+- 再犯 2026-11-20：写媒体任务脚本的execution_notes明确禁止虚构CLI参数，补丁被call-grfal-fake-flag规则按文字误拦，未写文件

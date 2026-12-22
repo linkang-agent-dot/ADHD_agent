@@ -8,3 +8,9 @@
 - 状态：已修正
 
 - 再犯 2026-08-20：Invoke 报 CallContext 类型加载异常，但 PowerShell 继续执行并输出 PASS，工具 exit 0
+
+- 再犯 2026-11-13：只读木盘资源核查对native-assets.json直接rg产生约25MB单行base64输出被截断
+
+- 再犯 2026-11-20：native全站回归功能检查和PASS回执已生成，末尾因不存在gui-evidence.json报错
+
+- 再犯 2026-11-20：回收原帧2 staging缺E缓存原束退出，下一行attach仍执行，16020部分绑定而16022目录未建。

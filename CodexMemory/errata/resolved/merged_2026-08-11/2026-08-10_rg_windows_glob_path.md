@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯 2026-08-18：在配置集成检索脚本时使用 scripts\\*.py，Windows rg 报路径语法错误
+
+- 再犯 2026-12-08：R5 只读搜索把 UICollectCardHost.* 作为路径收到 os error 123

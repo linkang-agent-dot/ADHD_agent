@@ -1,0 +1,127 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>集卡册续册开发方案</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f6;color:#1b2938;font:15px/1.7 "Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:28px auto;padding:32px 42px;background:white;border-top:6px solid #226554;border-radius:8px}
+h1{font-size:28px;margin:0 0 18px}h2{font-size:20px;margin:28px 0 12px;color:#226554}p{margin:12px 0}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:14px;margin:14px 0}th,td{padding:10px 12px;border:1px solid #d8e1e8;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{background:#edf5f1}th:first-child,td:first-child{width:19%}code{font-size:12px;overflow-wrap:anywhere;color:#374f70}a{color:#256783}li{margin:6px 0}
+@media(max-width:720px){main{margin:0;padding:22px 16px}h1{font-size:24px}table{font-size:12px}td,th{padding:7px}}
+@media print{body{background:white}main{margin:0;padding:10px;border:0}h2, tr{break-inside:avoid}}
+</style><main><h1>集卡册续册（集齐后再来一轮）开发方案</h1>
+<p><strong>给用户看的重点：11-20 用户定：总共 3 轮（首轮 + 续册 2 次），直接用于现役黑五节日册 1081002 / 入口 AO 106113；开关仍默认关闭，奖励数值与多余卡处理待定。</strong></p>
+<ol>
+<li>本轮唯一实锤的“集齐后清空再收、后续奖励提高”先例是 <strong>Monopoly GO Prestige</strong>（非 SLG）；七家目标 SLG 未查到同等证据，不代表它们绝对没有。</li>
+<li>已核实的 SLG 样本主要延长收藏目标、保留图鉴或升级藏品；Last War 的赛季重置不等于集齐即重开。</li>
+<li>X3 建议采用<strong>限轮续册</strong>：本次先对黑五节日册实现总共 3 轮（11-20 用户定），轮数仍可配置；是否推广到其他册待拍。证据见<a href="竞品集齐后机制调研_20261119.md">昨晚调研</a>及 <a href="https://monopolygo.wiki/monopoly-games-overview">Prestige 历史规则</a>。</li>
+</ol>
+<h2>玩法规则草案（可调）</h2>
+<p><strong>集齐本轮 → 领完页奖、领取整本奖 → 明确确认续册 → 收集进度归零，进入下一轮 → 重新集齐，领取更高奖励。</strong></p>
+<table>
+<thead>
+<tr>
+<th>规则</th>
+<th>建议与开发边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>适用与轮数</td>
+<td>现役黑五节日册首发已定，总共 3 轮（含首轮，11-20 用户定）；配置默认上限 3，开关默认关闭。仅节日册的长期适用范围仍可调。</td>
+</tr>
+<tr>
+<td>奖励</td>
+<td>首轮完全沿用现有奖励；第 2 轮页奖用已有 <code>CardGallaryGroup.RewardsFollow</code>；第 3 轮起新增 <code>RewardsFollowExtra</code> 列表（索引 0 对应第 3 轮）。整本奖 <code>PrestigeBookRewards</code> 的索引 0/1 对应第 2/3 轮。递增幅度待用户定，不在代码硬算倍率。缺失后续奖励时禁止开启下一轮，防清空后无奖。</td>
+</tr>
+<tr>
+<td>清空范围</td>
+<td>仅当前册关联卡的数量、当轮页奖和当轮整本领奖状态归零；轮次与历史完成记录保留，其他册不受影响。已领个人荣誉、卡片首次奖励与 BP 首次领奖记录不重置。</td>
+</tr>
+<tr>
+<td>重复卡与回收</td>
+<td>建议续册消耗当前册全部卡片副本，先提示玩家可回收多余卡；清空不自动发回收币，已有币和未开卡包保留。仍使用本册配置的回收币，避免同一张卡既回收又清空补币。具体消耗口径可调。</td>
+</tr>
+<tr>
+<td>安全操作</td>
+<td>续册为独立、明确的确认操作，不能把重发的整本领奖请求当作续册；服务器校验册仍开放、已领奖、未达上限及待领页奖，重复请求不得多发奖励或跳轮。</td>
+</tr>
+<tr>
+<td>旧玩家</td>
+<td>无轮次记录视为第 1 轮；已毕业玩家保留原奖与收藏，开启功能后需主动确认才进入第 2 轮，禁止登录自动清空。节日结束按现役册截止时间清理新增轮次记录，并恢复首轮已领奖的防重标记；不额外删除原有藏品/首次奖记录。</td>
+</tr>
+</tbody>
+</table>
+<h2>改动点与代码位置</h2>
+<p>以下路径均相对 <code>x3-project</code>；以今日最新 <code>dev_festival</code>（<code>c9f29fb577bb</code>）现查为准。</p>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>改动与位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>配置</td>
+<td><code>gdconfig/tsv/CardGallaryBook__CardGallaryBook.tsv</code> 新增续册开关、最大轮数和后续整本奖励；页奖第 2 轮复用 <code>CardGallaryGroup__CardGallaryGroup.tsv.RewardsFollow</code>，第 3 轮起用尾追加的 <code>RewardsFollowExtra</code> 列表。通过本地官方 ExportTable 生成协议/配置类，禁止手写生成文件。</td>
+</tr>
+<tr>
+<td>服务端</td>
+<td><code>server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.Msg.cs:57/101</code> 的页奖/整本领奖路由按轮次选奖；新增受校验的续册入口、轮次/历史完成记录及局部清空。<code>ShopCardGalleryMeta.cs</code>、<code>.Notify.cs</code> 同步零数量与未领奖状态；<code>client/Assets/Scripts/CSShared/Game/DataModel/ShopCardGalleryData.cs</code> 增加可兼容旧存档的记录。首次卡奖、BP 权益与其他册保持原状。</td>
+</tr>
+<tr>
+<td>客户端</td>
+<td><code>client/Assets/Scripts/UI/CardBook/UICardBook.cs:132</code> 恢复后续轮 <code>RewardsFollow</code> 预览；同查节日册 <code>UICardBookFestival.cs</code>、手册 <code>UICardBookHandbook.cs</code> 和 <code>CardBook/CardMgr.cs</code>。显示第 N 轮、正确的当轮页/册奖与续册确认；请求和状态归 Meta 管，UI 不自行改存档。</td>
+</tr>
+</tbody>
+</table>
+<h2>风险与验收重点</h2>
+<ul>
+<li><strong>存档与旧客户端</strong>：旧存档默认首轮；默认关闭时旧逻辑不变。服务端下发可续册上限控制入口；旧 DLC 不发新的续册语义请求，服务器不会自动清其收集进度，旧客户端首轮领奖路径不变。状态同步与客户端发布必须配套。</li>
+<li><strong>重复领奖/回收币</strong>：重发、重连、连续点击只允许一次成功；清空本身不返币，保留首次奖/BP 领奖记录；有待领奖项不能静默丢弃。</li>
+<li><strong>集齐过快修复叠加</strong>：保留现役“同星独立抽”逻辑，续轮不重置保底/抽取策略；回归首轮及续轮缺卡分布，不凭编译通过声称概率已验收。</li>
+<li><strong>节日结束</strong>：结束后禁止续册；沿现役册截止时间处理新增轮次记录。现查原系统只有限时自选券到期链，没有整册清空回调：本次不扩删旧藏品，清续轮记录时保留首轮已领奖事实，防止轮数回落到 1 后复领。跨期复用同一 BookID 仍须专项核验。</li>
+</ul>
+<h2>工时与今天交付</h2>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th style="text-align: right;">粗估（人日，可调）</th>
+<th>今天目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>配置字段、生成与校验</td>
+<td style="text-align: right;">0.25～0.5</td>
+<td>默认关闭、轮数 3（用户已定）、奖励标“待用户定”；自己 worktree 本地 ExportTable exit0。</td>
+</tr>
+<tr>
+<td>服务端轮次、局部清空、兼容与防重</td>
+<td style="text-align: right;">0.75～1</td>
+<td>完成离线骨架与针对性校验，取得编译证据；遇协议/依赖阻塞如实报告。</td>
+</tr>
+<tr>
+<td>客户端展示、预览、确认</td>
+<td style="text-align: right;">0.5～0.75</td>
+<td>完成代码与离线编译后，按 10:40 已送达授权登记共享 Unity、最小叠加实机验证。</td>
+</tr>
+<tr>
+<td>联调验收</td>
+<td style="text-align: right;">0.5～1</td>
+<td>共享 Unity 已获准；覆盖旧档、三轮领奖、防重/重连、回收、开关关闭与节日结束，连续实机录屏并逐字节还原。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>总计约 2～3.25 人日；今天先交可审实现，再跑获准的共享 Unity 实机；部署和 MR 合入由用户/leader 决定，不把离线通过写成已上线。</strong></p>
+<h2>上线步骤与兼容（按 x3-mr-effect-check）</h2>
+<ol>
+<li><strong>服务端需部署重启</strong>：新增配置列及 <code>CSShared/Game/DataModel</code> 字段进入主程序集；只推 Hotfix 不足。默认保持 <code>PrestigeOpen=0</code>，在部署时保留老存档，无轮次字段按首轮，已毕业玩家也不自动清空。</li>
+<li><strong>客户端发 DLC</strong>：轮次/入口/确认、页册奖预览、新配置列和多语言均在可热更代码/Res 配置范围；本功能不改网络 proto、旧字段号或 MESSAGE_VERSION。仍需按实际发版区间检查是否被其他改动带成整包，不能由本功能结论替整批背书。</li>
+<li><strong>先 DLC 覆盖，再开服务端开关</strong>：确定第 2/3 轮奖励随 DLC 发布，核新版覆盖及旧 DLC 首轮可领，再热更服务端黑五册开关。入口由服务端下发的上限控制，客户端本地配置不能自行开；续册只响应带预期轮次的新语义请求（复用旧消息壳，旧 DLC 不会发送）。</li>
+<li><strong>现役时间来源不改</strong>：AO 106113 是节日页签/每日礼包入口；Book 1081002 的 <code>OpenReq</code> 现役绑定 AO 106911（全程预购）。续轮结束处理沿这个相同截止时间；没有另写一套黑五结束日期。</li>
+<li><strong>上线前必核</strong>：老收集中/已毕业/无字段旧档；旧 DLC 无入口不自动清；同星独立抽（df !5629/master !5630）叠加；总共 3 轮的上限、防重与重连；结束轮次清理。与另窗“鉴赏家手册卡位点击修复”逐文件合流，禁止覆盖。</li>
+</ol>
+<p>当前已交 df Draft <a href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5948">!5948</a>，已做三轮、防重/重连与开关关闭的本地实机及资源展示补验，共享环境已还原交回。具体范围与未测项见<a href="续册开发_20261120/README.md">开发交付入口</a>。master 源分支已就绪，push 仍待 leader 确认；奖励、合入、部署、DLC 和开关启用均未执行。</p>
+<h2>需用户拍板</h2>
+<p><strong>已定：总共 3 轮；黑五现役节日册首发（11-20 用户定）。仍待拍：第 2/3 轮页奖和整本奖递增幅度、是否仅限节日册的长期范围、多余卡的消耗/保留口径。</strong> 两档黑五数值建议另页给出，保持配置关闭直至定案。</p>
+<p>开发位置：<code>D:\X3Worktrees\cardbook-prestige-20261120</code>；分支 <code>feature/cardbook-prestige-20261120</code>。已获 leader 授权仅 push 同名功能分支并开默认关闭的 df Draft MR；另从最新 master 独立逐文件搬运备 master Draft MR，均不自行合并。共享 Unity 仅在登记后最小叠加、录屏并逐字节还原。</p></main></html>

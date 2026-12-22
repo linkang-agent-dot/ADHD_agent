@@ -1,0 +1,1 @@
+SELECT iap_id,iap_id_name,iap_price,iap_type,note FROM iceberg.v1090.dim_iap WHERE regexp_like(iap_id_name,'糖杖|永恒誓约|月影华裳|鎏金纪年|战斧女王|初雪精灵|朔北雪刃') OR iap_id IN ('2020004','2020005','2020006','2020007','2020008','2020009') ORDER BY iap_id

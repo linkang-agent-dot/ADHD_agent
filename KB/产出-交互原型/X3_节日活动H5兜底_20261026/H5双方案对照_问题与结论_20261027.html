@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>节日网页双方案对照</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--sub:#5b6474;--line:#e3e6eb;--ok:#1f8a4c;--okbg:#e6f5ec;--no:#c0392b;--nobg:#fbeaea;--mid:#a86a00;--midbg:#fdf3e1;--q:#2b5fb8;--qbg:#e8effb}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15181e;--card:#1e222a;--ink:#e6e9ef;--sub:#9aa3b2;--line:#2e343e;--okbg:#17321f;--nobg:#3a1c1c;--midbg:#3a2d12;--qbg:#1a2740;--ok:#5fd08c;--no:#f08a7e;--mid:#f0b85a;--q:#8ab4ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:19px;margin:32px 0 10px;padding-left:10px;border-left:4px solid var(--q)}
+.meta{color:var(--sub);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:10px 0}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}th{background:var(--bg);font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.ok{color:var(--ok);background:var(--okbg)}.no{color:var(--no);background:var(--nobg)}.mid{color:var(--mid);background:var(--midbg)}.q{color:var(--q);background:var(--qbg)}
+code{font-family:Consolas,monospace;font-size:12.5px;background:var(--bg);padding:1px 4px;border-radius:4px;word-break:break-all}
+.ev{color:var(--sub);font-size:12.5px}
+.wrap{overflow-x:auto}
+ul{margin:6px 0;padding-left:20px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.sum .card{margin:0}.big{font-size:26px;font-weight:700}
+</style>
+</head>
+<body><main>
+<h1>节日网页：超哥方案 × 我们方案 — 问题与结论</h1>
+<div class="meta">2026-10-27 · 对照对象：超哥 !4459（→dev，网页源码 <code>web-activities-h5/</code>）与我们 !4439/!4443（→dev_festival，服务端直连）· 依据均为 origin/dev 实读代码，读不到的单列「待确认」</div>
+
+<h2>一、需要超哥确认</h2>
+<table>
+<tr><th>#</th><th>问题</th><th>为什么要问（我们查到的）</th></tr>
+<tr><td>C1</td><td><b>游戏内用什么网页窗口打开？能力能不能一次列全？</b></td><td>他的页面要游戏注入 <code>X3ActivityNative</code> / <code>X3ActivityAndroid</code> 接口传消息（<code>bridge.ts:55-70</code>）。客户端现有唯一的内嵌窗口是 TGS SDK 6.10.14 的 <code>SDKGiftWebView</code>，只有 打开/关闭/回跳/出错 四个事件，没有消息通道；仓库里没有别的网页窗口插件。新原生插件只能跟整包发，发出去能力就定死了，所以消息通道、视频、全屏、返回键、支付回跳等要第一次就列全。</td></tr>
+<tr><td>C2</td><td><b>客户端两个文件什么时候提交？</b><code>WebActivityHost.cs</code> / <code>WebActivityState.cs</code></td><td>远端所有分支、提交历史、本机都没有。支付怎么交回客户端、网页请求怎么转给服务端都在这两个文件里；我们要按它定转发协议和"网页来源"订单标记。</td></tr>
+<tr><td>C3</td><td><b>外壳和网页之间的接口加版本号</b></td><td>快照里已有 <code>version: 1</code>。以后网页升级接口要能兼容旧外壳，否则装老整包的玩家打不开新节日。</td></tr>
+<tr><td>C4</td><td><b>资源是不是按需加载、能不能缓存？</b></td><td>万圣这一版 <code>public/</code> 下 5,104 个资源文件，按 LFS 记录约 <b>724 MB</b>（含衣橱视频、帧序列），默认打包全部拷进产物。放 CDN 后如果每次打开都全量下载，加载慢、流量大。需要确认：只拉当前活动用到的资源、下载过的缓存住。</td></tr>
+<tr><td>C5</td><td><b>客户端按做法 B 改成只转发</b></td><td>快照已定由服务端出（见下方"已定的决策"）。<code>WebActivityState.cs</code> 里如果有客户端自己拼数据的逻辑就不需要了；客户端收到网页请求原样发给服务端（协议我们来加，见我们要改的第 1 条）。</td></tr>
+</table>
+
+<h2>二、我们要改的</h2>
+<p class="ev">改到超哥源码里的，改完提给他过一眼。</p>
+<div class="wrap"><table>
+<tr><th>问题</th><th>现状（origin/dev）</th><th>我们怎么处理</th></tr>
+<tr><td>客户端转发网页请求的协议（做法 B）</td><td>服务端已有处理网页请求的入口（<code>ActivityMeta.HandleWebRequestAsync</code>），目前只接本地调试口</td><td>加一条"网页请求"协议：客户端把网页请求原样包进去发给服务端，服务端复用现有入口回包。协议和服务端我们做，客户端调用由超哥接</td></tr>
+<tr><td>多语言（含挚礼皮肤名 P20）</td><td><code>native-localization.json</code> 是 <code>language=cn</code>，14,913 条只有中文；快照里的 <code>language</code> 没用到</td><td>用我们已有的 <code>x3_webactv_lang.py</code> 出各语言包放 CDN，页面按 <code>snapshot.language</code> 加载</td></tr>
+<tr><td>入口显隐 + 分服灰度</td><td>页面里没有任何按服开关；服务端已有 <code>ConstCfg.WebActivityServerList</code></td><td>通用节日 HUD 三个条件都满足才显示：没拉到该节日 DLC + 客户端有网页外壳 + 本服在服务端名单里；缺一个就不显示</td></tr>
+<tr><td>数仓区分"网页来源"订单（后期做数据用）</td><td>网页里买的礼包走游戏内正常支付，订单和原生界面买的混在一起，数仓分不出来</td><td>外壳调起支付时带上"网页来源"，服务端写进订单和 BI 日志。具体加在哪个字段，等看到超哥的 <code>WebActivityHost.cs</code>（确认项 C2）再定</td></tr>
+<tr><td>P1 签到"立即完成"价格显示 350（实扣 3000）</td><td><code>native-app.ts:104</code> 仍只写 <code>TxtPrice</code>，真实显示价格的节点 <code>CostBg/cost/title</code> 没写</td><td>补一行，同我们补丁 P1</td></tr>
+<tr><td>P3 阶梯礼包只显示前 3 档，后面档位买不到</td><td><code>native-commerce-bindings.ts:125</code> 仍是 <code>slice(0,3)</code></td><td>先在 Unity 里核原生界面怎么翻页，再照原生改（我们补丁是以"第一个没买的档"为中心取 3 档）</td></tr>
+<tr><td>他重写了实现、要实测的 6 类</td><td>P6 扭蛋机机身放大错位 / P8 任务列表越刷越长 / P10 九宫格接缝黑线 / P11 奖励格少 "x" / P13 未完成按钮不灰 / P4 全屏背景露木纹；另有扭蛋机数量截断、未达标积分档显示"领取"、酒窖通行证空图标</td><td>把他的页面接到本地 3080 服 + 网关逐个看，还在的就改，结果回填本页</td></tr>
+</table></div>
+
+<h2>整体结论</h2>
+<div class="card">两套是互补的：<b>前端用超哥的源码，后端用我们的服务端</b>，请求格式是同一套（snapshot / action），字段对得上。
+节日内容超哥已确认放 CDN、按节日打包。玩家装一次带"网页外壳"的整包后，以后每个节日都能从 CDN 读，前提是下面几项要和超哥对齐。</div>
+<div class="sum">
+<div class="card"><div class="big" style="color:var(--q)">5</div>需要超哥确认</div>
+<div class="card"><div class="big" style="color:var(--mid)">7</div>我们要改的</div>
+<div class="card"><div class="big" style="color:var(--ok)">14</div>他的代码已解决</div>
+</div>
+
+<h2>已定的决策</h2>
+<table>
+<tr><th>事项</th><th>决定</th><th>来源</th></tr>
+<tr><td>活动数据（快照）谁出</td><td><b>服务端出（做法 B）</b>：客户端不解析网页请求，原样转给服务端；服务端出数据，客户端原样交回网页。客户端只做三件事：转发、调起游戏内支付、跳转游戏界面。新活动类型/新字段只改服务端热更</td><td>用户 10-27</td></tr>
+<tr><td>节日内容放哪</td><td>放 CDN，按节日打包（类似 DLC），不进客户端包</td><td>超哥 10-27</td></tr>
+<tr><td>弹珠物理</td><td>网页不做物理引擎，物理放客户端：客户端算、推帧给网页画</td><td>用户 10-27</td></tr>
+<tr><td>分服灰度</td><td>要做。只认服务端 <code>WebActivityServerList</code> 一份名单，入口显示前先问服务端</td><td>用户 10-27</td></tr>
+<tr><td>功能老包（没有网页外壳）</td><td>不显示网页入口；不再做浏览器打开兜底</td><td>用户 10-27</td></tr>
+<tr><td>网页购买</td><td>只有游戏内打开一种，交回客户端走游戏内支付（金砖直扣只在浏览器兜底用，随之不需要）</td><td>用户 10-27</td></tr>
+</table>
+
+<h2>"老包玩家"指谁</h2>
+<p class="ev">本页"老包"只指<b>功能老包</b>：客户端里没有网页外壳（原生网页窗口 + 转发/支付那层）。节日网页放 CDN，不存在"节日资源老包"一说。</p>
+<table>
+<tr><th>玩家情况</th><th>怎么玩</th><th>支付</th></tr>
+<tr><td>拉到节日内容 DLC</td><td>原生界面，和网页无关</td><td>游戏内支付</td></tr>
+<tr><td>没拉到节日内容 DLC，<b>有</b>网页外壳</td><td>游戏内打开 CDN 上的节日网页</td><td>交回客户端，游戏内支付</td></tr>
+<tr><td>没拉到节日内容 DLC，<b>没有</b>网页外壳（功能老包）</td><td><b>不显示网页入口</b>（用户 10-27 定），只能拉 DLC 玩原生界面</td><td>—</td></tr>
+</table>
+
+<h2>装一次整包，以后都走 CDN：怎么分层</h2>
+<table>
+<tr><th>部分</th><th>放在哪</th><th>以后怎么更新</th></tr>
+<tr><td>原生网页窗口（能和网页互传消息）</td><td>整包（<code>/Plugins/</code>）</td><td>只有窗口能力不够时才要再出整包</td></tr>
+<tr><td>打开窗口 / 转发请求 / 支付 / 跳回游戏界面（<code>WebActivityHost</code> 这类 C#）</td><td>热更代码</td><td>DLC 能改</td></tr>
+<tr><td>节日网页：页面代码、排版引擎、配置、美术、文案</td><td>CDN</td><td>重打包上传，客户端不动</td></tr>
+<tr><td>活动数据、购买结算、分服名单</td><td>服务端</td><td>热更 / 部署</td></tr>
+</table>
+<p class="ev">成立的条件：窗口能力一次给够（C1）、快照服务端出（已定）、接口带版本号（C3）、资源按需加载（C4）。</p>
+
+<h2>不再需要（功能老包不显示入口后）</h2>
+<p class="ev">以下是原来为"浏览器打开"准备的，随决策取消。已合进 dev_festival 的服务端代码（金砖直购等）先留着不删，提 dev 时再一起定。</p>
+<div class="wrap"><table>
+<tr><th>事项</th><th>原来的问题</th><th>原来的处理</th></tr>
+<tr><td>老包玩家在浏览器里打不开</td><td>页面只认游戏内通道；http 通道只允许 localhost（<code>bridge.ts:60-61</code>），CDN 上打开会报"请从游戏内进入活动"</td><td>在 <code>bridge.ts</code> 加"直连服务端"通道：一次性登录凭据 → door / 网关 → 我们的 <code>WebActivityService</code>，加推送/轮询事件</td></tr>
+<tr><td>正式入口 door 对接 / 一次性登录凭据</td><td>两边都还没做</td><td>我们和 door 对接</td></tr>
+<tr><td>老包入口（邮件链接 / TGS 公告链接）</td><td>老客户端没有网页入口</td><td>用邮件、公告里的链接打开浏览器</td></tr>
+</table></div>
+
+<h2>三、他的代码已解决（不用再管）</h2>
+<div class="wrap"><table>
+<tr><th>问题</th><th>依据（origin/dev）</th></tr>
+<tr><td>换节日要 H5 源码（配置是打包时冻结的快照）</td><td>源码入库，<code>npm run build</code> 重打；内容放 CDN</td></tr>
+<tr><td>手机网页帧率</td><td>GPU 合成增量重建，15~28 帧 → 30~56 帧（MR 描述的实测）</td></tr>
+<tr><td>入场视频 DK_Video 没实现</td><td><code>native-media.ts</code>、<code>native-end-show.ts:29</code></td></tr>
+<tr><td>P2 拜访礼包价格显示模板默认 US$17.99</td><td><code>native-app.ts:300</code> 走通用购买按钮</td></tr>
+<tr><td>P5 链式礼包第 4 档起滑不动</td><td><code>native-commerce-bindings.ts:248</code></td></tr>
+<tr><td>P7 全屏背景上下露底</td><td><code>native-layout-controllers.ts:17</code> 实现了 RectTransformScaler</td></tr>
+<tr><td>P9 特权行该隐藏时还显示</td><td><code>native-app.ts:85</code></td></tr>
+<tr><td>P12 通行证等级条停在 2 级</td><td><code>native-app.ts:118</code>、<code>native-bp-modals.ts:56</code></td></tr>
+<tr><td>P14 每日礼包终极奖励显示成别的物品</td><td><code>native-commerce-bindings.ts:112</code> 按奖励组展开</td></tr>
+<tr><td>P15 文字停在英文占位（弹珠 DRAW 等）</td><td>导出时保留多语言 key（<code>compile-native-ui.mjs:23</code>）</td></tr>
+<tr><td>P16 换图后露白底</td><td><code>native-image-graphic.ts:118</code></td></tr>
+<tr><td>P17 挚礼进度一直显示 8,888/9,999</td><td><code>native-city-suit.ts:50</code>、<code>native-task-bindings.ts:89</code></td></tr>
+<tr><td>P19 限时抢购倒计时文案 key 不存在</td><td><code>native-commerce-bindings.ts:158</code></td></tr>
+<tr><td>P21 拜访礼包获奖条件占位</td><td><code>native-app.ts:299</code></td></tr>
+</table></div>
+</main></body></html>

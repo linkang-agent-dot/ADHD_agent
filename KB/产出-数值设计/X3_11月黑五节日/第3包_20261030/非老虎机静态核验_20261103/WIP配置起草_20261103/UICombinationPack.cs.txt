@@ -1,0 +1,336 @@
+using System;
+using System.Collections.Generic;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameEvent;
+using Logic;
+using TFW;
+using TFW.Localization;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using EventTriggerType = TFW.EventTriggerType;
+
+//第一次会自动生成.后面不会再次覆盖
+// 异步逻辑记得处理界面关闭后的异常, 基类提供GetCancellationTokenOnHide方法, 关闭时将调用Cancel
+namespace UI
+{
+    public class UICombinationPackData : UIData
+    {
+        public long activityID;
+    }
+
+    // 多档位连购组合礼包（CChainPack.CustomParameters[0] == GiftConst.CHAIN_PACK_MODE_COMBINATION）。
+    // 3 列宝箱：每列一个档位，逐档独立购买（UIBtnPurchase 处理价格/限购/已购态）；底部 BtnBuyAll 一次性全购，
+    // 全购包取 CustomParameters[1]，仅在未购买任何档位时可用。
+    // CustomParameters[2]=heroCfgID、[3]=heroSkinCfgID，用于展示英雄 / 专属皮肤 spine 与标签。
+    public partial class UICombinationPack : UIBase<UICombinationPackData>, IRechargeContextUI
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+
+            // 每列一个档位 widget（PackWidget 根节点即 Column）：购买按钮 / 折扣 / 奖励图标均由 widget 内部维护
+            mPackWidgets = new PackWidget[ColumnCount];
+            mPackWidgets[0] = WidgetContainer.AddSingle<PackWidget>(mGoColumn1);
+            mPackWidgets[1] = WidgetContainer.AddSingle<PackWidget>(mGoColumn2);
+            mPackWidgets[2] = WidgetContainer.AddSingle<PackWidget>(mGoColumn3);
+
+            // BtnBuyAll / 英雄·皮肤 spine 点击热区均由 Auto_*.cs 的 AddListener 接管；此处只手挂 BtnClose
+            UIHelper.AddListener(EventTriggerType.Click, mGoBtnClose, OnBtnCloseTrigger);
+        }
+
+        protected override void OnShown()
+        {
+            base.OnShown();
+            RefreshView();
+            PackPopupEmphasis.Play(GameObject); // P3：道具格子依次亮 + 折扣章跳
+        }
+
+        protected override void OnHidden()
+        {
+            PackPopupEmphasis.Stop(GameObject); // P3
+            UIHelper.StopTiming(mTextTime);
+            base.OnHidden();
+        }
+
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.BuyGiftSuccess, OnBuyGiftSuccess, this);
+            EventMgr.I.RegisterEvent(TEventType.RefreshPackGiftUI, OnRefreshPackGiftUI, this);
+            EventMgr.I.RegisterEvent(TEventType.DayUpdate, OnDayUpdate, this);
+            EventMgr.I.RegisterEvent(TEventType.PurchaseModeChanged, RefreshView, this);
+        }
+
+        protected override void UnregisterEvent()
+        {
+            base.UnregisterEvent();
+            EventMgr.I.UnregisterEvent(this);
+        }
+
+        private void OnBuyGiftSuccess(long giftId, int cfgId)
+        {
+            if (giftId == Data.activityID)
+            {
+                RefreshView();
+            }
+        }
+
+        private void OnRefreshPackGiftUI(long giftId)
+        {
+            if (giftId == Data.activityID)
+            {
+                RefreshView();
+            }
+        }
+
+        private void OnDayUpdate()
+        {
+            RefreshView();
+        }
+
+        private void RefreshView()
+        {
+            var giftMeta = G.Player.GetMeta<GiftMeta>();
+            var giftInfo = giftMeta.GetGiftInfoByID(Data.activityID);
+            if (giftInfo == null)
+            {
+                CloseSelf();
+                return;
+            }
+
+            if (CChainPack.I(giftInfo.ChainCfgID) is not { } chainCfg)
+            {
+                CloseSelf();
+                return;
+            }
+
+            // 所有档位均已购买：本窗为独立窗口，售罄后直接关闭（同时通知商城入口/红点刷新）
+            if (giftMeta.CheckChainPackFullyExhaustedForShop(Data.activityID))
+            {
+                EventMgr.I.FireEvent(TEventType.RefreshRechargeTab);
+                CloseSelf();
+                return;
+            }
+
+            mTextTitle.text = chainCfg.Name;
+
+            RefreshHeroSkinDisplay(chainCfg);
+
+            // 倒计时：礼包实例结束时间（ms，与 GameTime.Time 同基准）
+            if (giftInfo.endTime > GameTime.Time)
+            {
+                UIHelper.StartTiming(mTextTime, giftInfo.endTime);
+            }
+            else
+            {
+                UIHelper.StopTiming(mTextTime);
+            }
+
+            // 各列档位包：从 PackList 取，排除全购包，最多 3 列
+            var buyAllPackID = chainCfg.CustomParameters?.Count > 1 ? chainCfg.CustomParameters[1] : 0;
+            mTierPackIDs.Clear();
+            foreach (var packID in chainCfg.PackList)
+            {
+                if (packID == buyAllPackID || CPack.I(packID) == null)
+                {
+                    continue;
+                }
+
+                mTierPackIDs.Add(packID);
+                if (mTierPackIDs.Count >= ColumnCount)
+                {
+                    break;
+                }
+            }
+
+            // 描述文本取链式礼包首包（首个档位包）的描述
+            mTextDesc.text = mTierPackIDs.Count > 0 && CPack.I(mTierPackIDs[0]) is { } firstPackCfg ? firstPackCfg.Desc : string.Empty;
+
+            // 逐档顺序解锁：前面所有档已购才解锁当前档，未解锁的档位购买按钮置灰（与服务端 ErrCodeUnlockedGiftNeedBuyPreGift 一致）
+            var anyBought = false;
+            var allPrevBought = true;
+            for (var i = 0; i < ColumnCount; i++)
+            {
+                if (i < mTierPackIDs.Count)
+                {
+                    mPackWidgets[i].Show();
+                    var isBought = mPackWidgets[i].Refresh(giftInfo, mTierPackIDs[i], locked: !allPrevBought, ConfirmTierBuy);
+                    anyBought |= isBought;
+                    allPrevBought &= isBought;
+                }
+                else
+                {
+                    mPackWidgets[i].Hide();
+                }
+            }
+
+            mIsBuyAllAvailable = !anyBought;
+            RefreshBuyAllButton(buyAllPackID);
+        }
+
+        /// <summary>一键全购仍可用时，单买某档会终止全购：与 UIMultiTierPack 一致，先弹确认。</summary>
+        private void ConfirmTierBuy(Action proceed)
+        {
+            if (mBtnBuyAll.activeSelf)
+            {
+                UIHelper.ShowMsgBoxOptions("", LocalizationMgr.Get("Text_multi_tier_buy_confirm"), proceed);
+            }
+            else
+            {
+                proceed();
+            }
+        }
+
+        /// <summary>英雄 / 专属皮肤 spine 与标签：取 CustomParameters[2]=heroCfgID、[3]=heroSkinCfgID。</summary>
+        private void RefreshHeroSkinDisplay(CChainPackCfg chainCfg)
+        {
+            var heroCfgID = chainCfg.CustomParameters?.Count > 2 ? chainCfg.CustomParameters[2] : 0;
+            var heroSkinCfgID = chainCfg.CustomParameters?.Count > 3 ? chainCfg.CustomParameters[3] : 0;
+
+            // Txt 是 TagHero/TagSkin 的直接子节点，未配英雄/皮肤时连标签底框一并隐藏，避免留空白标签
+            if (CHero.I(heroCfgID) is { } heroCfg)
+            {
+                mHeroCfgID = heroCfgID;
+                mTextTagHero.transform.parent.gameObject.SetActive(true);
+                mEffectDisplaySpineHero0.DisplayKey = heroCfg.DKSpine;
+                // heroCfg.Name 是多语言 key，需先取本地化文本再填入 format（Format 不会本地化参数）
+                mTextTagHero.text = LocalizationMgr.Format("Text_TierBuy_LabelHero", LocalizationMgr.Get(heroCfg.Name));
+            }
+            else
+            {
+                mHeroCfgID = 0;
+                mTextTagHero.transform.parent.gameObject.SetActive(false);
+                mEffectDisplaySpineHero0.DisplayKey = string.Empty;
+            }
+
+            if (CHeroSkin.I(heroSkinCfgID) is { } skinCfg)
+            {
+                mHeroSkinCfgID = heroSkinCfgID;
+                mTextTagSkin.transform.parent.gameObject.SetActive(true);
+                mEffectDisplaySpineSkin0.DisplayKey = skinCfg.DKSpine;
+                // skinCfg.Name 是多语言 key，需先取本地化文本再填入 format（Format 不会本地化参数）
+                mTextTagSkin.text = LocalizationMgr.Format("Text_TierBuy_LabelSkin", LocalizationMgr.Get(skinCfg.Name));
+            }
+            else
+            {
+                mHeroSkinCfgID = 0;
+                mTextTagSkin.transform.parent.gameObject.SetActive(false);
+                mEffectDisplaySpineSkin0.DisplayKey = string.Empty;
+            }
+        }
+
+        private void RefreshBuyAllButton(int buyAllPackID)
+        {
+            PayButtonShine.Set(mBtnBuyAll, buyAllPackID > 0 && mIsBuyAllAvailable && CPack.I(buyAllPackID) != null); // P1：付费按钮扫光
+
+            if (buyAllPackID <= 0 || !mIsBuyAllAvailable || CPack.I(buyAllPackID) is not { } buyAllCfg)
+            {
+                mBtnBuyAll.SetActive(false);
+                return;
+            }
+
+            mBtnBuyAll.SetActive(true);
+
+            // 与 UIMultiTierPack 一致：现价展示在按钮上（key 含 {0} 则显示价格，否则仅"一键全购"）
+            var price = UIHelper.GetGiftFormattedPriceByPrice(buyAllCfg.UseGem, buyAllCfg.GemPrice, buyAllCfg.Price);
+            mTextBtnBuyAll.text = LocalizationMgr.Format("Text_TierBuy_BuyAll", price);
+
+            // 原价 = 各档位价格之和（划线展示）
+            mGoOriginalPrice.SetActive(true);
+            mTextOriginalPrice.text = GetTiersTotalPriceText();
+            mGoBuyAllGoldbrick.SetActive(G.Player.GetMeta<PayMeta>().IsGoldBrickMode);
+
+            // 全购折扣标签
+            if (!string.IsNullOrEmpty(buyAllCfg.Tag))
+            {
+                mGoBuyAllDiscount.SetActive(true);
+                mTextBuyAllDiscount.text = buyAllCfg.Tag;
+            }
+            else
+            {
+                mGoBuyAllDiscount.SetActive(false);
+            }
+        }
+
+        private string GetTiersTotalPriceText()
+        {
+            var totalDollar = 0L;
+            foreach (var packID in mTierPackIDs)
+            {
+                var packCfg = CPack.I(packID);
+                if (packCfg == null || string.IsNullOrEmpty(packCfg.Price))
+                {
+                    continue;
+                }
+
+                var priceCfg = CPackPrice.I(packCfg.Price);
+                if (priceCfg != null)
+                {
+                    totalDollar += priceCfg.Dollar;
+                }
+            }
+
+            if (G.Player?.GetMeta<PayMeta>()?.IsGoldBrickMode == true)
+            {
+                return UIHelper.ThreeDigitsCommaSeparated(totalDollar);
+            }
+
+            return $"${System.Math.Round(totalDollar / 100D, 2)}";
+        }
+
+        private void OnBtnBuyAllTrigger(GameObject go, PointerEventData data)
+        {
+            var giftInfo = G.Player.GetMeta<GiftMeta>().GetGiftInfoByID(Data.activityID);
+            if (giftInfo is not { ChainCfgID: > 0 })
+            {
+                return;
+            }
+
+            var chainCfg = CChainPack.I(giftInfo.ChainCfgID);
+            var buyAllPackID = chainCfg?.CustomParameters?.Count > 1 ? chainCfg.CustomParameters[1] : 0;
+            if (buyAllPackID <= 0)
+            {
+                return;
+            }
+
+            var extraInfo = new BuyGiftExtraInfo { subChainPackID = buyAllPackID, isBuyAll = true };
+            G.Player.GetMeta<GiftMeta>().ReqBuyGift(Data.activityID, extraInfo, OnBuyResult);
+        }
+
+        private void OnBtnSpineHeroClickAreaTrigger(GameObject go, PointerEventData data)
+        {
+            if (mHeroCfgID > 0)
+            {
+                UIHelper.ShowHeroPreview(mHeroCfgID);
+            }
+        }
+
+        private void OnBtnSpineSkilClickAreaTrigger(GameObject go, PointerEventData data)
+        {
+            if (mHeroSkinCfgID > 0)
+            {
+                UIHelper.ShowHeroSkinPreview(mHeroSkinCfgID);
+            }
+        }
+
+        private void OnBtnCloseTrigger(GameObject go, PointerEventData data)
+        {
+            CloseSelf();
+        }
+
+        private void OnBuyResult(ErrorCode errCode, string message)
+        {
+            UIHelper.CheckErrorCode(errCode);
+        }
+
+        private const int ColumnCount = 3;
+        private bool mIsBuyAllAvailable;
+        private int mHeroCfgID;
+        private int mHeroSkinCfgID;
+        private readonly List<int> mTierPackIDs = new();
+        private PackWidget[] mPackWidgets;
+    }
+}

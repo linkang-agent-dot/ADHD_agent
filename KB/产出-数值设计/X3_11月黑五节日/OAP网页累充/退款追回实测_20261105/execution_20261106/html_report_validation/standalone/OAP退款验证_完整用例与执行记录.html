@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>OAP 退款验证｜完整用例与执行记录</title>
+<style>
+:root{--ink:#142b3a;--muted:#61717d;--line:#dce2e5;--paper:#f5f4ef;--white:#fff;--teal:#176c65;--teal-bg:#e6f2ee;--amber:#946219;--amber-bg:#fcf1d9;--slate-bg:#edf0f4;--red:#a43d37;--red-bg:#faeae6;--nav:206px}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:30px}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.75 "Microsoft YaHei","PingFang SC",sans-serif}a{color:var(--teal);text-underline-offset:4px}button,input{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #d9a94b;outline-offset:4px}button{border:1px solid var(--line);border-radius:5px;background:white;color:var(--ink);padding:8px 14px;font-size:13px}button:hover{border-color:var(--teal)}h1,h2,h3,h4,p{margin:0}h1,h2,h3{line-height:1.3}h1{font-size:clamp(34px,4vw,54px);font-weight:600;letter-spacing:-1.8px}h2{font-size:26px;letter-spacing:-.7px}h3{font-size:18px}h4{font-size:14px;margin-bottom:7px}small{font-size:12px;color:var(--muted)}code,.mono,pre{font-family:Consolas,"Microsoft YaHei",monospace}code{font-size:.88em;background:#edf1f2;padding:2px 5px;border-radius:3px;overflow-wrap:anywhere}pre{font-size:12px;line-height:1.8;white-space:pre-wrap;word-break:break-word;margin:12px 0 0;padding:18px;background:#f0f3f4;border-radius:5px;color:#314b5c}ul,ol{padding-left:20px;margin:10px 0}li+li{margin-top:6px}section{margin:54px 0;scroll-margin-top:28px}section:first-child{margin-top:0}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:var(--nav) minmax(0,1fr);min-height:100vh}.sidebar{padding:34px 20px 30px 28px;border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column}.brand{display:flex;align-items:center;gap:9px;font-size:14px;letter-spacing:1.7px;font-weight:700}.brand-symbol{display:grid;place-items:center;background:var(--ink);color:#fff;width:28px;height:28px;border-radius:4px;font-family:Georgia,serif}.sidebar .project{font-size:11px;color:var(--muted);letter-spacing:1.1px;margin:13px 0 39px}.nav{display:grid;gap:8px}.nav a{text-decoration:none;color:#5f707b;font-size:13px;padding:8px 10px;border-radius:4px}.nav a:hover{background:#e9ece7;color:var(--ink)}.nav a em{font-style:normal;font:11px Consolas,monospace;display:inline-block;width:25px;color:#8d999e}.side-foot{margin-top:auto;font-size:11px;line-height:1.9;color:#7a878d}.main{min-width:0;padding:35px clamp(24px,5vw,76px) 65px;max-width:1320px}.topbar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;gap:18px;font-size:11px;color:var(--muted);letter-spacing:1px}.tag{display:inline-flex;align-items:center;gap:7px;padding:3px 9px;border:1px solid #bccdc8;background:#eff6f1;border-radius:3px;font-size:11px;color:var(--teal);letter-spacing:1px}.dot{width:6px;height:6px;background:var(--teal);border-radius:50%}.eyebrow{display:block;font:11px/1.8 Consolas,"Microsoft YaHei",monospace;color:var(--muted);letter-spacing:1.4px;text-transform:uppercase}.hero{padding-top:40px}.hero .eyebrow{margin-bottom:14px}.hero-sub{font-size:18px;margin-top:18px;color:#425764;max-width:720px}.report-context{display:flex;gap:20px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:20px 0 26px}.verdict{display:grid;grid-template-columns:48px minmax(0,1fr);gap:17px;padding:24px;background:var(--ink);color:white;border-radius:7px}.verdict-icon{font:30px Georgia,serif;line-height:1.3;color:#84bbb0}.verdict h3{font-size:20px;font-weight:500}.verdict p{font-size:13px;color:#c1d0d5;margin-top:8px}.verdict strong{color:#fff}.metrics{display:grid;grid-template-columns:repeat(4,1fr);margin-top:22px;border:1px solid var(--line);background:var(--white);border-radius:6px}.metric{padding:20px 22px;position:relative}.metric+.metric{border-left:1px solid var(--line)}.metric b{display:block;font:42px/1.1 Georgia,serif;letter-spacing:-1px;margin:9px 0}.metric span{font-size:12px;color:var(--muted)}.metric.partial b{color:var(--amber)}.metric.blocked b{color:#71808c}.note{font-size:12px;color:var(--muted);margin-top:12px}.section-heading{display:flex;justify-content:space-between;align-items:end;gap:18px;margin-bottom:22px}.section-heading p{color:var(--muted);font-size:12px;max-width:540px;margin-top:8px}.section-no{font:12px Consolas,monospace;color:var(--teal);display:block;margin-bottom:7px}.panel{border:1px solid var(--line);background:white;border-radius:6px;padding:23px}.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel p{font-size:13px;color:#536672;margin-top:8px}.teal{color:var(--teal)}.pill{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;border-radius:3px;font-size:11px;font-weight:600;padding:3px 9px;line-height:1.8}.pass{background:var(--teal-bg);color:var(--teal)}.partial{background:var(--amber-bg);color:var(--amber)}.blocked{background:var(--slate-bg);color:#627180}.fail{background:var(--red-bg);color:var(--red)}.flow{display:flex;gap:8px;flex-wrap:wrap;margin:19px 0 0}.flow-node{padding:8px 12px;background:#eef2f0;border:1px solid #e0e6e2;border-radius:4px;font-size:12px}.flow-arrow{align-self:center;color:#95a6aa}.group-index{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}.group-index>div{border-top:2px solid #c2cfc9;padding:13px 0 5px}.group-index strong{display:block;font-size:13px;margin-bottom:6px}.group-index a{font:12px/2.3 Consolas,monospace;display:inline-block;margin-right:12px}.toolbar{padding:15px;background:#eaece6;border-radius:6px;margin-bottom:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.search{flex:1;min-width:190px;border:1px solid #cad3d0;border-radius:4px;background:white;padding:9px 12px;font-size:13px}.filters{display:flex;flex-wrap:wrap;gap:5px}.filters button{padding:7px 10px;border-color:transparent;background:transparent}.filters button[aria-pressed=true]{background:var(--ink);color:#fff}.matrix-tools{display:flex;align-items:center;justify-content:space-between;margin:10px 0 13px;gap:14px;font-size:12px;color:var(--muted)}.matrix-tools button{background:none;border:0;padding:3px 7px;color:var(--teal);font-size:12px}.case{background:white;border:1px solid var(--line);border-radius:5px;margin:8px 0;scroll-margin-top:25px}.case>summary{display:flex;align-items:center;gap:15px;padding:15px 19px;list-style:none;cursor:pointer}.case>summary::-webkit-details-marker{display:none}.case-id{font:14px Consolas,monospace;color:#7a8c97;min-width:31px}.case-title{flex:1;min-width:0;font-size:14px;font-weight:600}.case-title small{display:block;font-size:10px;font-weight:400;letter-spacing:.6px;margin-top:2px}.chevron{font-size:19px;line-height:1;color:#91a1a7;transition:transform .15s}.case[open]>.case-body{border-top:1px solid var(--line)}.case[open] .chevron{transform:rotate(45deg)}.case-body{padding:21px}.actual{padding:16px 18px;border-left:3px solid #b49359;background:#faf7ed}.actual strong{font-size:12px;color:#81622b}.actual p{font-size:13px;margin-top:7px}.case-columns{display:grid;grid-template-columns:1fr 1fr;gap:27px;margin-top:23px}.case-columns p,.log-guide p{font-size:13px;color:#4a606d}.log-guide{margin-top:22px;padding-top:17px;border-top:1px solid #edf0f1}.log-guide h4{color:#6c7e88;font-size:12px}.source-details{margin-top:20px;border-top:1px dashed var(--line);padding-top:12px}.source-details summary{cursor:pointer;font-size:12px;color:var(--teal)}.evidence-links{font:11px/1.9 Consolas,"Microsoft YaHei",monospace;overflow-wrap:anywhere}.evidence-links a{color:#697e88}.empty{padding:34px;text-align:center;border:1px dashed var(--line);border-radius:5px;color:var(--muted);font-size:13px}.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:5px;background:#fff}table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}th{font-weight:500;color:var(--muted);font-size:11px;white-space:nowrap;background:#f0f3f1;padding:12px 15px;border-bottom:1px solid var(--line)}td{padding:11px 15px;border-bottom:1px solid #e9edef;vertical-align:top}tbody tr:last-child td{border-bottom:0}td code{background:none;padding:0;font-size:11px}td:first-child{color:var(--ink)}.cash table{min-width:730px}.cash td:nth-child(3),.cash td:nth-child(4),.cash td:nth-child(5){font-family:Consolas,monospace;font-weight:600}.cash td:last-child{min-width:230px;color:var(--muted)}.callout{border-left:3px solid #c3a46a;padding:15px 20px;background:#fcf5e5;font-size:13px;color:#755a2f;margin:16px 0 22px}.callout p+p{margin-top:8px}.evidence-panel{margin-top:13px;border:1px solid var(--line);border-radius:5px;background:white}.evidence-panel>summary{padding:14px 18px;font-size:13px;cursor:pointer}.evidence-panel>summary span{font-size:11px;color:var(--muted);margin-left:8px}.evidence-panel pre{border-radius:0;margin:0;max-height:460px;overflow:auto;white-space:pre;word-break:normal}.source-line{padding:12px 18px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}.mail-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}.mail-card{padding:22px;border:1px solid var(--line);border-radius:5px;background:white}.mail-card h4{font-size:17px;margin-top:8px}.mail-card p{font-size:12px}.mail-card pre{font-size:11px}.mail-card small{display:block;margin-top:13px}.correction{border:1px solid #b9d2c8;background:#eff7f1;border-radius:6px;overflow:hidden}.correction-head{padding:23px 25px;display:flex;gap:20px;align-items:center;border-bottom:1px solid #d5e5db}.correction-head .pill{font-size:14px;padding:6px 14px;background:#176c65;color:white}.correction-head h3{font-size:19px}.correction-head p{font-size:12px;color:#587266;margin-top:5px}.timeline{padding:20px 25px}.timeline-row{display:grid;grid-template-columns:90px 1fr;gap:15px;padding:10px 0;font-size:13px}.timeline-row time{font:12px/1.8 Consolas,monospace;color:#657a6e}.timeline-row p{color:#355447}.timeline-row:not(:last-child){border-bottom:1px solid #dce8de}.timeline-row strong{font-weight:600}.correction-foot{padding:16px 25px;background:#e6f1e9;font-size:12px;color:#527162}.code-chain{display:grid;gap:7px;font-size:12px;margin-top:18px;color:#607780}.code-chain code{display:inline}.env-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-top:18px}.meta-list{display:grid;grid-template-columns:92px 1fr;gap:12px 14px;margin-top:16px;font-size:12px}.meta-list dt{color:var(--muted)}.meta-list dd{margin:0;overflow-wrap:anywhere}.guard{display:inline-grid;place-items:center;width:23px;height:22px;border-radius:3px;color:var(--teal);background:var(--teal-bg);font-family:Consolas,monospace}.run-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal);margin-right:6px}.config-table{margin-top:18px}.config-table table{min-width:610px}.role-card{display:grid;grid-template-columns:1fr auto;gap:20px;padding:26px;background:var(--ink);color:white;border-radius:6px}.role-id{font:44px/1.2 Georgia,serif;letter-spacing:.4px;display:block;margin:9px 0}.role-card .eyebrow{color:#a6bebf}.role-card p{font-size:13px;color:#c1d0d5}.role-facts{align-self:center;display:grid;gap:8px;font-size:12px;color:#c5d5d5;text-align:right}.next-grid{display:grid;grid-template-columns:1fr 1fr;gap:17px;margin-top:18px}.next-grid li{font-size:13px;color:#536773}.source-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.source-grid h4{margin-bottom:14px}.source-grid a{display:block;font-size:12px;margin:8px 0;overflow-wrap:anywhere}.footnote{padding:20px 0 0;border-top:1px solid var(--line);margin-top:32px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}[hidden]{display:none!important}
+@media(max-width:1000px){:root{--nav:170px}.sidebar{padding:25px 12px 25px 18px}.main{padding:25px 26px 50px}.hero h1{font-size:40px}.metric{padding:18px}.env-grid{grid-template-columns:1fr}.deploy-table table{min-width:650px}}
+@media(max-width:740px){.shell{display:block}.sidebar{position:static;height:auto;padding:16px 20px;border-right:0;border-bottom:1px solid var(--line)}.sidebar .project,.side-foot{display:none}.nav{display:flex;gap:4px;overflow:auto;margin-top:12px}.nav a{white-space:nowrap;font-size:11px;padding:4px 8px}.nav a em{display:none}.main{padding:20px 18px 45px}.hero{padding-top:25px}.hero h1{font-size:35px;letter-spacing:-1px}.hero-sub{font-size:16px}.topbar{font-size:10px}.verdict{grid-template-columns:25px 1fr;padding:20px;gap:10px}.verdict-icon{font-size:24px}.verdict h3{font-size:17px}.metrics{grid-template-columns:1fr 1fr}.metric{padding:16px 20px}.metric b{font-size:35px}.metric:nth-child(3){border-left:0;border-top:1px solid var(--line)}.metric:nth-child(4){border-top:1px solid var(--line)}section{margin:36px 0}.two-col,.mail-grid,.next-grid,.source-grid,.case-columns{grid-template-columns:1fr}.group-index{gap:12px}.group-index strong{font-size:11px}.group-index a{font-size:10px;margin-right:6px}.case>summary{padding:13px 12px;gap:9px}.case-title{font-size:12px}.case-id{font-size:12px;min-width:25px}.case-body{padding:16px}.case-columns{gap:20px}.timeline-row{grid-template-columns:66px 1fr;gap:8px}.timeline,.correction-head{padding:19px}.correction-head{gap:12px}.correction-head h3{font-size:17px}.role-card{grid-template-columns:1fr}.role-facts{text-align:left;display:flex;flex-wrap:wrap;gap:12px}.role-id{font-size:39px}h2{font-size:23px}.section-heading{display:block}.matrix-tools{font-size:11px}.toolbar{padding:11px}.search{width:100%;flex-basis:100%}.filters button{font-size:11px}.panel{padding:19px}}
+@media print{body{background:#fff;font-size:11px}.shell{display:block}.sidebar,.toolbar,.matrix-tools,.topbar button,.chevron,.print-button{display:none!important}.main{padding:0;max-width:none}.hero{padding-top:12px}h1{font-size:30px}.hero-sub{font-size:14px}.verdict,.role-card{background:#edf2f0!important;color:#142b3a}.verdict p,.verdict strong,.role-card p,.role-facts{color:#142b3a}.metrics{margin-top:15px}.metric b{font-size:28px}section{margin:25px 0}.case{break-inside:avoid}.case[hidden]{display:block!important}details:not([open])>:not(summary){display:block!important}pre{white-space:pre-wrap!important;word-break:break-word!important;max-height:none!important}.evidence-panel pre{font-size:8px}.evidence-links{font-size:9px}.table-wrap{overflow:visible}table{min-width:0!important;font-size:9px}td,th{padding:7px}.source-details{display:none}.footnote{font-size:9px}a{color:#142b3a}.nav{display:none}.two-col,.mail-grid,.case-columns{gap:13px}}
+</style></head><body>
+<div class="shell"><aside class="sidebar"><div class="brand"><span class="brand-symbol">O</span> OAP / QA</div><div class="project">X3 · BLACK FRIDAY 2026</div><nav class="nav" aria-label="报告目录"><a href="#overview"><em>01</em>结论与覆盖</a><a href="#cases"><em>02</em>18 条用例</a><a href="#runs"><em>03</em>实测与资金账</a><a href="#cold"><em>04</em>冷加载改判</a><a href="#environment"><em>05</em>环境与配置</a><a href="#next"><em>06</em>真人验证</a><a href="#sources"><em>07</em>原始记录</a></nav><div class="side-foot">单文件离线报告<br>关键证据已内嵌<br>原始记录链接需保留同目录</div></aside>
+<main class="main"><div class="topbar"><span>TEST RECORD / 退款追回验证</span><span class="tag"><span class="dot"></span>BETA 510 / 511</span><button class="print-button" id="print-report">打印 / 另存 PDF</button></div>
+<section id="overview" class="hero"><span class="eyebrow">黑五网页累充 · 方案 A 验证记录</span><h1>OAP 退款验证</h1><p class="hero-sub">游戏侧子项已验证，<br>真实支付闭环待完成。</p><div class="report-context"><span>台账截至 2026-11-06 17:52 · UTC+8</span><span>18 条完整用例</span><span>GM模拟 / 冷加载 / 真实链路分开记账</span></div>
+<div class="verdict"><div class="verdict-icon">↗</div><div><h3>欠款正常下线冷加载 <strong>PASS</strong>，此前功能 FAIL 已撤销。</h3><p>实体销毁、真实重新登录后，GM 与 Mongo 的欠款均为 0。<strong>这是一项有明确范围的子项通过</strong>，不等于全部退款漏洞已验收；真人购买、领奖与退款仍待执行。</p></div></div>
+<div class="metrics"><div class="metric"><span>完整 PASS</span><b>00</b><span>整条端到端用例通过</span></div><div class="metric partial"><span>部分覆盖</span><b>10</b><span>已取得限定范围证据</span></div><div class="metric blocked"><span>待补齐</span><b>08</b><span>未执行或条件未齐</span></div><div class="metric"><span>当前 FAIL</span><b>00</b><span>已撤销项不计当前失败</span></div></div><p class="note">“待补齐”对应台账 BLOCKED；“部分覆盖”对应 PARTIAL。没有把 GM 返回成功、日志无报错或配置部署成功计为整条 PASS。</p>
+<div class="flow" aria-label="退款验证链路"><span class="flow-node">购买到账</span><span class="flow-arrow">→</span><span class="flow-node">订单归期 / 有效累计</span><span class="flow-arrow">→</span><span class="flow-node">领奖闸门</span><span class="flow-arrow">→</span><span class="flow-node">邮件附件领取</span><span class="flow-arrow">→</span><span class="flow-node">退款追回 / 欠款</span><span class="flow-arrow">→</span><span class="flow-node">再买回自动补发</span></div></section>
+
+<section id="cases"><div class="section-heading"><div><span class="section-no">02 / CASE MATRIX</span><h2>18 条用例，逐项展开</h2><p>每条同时列出完整验收标准、已经执行的范围、实际结论及证据。部分通过不会覆盖尚未做的步骤。</p></div></div>
+<div class="group-index"><div><strong>资金与追回</strong><a href="#T1" data-case-link>T1</a><a href="#T2" data-case-link>T2</a><a href="#T3" data-case-link>T3</a><a href="#T4" data-case-link>T4</a><a href="#T13" data-case-link>T13</a><a href="#T18" data-case-link>T18</a></div><div><strong>开关与时间</strong><a href="#T5" data-case-link>T5</a><a href="#T6" data-case-link>T6</a><a href="#T7" data-case-link>T7</a><a href="#T8" data-case-link>T8</a><a href="#T9" data-case-link>T9</a><a href="#T15" data-case-link>T15</a><a href="#T17" data-case-link>T17</a></div><div><strong>可靠性与正常回归</strong><a href="#T10" data-case-link>T10</a><a href="#T11" data-case-link>T11</a><a href="#T12" data-case-link>T12</a><a href="#T14" data-case-link>T14</a><a href="#T16" data-case-link>T16</a></div></div>
+<div class="toolbar"><label class="sr-label" for="case-search" hidden>搜索用例</label><input id="case-search" class="search" type="search" placeholder="搜索：欠款、退款、窗口、幂等、T2…" aria-label="搜索用例"><div class="filters" aria-label="按结果筛选"><button data-filter="ALL" aria-pressed="true">全部 18</button><button data-filter="PARTIAL" aria-pressed="false">部分覆盖 10</button><button data-filter="BLOCKED" aria-pressed="false">待补齐 08</button><button data-filter="PASS" aria-pressed="false">完整通过 00</button><button data-filter="FAIL" aria-pressed="false">当前失败 00</button></div></div>
+<div class="matrix-tools"><span id="result-count" aria-live="polite">显示 18 / 18 条</span><span><button id="expand-all">展开当前用例</button><button id="collapse-all">全部收起</button></span></div>
+<div id="case-list"><details class="case" id="T1" data-status="PARTIAL" data-group="资金与追回">
+<summary><span class="case-id">T1</span><span class="case-title">扣清<small>资金与追回</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>GM扣清should10/deducted10/debt0、3000020请求及TGS成功回执已验证；加5测试资金明示。冷加载金砖0/欠款0通过；尚未走真人买领收信完整链路。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>Guard2，新号余额B足够；买$99.99→等P=10000确认→领31/32/33/34并收邮件附件→真实退款</p></div><div><h4>完整用例的通过判据</h4><p>本金扣G；P回0；另追回R=825，新增返利债务0；一封3000020含订单、4档明细、合计825；无其他收支时最终余额回B，四stage已追回。上述数账全对才PASS</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>HandleOapRefund(debt)</code>、<code>OapTopup order time confirmed</code>、4条<code>OapTopup revoke stage</code>、<code>OapTopup revoke done ... should=825 deducted=825 debt=0</code>；3000020与资产流水</p></div>
+<details class="source-details"><summary>原始证据路径 · 4 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li><li><a href="%E5%AE%9E%E6%B5%8B%E7%BB%93%E6%9E%9C_20261106_%E6%B8%B8%E6%88%8F%E4%BE%A7.md">实测结果_20261106_游戏侧.md</a></li><li><a href="execution_20261106/">execution_20261106/</a></li></ul></details></div></details>
+<details class="case" id="T2" data-status="PARTIAL" data-group="资金与追回">
+<summary><span class="case-id">T2</span><span class="case-title">欠款<small>资金与追回</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>欠款/抵扣/3000021模拟子项正确；14:51要求的正常下线销毁后真实重登，GM与Mongo欠款均0，冷加载子项PASS，撤销先前功能FAIL。完整真实买领退链路尚未执行。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>Guard2，按T1买/领后，经批准在测试号消耗余额到0，记录具体消耗；再退</p></div><div><h4>完整用例的通过判据</h4><p>本金欠款与返利欠款分开；返利新增欠款825，3000021应写本次应回825、实际扣0、剩余825；账户总欠款还包含本金。后续合法获得金砖会抵扣欠款。邮件“825”不是账户总欠款，必须比对前后D增量</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>DebtRecycle</code>、<code>OapTopup revoke done ... should=825 deducted=0 debt=825</code>；3000021 contentArgs；债务dict与资产增量</p></div>
+<details class="source-details"><summary>原始证据路径 · 5 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li><li><a href="%E5%AE%9E%E6%B5%8B%E7%BB%93%E6%9E%9C_20261106_%E6%B8%B8%E6%88%8F%E4%BE%A7.md">实测结果_20261106_游戏侧.md</a></li><li><a href="execution_20261106/">execution_20261106/</a></li><li><a href="%E5%86%B7%E5%8A%A0%E8%BD%BD%E5%A4%8D%E9%AA%8C%E4%B8%8E%E7%9C%9F%E4%BA%BA%E6%B5%8B%E8%AF%95%E5%8F%B7_20261106.md">冷加载复验与真人测试号_20261106.md</a></li></ul></details></div></details>
+<details class="case" id="T3" data-status="PARTIAL" data-group="资金与追回">
+<summary><span class="case-id">T3</span><span class="case-title">部分档已领+退款后再领<small>资金与追回</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>GM5976退款后GM5980请求500门槛档，消费端effective0/blocked，无奖励邮件；非真实平台领取操作。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>Guard2，买$99.99，仅领31并收25→退款；平台累计可能仍10000，随后点击尚未领33</p></div><div><h4>完整用例的通过判据</h4><p>31追回25；33在消费端blocked，无新200返利邮件/资产；平台可能显示33已领；stageCodes+revoked有33待补发。无返利资产且待补发依据存在才PASS</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>OapTopup deliver below threshold(blocked)</code> threshold5000/effective0；<code>OnOapTopupDeliverNtf</code>；不应有33的<code>mail sent</code>；平台和水位同时保存</p></div>
+<details class="source-details"><summary>原始证据路径 · 4 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li><li><a href="%E5%AE%9E%E6%B5%8B%E7%BB%93%E6%9E%9C_20261106_%E6%B8%B8%E6%88%8F%E4%BE%A7.md">实测结果_20261106_游戏侧.md</a></li><li><a href="execution_20261106/">execution_20261106/</a></li></ul></details></div></details>
+<details class="case" id="T4" data-status="PARTIAL" data-group="资金与追回">
+<summary><span class="case-id">T4</span><span class="case-title">再买回补发<small>资金与追回</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>退款后GM买回，P100、两条最低档各补5并清相应revoked；基础200还旧欠5+返利10=205。正常下线重登债务0，之前持久化FAIL撤销；真人支付补发未做。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>接T3，再买一单$99.99，等真实订单归期确认</p></div><div><h4>完整用例的通过判据</h4><p>P回10000；31、33分别补25/200，直接入包合225；各无附件3000019通知；revoked对应项清掉，delivered水位保持；重复触发确认/重登不再加225。本金新到账与还债另列，不用净余额猜是否补了</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>OapTopup order time confirmed</code>、每stage一条<code>OapTopup reissue stage</code>；<code>EndowReward</code>/资产流水，3000019无附件，水位前后</p></div>
+<details class="source-details"><summary>原始证据路径 · 4 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li><li><a href="%E5%AE%9E%E6%B5%8B%E7%BB%93%E6%9E%9C_20261106_%E6%B8%B8%E6%88%8F%E4%BE%A7.md">实测结果_20261106_游戏侧.md</a></li><li><a href="execution_20261106/">execution_20261106/</a></li></ul></details></div></details>
+<details class="case" id="T5" data-status="BLOCKED" data-group="开关与时间">
+<summary><span class="case-id">T5</span><span class="case-title">Guard0<small>开关与时间</small></span><span class="pill blocked">待补齐</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>待官方临时配置入口切Guard0，当前仍1。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>全新水位，Guard0；买→领→退，再试尚未领的可领档</p></div><div><h4>完整用例的通过判据</h4><p>仅本金退款，不执行返利追回/门槛拦截；不发3000020/21；无本该追回/blocked告警。此行为是开关回归PASS，不是漏洞验收PASS；P仍应记录</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>HandleOapRefund(debt)</code>；对照无<code>OapTopup revoke stage</code>/<code>deliver below threshold</code>，初始无历史revoked</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T6" data-status="PARTIAL" data-group="开关与时间">
+<summary><span class="case-id">T6</span><span class="case-title">Guard1<small>开关与时间</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>Guard1在P0时领100门槛39档，出现alert-only并发送3000019附5金砖，delivered/stageCodes落盘且无revoked；退款alert-only仍待窗口内订单。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>全新水位，Guard1，重复T5</p></div><div><h4>完整用例的通过判据</h4><p>有<code>refund should revoke(alert-only)</code>、<code>deliver below threshold(alert-only)</code>；返利仍保留且后续领档正常发；无执行追回邮件、无新增revoked；P剔除退款单</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p>两条alert-only关键词+资产保留证据；不得仅看告警就判已追回</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T7" data-status="PARTIAL" data-group="开关与时间">
+<summary><span class="case-id">T7</span><span class="case-title">Guard2<small>开关与时间</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>12档Guard2拦截、共同UTC宽窗、revoked持久化和无发奖已验证；扣清/欠款/拦截/补发及欠款冷加载有模拟证据；真实平台完整链路未做。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>T1/T3/T4共用作为执行档；显式核当前服务端值2</p></div><div><h4>完整用例的通过判据</h4><p>扣清/欠款/闸门/补发全部按对应行执行；无误放行。三种Guard分别有独立证据，不能混同一次运行</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p>配置快照+T1～T4证据</p></div>
+<details class="source-details"><summary>原始证据路径 · 5 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li><li><a href="execution_20261106/runtime_guard_probe/">execution_20261106/runtime_guard_probe/</a></li><li><a href="%E5%AE%9E%E6%B5%8B%E7%BB%93%E6%9E%9C_20261106_%E6%B8%B8%E6%88%8F%E4%BE%A7.md">实测结果_20261106_游戏侧.md</a></li><li><a href="execution_20261106/">execution_20261106/</a></li></ul></details></div></details>
+<details class="case" id="T8" data-status="PARTIAL" data-group="开关与时间">
+<summary><span class="case-id">T8</span><span class="case-title">窗口外订单<small>开关与时间</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>游戏侧模拟窗外订单确认后P0，本金10500退款后归零；真实deliveryTime与窗内对照、含已领档的返利排除仍未覆盖。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>仅用批准的beta测试窗口安排真实到账：窗前、窗内各一单；结束边界另测。平台与服务端窗口切换单独记版本</p></div><div><h4>完整用例的通过判据</h4><p>窗前订单不计P；窗内才计；退款窗前单不触发本期返利追回。若平台不支持跨窗领，游戏半段用独立模拟并标覆盖限制，不伪称真链路PASS</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>orders.deliveryTime</code>、confirmed时间、状态GM或存盘P、窗口端点；退款前后有效累计及无本期revoke</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T9" data-status="BLOCKED" data-group="开关与时间">
+<summary><span class="case-id">T9</span><span class="case-title">左闭右开边界<small>开关与时间</small></span><span class="pill blocked">待补齐</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>未构造Start/End精确边界；不改共享物理钟。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>在可控测试环境安排Start时刻、End前、End恰好到账的订单；无法真实精确制造则独立代码分支覆盖+beta未覆盖标记</p></div><div><h4>完整用例的通过判据</h4><p>Start包含、End排除，依据door写入deliveryTime，不按玩家点击付款时刻。平台和游戏时区一致</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p>订单deliveryTime（毫秒）、窗口毫秒、P；禁止改共享物理时间造边界</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T10" data-status="PARTIAL" data-group="可靠性与回归">
+<summary><span class="case-id">T10</span><span class="case-title">发奖重复推送<small>可靠性与回归</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>历史stage两次及本轮新stage一次重复均在GM入口提前返回；新stage仅一条mail sent/一项delivered，未覆盖消费端真实重复回调；重登后GM防重水位保持。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>已正常发一档后，用获批的平台回调重放入口将同stageId投到消费端2次，再重登；入口先核可用性。若仅能调用GMOapTopupDeliverSimulate，则另记T10-GM入口防重，消费端部分BLOCKED</p></div><div><h4>完整用例的通过判据</h4><p>同stageId仅一份3000019奖励附件，资产总量只增加一次；delivered仅一项。GM在Deliver.cs:221提前返回，不能代表消费端回调幂等已覆盖</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p>消费端用<code>OnOapTopupDeliverNtf duplicate deliver</code>与同stageId回调日志；GM仅核回包<code>未发信(该阶段已发过邮件)</code>、无新邮件/资产，明确覆盖限制</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T11" data-status="PARTIAL" data-group="可靠性与回归">
+<summary><span class="case-id">T11</span><span class="case-title">退款重复推送<small>可靠性与回归</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>原Guard1重复退款/重登子项保留；本次Guard2对同gm订单重复退款2次，消费端duplicate、无额外revoke及回收邮件。未走平台退款重推与本轮冷加载。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>T1退款处理后用同orderId重推2次，再重登</p></div><div><h4>完整用例的通过判据</h4><p>本金与返利均只扣一次；无新增回收邮件、欠款不再增长；同orderId已在refundOrders</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>OnRefundProductNtf duplicate refund</code>；revoke done计数、邮件/资产/D前后</p></div>
+<details class="source-details"><summary>原始证据路径 · 4 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li><li><a href="%E5%AE%9E%E6%B5%8B%E7%BB%93%E6%9E%9C_20261106_%E6%B8%B8%E6%88%8F%E4%BE%A7.md">实测结果_20261106_游戏侧.md</a></li><li><a href="execution_20261106/">execution_20261106/</a></li></ul></details></div></details>
+<details class="case" id="T12" data-status="BLOCKED" data-group="可靠性与回归">
+<summary><span class="case-id">T12</span><span class="case-title">补发幂等<small>可靠性与回归</small></span><span class="pill blocked">待补齐</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>欠款正常下线冷加载子项PASS；尚未覆盖一次补发完成后相同真实订单确认/发货重复与重登的资产幂等。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>T4补完后重复到账同orderId/确认入口、重登或获批重启后再查</p></div><div><h4>完整用例的通过判据</h4><p>直接入包补发只一次；revoked清除落盘、delivered仍在；不得再补或因重启丢状态。通知邮件本身不是资产幂等判据</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>OapTopup reissue stage</code>及资产发奖仅一次；重启前后持久化水位</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T13" data-status="BLOCKED" data-group="资金与追回">
+<summary><span class="case-id">T13</span><span class="case-title">部分退款/剩余支撑<small>资金与追回</small></span><span class="pill blocked">待补齐</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>待有效窗口Guard2与两笔订单场景。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>买$49.99×2达P10000，领31/32/33/34；退其中一单</p></div><div><h4>完整用例的通过判据</h4><p>P5000，31/32/33保留，只有34的500追回；3000020或21按实际余额正确；另一订单继续计入</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p>退款orderId、P5000、仅34 <code>revoke stage</code>、有效订单列表、should500</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T14" data-status="BLOCKED" data-group="可靠性与回归">
+<summary><span class="case-id">T14</span><span class="case-title">正常玩家回归<small>可靠性与回归</small></span><span class="pill blocked">待补齐</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>正常SDK平台角色16657/510网页进度100，真实订单26110600000152545394已于客户端正常登录后消费：有效累计100、订单1、Item1700实际200，可靠消息队列归零。真实购买/离线到账子项PASS；待网页领档、邮件附件与退款闭环，完整用例仍未通过。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>Guard2，新号不退款，买→领→收邮件→重登</p></div><div><h4>完整用例的通过判据</h4><p>P与基础金砖相符，正常达标档全发且一次；无below threshold误拦；不发回收邮件。若存在订单待确认，先等confirmed再操作，另由T16覆盖乱序</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p>confirmed、<code>mail sent</code>、1700流水、无无故revoke</p></div>
+<details class="source-details"><summary>原始证据路径 · 4 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li><li><a href="execution_20261106/normal_sdk_role_recovery/">execution_20261106/normal_sdk_role_recovery/</a></li><li><a href="execution_20261106/real_purchase_16657/">execution_20261106/real_purchase_16657/</a></li></ul></details></div></details>
+<details class="case" id="T15" data-status="BLOCKED" data-group="开关与时间">
+<summary><span class="case-id">T15</span><span class="case-title">追回后改Guard0再买回<small>开关与时间</small></span><span class="pill blocked">待补齐</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>待Guard2追回及Guard0切换。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>先Guard2追回/blocked产生待补发，再批准改0，买够</p></div><div><h4>完整用例的通过判据</h4><p>实现约定补发不看Guard，已欠的返利仍应补回一次；与T5“全新水位的0不执行追回”区分</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>OapTopup reissue stage</code>、Guard0快照、清revoked与到账</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T16" data-status="BLOCKED" data-group="可靠性与回归">
+<summary><span class="case-id">T16</span><span class="case-title">离线/订单待确认<small>可靠性与回归</small></span><span class="pill blocked">待补齐</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>必须有真实沙盒订单回查/离线交错，GM时间直接确认不覆盖。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>真实沙盒订单离线到账，登录/领奖与订单回查交错；尽量覆盖回查待确认时退款</p></div><div><h4>完整用例的通过判据</h4><p>未确认时间=0不误计、不裁剪；退款暂延后，确认真实deliveryTime后补做对账/补发，无重复与错期。无法制造时记录未覆盖，不强判PASS</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p><code>order time lookup failed</code>/<code>keep pending</code>、<code>revoke deferred until pending orders confirmed</code>、confirmed、revoke/reissue；真实orders主键时间</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T17" data-status="BLOCKED" data-group="开关与时间">
+<summary><span class="case-id">T17</span><span class="case-title">活动结束后退款<small>开关与时间</small></span><span class="pill blocked">待补齐</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>待窗口内已领档和测试窗口结束后的退款。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>窗口内买/领，测试窗口自然结束后退款</p></div><div><h4>完整用例的通过判据</h4><p>仍按原订单所属窗口追回；不能因当前活动结束而漏回收</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p>原deliveryTime在窗口内、退款在窗口后；revoke done、邮件与资产</p></div>
+<details class="source-details"><summary>原始证据路径 · 2 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li></ul></details></div></details>
+<details class="case" id="T18" data-status="PARTIAL" data-group="资金与追回">
+<summary><span class="case-id">T18</span><span class="case-title">未领邮件再退款<small>资金与追回</small></span><span class="pill partial">部分覆盖</span><span class="chevron" aria-hidden="true">＋</span></summary>
+<div class="case-body"><div class="actual"><strong>实际执行与结论</strong><p>旧未领最低档附件对应5，模拟退款后应追10/扣5/欠5及3000021已验证；正常重登欠款0通过。尚未领取旧附件验证抵债闭环。</p></div>
+<div class="case-columns"><div><h4>前置与操作步骤</h4><p>买→网页领档但不领取3000019附件→退款→再领取旧附件</p></div><div><h4>完整用例的通过判据</h4><p>检查最终净资产/欠款不多返；回收与之后获得抵扣闭环。旧附件仍可领本身不算多发，须比较最终资产守恒</p></div></div>
+<div class="log-guide"><h4>核对日志与数据</h4><p>原奖励邮件ID/未领状态、revoke/debt、领取旧附件后的抵扣流水</p></div>
+<details class="source-details"><summary>原始证据路径 · 4 项</summary><ul class="evidence-links"><li><a href="%E8%BF%9B%E5%BA%A6_1137_%E6%B8%B8%E6%88%8F%E4%BE%A7%E5%AE%9E%E6%B5%8B.md">进度_1137_游戏侧实测.md</a></li><li><a href="execution_1137/">execution_1137/</a></li><li><a href="%E5%AE%9E%E6%B5%8B%E7%BB%93%E6%9E%9C_20261106_%E6%B8%B8%E6%88%8F%E4%BE%A7.md">实测结果_20261106_游戏侧.md</a></li><li><a href="execution_20261106/">execution_20261106/</a></li></ul></details></div></details></div><div class="empty" id="empty-state" hidden>当前筛选下没有用例。完整 PASS 目前为 0；已验证的游戏侧子项列在“部分覆盖”中。</div></section>
+
+<section id="runs"><div class="section-heading"><div><span class="section-no">03 / EXECUTION</span><h2>实际执行了什么</h2><p>以下均为独立号 3001137 的 GM 模拟子项，不能当作平台真实购买与退款回调验证。</p></div><span class="pill partial">模拟证据</span></div>
+<div class="two-col"><article class="panel"><span class="eyebrow">11-05 / GUARD 1</span><h3>先取得观察与防重证据</h3><p>Guard1 门槛不足只告警放行、窗外模拟订单不计、GM发奖入口防重、退款消费端重复推送及重登水位。该阶段没有证明 Guard2 追回执行。</p></article><article class="panel"><span class="eyebrow">11-06 / GUARD 2</span><h3>再验证实际拦截与资金变化</h3><p>12档门槛拦截；最低档买回补发；余额不足挂欠；足额扣清；退款后再领被拦；重复退款；正常销毁后冷加载。基础金额、返利和测试资金分别记账。</p></article></div>
+<div class="callout"><strong>为什么计划里有 825，本轮账里是 10？</strong><p>完整用例设计使用 $99.99、四档返利共825。本轮先用 $0.99 做游戏侧小额模拟：基础到账200，计入累计100；两条不同模拟 stage 各返5，共10。它们来自不同模拟轮次，不是平台真实重复发奖。</p></div>
+<div class="table-wrap cash"><table><thead><tr><th>步骤</th><th>GM ID</th><th>有效累计 P</th><th>金砖余额 B</th><th>欠款 D</th><th>记账说明</th></tr></thead><tbody><tr><td>初始</td><td>—</td><td>0</td><td>0</td><td>0</td><td>独立模拟号3001137；旧邮件附件尚未领取</td></tr><tr><td>第一次模拟买入</td><td>5974</td><td>100</td><td>205</td><td>0</td><td>基础200 + 一档自动补发5</td></tr><tr><td>第一次模拟退款</td><td>5976</td><td>0</td><td>0</td><td>5</td><td>本金扣200；返利应追10，扣5、欠5</td></tr><tr><td>同订单重复退款×2</td><td>5978 / 5979</td><td>0</td><td>0</td><td>5</td><td>消费端 duplicate refund，无额外回收</td></tr><tr><td>退款后再领</td><td>5980</td><td>0</td><td>0</td><td>5</td><td>500门槛档被拦，未发奖励邮件</td></tr><tr><td>再买回</td><td>5981 / 5982</td><td>100</td><td>205</td><td>0</td><td>200 − 旧欠5 + 两档补发10</td></tr><tr><td>扣清场景造状态</td><td>5983</td><td>100</td><td>210</td><td>0</td><td>仅向模拟号加5测试金砖，单独记账</td></tr><tr><td>第二次模拟退款</td><td>5984 / 5985</td><td>0</td><td>0</td><td>0</td><td>本金200 + 返利10全部扣清</td></tr><tr><td>正常销毁后重登</td><td>5987 / 5988</td><td>0</td><td>0</td><td>0</td><td>GM与Mongo一致；冷加载子项PASS</td></tr></tbody></table></div><p class="note">单位：表内均为金砖/计入值的整数口径；部分GM回包把205显示为2.05。本金扣回与返利追回分开核算。</p>
+<details class="evidence-panel"><summary>补发、追回与重复退款日志 <span>8 条节选</span></summary><pre>2026-11-06T14:38:53+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;} 2026-11-27T06:38:50Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OapTopup revoke done: playerId=3001137 orderID=gm_oap_1797057464407 stages=2 should=10 deducted=10 debt=0
+2026-11-06T14:37:48+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;} 2026-11-27T06:37:45Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OapTopup reissue stage: playerId=3001137 rewardCode=oap_topup_39 stageId=tsid:gm:3001137:oap_topup_39:guard2-readback-20261106 threshold=100 gid=8260019
+2026-11-06T14:37:48+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;} 2026-11-27T06:37:45Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OapTopup reissue stage: playerId=3001137 rewardCode=oap_topup_39 stageId=tsid:gm:3001137:T6:39 threshold=100 gid=8260019
+2026-11-06T14:37:44+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:37:41Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_40 stageId=tsid:gm:3001137:oap_topup_40:after-refund-20261106 threshold=500 effective=0
+2026-11-06T14:37:10+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:37:07Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OnRefundProductNtf duplicate refund orderID=gm_oap_1797057114671 playerId=3001137
+2026-11-06T14:37:07+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:37:03Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OnRefundProductNtf duplicate refund orderID=gm_oap_1797057114671 playerId=3001137
+2026-11-06T14:33:33+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;} 2026-11-27T06:33:30Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OapTopup revoke done: playerId=3001137 orderID=gm_oap_1797057114671 stages=2 should=10 deducted=5 debt=5
+2026-11-06T14:31:58+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;} 2026-11-27T06:31:55Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OapTopup reissue stage: playerId=3001137 rewardCode=oap_topup_39 stageId=tsid:gm:3001137:oap_topup_39:guard2-readback-20261106 threshold=100 gid=8260019</pre><p class="source-line">原始记录：<a href="execution_20261106/T1_T2_T3_T4_T11_full_logs.stdout.txt">execution_20261106\T1_T2_T3_T4_T11_full_logs.stdout.txt</a></p></details>
+<div class="mail-grid"><article class="mail-card"><span class="eyebrow">3000020 · 扣清说明</span><h4>返利追回完成</h4><p>邮件服务接收：<strong class="teal">成功</strong> · 附件为空</p><pre>[
+  &quot;gm_oap_1797057464407&quot;,
+  &quot;$0.99&quot;,
+  &quot;100 → 5\n100 → 5&quot;,
+  &quot;10&quot;
+]</pre><small>参数依次为订单、金额、档位明细、应追回；欠款邮件另含实际扣回和剩余欠款。客户端收信/文案展示尚未验证。</small></article><article class="mail-card"><span class="eyebrow">3000021 · 欠款说明</span><h4>返利追回并记欠款</h4><p>邮件服务接收：<strong class="teal">成功</strong> · 附件为空</p><pre>[
+  &quot;gm_oap_1797057114671&quot;,
+  &quot;$0.99&quot;,
+  &quot;100 → 5\n100 → 5&quot;,
+  &quot;10&quot;,
+  &quot;5&quot;,
+  &quot;5&quot;
+]</pre><small>参数依次为订单、金额、档位明细、应追回；欠款邮件另含实际扣回和剩余欠款。客户端收信/文案展示尚未验证。</small></article></div><p class="source-line">原始邮件解码及服务回执：<a href="execution_20261106/mail_recovery_checks.json">execution_20261106/mail_recovery_checks.json</a>。TGS接收成功不替代客户端收信、文案显示和附件领取验证。</p>
+<div class="callout"><strong>已知工具提示误报，未修改代码。</strong><p>GM模拟可能回复“邮件已发”，实际却被Guard2拦下。消费端先登记阶段，再过闸门；GM回包只看阶段是否登记。依据实际 <code>below threshold(blocked)</code> / <code>mail sent</code> 日志、邮件和资产判断，不能仅信这句回包。</p><p>固定运行版本：<code>PayMeta.OapTopupDeliver.cs:67 / 73 / 237–238</code>。</p></div></section>
+
+<section id="cold"><div class="section-heading"><div><span class="section-no">04 / RECHECK</span><h2>“欠款没落库”如何改判</h2><p>保留原始观察，也保留推翻它的冷加载证据；只采用最新结论。</p></div></div>
+<div class="correction"><div class="correction-head"><span class="pill">PASS</span><div><h3>正常重登未出现“已还的债又回来”</h3><p>冷加载子项通过 · 原功能FAIL撤销 · 未修代码，未写Mongo</p></div></div><div class="timeline">
+<div class="timeline-row"><time>14:45</time><p><strong>原始差异：</strong>内存欠款0，Mongo中间快照仍5；当时判为疑似持久化失败。</p></div>
+<div class="timeline-row"><time>14:52:15</time><p><strong>正常回收：</strong>服务端出现玩家3001137的OnDestroy，随后Mongo已无debtRecycle。</p></div>
+<div class="timeline-row"><time>14:53:58</time><p><strong>明确销毁：</strong>手动GM5987 <code>logout true</code>，日志记录保存成功及实体销毁成功；操作前Mongo就已清零。</p></div>
+<div class="timeline-row"><time>14:54:50</time><p><strong>真正重登：</strong>原账号通过Robot正常登录，收到ClientPlayer CreateEntity，未沿用旧内存实体。</p></div>
+<div class="timeline-row"><time>14:55</time><p><strong>交叉读回：</strong>GM5988欠款0、金砖0；Mongo同样欠款0。正常冷加载判PASS。</p></div></div><div class="correction-foot">判据是“实体销毁 → 真实登录 → GM与Mongo一致”，不是“某一张在线玩家Mongo快照”。此前空Meta丢写只是未验证推断，不能继续当作已坐实根因。异常中断恢复未测。</div></div>
+<div class="code-chain"><span>正常保存链：<code>BasicMeta.Gm.cs:212</code> → <code>ServerPlayer.TrySaveAndDestroyAsync</code> → <code>SaveEntityAsync(ID, true, AT_LEAST_ONCE)</code> → 删除实体 → 重新加载。</span></div>
+<details class="evidence-panel"><summary>销毁、重新登录与欠款读回 <span>9 条节选</span></summary><pre>2026-11-06T14:55:04+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;}   2026-11-27T06:55:01Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] GMOapTopupRevokeStatus: 期[2026-11-04 00:00:00~2026-12-13 00:00:00] P=0; 订单=3 退款单=3; 已领档=oap_topup_39(已追回),oap_topup_31(已追回),oap_topup_32(已追回),oap_topup_33(已追回),oap_topup_34(已追回),oap_topup_35(已追回),oap_topup_36(已追回),oap_topup_37(已追回),oap_topup_38(已追回),oap_topup_39(已追回),oap_topup_40(已追回),oap_topup_41(已追回),oap_topup_42(已追回),oap_topup_40(已追回), 金砖=0 金砖欠款=0
+2026-11-06T14:54:48+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;}   2026-11-27T06:54:45Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OnLogin timeRecord : mail:5ms basic:4ms activity:10ms userScore:1ms shop:4ms arena:4ms debtRecycle:4ms gift:9ms union:3ms
+2026-11-06T14:54:48+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;}   2026-11-27T06:54:45Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OnLogin
+2026-11-06T14:53:58+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;}   2026-11-27T06:53:55Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OnDestroy
+2026-11-06T14:53:58+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;}   2026-11-27T06:53:55Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] TrySaveAndDestroy: save player 3001137 success
+2026-11-06T14:53:58+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;}   2026-11-27T06:53:55Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] TrySaveAndDestroy: destroy player 3001137 success
+2026-11-06T14:52:15+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;}   2026-11-27T06:52:12Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OnDestroy timeRecord : blackmarket:2ms basic:4ms
+2026-11-06T14:52:15+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;}   2026-11-27T06:52:12Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] OnDestroy
+2026-11-06T14:45:22+08:00 {detected_level=&quot;info&quot;, level=&quot;info&quot;}   2026-11-27T06:45:19Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] GMOapTopupRevokeStatus: 期[2026-11-04 00:00:00~2026-12-13 00:00:00] P=0; 订单=3 退款单=3; 已领档=oap_topup_39(已追回),oap_topup_31(已追回),oap_topup_32(已追回),oap_topup_33(已追回),oap_topup_34(已追回),oap_topup_35(已追回),oap_topup_36(已追回),oap_topup_37(已追回),oap_topup_38(已追回),oap_topup_39(已追回),oap_topup_40(已追回),oap_topup_41(已追回),oap_topup_42(已追回),oap_topup_40(已追回), 金砖=0 金砖欠款=0</pre><p class="source-line">原始记录：<a href="execution_20261106/cold_reload_1451/lifecycle_logs.stdout.txt">execution_20261106\cold_reload_1451\lifecycle_logs.stdout.txt</a></p></details>
+<div class="source-line">冷加载前、销毁后、登录后的GM与Mongo快照：<a href="execution_20261106/cold_reload_1451/">execution_20261106/cold_reload_1451/</a></div></section>
+
+<section id="environment"><div class="section-heading"><div><span class="section-no">05 / ENVIRONMENT</span><h2>环境、12 档配置与回退</h2><p>使用“改配置＋构建部署”路径。TmpCfg / Door 入口排查已停止；未执行改钟，不占用共享Unity。</p></div></div>
+<div class="panel"><h3>仅510 / 511部署测试镜像</h3><dl class="meta-list"><dt>测试分支</dt><dd><code>test-oap-guard2-window-20261106</code></dd><dt>实际运行</dt><dd><code>1e5d311a9d3cf84b6639e0cfd93aea64f871f442</code></dd><dt>构建 / 部署</dt><dd>build 402580 · deploy 269398 / 269399 · 本地ExportTable exit0</dd><dt>测试窗口</dt><dd>UTC <strong>[2026-11-04 00:00:00, 2026-12-13 00:00:00)</strong>，结束不包含</dd><dt>配置范围</dt><dd>12档Guard改为2、起止时间改宽窗。Key / Threshold / Content保持原值；只同步该表bytes及MD5对应一行。</dd><dt>保持不动</dt><dd>Center73 / 500 / 2370，未执行服务器改钟。</dd><dt>当前状态</dt><dd>保持Guard2与宽窗；平台活动2启用同一宽窗，未恢复原值。</dd></dl></div>
+<div class="table-wrap config-table"><table><thead><tr><th>reward_code</th><th>Threshold</th><th>Content / Reward组</th><th>Guard</th><th>共同窗口 · UTC</th></tr></thead><tbody><tr><td>oap_topup_39</td><td>100</td><td>8260019</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_40</td><td>500</td><td>8260020</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_31</td><td>1,000</td><td>8260011</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_32</td><td>3,000</td><td>8260012</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_33</td><td>5,000</td><td>8260013</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_34</td><td>10,000</td><td>8260014</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_41</td><td>15,000</td><td>8260021</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_35</td><td>20,000</td><td>8260015</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_36</td><td>40,000</td><td>8260016</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_37</td><td>60,000</td><td>8260017</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_42</td><td>80,000</td><td>8260022</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr><tr><td>oap_topup_38</td><td>100,000</td><td>8260018</td><td><span class="guard">2</span></td><td>11-04 → 12-13</td></tr></tbody></table></div><p class="note">运行时读回：12档均有效且执行blocked；状态GM遍历有效配置去重后只输出目标共同周期。此处是行为/状态读回，没有冒称取得原始 !dump。</p>
+<details class="evidence-panel"><summary>12 档 Guard2 拦截日志 <span>12 条节选</span></summary><pre>2026-11-06T14:29:02+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:59Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_42 stageId=tsid:gm:3001137:oap_topup_42:guard2-readback-20261106 threshold=80000 effective=0
+2026-11-06T14:28:59+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:56Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_41 stageId=tsid:gm:3001137:oap_topup_41:guard2-readback-20261106 threshold=15000 effective=0
+2026-11-06T14:28:57+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:54Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_40 stageId=tsid:gm:3001137:oap_topup_40:guard2-readback-20261106 threshold=500 effective=0
+2026-11-06T14:28:55+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:51Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_39 stageId=tsid:gm:3001137:oap_topup_39:guard2-readback-20261106 threshold=100 effective=0
+2026-11-06T14:28:52+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:49Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_38 stageId=tsid:gm:3001137:oap_topup_38:guard2-readback-20261106 threshold=100000 effective=0
+2026-11-06T14:28:50+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:46Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_37 stageId=tsid:gm:3001137:oap_topup_37:guard2-readback-20261106 threshold=60000 effective=0
+2026-11-06T14:28:47+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:44Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_36 stageId=tsid:gm:3001137:oap_topup_36:guard2-readback-20261106 threshold=40000 effective=0
+2026-11-06T14:28:45+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:42Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_35 stageId=tsid:gm:3001137:oap_topup_35:guard2-readback-20261106 threshold=20000 effective=0
+2026-11-06T14:28:43+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:39Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_34 stageId=tsid:gm:3001137:oap_topup_34:guard2-readback-20261106 threshold=10000 effective=0
+2026-11-06T14:28:40+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:37Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_33 stageId=tsid:gm:3001137:oap_topup_33:guard2-readback-20261106 threshold=5000 effective=0
+2026-11-06T14:28:38+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:28:35Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_32 stageId=tsid:gm:3001137:oap_topup_32:guard2-readback-20261106 threshold=3000 effective=0
+2026-11-06T14:27:38+08:00 {detected_level=&quot;warn&quot;, level=&quot;warn&quot;} 2026-11-27T06:27:34Z				ServerPlayer - ID[3001137]-Name[Player3001137]-UID[3001137] [Notify] OapTopup deliver below threshold(blocked): playerId=3001137 rewardCode=oap_topup_31 stageId=tsid:gm:3001137:oap_topup_31:guard2-readback-20261106 threshold=1000 effective=0</pre><p class="source-line">原始记录：<a href="execution_20261106/runtime_guard_probe/server_logs_full.stdout.txt">execution_20261106\runtime_guard_probe\server_logs_full.stdout.txt</a></p></details>
+<details class="evidence-panel deploy-table"><summary>部署后各服原始状态</summary><div class="table-wrap"><table><thead><tr><th>服务</th><th>状态</th><th>实际Tag</th><th>最后部署 · UTC+8</th></tr></thead><tbody><tr><td>PlayService_2370</td><td><span class="run-dot"></span>Run</td><td><code>dev</code></td><td>2026-11-02 14:19:51+08:00</td></tr><tr><td>CenterService_73</td><td><span class="run-dot"></span>Run</td><td><code>build-merge-shield-1104-05d9a6f</code></td><td>2026-11-04 09:08:52+08:00</td></tr><tr><td>MapService_511</td><td><span class="run-dot"></span>Run</td><td><code>1e5d311a9d3cf84b6639e0cfd93aea64f871f442</code></td><td>2026-11-06 14:27:01+08:00</td></tr><tr><td>PlayService_510</td><td><span class="run-dot"></span>Run</td><td><code>1e5d311a9d3cf84b6639e0cfd93aea64f871f442</code></td><td>2026-11-06 14:27:00+08:00</td></tr><tr><td>PlayService_500</td><td><span class="run-dot"></span>Run</td><td><code>release-merge-shield-abi-1104-886fe55</code></td><td>2026-11-04 16:08:36+08:00</td></tr></tbody></table></div><p class="source-line">前后快照：<a href="execution_20261106/deployment_before.json">部署前</a> / <a href="execution_20261106/deployment_after.json">部署后</a></p></details>
+<details class="evidence-panel"><summary>回退命令 · 仅510 / 511，不带Center</summary><pre>python -X utf8 C:\Users\linkang\.agents\skills\test-env-prepare-x3\scripts\deploy_beta.py --server 510 --tag 2921d4a8ddd9c222d1bdf4c7f951f4a0a8c12b0a --center no</pre><p class="source-line">回退点是本次部署前实际运行SHA2921。更早的29e40fd仅作前次历史备份，不混作本轮回退点。</p></details></section>
+
+<section id="next"><div class="section-heading"><div><span class="section-no">06 / REAL PAYMENT</span><h2>真人已报购买，正在核对到账</h2><p>已有档位或模拟待补发会混入返利；角色状态应先隔离清楚。</p></div></div>
+<div class="role-card"><div><span class="eyebrow">BETA 510 / 活动 2</span><strong class="role-id">16657</strong><p>昵称：<strong>Player16657</strong> · 用户真人沙盒购买 $0.99</p></div><div class="role-facts"><span>已领档 0 · 真实订单 1</span><span>欠款 0 · 待补发 0</span><span>新号不做GM模拟购买/发奖</span></div></div>
+<div class="next-grid"><article class="panel"><h3>待继续的真实链路</h3><ol><li>真实购买及离线到账已验证：订单1、有效累计100、实际金砖200，不重复购买。</li><li>核真实orderID、orders.deliveryTime及有效累计P100。</li><li>网页领最低档，验证3000019奖励邮件及实际附件领取。</li><li>确认具体订单后，由Claude窗口退款，核本金、返利、说明邮件与幂等。</li></ol></article><article class="panel"><h3>本轮角色分工</h3><p><strong>16657：</strong>正常SDK建立的平台角色，重登回读昵称与510服一致。真实订单26110600000152545394已在正常客户端登录16657/510后消费：累计100、订单1、实际金砖200、待消费消息0。GM5994“2”为除以100的旧显示单位。现待网页领100门槛×5档，客户端保持在线。旧3001138因网页登录10102已撤回。</p><p><strong>3001137：</strong>独立GM模拟号，有待补发污染，仅作模拟证据。</p><p><strong>16431：</strong>活动2旧最低档已领，不继续用于本轮$0.99新领奖闭环。</p></article></div><p class="source-line">新号证明：<a href="execution_20261106/normal_sdk_role_recovery/purchase_role.json">execution_20261106/normal_sdk_role_recovery/purchase_role.json</a>。号状态是台账快照，不是此HTML实时连接游戏服的读数。</p></section>
+
+<section id="sources"><div class="section-heading"><div><span class="section-no">07 / EVIDENCE INDEX</span><h2>原始记录与证据入口</h2><p>报告不连接后台、不执行GM或退款。主要判断与关键节选已内嵌，复制此HTML仍可阅读；完整原始日志保留在归档目录。</p></div></div>
+<div class="source-grid"><article class="panel"><h4>现役口径</h4><a href="README.md">README.md</a><a href="test_results.json">test_results.json</a><a href="%E6%B5%8B%E8%AF%95%E7%94%A8%E4%BE%8B%E4%B8%8E%E5%88%A4%E6%8D%AE.md">测试用例与判据.md</a><a href="%E5%86%B7%E5%8A%A0%E8%BD%BD%E5%A4%8D%E9%AA%8C%E4%B8%8E%E7%9C%9F%E4%BA%BA%E6%B5%8B%E8%AF%95%E5%8F%B7_20261106.md">冷加载复验与真人测试号_20261106.md</a><a href="%E6%8E%A5%E7%BB%AD_20261106_%E9%85%8D%E7%BD%AE%E9%83%A8%E7%BD%B2.md">接续_20261106_配置部署.md</a><a href="%E5%90%8E%E5%8F%B0%E6%B4%BB%E5%8A%A82_%E4%BF%AE%E6%94%B9%E8%AE%B0%E5%BD%95.md">后台活动2_修改记录.md</a></article><article class="panel"><h4>执行证据</h4><a href="execution_20261106/">execution_20261106/</a><a href="execution_20261106/runtime_guard_probe/">execution_20261106/runtime_guard_probe/</a><a href="execution_20261106/cold_reload_1451/">execution_20261106/cold_reload_1451/</a><a href="execution_20261106/clean_role_1451/">execution_20261106/clean_role_1451/</a><a href="execution_1137/">execution_1137/</a><a href="execution_1053/">execution_1053/</a></article></div>
+<details class="evidence-panel"><summary>内嵌数据快照 · 18条用例与判据</summary><pre id="embedded-data">{
+  &quot;as_of_utc&quot;: &quot;2026-11-06T09:52:53.654028+00:00&quot;,
+  &quot;totals_full_cases&quot;: {
+    &quot;PASS&quot;: 0,
+    &quot;PARTIAL&quot;: 10,
+    &quot;BLOCKED&quot;: 8,
+    &quot;FAIL&quot;: 0
+  },
+  &quot;debt_cold_reload&quot;: {
+    &quot;status&quot;: &quot;PASS&quot;,
+    &quot;gm_logout_id&quot;: 5987,
+    &quot;gm_after_login_id&quot;: 5988,
+    &quot;destroy_proven&quot;: true,
+    &quot;actual_client_login&quot;: true,
+    &quot;mongo_before_manual_logout_debt&quot;: 0,
+    &quot;mongo_after_login_debt&quot;: 0,
+    &quot;memory_after_login_debt&quot;: 0,
+    &quot;evidence&quot;: &quot;execution_20261106/cold_reload_1451/&quot;,
+    &quot;business_fail_retracted&quot;: true
+  },
+  &quot;purchase_role&quot;: {
+    &quot;verified_utc&quot;: &quot;2026-11-06T08:57:41.293530+00:00&quot;,
+    &quot;environment&quot;: &quot;beta&quot;,
+    &quot;server_id&quot;: 510,
+    &quot;player_id&quot;: 16657,
+    &quot;nickname&quot;: &quot;Player16657&quot;,
+    &quot;platform_activity_id&quot;: 2,
+    &quot;created_via&quot;: &quot;normal client SDK and TGS platform-assigned character_id&quot;,
+    &quot;platform_character_readback&quot;: &quot;CharacterId16657/ServerId510/NickNamePlayer16657 after normal SDK relogin&quot;,
+    &quot;activity2_delivered_stage_count&quot;: 0,
+    &quot;orders&quot;: 0,
+    &quot;pending_reissues&quot;: 0,
+    &quot;gold&quot;: 0,
+    &quot;debt&quot;: 0,
+    &quot;gm_readonly_id&quot;: 5990,
+    &quot;normal_sdk_verified&quot;: true,
+    &quot;h5_login_ui_verified&quot;: false,
+    &quot;ui_note&quot;: &quot;Native browser channel unavailable; do not label actual H5 submission as PASS&quot;,
+    &quot;simulation_allowed&quot;: false,
+    &quot;supersedes_player&quot;: 3001138,
+    &quot;evidence&quot;: &quot;execution_20261106/normal_sdk_role_recovery/purchase_role.json&quot;,
+    &quot;platform_activity&quot;: 2,
+    &quot;delivered_stages&quot;: 0,
+    &quot;web_login_status&quot;: &quot;PLATFORM_PROGRESS100_REAL_CALLBACK_MATCHED_ROLE16657&quot;,
+    &quot;withdrawn&quot;: false
+  },
+  &quot;cases&quot;: [
+    {
+      &quot;id&quot;: &quot;T1&quot;,
+      &quot;name&quot;: &quot;扣清&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;GM扣清should10/deducted10/debt0、3000020请求及TGS成功回执已验证；加5测试资金明示。冷加载金砖0/欠款0通过；尚未走真人买领收信完整链路。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;Guard2，新号余额B足够；买$99.99→等P=10000确认→领31/32/33/34并收邮件附件→真实退款&quot;,
+        &quot;expected&quot;: &quot;本金扣G；P回0；另追回R=825，新增返利债务0；一封3000020含订单、4档明细、合计825；无其他收支时最终余额回B，四stage已追回。上述数账全对才PASS&quot;,
+        &quot;logs&quot;: &quot;`HandleOapRefund(debt)`、`OapTopup order time confirmed`、4条`OapTopup revoke stage`、`OapTopup revoke done ... should=825 deducted=825 debt=0`；3000020与资产流水&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;,
+        &quot;实测结果_20261106_游戏侧.md&quot;,
+        &quot;execution_20261106/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T2&quot;,
+      &quot;name&quot;: &quot;欠款&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;欠款/抵扣/3000021模拟子项正确；14:51要求的正常下线销毁后真实重登，GM与Mongo欠款均0，冷加载子项PASS，撤销先前功能FAIL。完整真实买领退链路尚未执行。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;Guard2，按T1买/领后，经批准在测试号消耗余额到0，记录具体消耗；再退&quot;,
+        &quot;expected&quot;: &quot;本金欠款与返利欠款分开；返利新增欠款825，3000021应写本次应回825、实际扣0、剩余825；账户总欠款还包含本金。后续合法获得金砖会抵扣欠款。邮件“825”不是账户总欠款，必须比对前后D增量&quot;,
+        &quot;logs&quot;: &quot;`DebtRecycle`、`OapTopup revoke done ... should=825 deducted=0 debt=825`；3000021 contentArgs；债务dict与资产增量&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;,
+        &quot;实测结果_20261106_游戏侧.md&quot;,
+        &quot;execution_20261106/&quot;,
+        &quot;冷加载复验与真人测试号_20261106.md&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T3&quot;,
+      &quot;name&quot;: &quot;部分档已领+退款后再领&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;GM5976退款后GM5980请求500门槛档，消费端effective0/blocked，无奖励邮件；非真实平台领取操作。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;Guard2，买$99.99，仅领31并收25→退款；平台累计可能仍10000，随后点击尚未领33&quot;,
+        &quot;expected&quot;: &quot;31追回25；33在消费端blocked，无新200返利邮件/资产；平台可能显示33已领；stageCodes+revoked有33待补发。无返利资产且待补发依据存在才PASS&quot;,
+        &quot;logs&quot;: &quot;`OapTopup deliver below threshold(blocked)` threshold5000/effective0；`OnOapTopupDeliverNtf`；不应有33的`mail sent`；平台和水位同时保存&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;,
+        &quot;实测结果_20261106_游戏侧.md&quot;,
+        &quot;execution_20261106/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T4&quot;,
+      &quot;name&quot;: &quot;再买回补发&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;退款后GM买回，P100、两条最低档各补5并清相应revoked；基础200还旧欠5+返利10=205。正常下线重登债务0，之前持久化FAIL撤销；真人支付补发未做。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;接T3，再买一单$99.99，等真实订单归期确认&quot;,
+        &quot;expected&quot;: &quot;P回10000；31、33分别补25/200，直接入包合225；各无附件3000019通知；revoked对应项清掉，delivered水位保持；重复触发确认/重登不再加225。本金新到账与还债另列，不用净余额猜是否补了&quot;,
+        &quot;logs&quot;: &quot;`OapTopup order time confirmed`、每stage一条`OapTopup reissue stage`；`EndowReward`/资产流水，3000019无附件，水位前后&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;,
+        &quot;实测结果_20261106_游戏侧.md&quot;,
+        &quot;execution_20261106/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T5&quot;,
+      &quot;name&quot;: &quot;Guard0&quot;,
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;actual&quot;: &quot;待官方临时配置入口切Guard0，当前仍1。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;全新水位，Guard0；买→领→退，再试尚未领的可领档&quot;,
+        &quot;expected&quot;: &quot;仅本金退款，不执行返利追回/门槛拦截；不发3000020/21；无本该追回/blocked告警。此行为是开关回归PASS，不是漏洞验收PASS；P仍应记录&quot;,
+        &quot;logs&quot;: &quot;`HandleOapRefund(debt)`；对照无`OapTopup revoke stage`/`deliver below threshold`，初始无历史revoked&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T6&quot;,
+      &quot;name&quot;: &quot;Guard1&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;Guard1在P0时领100门槛39档，出现alert-only并发送3000019附5金砖，delivered/stageCodes落盘且无revoked；退款alert-only仍待窗口内订单。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;全新水位，Guard1，重复T5&quot;,
+        &quot;expected&quot;: &quot;有`refund should revoke(alert-only)`、`deliver below threshold(alert-only)`；返利仍保留且后续领档正常发；无执行追回邮件、无新增revoked；P剔除退款单&quot;,
+        &quot;logs&quot;: &quot;两条alert-only关键词+资产保留证据；不得仅看告警就判已追回&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T7&quot;,
+      &quot;name&quot;: &quot;Guard2&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;12档Guard2拦截、共同UTC宽窗、revoked持久化和无发奖已验证；扣清/欠款/拦截/补发及欠款冷加载有模拟证据；真实平台完整链路未做。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;T1/T3/T4共用作为执行档；显式核当前服务端值2&quot;,
+        &quot;expected&quot;: &quot;扣清/欠款/闸门/补发全部按对应行执行；无误放行。三种Guard分别有独立证据，不能混同一次运行&quot;,
+        &quot;logs&quot;: &quot;配置快照+T1～T4证据&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;,
+        &quot;execution_20261106/runtime_guard_probe/&quot;,
+        &quot;实测结果_20261106_游戏侧.md&quot;,
+        &quot;execution_20261106/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T8&quot;,
+      &quot;name&quot;: &quot;窗口外订单&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;游戏侧模拟窗外订单确认后P0，本金10500退款后归零；真实deliveryTime与窗内对照、含已领档的返利排除仍未覆盖。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;仅用批准的beta测试窗口安排真实到账：窗前、窗内各一单；结束边界另测。平台与服务端窗口切换单独记版本&quot;,
+        &quot;expected&quot;: &quot;窗前订单不计P；窗内才计；退款窗前单不触发本期返利追回。若平台不支持跨窗领，游戏半段用独立模拟并标覆盖限制，不伪称真链路PASS&quot;,
+        &quot;logs&quot;: &quot;`orders.deliveryTime`、confirmed时间、状态GM或存盘P、窗口端点；退款前后有效累计及无本期revoke&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T9&quot;,
+      &quot;name&quot;: &quot;左闭右开边界&quot;,
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;actual&quot;: &quot;未构造Start/End精确边界；不改共享物理钟。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;在可控测试环境安排Start时刻、End前、End恰好到账的订单；无法真实精确制造则独立代码分支覆盖+beta未覆盖标记&quot;,
+        &quot;expected&quot;: &quot;Start包含、End排除，依据door写入deliveryTime，不按玩家点击付款时刻。平台和游戏时区一致&quot;,
+        &quot;logs&quot;: &quot;订单deliveryTime（毫秒）、窗口毫秒、P；禁止改共享物理时间造边界&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T10&quot;,
+      &quot;name&quot;: &quot;发奖重复推送&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;历史stage两次及本轮新stage一次重复均在GM入口提前返回；新stage仅一条mail sent/一项delivered，未覆盖消费端真实重复回调；重登后GM防重水位保持。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;已正常发一档后，用获批的平台回调重放入口将同stageId投到消费端2次，再重登；入口先核可用性。若仅能调用GMOapTopupDeliverSimulate，则另记T10-GM入口防重，消费端部分BLOCKED&quot;,
+        &quot;expected&quot;: &quot;同stageId仅一份3000019奖励附件，资产总量只增加一次；delivered仅一项。GM在Deliver.cs:221提前返回，不能代表消费端回调幂等已覆盖&quot;,
+        &quot;logs&quot;: &quot;消费端用`OnOapTopupDeliverNtf duplicate deliver`与同stageId回调日志；GM仅核回包`未发信(该阶段已发过邮件)`、无新邮件/资产，明确覆盖限制&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T11&quot;,
+      &quot;name&quot;: &quot;退款重复推送&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;原Guard1重复退款/重登子项保留；本次Guard2对同gm订单重复退款2次，消费端duplicate、无额外revoke及回收邮件。未走平台退款重推与本轮冷加载。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;T1退款处理后用同orderId重推2次，再重登&quot;,
+        &quot;expected&quot;: &quot;本金与返利均只扣一次；无新增回收邮件、欠款不再增长；同orderId已在refundOrders&quot;,
+        &quot;logs&quot;: &quot;`OnRefundProductNtf duplicate refund`；revoke done计数、邮件/资产/D前后&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;,
+        &quot;实测结果_20261106_游戏侧.md&quot;,
+        &quot;execution_20261106/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T12&quot;,
+      &quot;name&quot;: &quot;补发幂等&quot;,
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;actual&quot;: &quot;欠款正常下线冷加载子项PASS；尚未覆盖一次补发完成后相同真实订单确认/发货重复与重登的资产幂等。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;T4补完后重复到账同orderId/确认入口、重登或获批重启后再查&quot;,
+        &quot;expected&quot;: &quot;直接入包补发只一次；revoked清除落盘、delivered仍在；不得再补或因重启丢状态。通知邮件本身不是资产幂等判据&quot;,
+        &quot;logs&quot;: &quot;`OapTopup reissue stage`及资产发奖仅一次；重启前后持久化水位&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T13&quot;,
+      &quot;name&quot;: &quot;部分退款/剩余支撑&quot;,
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;actual&quot;: &quot;待有效窗口Guard2与两笔订单场景。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;买$49.99×2达P10000，领31/32/33/34；退其中一单&quot;,
+        &quot;expected&quot;: &quot;P5000，31/32/33保留，只有34的500追回；3000020或21按实际余额正确；另一订单继续计入&quot;,
+        &quot;logs&quot;: &quot;退款orderId、P5000、仅34 `revoke stage`、有效订单列表、should500&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T14&quot;,
+      &quot;name&quot;: &quot;正常玩家回归&quot;,
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;actual&quot;: &quot;正常SDK平台角色16657/510网页进度100，真实订单26110600000152545394已于客户端正常登录后消费：有效累计100、订单1、Item1700实际200，可靠消息队列归零。真实购买/离线到账子项PASS；待网页领档、邮件附件与退款闭环，完整用例仍未通过。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;Guard2，新号不退款，买→领→收邮件→重登&quot;,
+        &quot;expected&quot;: &quot;P与基础金砖相符，正常达标档全发且一次；无below threshold误拦；不发回收邮件。若存在订单待确认，先等confirmed再操作，另由T16覆盖乱序&quot;,
+        &quot;logs&quot;: &quot;confirmed、`mail sent`、1700流水、无无故revoke&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;,
+        &quot;execution_20261106/normal_sdk_role_recovery/&quot;,
+        &quot;execution_20261106/real_purchase_16657/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T15&quot;,
+      &quot;name&quot;: &quot;追回后改Guard0再买回&quot;,
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;actual&quot;: &quot;待Guard2追回及Guard0切换。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;先Guard2追回/blocked产生待补发，再批准改0，买够&quot;,
+        &quot;expected&quot;: &quot;实现约定补发不看Guard，已欠的返利仍应补回一次；与T5“全新水位的0不执行追回”区分&quot;,
+        &quot;logs&quot;: &quot;`OapTopup reissue stage`、Guard0快照、清revoked与到账&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T16&quot;,
+      &quot;name&quot;: &quot;离线/订单待确认&quot;,
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;actual&quot;: &quot;必须有真实沙盒订单回查/离线交错，GM时间直接确认不覆盖。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;真实沙盒订单离线到账，登录/领奖与订单回查交错；尽量覆盖回查待确认时退款&quot;,
+        &quot;expected&quot;: &quot;未确认时间=0不误计、不裁剪；退款暂延后，确认真实deliveryTime后补做对账/补发，无重复与错期。无法制造时记录未覆盖，不强判PASS&quot;,
+        &quot;logs&quot;: &quot;`order time lookup failed`/`keep pending`、`revoke deferred until pending orders confirmed`、confirmed、revoke/reissue；真实orders主键时间&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T17&quot;,
+      &quot;name&quot;: &quot;活动结束后退款&quot;,
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;actual&quot;: &quot;待窗口内已领档和测试窗口结束后的退款。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;窗口内买/领，测试窗口自然结束后退款&quot;,
+        &quot;expected&quot;: &quot;仍按原订单所属窗口追回；不能因当前活动结束而漏回收&quot;,
+        &quot;logs&quot;: &quot;原deliveryTime在窗口内、退款在窗口后；revoke done、邮件与资产&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;
+      ]
+    },
+    {
+      &quot;id&quot;: &quot;T18&quot;,
+      &quot;name&quot;: &quot;未领邮件再退款&quot;,
+      &quot;status&quot;: &quot;PARTIAL&quot;,
+      &quot;actual&quot;: &quot;旧未领最低档附件对应5，模拟退款后应追10/扣5/欠5及3000021已验证；正常重登欠款0通过。尚未领取旧附件验证抵债闭环。&quot;,
+      &quot;plan&quot;: {
+        &quot;steps&quot;: &quot;买→网页领档但不领取3000019附件→退款→再领取旧附件&quot;,
+        &quot;expected&quot;: &quot;检查最终净资产/欠款不多返；回收与之后获得抵扣闭环。旧附件仍可领本身不算多发，须比较最终资产守恒&quot;,
+        &quot;logs&quot;: &quot;原奖励邮件ID/未领状态、revoke/debt、领取旧附件后的抵扣流水&quot;
+      },
+      &quot;evidence&quot;: [
+        &quot;进度_1137_游戏侧实测.md&quot;,
+        &quot;execution_1137/&quot;,
+        &quot;实测结果_20261106_游戏侧.md&quot;,
+        &quot;execution_20261106/&quot;
+      ]
+    }
+  ]
+}</pre></details>
+<footer class="footnote"><span>台账截至 2026-11-06 17:52 · 生成 2026-11-06 17:53 · UTC+8</span><span>X3 / OAP BLACK FRIDAY · 2026</span></footer></section>
+</main></div>
+<script>
+(()=>{'use strict';const cards=[...document.querySelectorAll('.case')],search=document.querySelector('#case-search'),buttons=[...document.querySelectorAll('[data-filter]')],counter=document.querySelector('#result-count'),empty=document.querySelector('#empty-state');let active='ALL';const normalize=s=>s.normalize('NFKC').toLowerCase().trim();function refresh(){const q=normalize(search.value);let n=0;cards.forEach(card=>{const visible=(active==='ALL'||card.dataset.status===active)&&(!q||normalize(card.textContent).includes(q));card.hidden=!visible;if(visible)n++});counter.textContent=`显示 ${n} / ${cards.length} 条`;empty.hidden=n!==0;buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===active)))}buttons.forEach(b=>b.addEventListener('click',()=>{active=b.dataset.filter;refresh()}));search.addEventListener('input',refresh);document.querySelector('#expand-all').addEventListener('click',()=>cards.filter(c=>!c.hidden).forEach(c=>c.open=true));document.querySelector('#collapse-all').addEventListener('click',()=>cards.forEach(c=>c.open=false));document.querySelectorAll('[data-case-link]').forEach(a=>a.addEventListener('click',()=>{active='ALL';search.value='';refresh();const card=document.querySelector(a.getAttribute('href'));card.open=true}));let saved;window.addEventListener('beforeprint',()=>{saved={filter:active,query:search.value,open:cards.map(c=>c.open)};active='ALL';search.value='';refresh();cards.forEach(c=>c.open=true)});window.addEventListener('afterprint',()=>{if(!saved)return;active=saved.filter;search.value=saved.query;cards.forEach((c,i)=>c.open=saved.open[i]);refresh()});document.querySelector('#print-report').addEventListener('click',()=>window.print());refresh()})();
+</script></body></html>

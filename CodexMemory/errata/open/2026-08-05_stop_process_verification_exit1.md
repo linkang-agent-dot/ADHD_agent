@@ -16,3 +16,7 @@
 - 再犯 2026-08-17：Get-Command csc -ErrorAction SilentlyContinue以exit1结束工具调用
 
 - 再犯 2026-08-18：Unity与UPM已停止，Get-Process无匹配返回exit1被工具判失败
+
+- 再犯 2026-09-01：核验到 PID 后执行 Stop-Process，进程在命令到达前已结束，产生 Cannot find process
+
+- 再犯 2026-11-20：读lw_retake_camera_stage脚本报不存在；该名字来自对方带ErrorAction SilentlyContinue的试探命令

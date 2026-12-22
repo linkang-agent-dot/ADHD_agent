@@ -1,0 +1,186 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Endow;
+using GameEvent;
+using Logic;
+using TFW.Localization;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+ 
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public partial class UIChainPack
+    {
+        public partial class ChainItem : UIWidget
+        {
+        
+            protected override void OnLoad()
+            {
+                OnAutoLoad();
+                mUIBtnPurchase = WidgetContainer.AddSingle<UIBtnPurchase>(mGoUIBtnPurchase);
+                mLoopScrollFreeContent.Create<UIItemTemplate>(mGoUIItemTemplateFree, BindItemFreeData);
+                mLoopScrollPackContent.Create<UIItemTemplate>(mGoUIItemTemplatePack, BindItemPackData);
+            }
+            
+            protected override void RegisterEvent()
+            {
+                base.RegisterEvent();
+                EventMgr.I.RegisterEvent(TEventType.BuyGiftSuccess, OnBuyGiftSuccess, this);
+            }
+        
+            protected override void UnregisterEvent()
+            {
+                EventMgr.I.UnregisterEvent(this);
+                base.UnregisterEvent();
+            }
+            
+            protected override void OnShow()
+            {
+                base.OnShow();
+                mUIBtnPurchase.Show();
+            }
+
+            protected override void OnHide()
+            {
+                mUIBtnPurchase.Hide();
+                base.OnHide();
+            }
+
+            private void OnBuyGiftSuccess(long giftID, int giftCfgID)
+            {
+                RefreshView();
+            }
+
+            public void BindData(long activityID, int packID)
+            {
+                mActivityID = activityID;
+                mPackID = packID;
+                RefreshView();
+            }
+
+            private void RefreshView()
+            {
+                mGoFree.SetActive(false);
+                mGoPack.SetActive(false);
+                mGoSoldout.SetActive(false);
+                mGoDiscount.SetActive(false);
+                mBtnFreeBuy.SetActive(false);
+                mUIBtnPurchase.Hide();
+                
+                if (CPack.I(mPackID) is not {} packCfg)
+                {
+                    return;
+                }
+                
+                UIHelper.SetImageWithDisplayKey(mImageItemBg, packCfg.BottomBg);
+                
+                mTextItemName.text = packCfg.Name;
+                mTextItemCount.text = string.Empty;
+                mTextItemPackName.text = packCfg.Name;
+                mTextItemPackCount.text = string.Empty;
+                var leftCount = 0;
+                var giftInfo = G.Player.GetMeta<GiftMeta>().GetGiftInfoByID(mActivityID);
+                if (giftInfo != null)
+                {
+                    var buyCount = giftInfo.GetBuyChainCount(mPackID);
+                    leftCount = packCfg.BuyCount - buyCount;
+                    leftCount = leftCount < 0 ? 0 : leftCount;
+                    mTextItemCount.text = LocalizationMgr.Format("Text_Pack_Limit", leftCount);
+                    mTextItemPackCount.text = LocalizationMgr.Format("Text_Pack_Limit", leftCount);
+                    mGoSoldout.SetActive(leftCount <= 0);
+                }
+
+                if (!string.IsNullOrEmpty(packCfg.Tag))
+                {
+                    mGoDiscount.SetActive(true);
+                    mTextDiscount.text = packCfg.Tag;
+                    UnityEngine.Debug.Log($"[wjh] ChainItem.RefreshView packID={mPackID} Tag=[{packCfg.Tag}] Discount active=true");
+                }
+                else
+                {
+                    UnityEngine.Debug.Log($"[wjh] ChainItem.RefreshView packID={mPackID} Tag is empty, Discount stays inactive");
+                }
+                
+                UIHelper.GetPackEndowItems(mPackID, out var gemNum, out var endowItems, true);
+                var isFree = string.IsNullOrEmpty(packCfg.Price) && packCfg.GemPrice == 0;
+                if (isFree)
+                {
+                    mGoFree.SetActive(true);
+                    mBtnFreeBuy.SetActive(leftCount > 0);
+                    mFreeItemDatas.Clear();
+                    if (endowItems != null)
+                    {
+                        mFreeItemDatas.AddRange(endowItems);
+                    }
+                    mLoopScrollFreeContent.totalCount = mFreeItemDatas.Count;
+                    mLoopScrollFreeContent.RefreshCells(true);
+                }
+                else
+                {
+                    mGoPack.SetActive(true);
+                    if (leftCount > 0)
+                    {
+                        mUIBtnPurchase.ShowChainPack(mActivityID, mPackID);
+                        mUIBtnPurchase.OnBuySuccessEvent -= OnBuySuccess;
+                        mUIBtnPurchase.OnBuySuccessEvent += OnBuySuccess;
+                    }
+                    
+                    var firstItem = endowItems?.FirstOrDefault();
+                    if (firstItem != null)
+                    {
+                        mMainItemUnitView.Refresh(firstItem);
+                    }
+                    
+                    mPackItemDatas.Clear();
+                    if (endowItems is { Count: > 1 })
+                    {
+                        mPackItemDatas.AddRange(endowItems);
+                        mPackItemDatas.RemoveAt(0);
+                    }
+                    mLoopScrollPackContent.totalCount = mPackItemDatas.Count;
+                    mLoopScrollPackContent.RefreshCells(true);
+                }
+            }
+            
+            private void BindItemFreeData(UIItemTemplate model, int index)
+            {
+                model.ItemUnitView.Refresh(mFreeItemDatas[index]);
+            }
+            
+            private void BindItemPackData(UIItemTemplate model, int index)
+            {
+                model.ItemUnitView.Refresh(mPackItemDatas[index]);
+            }
+            
+            private void OnBuySuccess()
+            {
+                RefreshView();
+            }
+            
+            private void OnBtnFreeBuyTrigger(GameObject go, PointerEventData data)
+            {
+                G.Player.GetMeta<GiftMeta>().ReqBuyGift(mActivityID, new BuyGiftExtraInfo() { subChainPackID = mPackID, }, OnItemFreeBought);
+            }
+            
+            private void OnItemFreeBought(ErrorCode errCode, string message)
+            {
+                if (errCode != 0)
+                {
+                    UIHelper.PopTips(message);
+                }
+            }
+            
+            private long mActivityID;
+            private int mPackID;
+            private UIBtnPurchase mUIBtnPurchase;
+            private List<EndowItemData> mFreeItemDatas = new();
+            private List<EndowItemData> mPackItemDatas = new();
+        }
+    }
+}

@@ -7,3 +7,7 @@
 - 状态：已修正
 
 - 再犯 2026-08-26：用户明确说不用建隔离，直接搞；上一轮仍准备走新worktree流程。
+
+- 再犯 2026-09-05：对单个已核实 .githooks/post-commit 使用 Remove-Item -LiteralPath -Force 被 exec policy 拒绝，文件未删除。
+
+- 再犯 2026-11-09：引用基础表工具读PackPrice出现无ID头返回None；同时当前worktree的默认渔场已与交付说明不同

@@ -1,0 +1,298 @@
+using System.Collections;
+using System.Collections.Generic;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using TFW;
+using TFW.UI;
+using GameEvent;
+using Logic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI.Extensions;
+using Utils;
+
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public partial class UIRechargeDailyPack : UIBase, IRechargeContextUI
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mLoopVerticalScrollRectLoopVerticalScrollRect.Create<UIRechargeDailyPackSlotItem>(mGoItem, BindTaskUnitData,WidgetContainer);
+            mUIBtnPurchase = WidgetContainer.AddSingle<UIBtnPurchase>(mGoUIBtnPurchase0);
+            mSelectScrollView.Create<UIDailyPackHeroIcon>(mGoHeroIcon, ProvideData, null);
+        }
+
+        protected override void OnShown()
+        {
+            base.OnShown();
+            ShowChangeHeroIDs();
+            mUIBtnPurchase.OnBuySuccessEvent -= OnBuySuccess;
+            mUIBtnPurchase.OnBuySuccessEvent += OnBuySuccess;
+            UIHelper.ShowPackTypeBaseInfo(GiftConst.PACK_TYPE_DAILY, mTFWTextTitle, mTFWTextDesc, mTFWImageRoleImg, mEffectDisplayHeroSpine, mBtnIllustrate);
+            ShowRefreshTiming();
+            ShowDailyGiftInfo();
+            mTraceListOnRefresh = true;
+            RefreshView();
+            RefreshChangeHeroIDs();
+            MotionShown();
+        }
+
+        protected override void OnHidden()
+        {
+            MotionHidden();
+            base.OnHidden();
+            UIHelper.StopTiming(mTFWTextTextTime);
+            mUIBtnPurchase.Hide();
+            mUIBtnPurchase.OnBuySuccessEvent -= OnBuySuccess;
+        }
+
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.RefreshReceivedDailyPackGift, ShowDailyGiftInfo, this);
+            EventMgr.I.RegisterEvent(TEventType.RefreshPackGiftUI, OnRefreshPackGiftUI, this);
+            EventMgr.I.RegisterEvent(TEventType.RefreshDailyPackGift, RefreshView, this);
+            EventMgr.I.RegisterEvent(TEventType.PurchaseModeChanged, RefreshView, this);
+            EventMgr.I.RegisterEvent(TEventType.BuyGiftSuccess, OnMotionBuyGiftSuccess, this);
+        }
+
+        protected override void UnregisterEvent()
+        {
+            base.UnregisterEvent();
+            EventMgr.I.UnregisterEvent(this);
+        }
+
+        private void OnRefreshPackGiftUI(long packID)
+        {
+            if (MotionTryHoldGroup(packID))
+            {
+                return;
+            }
+
+            RefreshView();
+        }
+
+        private void ShowDailyGiftInfo()
+        {
+            var receivedDailyReward = G.Player.GetMeta<GiftMeta>().ReceivedDailyReward;
+            if (receivedDailyReward)
+            {
+                mGoGiftEffect.SetActive(false);
+                UIHelper.RewindAllTweenAnims(mGoGiftImg);
+            }
+            else
+            {
+                mGoGiftEffect.SetActive(true);
+                UIHelper.RestartAllTweenAnims(mGoGiftImg);
+            }
+
+            mTFWTextReceived.text = receivedDailyReward ? "Text_Btn_claimed" : "Text_Btn_claim";
+        }
+
+        private void OnBtnGiftTrigger(GameObject go, PointerEventData data)
+        {
+            var errCode = G.Player.GetMeta<GiftMeta>().ReqReceiveDailyGiftReward();
+            if (errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                UIHelper.PopErrCodeTips(errCode);
+            }
+        }
+
+        private void RefreshView()
+        {
+            if (MotionHoldingGroup())
+            {
+                return; // 一键全买刚买完：先播完旧一组的收尾再换组
+            }
+
+            mGiftCfgIDs.Clear();
+            mDailyGroupID = G.Player.GetMeta<GiftMeta>().GetDailyPackGroupID();
+            mGoNullTip.SetActive(mDailyGroupID == 0);
+            mGoBuyAll.SetActive(mDailyGroupID > 0);
+            var heroCfgID = G.Player.GetMeta<GiftMeta>().DailyPackSelectedHeroID;
+            var heroChanged = mHeroCfgID != 0 && heroCfgID != mHeroCfgID;
+            mHeroCfgID = heroCfgID;
+            UIHelper.SetHeroBasicInfo(mHeroCfgID, heroHeadImage: mTFWImageHeroIcon);
+            // 换了人才过渡（M1 淡出淡入），其它刷新照旧直接设
+            if (heroChanged)
+            {
+                TrainHeroMotion.CrossfadeSpine(mEffectDisplayHeroSpine, () => UIHelper.SetHeroBasicInfo(heroCfgID, spine: mEffectDisplayHeroSpine));
+            }
+            else
+            {
+                UIHelper.SetHeroBasicInfo(mHeroCfgID, spine: mEffectDisplayHeroSpine);
+            }
+
+            if (mDailyGroupID > 0)
+            {
+                var totalPayMoney = G.Player.GetMeta<PayMeta>().TotalPayMoney;
+                var ids = CDailyPack.Instance.DailyGroup2IDs[mDailyGroupID].Vals;
+                foreach (var packID in ids)
+                {
+                    var dailyPackCfg = CDailyPack.I(packID);
+                    var packCfg = CPack.I(dailyPackCfg.PackID);
+                    if (packCfg == null || packCfg.RechargeAmount > totalPayMoney)
+                    {
+                        continue;
+                    }
+
+                    mGiftCfgIDs.Add(packID);
+                }
+                mGoBuyAll.SetActive(mGiftCfgIDs.Count == ids.Count);
+                mGoNullTip.SetActive(mGiftCfgIDs.Count == 0);
+                if (!G.Player.GetMeta<GiftMeta>().CheckAlreadyBuyDailyGroupSubPackIds(mDailyGroupID))
+                {
+                    mUIBtnPurchase.Show(mDailyGroupID);
+                    mUIBtnPurchase.SetDailyPackExtraInfo(ids, mHeroCfgID);
+                    var totalPriceIds = new List<string>();
+                    foreach (var id in ids)
+                    {
+                        var cfg = CDailyPack.I(id);
+                        var packCfg = CPack.I(cfg.PackID);
+                        totalPriceIds.Add(packCfg.Price);
+                    }
+
+                    var groupPackCfg = CPack.I(mDailyGroupID);
+                    mTFWTextOriginPrice.text = UIHelper.GetGroupFormattedPrice(mDailyGroupID, totalPriceIds);
+                    mGoOriginalGoldbrick.SetActive(G.Player.GetMeta<PayMeta>().IsGoldBrickMode);
+                    mTFWTextDiscount.text = groupPackCfg.Tag;
+                    mGoDiscount0.SetActive(!string.IsNullOrEmpty(groupPackCfg.Tag));
+                }
+                else
+                {
+                    mGoBuyAll.SetActive(false);
+                }
+            }
+            else
+            {
+                mUIBtnPurchase.Hide();
+            }
+
+            if (mTraceListOnRefresh)
+            {
+                mTraceListOnRefresh = false;
+                var packCfgIDs = new List<int>(mGiftCfgIDs.Count);
+                foreach (var dailyPackID in mGiftCfgIDs)
+                {
+                    packCfgIDs.Add(CDailyPack.I(dailyPackID)?.PackID ?? 0);
+                }
+
+                mExposure.TraceList(packCfgIDs, new Dictionary<string, string>
+                {
+                    ["groupID"] = mDailyGroupID.ToString(),
+                    ["heroCfgID"] = mHeroCfgID.ToString(),
+                });
+            }
+
+            mLoopVerticalScrollRectLoopVerticalScrollRect.totalCount = mGiftCfgIDs.Count;
+            mLoopVerticalScrollRectLoopVerticalScrollRect.RefreshCells();
+            MotionAfterRefresh();
+        }
+
+        private void OnBtnIllustrateTrigger(GameObject go, PointerEventData data)
+        {
+            UIHelper.ShowPackTypeRule(GiftConst.PACK_TYPE_DAILY);
+        }
+
+        private void OnBtnHeroBtnTrigger(GameObject go, PointerEventData data)
+        {
+            UIHelper.ShowHeroPreview(mHeroCfgID);
+        }
+
+        private void OnBtnChangeBtnTrigger(GameObject go, PointerEventData data)
+        {
+            if (mChangeHeroIDs.Count > 1)
+            {
+                WndMgr.Show<UIRechargeDailyPackChange>(new UIRechargeDailyPackChangeData() { HeroIDs = mChangeHeroIDs, SelectedHeroID = mHeroCfgID, });
+            }
+        }
+
+        private void OnBuySuccess()
+        {
+        }
+
+        private void ShowRefreshTiming()
+        {
+            UIHelper.StopTiming(mTFWTextTextTime);
+            var endTime = ClockManager.Instance.GetNextFireTime(CommonConst.CLOCK_ID_DAY_UPDATE);
+            var now = GameTime.Time;
+            if (endTime - now > 0 && endTime != GameTime.MaxTimestamp)
+            {
+                UIHelper.StartTiming(mTFWTextTextTime, endTime, onEnd: OnTimeEnd);
+            }
+        }
+
+        private void OnTimeEnd()
+        {
+            EventMgr.I.FireEvent(TEventType.RefreshRechargeTab);
+        }
+
+        private void RefreshChangeHeroIDs()
+        {
+            var count = mChangeHeroIDs.Count;
+            if (count <= 1)
+            {
+                mGoHeroRoot.SetActive(false);
+                return;
+            }
+
+            mGoHeroRoot.SetActive(true);
+            mSelectScrollView.RefreshChildCount(mChangeHeroIDs.Count);
+            mSelectScrollView.Select(0);
+        }
+
+        private void ProvideData(UIDailyPackHeroIcon unit, int index)
+        {
+            unit.Refresh(mChangeHeroIDs[index]);
+        }
+
+        private void BindTaskUnitData(UIRechargeDailyPackSlotItem unit, int index)
+        {
+            if (index < 0 || index >= mGiftCfgIDs.Count)
+            {
+                return;
+            }
+
+            unit.BindData(mGiftCfgIDs[index]);
+            MotionBindRow(unit);
+            mExposure.TraceItem(CDailyPack.I(mGiftCfgIDs[index])?.PackID ?? 0, index, mGiftCfgIDs.Count);
+        }
+
+        private void ShowChangeHeroIDs()
+        {
+            mChangeHeroIDs.Clear();
+
+            var giftMeta = G.Player.GetMeta<GiftMeta>();
+            foreach (var heroID in CDailyPackHero.Instance.Configs.Keys)
+            {
+                if (giftMeta.CheckCanChangeDailyPackHero(heroID))
+                {
+                    mChangeHeroIDs.Add(heroID);
+                }
+            }
+
+            mBtnChangeBtn.SetActive(mChangeHeroIDs.Count > 1);
+            if (mChangeHeroIDs.Count > 1)
+            {
+                mChangeHeroIDs.Sort((a, b) =>
+                {
+                    var aOrder = CHero.I(a)?.Order ?? 0;
+                    var bOrder = CHero.I(b)?.Order ?? 0;
+                    return aOrder - bOrder;
+                });
+            }
+        }
+
+        private List<int> mGiftCfgIDs = new();
+        private int mDailyGroupID;
+        private readonly PackExposureTracer mExposure = new("daily");
+        private bool mTraceListOnRefresh;
+        private int mHeroCfgID;
+        private UIBtnPurchase mUIBtnPurchase;
+        private List<int> mChangeHeroIDs = new();
+    }
+}

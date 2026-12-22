@@ -1,0 +1,81 @@
+using System.Collections.Generic;
+using System.Linq;
+using GameCommon.Cfg;
+using GameEvent;
+using Logic;
+using TFW.Localization;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace UI
+{
+    public partial class UIFishBasket : UIBase<FishingGameUIData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mGrid = new FishingGameFishGrid(mTFWLoopListViewscrollview, WidgetContainer, "ItemGroup", 3, count: AvailableCount);
+            mCard = WidgetContainer.AddSingle<FishingGameCardWidget>(mShowFishCard);
+        }
+        protected override void OnShown()
+        {
+            base.OnShown();
+            mTopTipsTxt.gameObject.SetActive(Data.SelectForOrder);
+            mEventTriggerListenerBtnGreenS1.SetActive(Data.SelectForOrder);
+            mSelected = Data.FishId;
+            RefreshBasket();
+        }
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.FishingGameStateChanged, OnState, this);
+        }
+        protected override void UnregisterEvent()
+        {
+            EventMgr.I.UnregisterEvent(this);
+            base.UnregisterEvent();
+        }
+        private void OnState(long id) { if (id == Data.ActivityId) RefreshBasket(); }
+        private void RefreshBasket()
+        {
+            mFishIds = CActvFishingGameFish.Instance.Configs.Values.Where(f => AvailableCount(f.ID) > 0)
+                .OrderByDescending(f => f.DisplayOrder).Select(f => f.ID).ToList();
+            if (!mFishIds.Contains(mSelected)) mSelected = mFishIds.FirstOrDefault();
+            mGoEmpty.SetActive(mFishIds.Count == 0);
+            mGoFull.SetActive(mFishIds.Count > 0);
+            mEventTriggerListenerBtnGreenS1.SetActive(Data.SelectForOrder && mSelected > 0);
+            mGrid.Refresh(mFishIds, mSelected, _ => true, Select);
+            if (mSelected == 0) return;
+            var fish = CActvFishingGameFish.I(mSelected);
+            mFishName.text = LocalizationMgr.Get(fish.Name);
+            mFishDes.text = LocalizationMgr.Get(fish.Desc);
+            mFishNum.text = AvailableCount(mSelected).ToString();
+            mCard.Show();
+            mCard.Bind(mSelected, true, false, null);
+        }
+        private long AvailableCount(int fishId)
+        {
+            var owned = G.Player.GetMeta<ActivityMeta>().GetFishingGameFishCount(fishId);
+            var reserved = Data.SelectForOrder ? Data.ReservedFishIds?.Count(id => id == fishId) ?? 0 : 0;
+            return System.Math.Max(0, owned - reserved);
+        }
+        private void Select(int id) { mSelected = id; RefreshBasket(); }
+        private void OnEventTriggerListenerBtnCloseTrigger(GameObject go, PointerEventData data) => CloseSelf();
+        private void OnEventTriggerListenerBtnGreenS1Trigger(GameObject go, PointerEventData data)
+        {
+            if (mSelected == 0 || AvailableCount(mSelected) == 0) return;
+            if (Data.SelectForOrder)
+            {
+                var callback = Data.SelectionCallback;
+                var selected = mSelected;
+                CloseSelf();
+                callback?.Invoke(selected);
+            }
+            else WndMgr.Show<UiFishingAtlas>(new FishingGameUIData { ActivityId = Data.ActivityId, FishId = mSelected, FarmId = CActvFishingGameFish.I(mSelected).FarmID });
+        }
+        private FishingGameFishGrid mGrid;
+        private FishingGameCardWidget mCard;
+        private List<int> mFishIds;
+        private int mSelected;
+    }
+}

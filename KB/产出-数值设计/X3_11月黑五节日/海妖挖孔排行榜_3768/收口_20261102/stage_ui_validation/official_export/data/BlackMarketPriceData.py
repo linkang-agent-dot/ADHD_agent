@@ -1,0 +1,25 @@
+
+tableData = {
+	'CfgCount': 18,
+	'Configs': {
+		1000:{'ID': 1000, 'Star': 0, 'Weight': 500, 'PriceMin': 2000, 'PriceMax': 3000},
+		1001:{'ID': 1001, 'Star': 0, 'Weight': 200, 'PriceMin': 3000, 'PriceMax': 5000},
+		1002:{'ID': 1002, 'Star': 0, 'Weight': 50, 'PriceMin': 5000, 'PriceMax': 9000},
+		1003:{'ID': 1003, 'Star': 1, 'Weight': 500, 'PriceMin': 10000, 'PriceMax': 13000},
+		1004:{'ID': 1004, 'Star': 1, 'Weight': 200, 'PriceMin': 13000, 'PriceMax': 16000},
+		1005:{'ID': 1005, 'Star': 1, 'Weight': 50, 'PriceMin': 16000, 'PriceMax': 19500},
+		1006:{'ID': 1006, 'Star': 2, 'Weight': 500, 'PriceMin': 20000, 'PriceMax': 26000},
+		1007:{'ID': 1007, 'Star': 2, 'Weight': 200, 'PriceMin': 26000, 'PriceMax': 32000},
+		1008:{'ID': 1008, 'Star': 2, 'Weight': 50, 'PriceMin': 32000, 'PriceMax': 39000},
+		1009:{'ID': 1009, 'Star': 3, 'Weight': 500, 'PriceMin': 40000, 'PriceMax': 52000},
+		1010:{'ID': 1010, 'Star': 3, 'Weight': 200, 'PriceMin': 52000, 'PriceMax': 64000},
+		1011:{'ID': 1011, 'Star': 3, 'Weight': 50, 'PriceMin': 64000, 'PriceMax': 78000},
+		1012:{'ID': 1012, 'Star': 4, 'Weight': 500, 'PriceMin': 80000, 'PriceMax': 110000},
+		1013:{'ID': 1013, 'Star': 4, 'Weight': 200, 'PriceMin': 110000, 'PriceMax': 140000},
+		1014:{'ID': 1014, 'Star': 4, 'Weight': 50, 'PriceMin': 140000, 'PriceMax': 175000},
+		1015:{'ID': 1015, 'Star': 5, 'Weight': 500, 'PriceMin': 200000, 'PriceMax': 260000},
+		1016:{'ID': 1016, 'Star': 5, 'Weight': 200, 'PriceMin': 260000, 'PriceMax': 320000},
+		1017:{'ID': 1017, 'Star': 5, 'Weight': 50, 'PriceMin': 320000, 'PriceMax': 390000},
+	},
+	'StarInfos': {0: {'Weights': {1000: 500, 1001: 200, 1002: 50}}, 1: {'Weights': {1003: 500, 1004: 200, 1005: 50}}, 2: {'Weights': {1006: 500, 1007: 200, 1008: 50}}, 3: {'Weights': {1009: 500, 1010: 200, 1011: 50}}, 4: {'Weights': {1012: 500, 1013: 200, 1014: 50}}, 5: {'Weights': {1015: 500, 1016: 200, 1017: 50}}},
+}

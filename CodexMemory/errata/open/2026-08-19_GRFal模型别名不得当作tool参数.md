@@ -13,3 +13,5 @@
 - 再犯 2026-08-20：task params.model=seadance，首次调用错误使用 --tool seedance；submit-only返回本地pending，但check-task报工具不存在。
 
 - 再犯 2026-08-21：用task.params.model=gpt作为--tool提交后返回伪pending，check-task才报工具不存在gpt
+
+- 再犯 2026-10-09：同一视频任务已提交 GRFal server task，但多个媒体 worker 启动/接管均返回 Selected model is at capacity，无法完成轮询与后处理。

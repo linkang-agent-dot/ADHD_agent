@@ -41,3 +41,5 @@
 - 追加工具异常：认领正确页 `https://datain.tap4fun.com/chart/sql?create=0` 后立即请求全页 `domSnapshot()`，页面较重导致 JS 执行超时并重置内核。后续重新连接后应先取轻量可见 DOM/截图或局部控件，避免对 SQL 编辑页做整页大快照。
 
 - 再次异常：改用 `dom_cua.get_visible_dom()` 仍在 `claimTab` 后超时并重置，说明瓶颈在重复认领重页面而非快照类型。下一步应先查 `browser.tabs.list()`，若页面已进入浏览器管理标签，直接 `tabs.get(id)` 复用，禁止第三次重复 claim。
+
+- 再犯 2026-08-28：执行 get_game_info.py 时 datain-api.tap4fun.com 15 秒读超时，未返回权限信息

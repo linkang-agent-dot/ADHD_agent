@@ -26,3 +26,5 @@ metadata:
 - 修复操作目录会被升级器重试**动态改动**（文件列出来下一秒就没）——查看+拷贝要一条命令原子做
 - `.old` 文件们 ~250MB×N 是 C 盘隐形大户；会话都关掉后升级器自清，也可手动删（删不动=有会话占用，跳过）
 - 官方兜底：`node node_modules/@anthropic-ai/claude-code/install.cjs`（重跑 postinstall 下载原生包 `@anthropic-ai/claude-code-win32-x64`，需网络+磁盘）
+
+- 2026-10-08 另一种情形：**升级进行中**新开的终端报 not recognized，但三件 shim 和 claude.exe 都在（时间戳=升级时刻）。判据：`& "$env:APPDATA\npm\claude.ps1" --version` 能出版本号 ⇒ 不用修，关掉窗口重开即可。先判这个，再按上面三件套修。

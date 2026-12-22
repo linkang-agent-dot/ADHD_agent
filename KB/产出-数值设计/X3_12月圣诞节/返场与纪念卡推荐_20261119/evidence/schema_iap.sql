@@ -1,0 +1,1 @@
+SHOW COLUMNS FROM iceberg.v1090.dim_iap

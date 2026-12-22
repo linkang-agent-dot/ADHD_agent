@@ -16,3 +16,5 @@
 - 再犯 2026-08-21：创建 dev MR 完整 worktree 在 checkout 63% 时因 C 盘空间不足失败
 
 - 再犯 2026-08-25：分支内容已进入origin/dev_festival，但git branch -d仍按旧origin同名upstream判断未合并并拒绝删除
+
+- 再犯 2026-09-01：从origin/qa以--no-checkout创建worktree后直接初始化非cone sparse，git status把未检出的全仓文件标为D并产生百万级输出

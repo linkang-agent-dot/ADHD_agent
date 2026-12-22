@@ -1,0 +1,1 @@
+SELECT user_id,event_name,count(*) n,min(created_at_str) first_at,max(created_at_str) last_at FROM v1090.ods_user_event WHERE partition_date BETWEEN '2026-10-29' AND '2026-11-02' AND user_id IN ('2167197','2625964') AND regexp_like(lower(event_name),'gift|pay|activity|pack|battlepass|timecycle') GROUP BY user_id,event_name ORDER BY user_id,event_name LIMIT 100

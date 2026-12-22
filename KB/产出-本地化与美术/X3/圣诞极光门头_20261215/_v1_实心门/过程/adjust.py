@@ -1,0 +1,28 @@
+from pathlib import Path
+p=Path('过程/build.py')
+s=p.read_text(encoding='utf-8-sig')
+def change(a,b):
+ global s
+ assert a in s,a
+ s=s.replace(a,b)
+change("box(0,-.035,1.076,5.84,.52,2.13,'blue')","box(0,-.035,1.061,6.08,.52,1.89,'blue')")
+change("def column():","def column():\n box(0,0,1.10,1.04,.343,1.86,'blue')")
+change("box(a*.419,0,1.169,.055,.626,.676,'silver','door')","box(a*.419,0,1.169,.055,.626,.676,'silver','door')")
+change("box(0,.338,.059,6.08,1.78,.118,'rock')","box(0,.338,.059,6.08,1.78,.118,'band')")
+change("def dome():","def dome():\n start=len(g.v)")
+change("star(0,0,4.282,.247)","star(0,0,4.282,.247)\n for i in range(start,len(g.v)):\n    x,y,z=g.v[i];g.v[i]=(x,y*.792-.145,z)")
+change("z=2.743;y=.883","z=2.659;y=1.005")
+change("rod((0,.51,z),(0,.85,z),.413,'blue',20)","rod((0,.51,z),(0,.999,z),.407,'blue',20)")
+change("(x,.907,h),(x,.957,h)","(x,1.029,h),(x,1.079,h)")
+change("[(u,0),(v,0),(v,1),(u,1)])\n if cap:","[(u,j/(len(rings)-1)),(v,j/(len(rings)-1)),(v,(j+1)/(len(rings)-1)),(u,(j+1)/(len(rings)-1))] if ts=='sky' else [(u,0),(v,0),(v,1),(u,1)])\n if cap:")
+change("['fir','fir','snow','fir'],9,False,3","['fir','fir','snow','fir'],8,False,2")
+change("for i in range(4):\n        a=i*1.6+j*.64","for i in range(3):\n        a=i*1.37+j*.31")
+change(".014,'gold',4,.03,True",".014,'gold',4,.03,False")
+change("v+V((0,-s*.125,.117+.042*cos(j+1))),u+V((0,-s*.125,.117+.042*cos(j)))","v+V((0,-s*.133,.054+.071*(1-(abs(v.x)/3)**5)+.031*cos(j+1))),u+V((0,-s*.133,.054+.071*(1-(abs(u.x)/3)**5)+.031*cos(j)))")
+change("strip([(x,.201*s,2) for x in xs],line(.201*s,.01),'blue',(0,s,0),3)","strip([(x,.201*s,1.997) for x in xs],line(.201*s,.01),'blue',(0,s,0),3)")
+change("beam(seq,.039,'silver',6)","beam(seq,.039,'silver',6)\n    box(2.956*s,0,2.524,.106,.405,1.06,'blue')")
+change("star(0,.55,1.93,.134,'ice',4)","star(0,.55,1.93,.134,'ice',4)")
+change("g.face([(x,0,3.33)","g.face([(x,0,3.33)")
+change("box(0,.25,.302,5.82,.1,.368,'band')","box(0,.25,.302,5.82,.1,.368,'band')")
+change("strip(line(.745*s,-.056)","strip(line(.745*s,-.056)")
+p.write_text(s,'utf8')

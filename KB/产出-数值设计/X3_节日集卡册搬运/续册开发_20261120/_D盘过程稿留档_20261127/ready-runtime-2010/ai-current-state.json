@@ -1,0 +1,35 @@
+{
+  "at": "2026-11-20T20:49:17.995346+08:00",
+  "mrs": {
+    "5948": {
+      "sha": "2e99c69f7f71b89e23a44f5a667db2839e0c458d",
+      "has_conflicts": false,
+      "latest_ai": [
+        {
+          "id": 904305,
+          "created_at": "2026-11-20T20:44:39.259+08:00",
+          "updated_at": "2026-11-20T20:48:44.571+08:00",
+          "body": "### AI 代码审查报告\n\n#### 📂 文件：`server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.PrestigePeriod.cs`\n- **📍 行号**：`73`\n- **💻 问题代码**：\n  ```diff\n  +        private void SchedulePrestigePeriod(int bookId, long end)\n  +        {\n  +            if (mPrestigePeriods == null)\n  +            {\n  +                var callback = HandlerManager.Instance.CreateEntityCallback<int>(Player, ExpirePrestigePeriod);\n  ```\n- **🐛 问题概要**：🚨 热更前未释放续册过期队列，队列持有旧 Hotfix 实例回调。\n- **🔍 原因分析**：玩家开启有截止时间的续册后，此处通过 `CreateEntityCallback` 将当前 `ShopCardGalleryMeta` 的 `ExpirePrestigePeriod` 注册到 `ExpireQueue`。本次新增的 `OnReload` 仅调用 `InitPrestigePeriods`，该方法会对既有 `mPrestigePeriods` 执行 `Clear`，但不会销毁队列、置空字段或重新创建回调。因此热更发生在续册定时器存活期间时，续体继续复用绑定旧 Hotfix 程序集实例的队列。diff 中没有 `OnPreReload` 清理该队列的实现。\n- **💥 业务影响**：旧 Hotfix 程序集被常驻定时器回调引用而无法卸载；多次热更积累挂账后服务会拒绝后续热更。过期处理还会继续走旧程序集逻辑。\n- **🛠️ 修复建议**：让 `ShopCardGalleryMeta` 实现 `IPreReloadEvent`，在 `OnPreReload` 调用 `DestroyPrestigePeriods()`；在 `OnReload` 中再按 `bookRoundDeadlines` 重建队列。示例：`public void OnPreReload() => DestroyPrestigePeriods();`。\n\n\n---\n> Powered by `onehub/gpt-5.6-terra` (Webhook Service) | 耗时 4m6s | 审查基准：📄 仅 diff（仓库体积超限，未拉取完整代码）\n<details>\n<summary>🔧 本次使用的分析工具</summary>\n\n- skill\n- todowrite\n- read\n- grep\n- task\n- apply_patch\n</details>\n\n<details>\n<summary>⏭️ 已跳过审查的文件（3 个）</summary>\n\n- client/Assets/Scripts/CSShared/Game/CfgExtension/CCardGallaryBookPrestigeCfgEx.cs.meta\n- client/Assets/Scripts/CSShared/Game/CardBookPrestigeProtocol.cs.meta\n- client/Assets/Scripts/CSShared/Game/CardBookPrestigeState.cs.meta\n</details>\n\n[点击查看文档](https://wiki.tap4fun.com/pages/viewpage.action?pageId=233085554)"
+        }
+      ],
+      "fresh_review_ids": [
+        904305
+      ]
+    },
+    "5957": {
+      "sha": "b6cc08d5580a1eada3bc7b3890c3e62527b6d3d7",
+      "has_conflicts": false,
+      "latest_ai": [
+        {
+          "id": 904306,
+          "created_at": "2026-11-20T20:44:42.174+08:00",
+          "updated_at": "2026-11-20T20:46:44.519+08:00",
+          "body": "### AI 代码审查报告\n\n✅ 无问题\n\n\n---\n> Powered by `onehub/gpt-5.6-terra` (Webhook Service) | 耗时 2m3s | 审查基准：📄 仅 diff（仓库体积超限，未拉取完整代码）\n<details>\n<summary>🔧 本次使用的分析工具</summary>\n\n- skill\n- todowrite\n- read\n- apply_patch\n</details>\n\n<details>\n<summary>⏭️ 已跳过审查的文件（3 个）</summary>\n\n- client/Assets/Scripts/CSShared/Game/CfgExtension/CCardGallaryBookPrestigeCfgEx.cs.meta\n- client/Assets/Scripts/CSShared/Game/CardBookPrestigeProtocol.cs.meta\n- client/Assets/Scripts/CSShared/Game/CardBookPrestigeState.cs.meta\n</details>\n\n[点击查看文档](https://wiki.tap4fun.com/pages/viewpage.action?pageId=233085554)"
+        }
+      ],
+      "fresh_review_ids": [
+        904306
+      ]
+    }
+  }
+}

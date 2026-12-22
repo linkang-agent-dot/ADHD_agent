@@ -1,0 +1,67 @@
+var window=UI.WndMgr.Get<UI.UIActivityFishGame>();
+if(window==null||!window.IsActive)throw new System.Exception("Fishing window missing");
+var meta=Logic.G.Player.GetMeta<Logic.ActivityMeta>();
+var aid=meta.GetActivityIdsByCfgID(10072106).Single();
+if(meta.GetFishingGameData(aid).pendingPreview.Count!=0)throw new System.Exception("Preserve pending real catch");
+var token=((System.Threading.CancellationTokenSource)F(window,"mLifetime")).Token;
+var events=new System.Collections.Generic.List<string>();
+System.AppDomain.CurrentDomain.SetData("codex_5756_events",events);
+System.AppDomain.CurrentDomain.SetData("codex_5756_done",false);
+System.AppDomain.CurrentDomain.SetData("codex_5756_error",null);
+Cysharp.Threading.Tasks.UniTask.Void(async()=>{
+try{
+await Cysharp.Threading.Tasks.UniTask.Yield(Cysharp.Threading.Tasks.PlayerLoopTiming.Update,token);
+var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+var fish=GameCommon.Cfg.CActvFishingGameFish.I(217700034);
+if(fish==null||fish.Quality!=4)throw new System.Exception("Configured test quality missing");
+window.GetType().GetMethod("OnPreview",flags).Invoke(window,new object[]{aid,fish.ID});
+await Cysharp.Threading.Tasks.UniTask.WaitUntil(()=>!(bool)F(window,"mHookEntryActive")&&!(bool)F(window,"mFinishingTransition"),cancellationToken:token);
+if((int)F(window,"mRequired")!=5)throw new System.Exception("Expected five-hit configured quality; do not risk claim");
+var material=(UnityEngine.Material)F(window,"mReelSuccessZoneMaterial");
+var baseColor=(UnityEngine.Color)F(window,"mReelSuccessZoneColor");
+void Sample(string tag,bool save){
+var c=material.GetColor("_Color");
+var current=new{tag,real=(long)(UnityEngine.Time.realtimeSinceStartup*1000),frame=UnityEngine.Time.frameCount,hits=(int)F(window,"mHits"),required=(int)F(window,"mRequired"),color=new[]{c.r,c.g,c.b,c.a},baseColor=new[]{baseColor.r,baseColor.g,baseColor.b,baseColor.a},tween=F(window,"mReelHitTween")!=null,angle=UnityEngine.Mathf.DeltaAngle(0,((UnityEngine.GameObject)F(window,"mHookItem")).transform.localEulerAngles.z)};
+events.Add(Newtonsoft.Json.JsonConvert.SerializeObject(current));
+if(save)SaveNative(@"D:\X3Runtime\FishingHitPacks_20261117\hit-"+tag+"-raw.png");
+}
+Sample("baseline",true);
+for(int i=1;i<=3;i++){
+await Cysharp.Threading.Tasks.UniTask.WaitUntil(()=>{
+var angle=UnityEngine.Mathf.Abs(UnityEngine.Mathf.DeltaAngle(0,((UnityEngine.GameObject)F(window,"mHookItem")).transform.localEulerAngles.z));
+var rod=GameCommon.Cfg.CActvFishingGameRod.I(meta.GetFishingGameRod(aid));
+return UnityEngine.Time.unscaledTime>=(float)F(window,"mNextHitAt")&&angle<50*rod.HitAreaBp/10000f*.7f&&(!(bool)F(window,"mReelGuidePaused")||(bool)F(window,"mReelGuideAwaitingHit"));
+},cancellationToken:token);
+var before=(int)F(window,"mHits");
+Sample(i+"-before",false);
+Click((UnityEngine.GameObject)F(window,"mFishBtn"));
+if((int)F(window,"mHits")!=before+1)throw new System.Exception("Native button was not a success");
+Sample(i+"-start",false);
+await Cysharp.Threading.Tasks.UniTask.Delay(60,ignoreTimeScale:true,delayTiming:Cysharp.Threading.Tasks.PlayerLoopTiming.LastPostLateUpdate,cancellationToken:token);
+Sample(i+"-peak",true);
+await Cysharp.Threading.Tasks.UniTask.Delay(320,ignoreTimeScale:true,delayTiming:Cysharp.Threading.Tasks.PlayerLoopTiming.LastPostLateUpdate,cancellationToken:token);
+Sample(i+"-restored",true);
+if(UnityEngine.Vector4.Distance((UnityEngine.Vector4)material.GetColor("_Color"),(UnityEngine.Vector4)baseColor)>.002f)throw new System.Exception("Hit color did not restore");
+}
+// Verify interruption itself, independent of the real input cooldown: use the same
+// presentation method twice. This never changes hit count or sends a request.
+var hitsBeforeInterrupt=(int)F(window,"mHits");
+window.GetType().GetMethod("AnimateReelHitFeedback",flags).Invoke(window,null);
+await Cysharp.Threading.Tasks.UniTask.Delay(100,ignoreTimeScale:true,cancellationToken:token);
+window.GetType().GetMethod("AnimateReelHitFeedback",flags).Invoke(window,null);
+Sample("restart-reset",false);
+await Cysharp.Threading.Tasks.UniTask.Delay(60,ignoreTimeScale:true,delayTiming:Cysharp.Threading.Tasks.PlayerLoopTiming.LastPostLateUpdate,cancellationToken:token);
+Sample("restart-peak",true);
+await Cysharp.Threading.Tasks.UniTask.Delay(320,ignoreTimeScale:true,cancellationToken:token);
+Sample("restart-restored",true);
+if((int)F(window,"mHits")!=hitsBeforeInterrupt)throw new System.Exception("Presentation-only check changed gameplay");
+window.GetType().GetMethod("AnimateReelHitFeedback",flags).Invoke(window,null);
+await Cysharp.Threading.Tasks.UniTask.Delay(50,ignoreTimeScale:true,cancellationToken:token);
+Close("UIActvMainPanel");
+if(window.IsActive)Close("UIActivityFishGame");
+Sample("closed-clear",false);
+if(F(window,"mReelHitTween")!=null||UnityEngine.Vector4.Distance((UnityEngine.Vector4)material.GetColor("_Color"),(UnityEngine.Vector4)baseColor)>.002f)throw new System.Exception("Hidden window retained hit effect");
+System.AppDomain.CurrentDomain.SetData("codex_5756_done",true);
+}catch(System.Exception error){System.AppDomain.CurrentDomain.SetData("codex_5756_error",error.ToString());System.AppDomain.CurrentDomain.SetData("codex_5756_done",true);}
+});
+return "scheduled native success clicks and explicit presentation restart check in PlayerLoop";

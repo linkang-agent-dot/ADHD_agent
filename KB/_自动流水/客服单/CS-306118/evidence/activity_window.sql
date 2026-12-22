@@ -1,0 +1,1 @@
+SELECT created_at, activity_id, activity_type, activity_start_time, activity_end_time, attribute1 FROM v1090.ods_user_activity WHERE user_id='1022870' AND partition_date BETWEEN '2026-10-29' AND '2026-11-07' AND attribute1 LIKE '%101042%' ORDER BY created_at LIMIT 100

@@ -20,3 +20,7 @@
 - 再犯 2026-08-19：git worktree add从最新dev拉约9万文件，首次前台命令超过124秒被shell超时，实际git-lfs仍在后台继续
 
 - 再犯 2026-08-19：git worktree add 最新 dev 的完整 X3 仓库超过 120 秒，shell 命令被超时终止
+
+- 再犯 2026-08-28：单一BUG修复分支从origin/dev创建，使用smart merge整分支合入dev_festival时出现两个与BUG无关的俱乐部代码冲突。
+
+- 再犯 2026-11-12：合并提交成功但hook报告ProtogenCli.csproj不在稀疏WT，协议全量再生成校验未完成

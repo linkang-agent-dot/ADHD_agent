@@ -82,3 +82,63 @@
 - 再犯 2026-08-26：路径预检命令把 foreach 语句块直接接到 Format-Table，触发 Empty pipe element ParserError
 
 - 再犯 2026-08-27：在foreach代码块结束后直接接Format-Table触发An empty pipe element is not allowed。
+
+- 再犯 2026-08-27：用 for(...){} 结果直接接 Format-Table，触发 An empty pipe element is not allowed。
+
+- 再犯 2026-08-28：foreach 双重循环后直接接 Format-Table 导致 Empty pipe element
+
+- 再犯 2026-08-28：worktree目录检查时再次把 foreach 直接接 Out-String，触发 Empty pipe element
+
+- 再犯 2026-08-28：用 foreach 语句块直接接 Format-Table，触发 An empty pipe element is not allowed
+
+- 再犯 2026-08-28：检查 Unity MCP client.py 候选路径时，把 foreach 语句块直接接到 Format-Table，触发空管道解析错误。
+
+- 再犯 2026-08-28：日志定位命令在 foreach 块内组合管道，被 ps-foreach-pipe PreToolUse gate 拦截
+
+- 再犯 2026-08-28：会话开工路径检查时 foreach 语句块后直接接 Format-Table，触发 Empty pipe element
+
+- 再犯 2026-08-28：统计skill文档行数时把foreach语句块直接接到Format-Table管道，触发An empty pipe element is not allowed。
+
+- 再犯 2026-08-28：foreach(...){} 后直接接 Format-Table，ParserError empty pipe element
+
+- 再犯 2026-08-28：文件存在性检查命令报 An empty pipe element is not allowed
+
+- 再犯 2026-08-28：检查两份媒体任务状态时把 foreach 语句块直接接 Format-Table，ParserError empty pipe element。
+
+- 再犯 2026-08-28：foreach/for 控制块后直接写 | Format-Table，多次触发 An empty pipe element is not allowed
+
+- 再犯 2026-08-31：路径探测命令在 foreach 语句块后直接接 Format-Table 管道，报 An empty pipe element is not allowed
+
+- 再犯 2026-08-31：在 foreach 中把 [pscustomobject]@{...} 直接接 Format-Table，报 An empty pipe element is not allowed，整段备份与替换未执行
+
+- 再犯 2026-08-31：静态校验命令报 An empty pipe element is not allowed
+
+- 再犯 2026-08-31：GitLab MR 查询脚本 foreach 使用 $pid 导致只读变量覆盖报错
+
+- 再犯 2026-08-31：解析尼罗ActvOnline行时在foreach语句块后直接接Format-Table，触发empty pipe element
+
+- 再犯 2026-09-01：for循环结束后直接接 Format-Table，报 An empty pipe element is not allowed
+
+- 再犯 2026-09-01：覆盖前哈希审计命令把 foreach 语句块直接接 Format-Table，触发 empty pipe element ParserError
+
+- 再犯 2026-09-01：查询 3080 监听端口时把 foreach 语句块直接接 Format-Table，触发 An empty pipe element is not allowed。
+
+- 再犯 2026-09-01：枚举候选 bytes 后直接接 Format-Table，报 An empty pipe element is not allowed
+
+- 再犯 2026-09-01：路径预检命令出现 An empty pipe element is not allowed
+
+- 再犯 2026-09-01：在foreach结束花括号后直接接Format-List，触发An empty pipe element is not allowed
+
+- 再犯 2026-09-05：只读 worktree 盘点命令在构造 C 盘目录表时出现 An empty pipe element is not allowed，整条命令未执行。
+
+- 再犯 2026-09-06：foreach worktree 循环体内把 Get-ChildItem 管道收集到数组被旧正则误判
+
+- 再犯 2026-09-09：用内嵌 if/三元式构造 pscustomobject 后直接接管道时出现 An empty pipe element is not allowed
+
+- 再犯 2026-09-10：开工路径检查命令在 foreach 语句块后直接接 Format-Table，触发 ParserError empty pipe element
+
+- 再犯 2026-09-14：worktree远端核对命令在foreach体内使用嵌套管道时被ps-foreach-pipe闸门拦截，命令未执行
+
+- 再犯 2026-09-18：每日 worktree 清理的只读最近写入扫描命令未执行，PreToolUse 把 foreach 体内的合法管道误判为 foreach 后直接接管道。
+
+- 再犯 2026-09-18：只读探测 Claude 配置路径时，foreach 语句块后直接接 Format-Table，PowerShell 报 empty pipe element。

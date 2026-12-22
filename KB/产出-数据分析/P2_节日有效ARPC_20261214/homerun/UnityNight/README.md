@@ -1,0 +1,7 @@
+今晚执行顺序
+1. 在工作目录内运行。先查任务.md。UnityNight/native 已拆好 28 张原生图，layout.json 为网页配置（原点左上，归一化，图片等比，stage0 为初始球场，impact0~3 仅命中瞬间用）。UnityNight 下三个同名 mp4 是角色演出素材；仅限在原生奖励层 VideoPlayer 播放，不能代替实际游戏流程。玛琳娜_王牌击球手/07_演出/ 子目录是原始素材。若缺，查 ~/.agents/skills/x3-media/state/tasks/20261215-14564{5-a901,6-a902,7-a903}.json。入场、暗号、赠帽顺序。按项目 GUI SOP 以本次新 session 建记录。
+2. 拿到共享资源之前先写好 Roslyn 方法体（目前没有活动客户端接入，需实现），借鉴 R14 及钓鱼历史。Canvas/RawImage、Text、Button、VideoPlayer 和音效只挂独立临时根。GameView 必须来自 X3 实际 Play 运行时。适配竖屏，留安全区。不拷 DLL 不写 client。按 game.src 尺寸、四段击球时序和落点、买棒与 claim 流程实现。随机独立结算、首购模拟、逐棒基础奖励、保底、重复领取保护。供桥调的按钮统一以命名路径查找调用 Button.onClick.Invoke()。自查布局与文字。
+3. 锁和 bridge 按任务.md。UnityNight/camera.py 已准备 run(code) 及 with capture() as folder: 调用入口，须本人已获 unity 锁、确认没有其它录制、GameView 状态正常、安全可操作才调用。camera 为静态准备，未连接共享 Editor，夜间到现场查返回结构并调通。出错要检查 cleanup，释放锁。首段尽早核验帧方向与动态内容。禁止鼠键或抢前台。
+4. 抽帧用 review*.jpg，把成片、录制元数据、状态、关键帧和必要源码交只读子代理复查，子代理不再连接共享资源。复查有问题由你修和回归。补足入场、两段互动重播。完整结果保存到 UnityNight/交付/，输出短说明、原生执行证据与局限，结果.md 由启动器写。
+直接复用 gameLogic.inc 作为 Roslyn 方法体开头，已通过独立 .NET 测试。正常模拟购买调 StartHit(-1)，演示调 StartHit(4)，成功后 PlanMeter()，以本次经过时间秒调 Meter 和 Pose；到达后 Settle()，关闭结果 CloseResult()，点领奖 Claim(索引0~3) 返回true才播，已领可单独重播。注意 modelTest 中故意置 9 次只用于保底单测，切勿带入录屏。原始生成任务 b902 替换 a902，取 UnityNight 下通过检查的三段 mp4，旧单数参数未锁帧的初版均弃用。
+gameLogic.inc 附带逐帧采样 Sample(elapsed,实际宽/高)，已独立验证5个落点、里程单调和触球。坐标左上为零。pose/heroLeft/heroTop/heroSize 为人物图索引、左上角、正方形边宽占屏宽比。bx/by 为球中心，radius 单位是屏宽，0时隐藏。stage=-1 球场主景，0~4 为追球画面（保持 stage 画幅9:16），只在 impactAge>=0 时切对应 impact 并播反馈，停留后转结算。flash 为白闪强度，可乘0.65。

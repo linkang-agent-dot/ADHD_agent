@@ -22,4 +22,4 @@ metadata:
 
 **范式样板**：`KB\产出-数值设计\X3_世界杯\`（_决策记录_按模块 / _换皮清单）+ `KB\产出-本地化与美术\X3\世界杯竞猜界面\_目录说明.md`。这套也是"项目剧本/playbook"的**案例级版本**——跨案子抽象一层即 playbook。
 
-相关：[[reference_output_paths]] · [[feedback_proactive_knowledge_update]] · [[workflow_x3_festival_design_doc]]
+相关：[[reference_output_paths]] · [[feedback_new_tool_announce]] · [[workflow_x3_festival_design_doc]]

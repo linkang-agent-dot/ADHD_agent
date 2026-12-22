@@ -1,0 +1,107 @@
+{
+  "purpose": "Reviewable two-player read package. Once user provides the existing official server-query entry, map its verified schema to these supported reads. No guessed HTTP endpoint, GM operation, arbitrary injected script, or approval bypass.",
+  "prepared_at": "2026-11-02T12:27:36.411045+08:00",
+  "network_contract": null,
+  "status": "READY_FOR_OFFICIAL_ENTRY_CONTRACT_NOT_EXECUTED",
+  "source_contract": "../../../server_query/source_path/conclusion.json",
+  "requests": [
+    {
+      "case": "AI-44008",
+      "serverId": 2660,
+      "userId": 2599280,
+      "activityId": "7701995844969693184",
+      "historical_request_only": {
+        "type": 2,
+        "slot": 15,
+        "questId": 6,
+        "op": 0,
+        "is_not_success_Ack": true
+      },
+      "execution_target": "Existing PlayService of serverId 2660",
+      "preferred_existing_memory_read": {
+        "expression_candidate": "HEngine.Helper.ModuleHelper.GetModule<HEngine.EntityModule>().GetEntity<Play.ServerPlayer>(2599280L)?.GetMeta<Play.ActivityMeta>()?.GetActivityData(7701995844969693184L)?.guildRegattaData",
+        "side_effect_boundary": "Normal ActivityMeta Data getter may set framework dirty/cache flag, as permitted; no mutation of task/assets and no forced player load.",
+        "null_handling": "Null may mean entity not loaded or activity absent; do not infer player has no task."
+      },
+      "supported_offline_read_fallback": {
+        "expression_candidate": "await HEngine.Helper.ModuleHelper.GetModule<HEngine.DBSlaveModule>().FindRawAsync(MongoDB.Driver.Builders<MongoDB.Bson.BsonDocument>.Filter.Eq(\"_id\",2599280L),limit:1,projectionFields:new System.Collections.Generic.List<string>{\"activity.activityDict\"},colName:\"ServerPlayer\")",
+        "collection": "ServerPlayer",
+        "filter": {
+          "_id": 2599280
+        },
+        "projection": [
+          "activity.activityDict"
+        ],
+        "limit": 1,
+        "read_preference": "existing DBSlave SecondaryPreferred",
+        "side_effect_boundary": "Raw Mongo projection; does not register entity or trigger OnLoad/init/settlement.",
+        "freshness": "Persistent snapshot may lag online memory; label origin and snapshot/query time."
+      },
+      "local_result_projection": [
+        "curTask (full: cfgId/type/slot/questId/progress/completed)",
+        "unionData.tasks[15] (full slot record, includes cfg/quest/start/owner fields if present)",
+        "personalTasks (full; obtain active personal startTime if needed)",
+        "usedTimes",
+        "buyTimes",
+        "completedTasks",
+        "score"
+      ]
+    },
+    {
+      "case": "AI-43992",
+      "serverId": 2280,
+      "userId": 2086290,
+      "activityId": "7701995844969693184",
+      "historical_request_only": {
+        "type": 2,
+        "slot": 10,
+        "questId": 13,
+        "op": 0,
+        "is_not_success_Ack": true
+      },
+      "execution_target": "Existing PlayService of serverId 2280",
+      "preferred_existing_memory_read": {
+        "expression_candidate": "HEngine.Helper.ModuleHelper.GetModule<HEngine.EntityModule>().GetEntity<Play.ServerPlayer>(2086290L)?.GetMeta<Play.ActivityMeta>()?.GetActivityData(7701995844969693184L)?.guildRegattaData",
+        "side_effect_boundary": "Normal ActivityMeta Data getter may set framework dirty/cache flag, as permitted; no mutation of task/assets and no forced player load.",
+        "null_handling": "Null may mean entity not loaded or activity absent; do not infer player has no task."
+      },
+      "supported_offline_read_fallback": {
+        "expression_candidate": "await HEngine.Helper.ModuleHelper.GetModule<HEngine.DBSlaveModule>().FindRawAsync(MongoDB.Driver.Builders<MongoDB.Bson.BsonDocument>.Filter.Eq(\"_id\",2086290L),limit:1,projectionFields:new System.Collections.Generic.List<string>{\"activity.activityDict\"},colName:\"ServerPlayer\")",
+        "collection": "ServerPlayer",
+        "filter": {
+          "_id": 2086290
+        },
+        "projection": [
+          "activity.activityDict"
+        ],
+        "limit": 1,
+        "read_preference": "existing DBSlave SecondaryPreferred",
+        "side_effect_boundary": "Raw Mongo projection; does not register entity or trigger OnLoad/init/settlement.",
+        "freshness": "Persistent snapshot may lag online memory; label origin and snapshot/query time."
+      },
+      "local_result_projection": [
+        "curTask (full: cfgId/type/slot/questId/progress/completed)",
+        "unionData.tasks[10] (full slot record, includes cfg/quest/start/owner fields if present)",
+        "personalTasks (full; obtain active personal startTime if needed)",
+        "usedTimes",
+        "buyTimes",
+        "completedTasks",
+        "score"
+      ]
+    }
+  ],
+  "execution_sequence": [
+    "Verify exact menu/URL and existing read request schema; do not assume these C# expression candidates are accepted everywhere.",
+    "Select each correct server PlayService and first use existing in-memory entity getter. Do not invoke GetPlayerAsync or LoadEntityAsync.",
+    "If no in-memory entity, use official offline activity-component export, or supported DBSlave raw projection if the official entry supports it.",
+    "Save raw returned document and timestamp/source first; select activityId locally without guessing long-key BSON layout.",
+    "Record actual cfg and map to fixed deployed config; compare accepted task start and valid period against existing real spend/draw events.",
+    "If contradiction proves a reachable defect, send root exact owner files and red example for independent fix/MR; otherwise record concrete mechanism."
+  ],
+  "result_acceptance": [
+    "HTTP/submission success alone does not mean task read completed. Actual returned curTask and slot fields required.",
+    "Current progress14 for rose cannot be reported as proof that original02:54 zero was fixed.",
+    "Null/absent document cannot be interpreted as an empty task until server/entity/activity selection verified.",
+    "No actual task state has been obtained in this package; do not generate compensation or completion lists from it."
+  ]
+}

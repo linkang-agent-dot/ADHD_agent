@@ -7,3 +7,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-18：检查导入结果时误读 tsv\\ActvDigKeysLevel.tsv，实际文件为 ActvDigKeys__ActvDigKeysLevel.tsv
+
+- 再犯 2026-11-04：L4用since=2026-11-04扫描0个合并，但HEAD确为同日11:01双父提交

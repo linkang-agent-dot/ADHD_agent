@@ -1,0 +1,1 @@
+11-20 20:35 leader linkang-25验收通过LW16014 Dragon Night同ID媒体替换，小主体标签保留。唯一源D:/CompetitorRender/LWLight_01a1f6a7_20261120/报审_修复Nova原源16014/manifest.json，冻结SHA87c5a56e95d72aa4b809d80d9db986fb405f2503045892bec7417530e7583ed3。只换已批媒体，保旧标签/旧版，不计新增。已收齐尾批1合一次发布，已按推荐执行，可调。 旧网页quality_warning实际为空，依本条小主体要求显式补此标签，留前后值与来源，不改生产manifest。

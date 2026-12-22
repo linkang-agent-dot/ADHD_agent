@@ -26,3 +26,9 @@
 - 规则卡（每会话注入）：`errata\LESSONS.md` · 配方卡：`RECIPES.md`
 - 协议真源：`~\.claude\skills\x3-media\references\dispatch-protocol.md`（改完需 cp 同步 `~\.agents\` 侧）
 - hooks 注册表：`~\.codex\hooks.json`（新 hook 需在 TUI `/hooks` 信任一次）
+
+## 2026-10-30 所有GUI统一SOP
+
+- 症状：只靠上下文提醒导致GUI试坐标、局部验收、无证据报完成。落点：`KB/方法论/GUI开发与验收SOP.md`（唯一入口）+ `tools/gui_sop.py` + 两端 `gui-implementation-sop` 薄技能及全局CLAUDE路由。
+- 新门禁先观察，独立回归后只启用已验收脚本SHA；代码变动自动退观察。33项行为回归及独立复验通过；任意脚本/视觉语义存在明确边界，不能宣称绝对覆盖。
+- 当前宿主激活未完成：真实当前/新agent探针均未拦，不能报门禁生效；沿用上文 `/hooks` 正式信任要求，激活后必须再跑真实探针。证据和回滚备份索引：`D:/gui_sop_setup_20261030_114545/verification.json`。

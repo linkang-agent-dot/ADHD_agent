@@ -6,3 +6,7 @@
 - 根因：当前嵌套调用包装对该参数的校验异常或并行转发不兼容。
 - 处理：拆成单次调用并省略 detail，使用默认高精度查看；不重复同一失败调用。
 - 状态：open
+
+- 再犯 2026-08-28：view_image 调用被拒绝，只支持 high 或 original
+
+- 再犯 2026-11-19：safe capture返回safe=false image=null，后续view_image仍读取同名路径失败

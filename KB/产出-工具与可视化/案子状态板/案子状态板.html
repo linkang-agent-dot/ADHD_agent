@@ -1,0 +1,903 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>案子状态板</title><style>
+:root{color-scheme:light dark;--bg:#fbfaf7;--fg:#1f1e1c;--mut:#6b6862;--line:#e3e0d8;--panel:#fff;--acc:#2f6fdb}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1b19;--fg:#ecebe7;--mut:#a39f97;--line:#3a3833;--panel:#262522;--acc:#7aa7ff}}
+:root[data-theme="dark"]{--bg:#1c1b19;--fg:#ecebe7;--mut:#a39f97;--line:#3a3833;--panel:#262522;--acc:#7aa7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:32px 16px 80px}a{color:var(--acc)}code{font-size:12.5px}
+h1{font-size:28px;margin:0 0 4px}.sub{color:var(--mut);margin:0 0 18px}.mut{color:var(--mut);font-size:13px}
+.s-0{--c:#b5651d}.s-1{--c:#2f6fdb}.s-2{--c:#9a968e}.s-3{--c:#7a5cc0}.s-4{--c:#2e8b57}.w-u{--c:#c0392b}.w-o{--c:#6b6862}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+.tile,.box,.todo{background:var(--panel);border:1px solid var(--line);border-radius:10px}.tile{padding:12px 14px}
+.tile.click{cursor:pointer}.tile.click:hover{border-color:var(--acc)}.num{font-variant-numeric:tabular-nums}
+.tile .num{font-size:28px;font-weight:600}.lbl{font-weight:600}
+.todos{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-bottom:6px}
+.todo{padding:10px 14px}.todo h3{font-size:15px;margin:0}.todo p{margin:0 0 4px}.todo ul{margin:0;padding-left:18px;font-size:14px;word-break:break-all}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0 8px;border-bottom:1px solid var(--line);margin-top:12px}
+.top{display:flex;gap:10px;align-items:center}#q{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;
+background:var(--panel);color:var(--fg);font-size:14px}.clr{border:1px solid var(--line);background:var(--panel);color:var(--fg);
+border-radius:8px;padding:6px 10px;cursor:pointer}.fg{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
+.fl{flex:0 0 68px;font-size:12px;color:var(--mut)}.fg button{border:1px solid var(--line);background:var(--panel);color:var(--fg);
+border-radius:13px;padding:2px 9px;font-size:12.5px;cursor:pointer}.fg button i{font-style:normal;color:var(--mut)}
+.fg button.on{background:var(--acc);border-color:var(--acc);color:#fff}.fg button.on i{color:#fff}.fg button.zero{opacity:.4}
+.tw{overflow-x:auto}.mx{width:100%;border-collapse:collapse;margin-top:6px;font-size:14px}.mx th{text-align:left;
+font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+.mx td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}.mx .num{text-align:right;white-space:nowrap}
+tr.st{cursor:pointer}tr.st:hover,tr.st.open{background:var(--panel)}.nm{font-weight:600}.nx{max-width:420px;font-size:13.5px}
+.sort{cursor:pointer}.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;white-space:nowrap;margin:0 4px 2px 0;
+color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}.old{color:#c0392b;font-weight:600}
+tr.dt>td{background:var(--panel);padding:4px 8px 12px}.vbox{border-left:3px solid var(--c);padding:6px 10px;margin:8px 0;
+background:color-mix(in srgb,var(--c) 8%,transparent);font-size:14px;word-break:break-all}.vbox b{color:var(--c);margin-right:6px}
+.row{display:flex;gap:10px;padding:6px 0 0;align-items:baseline}.row>b{flex:0 0 60px;font-size:13px;color:var(--mut)}.row>div{min-width:0;word-break:break-all}
+.chip{display:inline-block;margin:0 6px 6px 0;padding:2px 9px;border:1px solid var(--line);border-radius:12px;font-size:13px;
+text-decoration:none}.chip.dir{font-family:Consolas,monospace;font-size:12px}.dl{margin:4px 0 6px;padding-left:20px;font-size:13px;word-break:break-all}.dl li{margin:2px 0}
+.sub2{padding:2px 0 4px}.sub2>summary{cursor:pointer;color:var(--mut);font-size:13px}a.mr{text-decoration:none;font-family:Consolas,monospace}
+footer{margin-top:30px;color:var(--mut);font-size:12px;word-break:break-all}
+.cpy{margin-left:6px;border:1px solid var(--acc);background:transparent;color:var(--acc);border-radius:10px;font-size:11.5px;
+padding:0 7px;cursor:pointer;white-space:nowrap;line-height:18px}.cpy:hover{background:var(--acc);color:#fff}
+.task>summary{color:var(--acc)}.upd{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:-8px 0 14px}
+.cpy.big{font-size:13px;padding:4px 12px;line-height:20px;margin:0}.pbar{display:flex;gap:8px;align-items:center;margin:6px 0}.pbar .cpy{margin:0;font-size:13px;padding:2px 10px}
+.prompt{white-space:pre-wrap;font-size:12.5px;line-height:1.6;max-height:420px;overflow:auto;border:1px solid var(--line);background:var(--bg);padding:10px;border-radius:6px}
+.mk{white-space:nowrap}.mkb{border:1px solid var(--line);background:var(--panel);color:var(--mut);border-radius:10px;font-size:11.5px;
+padding:0 6px;margin:0 2px 2px 0;cursor:pointer;line-height:18px}.mkb:hover{border-color:var(--acc);color:var(--acc)}
+.mkb.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#mkbar{position:fixed;right:16px;bottom:16px;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--panel);
+border:1px solid var(--acc);border-radius:10px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.15);font-size:13px}#mkbar[hidden]{display:none}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 16px;
+border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}#toast.on{opacity:.92}
+@media(max-width:640px){.fl{flex-basis:100%}.hide-s{display:none}h1{font-size:22px}.todos{grid-template-columns:1fr}}
+</style></head><body><main><header><h1>在途案子状态板</h1><p class="sub">每个在途案子一行：状态、卡在谁、下一步、入口。点一行展开详情和推进 prompt；可按案子名、路径或 MR 号搜索。</p></header><div class="upd"><span class="mut">生成于 2026-12-22 14:31 · 状态按看板原文判定，动手前仍需实查 MR / 分支</span><button class="cpy big" onclick="cp(event,'__refresh__')" title="复制一套批量实查 MR 并刷新看板的 prompt">复制「过看板」prompt</button><pre class="prompt" id="p-__refresh__" hidden>任务：过一遍「在途案子状态板」（生成于 2026-12-22 14:31）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md；看板 HTML：C:\ADHD_agent\KB\产出-工具与可视化\案子状态板\案子状态板.html；脚本 C:\ADHD_agent\KB\方法论\tools\case_board.py。
+- 在做/等人共 7 个案子，正文里提到的 MR 34 个：!5027 !5672 !5753 !5806 !5824 !6136 !6177 !6237 !6269 !6275 !6292 !6336 !6406 !6407 !6417 !6422 !6423 !6424 !6425 !6427 !6437 !6438 !6439 !6440 !6471 !6482 !6486 !6489 !6490 !6493 !6497 !6957 !6960 !6975
+
+要做的事
+1. 批量实查上面 MR：GitLab project 2859 /merge_requests/&lt;iid&gt; 取 state/target_branch/merged_at；
+2. 对照看板逐块改：已合当未合、已关当在等、单已撤回的，改 状态/卡在/下一步/更新；闭环的改「✅待归档」；
+3. 超 7 天没动的案子逐个判断：仍在做 / 改⏸暂停 / 已闭环；
+4. 跑 case_board.py html 重新生成；回复里列出：状态变化、新增需要用户拍板的事。
+
+禁区：只改看板真源；不合 MR、不部署、不发外部消息。</pre></div><section class="tiles"><div class="tile"><div class="num">33</div><div class="lbl">个在途案子</div><div class="mut">另有待归档 2 个</div></div><div class="tile click" onclick="quick('who:用户')"><div class="num">11</div><div class="lbl">个等你拍板</div><div class="mut">卡在里有「用户」</div></div><div class="tile click" onclick="quick('st:⏳等人')"><div class="num">2</div><div class="lbl">个等人</div><div class="mut">Maintainer / 他人 / 美术</div></div><div class="tile click" onclick="quick('fresh:超7天')"><div class="num">0</div><div class="lbl">个超 7 天没动</div><div class="mut">在做 / 等人</div></div><div class="tile click" onclick="quick('st:🔨在做')"><div class="num">5</div><div class="lbl">个在做</div><div class="mut">自己推进中</div></div></section><section class="todos"><div class="todo"><h3>等你拍板 <span class="mut">11</span></h3><p class="mut">「卡在」里有用户，后面是卡点原文</p><ul><li><a href="#ce159fed5" onclick="go('ce159fed5');return false">🔴AI-43538 猜酒杯放大镜赠送不发（每关清零）</a><span class="mut"> 用户(确认修复是否另提 MR 或放弃)</span> <button class="cpy" onclick="cp(event,'ce159fed5')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#c3b1ab98c" onclick="go('c3b1ab98c');return false">X3联盟总动员（万圣W3 / 运动会=远航赛）</a><span class="mut"> 用户(两期联盟榜奖 1000062 是否补发、首期 2 盟段位怎么处理、档位重定…</span> <button class="cpy" onclick="cp(event,'c3b1ab98c')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#ce941bc7d" onclick="go('ce941bc7d');return false">X3 钓鱼3749 优化（黑五W2 11-23~29）</a><span class="mut"> 用户(df 部署和 DLC 由谁做；!6439 顺带关掉前期服尼罗大富翁是否认可…</span> <button class="cpy" onclick="cp(event,'ce941bc7d')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#c547ff37a" onclick="go('c547ff37a');return false">X3 阿米娜钓鱼大师皮肤+QTE互动（钓鱼3749最高档投放）</a><span class="mut"> 用户(第2层 L3/L4 做浪漫版还是搁置；HeroSkin 查不到时要不要加兜…</span> <button class="cpy" onclick="cp(event,'c547ff37a')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#c6f1553f0" onclick="go('c6f1553f0');return false">X3至尊皮肤CG（宣传+获取）</a><span class="mut"> 用户(万圣 4 支自带音待听)</span> <button class="cpy" onclick="cp(event,'c6f1553f0')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#c7b93d258" onclick="go('c7b93d258');return false">X3节日索引页（福利总线·场景化包装）</a><span class="mut"> 用户(看蛋仔派对/元梦之星的场景化包装参考)</span> <button class="cpy" onclick="cp(event,'c7b93d258')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#c4dbff2eb" onclick="go('c4dbff2eb');return false">X3 月卡会员化 + 券载体（方向讨论，2026-11-13）</a><span class="mut"> 他人(服务端部署+客户端DLC，跨年折扣103748生效)+用户(外语页签是否改…</span> <button class="cpy" onclick="cp(event,'c4dbff2eb')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#c67acbcc5" onclick="go('c67acbcc5');return false">双倍券超哥UI实测与空间恢复（11-22）</a><span class="mut"> 用户(!6021 已关没合，定俄语修复重提还是由别的 MR 带上)</span> <button class="cpy" onclick="cp(event,'c67acbcc5')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#c2fa81ccb" onclick="go('c2fa81ccb');return false">双倍券Viewed俄语修复 · master MR !6021（11-22）</a><span class="mut"> 用户(定是否重提)</span> <button class="cpy" onclick="cp(event,'c2fa81ccb')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#c06869466" onclick="go('c06869466');return false">X3 团购接管金砖支付·成就礼包子档被拒（11-24 新BUG）</a><span class="mut"> 用户(转 zhangli 修 + 服务端热更)</span> <button class="cpy" onclick="cp(event,'c06869466')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#cf935f811" onclick="go('cf935f811');return false">X3 圣诞双至尊皮肤进包（赛米拉101706~09 / 爱莉希雅104006~09）</a><span class="mut"> 他人(服务端热更+客户端DLC排期)+用户(返场104504露娜霜夜星穹/104…</span> <button class="cpy" onclick="cp(event,'cf935f811')" title="复制一套可直接开新任务的 prompt">复制任务</button></li></ul></div><div class="todo"><h3>等别人 <span class="mut">1</span></h3><p class="mut">等 Maintainer / 他人 / 美术 / 领导，后面是卡点</p><ul><li><a href="#cf46aa974" onclick="go('cf46aa974');return false">X3 航海之路 / 深渊探宝 ROI 下调（2026-11-26 定，下期起生效）</a><span class="mut"> 他人(策划确认代币减半会拖慢纪念卡和皮肤兑换)+整期 ROI 待收官后复核</span> <button class="cpy" onclick="cp(event,'cf46aa974')" title="复制一套可直接开新任务的 prompt">复制任务</button></li></ul></div><div class="todo"><h3>✅ 待归档 <span class="mut">2</span></h3><p class="mut">周五周报任务会自动 archive；也可手动跑 case_board.py archive</p><ul><li><a href="#c122c4934" onclick="go('c122c4934');return false">X3家园人物融合测试</a><span class="mut"> 2026-12-21</span> <button class="cpy" onclick="cp(event,'c122c4934')" title="复制一套可直接开新任务的 prompt">复制任务</button></li><li><a href="#cd1944faf" onclick="go('cd1944faf');return false">X3 折扣券 P1 速修（11-24）</a><span class="mut"> 2026-12-21</span> <button class="cpy" onclick="cp(event,'cd1944faf')" title="复制一套可直接开新任务的 prompt">复制任务</button></li></ul></div></section><nav class="bar"><div class="top"><input id="q" placeholder="搜案子名、卡点、路径或 MR 号（如 4432）…" oninput="filt()"><span id="hit" class="mut"></span><button class="clr" onclick="clr()">清除筛选</button></div><div class="fg"><span class="fl">分组</span><button data-g="grp" data-v="未分组" onclick="pick(this)">未分组 <i></i></button><button data-g="grp" data-v="X3 万圣（10-16~11-06）" onclick="pick(this)">X3 万圣（10-16~11-06） <i></i></button><button data-g="grp" data-v="X3 11月黑五 / 感恩" onclick="pick(this)">X3 11月黑五 / 感恩 <i></i></button><button data-g="grp" data-v="X3 其他在途" onclick="pick(this)">X3 其他在途 <i></i></button><button data-g="grp" data-v="X3 其他在途（从已闭环段挪回）" onclick="pick(this)">X3 其他在途（从已闭环段挪回） <i></i></button><button data-g="grp" data-v="待办 / 待查" onclick="pick(this)">待办 / 待查 <i></i></button></div><div class="fg"><span class="fl">状态</span><button data-g="st" data-v="⏳等人" onclick="pick(this)">⏳等人 <i></i></button><button data-g="st" data-v="🔨在做" onclick="pick(this)">🔨在做 <i></i></button><button data-g="st" data-v="⏸暂停" onclick="pick(this)">⏸暂停 <i></i></button><button data-g="st" data-v="📌参考" onclick="pick(this)">📌参考 <i></i></button><button data-g="st" data-v="✅待归档" onclick="pick(this)">✅待归档 <i></i></button></div><div class="fg"><span class="fl">卡在</span><button data-g="who" data-v="用户" onclick="pick(this)">用户 <i></i></button><button data-g="who" data-v="他人" onclick="pick(this)">他人 <i></i></button><button data-g="who" data-v="无" onclick="pick(this)">无 <i></i></button></div><div class="fg"><span class="fl">新鲜度</span><button data-g="fresh" data-v="7天内" onclick="pick(this)">7天内 <i></i></button><button data-g="fresh" data-v="超7天" onclick="pick(this)">超7天 <i></i></button></div></nav><div class="tw"><table class="mx"><thead><tr><th>案子</th><th>状态</th><th>卡在</th><th class="hide-s">下一步</th><th class="num sort" onclick="srt('upd')">更新 ↕</th><th class="num sort" onclick="srt('age')">天 ↕</th><th>标记</th></tr></thead><tbody id="tb"><tr class="st" data-k="cf46aa974" data-grp="X3 其他在途（从已闭环段挪回）" data-st="⏳等人" data-who="他人" data-fresh="7天内" data-upd="739967" data-age="5" data-text="x3 航海之路 / 深渊探宝 roi 下调（2026-11-26 定，下期起生效） x3 其他在途（从已闭环段挪回） ### x3 航海之路 / 深渊探宝 roi 下调（2026-11-26 定，下期起生效）
+- 状态: ⏳等人（11-26）：航海和挖孔砍到约 6×（首日前 20 核心口径）；钓鱼不动、本期不改；数值复核 12/15，3 个 blocker 已修
+- 卡在: 他人(策划确认代币减半会拖慢纪念卡和皮肤兑换)+整期 roi 待收官后复核
+- 下一步: ①核 12-03「圣诞第2包 极地冰海寻宝(挖孔)」克隆（contentid 8506）：是否按方案砍了数量；共用行（reward 82062007~11、85xxx 关卡奖、actvtask 8501 阶段奖）是否新建了 id ②核 12-10/12-11 普通大富翁 p2/p3 克隆（含航海之路，核心奖励×0.5）和 df 上的圣诞航海之路，是否达到约 6× 的目标、共用行是否新建了 id ③收官后用整期数据复核 roi
+- 入口: `kb\产出-数值设计\x3_航海挖孔_roi下调方案_20261126\方案.md` · 数据 `kb\产出-数据分析\x3_黑五钓鱼首日roi_20261126\`
+- 更新: 2026-12-17
+- 巡检: 12-17 09:30 自动卡点更新：用户 12-10「普通大富翁p2/p3整套配置（航海之路/…克隆圣诞p1，核心奖励×0.5）」和 12-16「df 已被圣诞航海之路占用」两笔提交说明航海已经克隆过，原下一步②「下次克隆航海时同样按方案改」该转为核查
+
+" onclick="tog(this)"><td><div class="nm">X3 航海之路 / 深渊探宝 ROI 下调（2026-11-26 定，下期起生效）</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-0">⏳等人</span></td><td><span class="pill w-o">他人</span></td><td class="nx hide-s">①核 12-03「圣诞第2包 极地冰海寻宝(挖孔)」克隆（ContentID 8506）：是否按方案砍了数量；共用行（Reward 82062007~11、85xxx 关卡奖、Ac…</td><td class="num">12-17</td><td class="num"><span class="">5</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'cf46aa974')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'cf46aa974')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-0"><b>下一步</b>①核 12-03「圣诞第2包 极地冰海寻宝(挖孔)」克隆（ContentID 8506）：是否按方案砍了数量；共用行（Reward 82062007~11、85xxx 关卡奖、ActvTask 8501 阶段奖）是否新建了 ID ②核 12-10/12-11 普通大富翁 P2/P3 克隆（含航海之路，核心奖励×0.5）和 df 上的圣诞航海之路，是否达到约 6× 的目标、共用行是否新建了 ID ③收官后用整期数据复核 ROI</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'cf46aa974')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-cf46aa974">任务：推进在途案子「X3 航海之路 / 深渊探宝 ROI 下调（2026-11-26 定，下期起生效）」（看板状态：⏳等人，卡在：他人）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 航海之路 / 深渊探宝 ROI 下调（2026-11-26 定，下期起生效）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-12-17（5 天前）
+- 卡在：他人(策划确认代币减半会拖慢纪念卡和皮肤兑换)+整期 ROI 待收官后复核
+- 下一步：①核 12-03「圣诞第2包 极地冰海寻宝(挖孔)」克隆（ContentID 8506）：是否按方案砍了数量；共用行（Reward 82062007~11、85xxx 关卡奖、ActvTask 8501 阶段奖）是否新建了 ID ②核 12-10/12-11 普通大富翁 P2/P3 克隆（含航海之路，核心奖励×0.5）和 df 上的圣诞航海之路，是否达到约 6× 的目标、共用行是否新建了 ID ③收官后用整期数据复核 ROI
+- 入口：`KB\产出-数值设计\X3_航海挖孔_ROI下调方案_20261126\方案.md` · 数据 `KB\产出-数据分析\X3_黑五钓鱼首日ROI_20261126\`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-17 09:30 自动卡点更新：用户 12-10「普通大富翁P2/P3整套配置（航海之路/…克隆圣诞P1，核心奖励×0.5）」和 12-16「df 已被圣诞航海之路占用」两笔提交说明航海已经克隆过，原下一步②「下次克隆航海时同样按方案改」该转为核查</div></div><div class="row"><b>卡在</b><div>他人(策划确认代币减半会拖慢纪念卡和皮肤兑换)+整期 ROI 待收官后复核</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_航海挖孔_ROI下调方案_20261126/方案.md" target="_blank">KB\产出-数值设计\X3_航海挖孔_ROI下调方案_20261126\方案.md</a> · 数据 <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数据分析/X3_黑五钓鱼首日ROI_20261126/" target="_blank">KB\产出-数据分析\X3_黑五钓鱼首日ROI_20261126\</a></div></div></td></tr><tr class="st" data-k="c4dbff2eb" data-grp="X3 其他在途（从已闭环段挪回）" data-st="⏳等人" data-who="他人|用户" data-fresh="7天内" data-upd="739971" data-age="1" data-text="x3 月卡会员化 + 券载体（方向讨论，2026-11-13） x3 其他在途（从已闭环段挪回） ### x3 月卡会员化 + 券载体（方向讨论，2026-11-13）
+- 状态: ⏳等人（12-01）：方向=独立折扣券专区活动（不绑月卡）；一期（!5806 两期+签到、!5824 改名）已上线，二期前置修复（!6237~6239 领券页显示「无可用礼包」、!6177 折扣单缺券不发货+金砖不足弹窗价位不对）已在线上，一期回归已出；ios 规避 12-08 已解除（gongliang 9af1c8e0f48 清空 iospendingdiscountpriceids，已进 master）
+- 卡在: 他人(服务端部署+客户端dlc，跨年折扣103748生效)+用户(外语页签是否改短、二期口径与前3推广形式)
+- 下一步: ①圣诞折扣103747的窗口（12-18~20）已过，改为用线上数据核它是否生效、券是否正常抵扣 ②部署和发dlc后，实机核跨年折扣103748和挂券礼包pack.allowance 105~109（星辉礼堡2026404~409/411不挂券）③ios 规避已解除，跨年折扣 12-31 开期前在 beta 用 ios 世界版真实下单 $34.99/$74.99（packprice 117/118）各一次 ④外语页签jp/de/th是否改短待定 ⑤二期预期口径和前3推广形式待定
+- 入口: `kb\产出-数值设计\x3_月卡会员化_券载体_20261113\readme.md` · 回归 `kb/产出-数据分析/x3_黑五_折扣券一期回归_20261130` · 讨论稿 `kb/产出-数据分析/x3_黑五_w2四项回归汇总_20261130/券周模块_优化方向与推广_讨论稿_20261130.md`
+- 更新: 2026-12-21
+- 巡检: 12-21 15:40 本人对话核实：ios 规避已于 12-08 解除，从卡点移除；$49.99 档标签现为 30% off（实折 7 折）。12-21 09:30 自动卡点更新：!6957/!6960/!6975已于12-09合入，原第①项里103747的12-18~20窗口今天已过，没法再按上线前实机验收去做，卡点改为核103748和看103747线上效果
+
+ 5806 5824 6177 6237 6957 6960 6975" onclick="tog(this)"><td><div class="nm">X3 月卡会员化 + 券载体（方向讨论，2026-11-13）</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-0">⏳等人</span></td><td><span class="pill w-o">他人</span><span class="pill w-u">用户</span></td><td class="nx hide-s">①圣诞折扣103747的窗口（12-18~20）已过，改为用线上数据核它是否生效、券是否正常抵扣 ②部署和发DLC后，实机核跨年折扣103748和挂券礼包Pack.Allowanc…</td><td class="num">12-21</td><td class="num"><span class="">1</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c4dbff2eb')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'c4dbff2eb')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-0"><b>下一步</b>①圣诞折扣103747的窗口（12-18~20）已过，改为用线上数据核它是否生效、券是否正常抵扣 ②部署和发DLC后，实机核跨年折扣103748和挂券礼包Pack.Allowance 105~109（星辉礼堡2026404~409/411不挂券）③iOS 规避已解除，跨年折扣 12-31 开期前在 beta 用 iOS 世界版真实下单 $34.99/$74.99（PackPrice 117/118）各一次 ④外语页签jp/de/th是否改短待定 ⑤二期预期口径和前3推广形式待定</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c4dbff2eb')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c4dbff2eb">任务：推进在途案子「X3 月卡会员化 + 券载体（方向讨论，2026-11-13）」（看板状态：⏳等人，卡在：他人/用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 月卡会员化 + 券载体（方向讨论，2026-11-13）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-12-21（1 天前）
+- 卡在：他人(服务端部署+客户端DLC，跨年折扣103748生效)+用户(外语页签是否改短、二期口径与前3推广形式)
+- 下一步：①圣诞折扣103747的窗口（12-18~20）已过，改为用线上数据核它是否生效、券是否正常抵扣 ②部署和发DLC后，实机核跨年折扣103748和挂券礼包Pack.Allowance 105~109（星辉礼堡2026404~409/411不挂券）③iOS 规避已解除，跨年折扣 12-31 开期前在 beta 用 iOS 世界版真实下单 $34.99/$74.99（PackPrice 117/118）各一次 ④外语页签jp/de/th是否改短待定 ⑤二期预期口径和前3推广形式待定
+- 入口：`KB\产出-数值设计\X3_月卡会员化_券载体_20261113\README.md` · 回归 `KB/产出-数据分析/X3_黑五_折扣券一期回归_20261130` · 讨论稿 `KB/产出-数据分析/X3_黑五_W2四项回归汇总_20261130/券周模块_优化方向与推广_讨论稿_20261130.md`
+- 涉及 MR：!5806 !5824 !6177 !6237 !6957 !6960 !6975（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-21 15:40 本人对话核实：iOS 规避已于 12-08 解除，从卡点移除；$49.99 档标签现为 30% OFF（实折 7 折）。12-21 09:30 自动卡点更新：<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6957" target="_blank" onclick="event.stopPropagation()">!6957</a>/<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6960" target="_blank" onclick="event.stopPropagation()">!6960</a>/<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6975" target="_blank" onclick="event.stopPropagation()">!6975</a>已于12-09合入，原第①项里103747的12-18~20窗口今天已过，没法再按上线前实机验收去做，卡点改为核103748和看103747线上效果</div></div><div class="row"><b>卡在</b><div>他人(服务端部署+客户端DLC，跨年折扣103748生效)+用户(外语页签是否改短、二期口径与前3推广形式)</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_月卡会员化_券载体_20261113/README.md" target="_blank">KB\产出-数值设计\X3_月卡会员化_券载体_20261113\README.md</a> · 回归 <code>KB/产出-数据分析/X3_黑五_折扣券一期回归_20261130</code> · 讨论稿 <code>KB/产出-数据分析/X3_黑五_W2四项回归汇总_20261130/券周模块_优化方向与推广_讨论稿_20261130.md</code></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5806" target="_blank">!5806</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5824" target="_blank">!5824</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6177" target="_blank">!6177</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6237" target="_blank">!6237</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6957" target="_blank">!6957</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6960" target="_blank">!6960</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6975" target="_blank">!6975</a></div></div></td></tr><tr class="st" data-k="c74f2e077" data-grp="X3 11月黑五 / 感恩" data-st="🔨在做" data-who="无" data-fresh="7天内" data-upd="739965" data-age="7" data-text="oap网页买金砖累充 x3 11月黑五 / 感恩 ### oap网页买金砖累充
+- 状态: 🔨在做（11-30）：窗口 11-23~12-06 线上在跑、返利对账正常；阶段回归（截至 11-29）网页买金砖 $44.2k，真净增主估 $2,490，价值在省渠道费
+- 卡在: 无
+- 下一步: ①补整期回归（窗口 11-23~12-06 已结束，含 oap_reconcile.py 最后一期「发出 vs 买入」对账）②beta 活动 2 的宽窗改回原值 ③下期发邮件前核 pls/pl 语言键 ④圣诞 oap 新玩法已在落地：12-15 已提交充值中心转盘抽奖的 10 格奖励配置（oaptopup xmas_lottery_1~10 / reward 98222801~810）、游戏服发货接口 /oap/lottery/deliver 和退款扣回（pf-21649）、本地导表，接下来开 mr 合 df，再核平台侧页面和上线排期
+- 12-08: 用户定圣诞另做「oap网页新玩法」（累充之外的新网页活动），讨论稿 `kb/产出-数值设计/x3_12月圣诞节/oap网页新玩法_讨论稿_20261208.md` 在写
+- 入口: r:x3_oap_topup_cumrecharge · `kb/产出-数据分析/x3_黑五_oap金砖累充回归_20261130/`
+- 更新: 2026-12-15
+- 巡检: 12-15 14:30 自动卡点更新：用户 12-15 的提交「圣诞 充值中心转盘抽奖10格奖励 / 游戏服发货 /oap/lottery/deliver（pf-21649）/ 本地导表」说明新玩法已从讨论稿进入开发
+
+" onclick="tog(this)"><td><div class="nm">OAP网页买金砖累充</div><div class="mut">X3 11月黑五 / 感恩</div></td><td><span class="pill s-1">🔨在做</span></td><td><span class="mut">—</span></td><td class="nx hide-s">①补整期回归（窗口 11-23~12-06 已结束，含 oap_reconcile.py 最后一期「发出 vs 买入」对账）②beta 活动 2 的宽窗改回原值 ③下期发邮件前核 …</td><td class="num">12-15</td><td class="num"><span class="">7</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c74f2e077')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'c74f2e077')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-1"><b>下一步</b>①补整期回归（窗口 11-23~12-06 已结束，含 oap_reconcile.py 最后一期「发出 vs 买入」对账）②beta 活动 2 的宽窗改回原值 ③下期发邮件前核 pls/pl 语言键 ④圣诞 OAP 新玩法已在落地：12-15 已提交充值中心转盘抽奖的 10 格奖励配置（OapTopUp xmas_lottery_1~10 / Reward 98222801~810）、游戏服发货接口 /oap/lottery/deliver 和退款扣回（PF-21649）、本地导表，接下来开 MR 合 df，再核平台侧页面和上线排期</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c74f2e077')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c74f2e077">任务：推进在途案子「OAP网页买金砖累充」（看板状态：🔨在做，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### OAP网页买金砖累充」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 11月黑五 / 感恩；最近更新 2026-12-15（7 天前）
+- 卡在：无
+- 下一步：①补整期回归（窗口 11-23~12-06 已结束，含 oap_reconcile.py 最后一期「发出 vs 买入」对账）②beta 活动 2 的宽窗改回原值 ③下期发邮件前核 pls/pl 语言键 ④圣诞 OAP 新玩法已在落地：12-15 已提交充值中心转盘抽奖的 10 格奖励配置（OapTopUp xmas_lottery_1~10 / Reward 98222801~810）、游戏服发货接口 /oap/lottery/deliver 和退款扣回（PF-21649）、本地导表，接下来开 MR 合 df，再核平台侧页面和上线排期
+- 入口：R:x3_oap_topup_cumrecharge · `KB/产出-数据分析/X3_黑五_OAP金砖累充回归_20261130/`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-15 14:30 自动卡点更新：用户 12-15 的提交「圣诞 充值中心转盘抽奖10格奖励 / 游戏服发货 /oap/lottery/deliver（PF-21649）/ 本地导表」说明新玩法已从讨论稿进入开发</div></div><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div>R:x3_oap_topup_cumrecharge · <code>KB/产出-数据分析/X3_黑五_OAP金砖累充回归_20261130/</code></div></div><details class="sub2"><summary>追加记录 1 条</summary><ul class="dl"><li>12-08: 用户定圣诞另做「OAP网页新玩法」（累充之外的新网页活动），讨论稿 <code>KB/产出-数值设计/X3_12月圣诞节/OAP网页新玩法_讨论稿_20261208.md</code> 在写</li></ul></details></td></tr><tr class="st" data-k="ce941bc7d" data-grp="X3 11月黑五 / 感恩" data-st="🔨在做" data-who="用户" data-fresh="7天内" data-upd="739966" data-age="6" data-text="x3 钓鱼3749 优化（黑五w2 11-23~29） x3 11月黑五 / 感恩 ### x3 钓鱼3749 优化（黑五w2 11-23~29）
+- 状态: 🔨在做（12-01）：前期服龄版（ao10072113+tc374901 d16×7）df !6438/!6439 已合，!6406 已关，dev !6407 按用户决定关闭（前期版不进 dev）；整期回归 d1–d5 final；尼罗成就礼包 110 修 !6336 已合 df
+- 卡在: 用户(df 部署和 dlc 由谁做；!6439 顺带关掉前期服尼罗大富翁是否认可；1202 回收口径)
+- 下一步: ①核 12-02 17:26 的「前期钓鱼改按d22-d28替换尼罗航行」和 12-16 11:01 的「前期版拼图独立分号10072115+tc374901 cfgversion升2」是否已进 mr 并合入 master/df ②gs 和 center 同批部署、发 dlc，上线日填 closeserverlist ③补 d6/d7、总榜指纹和回收回归 ④两份券报告的旧判词改成付费玩家口径 ⑤actvembeddedtask 补 host=10072113 红点，另开 mr
+- 入口: `kb\产出-数值设计\x3_11月黑五节日\钓鱼优化开发_20261105\交接_钓鱼前期版开发_20261130.md` · `kb/产出-数据分析/x3_黑五_钓鱼整期回归_20261130/readme.md` · `kb/产出-数据分析/x3_黑五_w2四项回归汇总_20261130/交接_20261130.md`
+- 更新: 2026-12-16
+- 巡检: 12-16 14:30 自动卡点更新：用户 12-16 11:01 有新提交「钓鱼大师前期版拼图独立分号10072115…tc374901 cfgversion升2」，案子还有人在推，要加进核查项；12-03 的「修复前期钓鱼兑换指向」已经做掉了原来的第⑥项
+
+ 6336 6406 6407 6438 6439" onclick="tog(this)"><td><div class="nm">X3 钓鱼3749 优化（黑五W2 11-23~29）</div><div class="mut">X3 11月黑五 / 感恩</div></td><td><span class="pill s-1">🔨在做</span></td><td><span class="pill w-u">用户</span></td><td class="nx hide-s">①核 12-02 17:26 的「前期钓鱼改按D22-D28替换尼罗航行」和 12-16 11:01 的「前期版拼图独立分号10072115+TC374901 CfgVersion…</td><td class="num">12-16</td><td class="num"><span class="">6</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'ce941bc7d')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'ce941bc7d')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-1"><b>下一步</b>①核 12-02 17:26 的「前期钓鱼改按D22-D28替换尼罗航行」和 12-16 11:01 的「前期版拼图独立分号10072115+TC374901 CfgVersion升2」是否已进 MR 并合入 master/df ②GS 和 Center 同批部署、发 DLC，上线日填 CloseServerList ③补 D6/D7、总榜指纹和回收回归 ④两份券报告的旧判词改成付费玩家口径 ⑤ActvEmbeddedTask 补 Host=10072113 红点，另开 MR</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'ce941bc7d')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-ce941bc7d">任务：推进在途案子「X3 钓鱼3749 优化（黑五W2 11-23~29）」（看板状态：🔨在做，卡在：用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 钓鱼3749 优化（黑五W2 11-23~29）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 11月黑五 / 感恩；最近更新 2026-12-16（6 天前）
+- 卡在：用户(df 部署和 DLC 由谁做；!6439 顺带关掉前期服尼罗大富翁是否认可；1202 回收口径)
+- 下一步：①核 12-02 17:26 的「前期钓鱼改按D22-D28替换尼罗航行」和 12-16 11:01 的「前期版拼图独立分号10072115+TC374901 CfgVersion升2」是否已进 MR 并合入 master/df ②GS 和 Center 同批部署、发 DLC，上线日填 CloseServerList ③补 D6/D7、总榜指纹和回收回归 ④两份券报告的旧判词改成付费玩家口径 ⑤ActvEmbeddedTask 补 Host=10072113 红点，另开 MR
+- 入口：`KB\产出-数值设计\X3_11月黑五节日\钓鱼优化开发_20261105\交接_钓鱼前期版开发_20261130.md` · `KB/产出-数据分析/X3_黑五_钓鱼整期回归_20261130/README.md` · `KB/产出-数据分析/X3_黑五_W2四项回归汇总_20261130/交接_20261130.md`
+- 涉及 MR：!6336 !6406 !6407 !6438 !6439（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-16 14:30 自动卡点更新：用户 12-16 11:01 有新提交「钓鱼大师前期版拼图独立分号10072115…TC374901 CfgVersion升2」，案子还有人在推，要加进核查项；12-03 的「修复前期钓鱼兑换指向」已经做掉了原来的第⑥项</div></div><div class="row"><b>卡在</b><div>用户(df 部署和 DLC 由谁做；<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6439" target="_blank" onclick="event.stopPropagation()">!6439</a> 顺带关掉前期服尼罗大富翁是否认可；1202 回收口径)</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_11月黑五节日/钓鱼优化开发_20261105/交接_钓鱼前期版开发_20261130.md" target="_blank">KB\产出-数值设计\X3_11月黑五节日\钓鱼优化开发_20261105\交接_钓鱼前期版开发_20261130.md</a> · <code>KB/产出-数据分析/X3_黑五_钓鱼整期回归_20261130/README.md</code> · <code>KB/产出-数据分析/X3_黑五_W2四项回归汇总_20261130/交接_20261130.md</code></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6336" target="_blank">!6336</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6406" target="_blank">!6406</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6407" target="_blank">!6407</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6438" target="_blank">!6438</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6439" target="_blank">!6439</a></div></div></td></tr><tr class="st" data-k="cf935f811" data-grp="X3 其他在途（从已闭环段挪回）" data-st="🔨在做" data-who="他人|用户" data-fresh="7天内" data-upd="739967" data-age="5" data-text="x3 圣诞双至尊皮肤进包（赛米拉101706~09 / 爱莉希雅104006~09） x3 其他在途（从已闭环段挪回） ### x3 圣诞双至尊皮肤进包（赛米拉101706~09 / 爱莉希雅104006~09）
+- 状态: 🔨在做（12-01）：!6417/!6422/!6424/!6425/!6427 已合 df，礼包外框 !6423 由重建的 !6437 合入；101706 赛米拉改随福箱开启（actvstart id=10072142，wt xmas-pkg1-reuse-20261201 的 4cf72798a55 未合），104006 爱莉希雅仍 id=0、随阶段 3 打飞艇处理
+- 卡在: 他人(服务端热更+客户端dlc排期)+用户(返场104504露娜霜夜星穹/104206夜玫瑰圣夜绯绒何时上线)
+- 下一步: ①实机走「传说卡→至尊→换装」：验礼包外框、集卡册多册、鉴赏证按册，以及 104006/104010 随圣夜截击 10072513 开启显示、加冕第17档发冰蓝银霜 5304010 ②确认 101706 随福箱开启的 4cf72798a55 是否已进 df ③把换装本体（heroskinchroma/!6292）带进 dev 和 master ④补占位色、排行卡取景、获取途径 ⑤104504/104206 仍用 showreq id=0 屏蔽，要登记恢复截止日；用户定上线时间后恢复
+- 12-01 晚用户定（详见入口文档末节「12-01 用户拍板」）：至尊换装进福箱榜=黑金 5301709 前3、红金 5301708 前10（mr !6471 已开未合，wt 在 e:/x3worktrees/xmas-samira-chroma-rank-20261201，d 盘已满）；赛米拉传说 101706 新做 1 套配色，用户选候选 3 酒红玫瑰金，全套在做（入口 `_赛米拉传说新配色_20261201/规格与分工.md`）；爱莉希雅传说 104006 也加 1 套，候选在出（`_爱莉希雅传说新配色_20261201/候选/`），产出口=$49.99 单档直购；返场 5 套要进 df 并和阶梯礼包穿插，穿插方案（各阶段 1 个直购 + 弗莱彻两换装进她的阶梯）已报用户、待定时间排布和档位顺序；☠返场分支 chroma 行是故意暂存（chroma_rows_staged.tsv），不是漏配；返场礼包依赖收藏册分支的 230023/230025 先进 df
+- 12-02 凌晨核实（df d908b514cac）：!6471 至尊换装进福箱榜、!6486 赛米拉酒红蔷薇 101710 全套入库+圣诞挚礼 $800 大奖换成 5301710（本期不做私密皮）、!6489 返场 5 套+凌霜直购、!6482 收藏册 均已合 df；爱莉希雅传说新配色冰蓝银 104010 全套已提 mr !6497（未合，待用户点头；chroma 两行暂存、礼包开卖前必须恢复；白名单照凌霜加了 5 行）（入口 `_爱莉希雅传说新配色_20261201/规格与分工.md`，产出口默认 $49.99 直购未经用户确认）；待用户定=返场穿插时间排布+弗莱彻阶梯档序；☠d 盘 0、e 盘剩 4.5g
+- 入口: `kb/产出-数值设计/x3_12月圣诞节/英雄换装_圣诞皮肤规划_20261125/区分度改稿_20261126/gpt优化_sbs_20261126/_补齐与进包_20261130/规格与分工.md` · 返场 `.../_返场换装_补齐与进包_20261130/规格与分工.md`
+- 更新: 2026-12-17
+- 巡检: 12-17 09:30 自动卡点更新：!6497 已于 12-02 合入。用户 12-16 两笔提交已把 104006/104010 的 showreq 改为随圣夜截击开启，补齐 chroma 两行，104010 进圣夜加冕第17档；暂不上的皮肤只剩 104504/104206 两套
+
+ 6292 6417 6422 6423 6424 6425 6427 6437 6471 6482 6486 6489 6497" onclick="tog(this)"><td><div class="nm">X3 圣诞双至尊皮肤进包（赛米拉101706~09 / 爱莉希雅104006~09）</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-1">🔨在做</span></td><td><span class="pill w-o">他人</span><span class="pill w-u">用户</span></td><td class="nx hide-s">①实机走「传说卡→至尊→换装」：验礼包外框、集卡册多册、鉴赏证按册，以及 104006/104010 随圣夜截击 10072513 开启显示、加冕第17档发冰蓝银霜 5304010…</td><td class="num">12-17</td><td class="num"><span class="">5</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'cf935f811')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'cf935f811')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-1"><b>下一步</b>①实机走「传说卡→至尊→换装」：验礼包外框、集卡册多册、鉴赏证按册，以及 104006/104010 随圣夜截击 10072513 开启显示、加冕第17档发冰蓝银霜 5304010 ②确认 101706 随福箱开启的 4cf72798a55 是否已进 df ③把换装本体（HeroSkinChroma/<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6292" target="_blank" onclick="event.stopPropagation()">!6292</a>）带进 dev 和 master ④补占位色、排行卡取景、获取途径 ⑤104504/104206 仍用 ShowReq Id=0 屏蔽，要登记恢复截止日；用户定上线时间后恢复</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'cf935f811')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-cf935f811">任务：推进在途案子「X3 圣诞双至尊皮肤进包（赛米拉101706~09 / 爱莉希雅104006~09）」（看板状态：🔨在做，卡在：他人/用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 圣诞双至尊皮肤进包（赛米拉101706~09 / 爱莉希雅104006~09）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-12-17（5 天前）
+- 卡在：他人(服务端热更+客户端DLC排期)+用户(返场104504露娜霜夜星穹/104206夜玫瑰圣夜绯绒何时上线)
+- 下一步：①实机走「传说卡→至尊→换装」：验礼包外框、集卡册多册、鉴赏证按册，以及 104006/104010 随圣夜截击 10072513 开启显示、加冕第17档发冰蓝银霜 5304010 ②确认 101706 随福箱开启的 4cf72798a55 是否已进 df ③把换装本体（HeroSkinChroma/!6292）带进 dev 和 master ④补占位色、排行卡取景、获取途径 ⑤104504/104206 仍用 ShowReq Id=0 屏蔽，要登记恢复截止日；用户定上线时间后恢复
+- 入口：`KB/产出-数值设计/X3_12月圣诞节/英雄换装_圣诞皮肤规划_20261125/区分度改稿_20261126/gpt优化_sbs_20261126/_补齐与进包_20261130/规格与分工.md` · 返场 `.../_返场换装_补齐与进包_20261130/规格与分工.md`
+- 涉及 MR：!6292 !6417 !6422 !6423 !6424 !6425 !6427 !6437 !6471 !6482 !6486 !6489 !6497（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-17 09:30 自动卡点更新：<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6497" target="_blank" onclick="event.stopPropagation()">!6497</a> 已于 12-02 合入。用户 12-16 两笔提交已把 104006/104010 的 ShowReq 改为随圣夜截击开启，补齐 Chroma 两行，104010 进圣夜加冕第17档；暂不上的皮肤只剩 104504/104206 两套</div></div><div class="row"><b>卡在</b><div>他人(服务端热更+客户端DLC排期)+用户(返场104504露娜霜夜星穹/104206夜玫瑰圣夜绯绒何时上线)</div></div><div class="row"><b>入口</b><div><code>KB/产出-数值设计/X3_12月圣诞节/英雄换装_圣诞皮肤规划_20261125/区分度改稿_20261126/gpt优化_sbs_20261126/_补齐与进包_20261130/规格与分工.md</code> · 返场 <code>.../_返场换装_补齐与进包_20261130/规格与分工.md</code></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6292" target="_blank">!6292</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6417" target="_blank">!6417</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6422" target="_blank">!6422</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6423" target="_blank">!6423</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6424" target="_blank">!6424</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6425" target="_blank">!6425</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6427" target="_blank">!6427</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6437" target="_blank">!6437</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6471" target="_blank">!6471</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6482" target="_blank">!6482</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6486" target="_blank">!6486</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6489" target="_blank">!6489</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6497" target="_blank">!6497</a></div></div><details class="sub2"><summary>追加记录 2 条</summary><ul class="dl"><li>12-01 晚用户定（详见入口文档末节「12-01 用户拍板」）：至尊换装进福箱榜=黑金 5301709 前3、红金 5301708 前10（MR <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6471" target="_blank" onclick="event.stopPropagation()">!6471</a> 已开未合，WT 在 E:/X3Worktrees/xmas-samira-chroma-rank-20261201，D 盘已满）；赛米拉传说 101706 新做 1 套配色，用户选候选 3 酒红玫瑰金，全套在做（入口 <code>_赛米拉传说新配色_20261201/规格与分工.md</code>）；爱莉希雅传说 104006 也加 1 套，候选在出（<code>_爱莉希雅传说新配色_20261201/候选/</code>），产出口=$49.99 单档直购；返场 5 套要进 df 并和阶梯礼包穿插，穿插方案（各阶段 1 个直购 + 弗莱彻两换装进她的阶梯）已报用户、待定时间排布和档位顺序；☠返场分支 Chroma 行是故意暂存（chroma_rows_staged.tsv），不是漏配；返场礼包依赖收藏册分支的 230023/230025 先进 df</li><li>12-02 凌晨核实（df d908b514cac）：<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6471" target="_blank" onclick="event.stopPropagation()">!6471</a> 至尊换装进福箱榜、<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6486" target="_blank" onclick="event.stopPropagation()">!6486</a> 赛米拉酒红蔷薇 101710 全套入库+圣诞挚礼 $800 大奖换成 5301710（本期不做私密皮）、<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6489" target="_blank" onclick="event.stopPropagation()">!6489</a> 返场 5 套+凌霜直购、<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6482" target="_blank" onclick="event.stopPropagation()">!6482</a> 收藏册 均已合 df；爱莉希雅传说新配色冰蓝银 104010 全套已提 MR <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6497" target="_blank" onclick="event.stopPropagation()">!6497</a>（未合，待用户点头；Chroma 两行暂存、礼包开卖前必须恢复；白名单照凌霜加了 5 行）（入口 <code>_爱莉希雅传说新配色_20261201/规格与分工.md</code>，产出口默认 $49.99 直购未经用户确认）；待用户定=返场穿插时间排布+弗莱彻阶梯档序；☠D 盘 0、E 盘剩 4.5G</li></ul></details></td></tr><tr class="st" data-k="c3b1ab98c" data-grp="X3 万圣（10-16~11-06）" data-st="🔨在做" data-who="用户" data-fresh="7天内" data-upd="739968" data-age="4" data-text="x3联盟总动员（万圣w3 / 运动会=远航赛） x3 万圣（10-16~11-06） ### x3联盟总动员（万圣w3 / 运动会=远航赛）
+- 状态: 🔨在做（11-28）：!6269/!6275 修复 11-27 15:48 全服热更生效（107/107 pass）；二期回归 p0=联盟结算两期没落地（升降段+联盟榜奖 1000062 均未发）；原生化 !5672/!5753 已合 df（生效=dlc）
+- 卡在: 用户(两期联盟榜奖 1000062 是否补发、首期 2 盟段位怎么处理、档位重定确认)
+- 下一步: ①核各服在 12-15 首期开赛前有没有跑过 gm「远航赛二期补段」，没跑就评估怎么补救 ②测试服开一期短远航赛，等它自然到期，验段位升降和公会榜邮件 ③提 master→dev 同步 mr ④档位重定（wt c:\x3p-wt-regatta-tier 还没提交）、合服结算回拉、买次数「+」置灰、第二轮新手引导各开一个 mr ⑤发 dlc 后实机看原生化和 !5027
+- 入口: p:x3_alliance_mobilization · `kb\产出-数据分析\x3_公会远航赛_二期回归_20261126\readme.md` · `kb\产出-数值设计\x3_联盟总动员\风格并排评审_20261114\v5_落地\`
+- 更新: 2026-12-18
+- 巡检: 12-18 14:30 自动卡点更新：原文写首期 12-15 已按双周自动开赛，这只能靠 12-08 21:25 那笔「tc 9301 双周自动开」提交实现，说明它已经上线，原第②项「核它有没有进 mr 并合入」可以划掉；其余待办照原文保留
+
+ 5027 5672 5753 6269 6275" onclick="tog(this)"><td><div class="nm">X3联盟总动员（万圣W3 / 运动会=远航赛）</div><div class="mut">X3 万圣（10-16~11-06）</div></td><td><span class="pill s-1">🔨在做</span></td><td><span class="pill w-u">用户</span></td><td class="nx hide-s">①核各服在 12-15 首期开赛前有没有跑过 GM「远航赛二期补段」，没跑就评估怎么补救 ②测试服开一期短远航赛，等它自然到期，验段位升降和公会榜邮件 ③提 master→dev …</td><td class="num">12-18</td><td class="num"><span class="">4</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c3b1ab98c')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'c3b1ab98c')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-1"><b>下一步</b>①核各服在 12-15 首期开赛前有没有跑过 GM「远航赛二期补段」，没跑就评估怎么补救 ②测试服开一期短远航赛，等它自然到期，验段位升降和公会榜邮件 ③提 master→dev 同步 MR ④档位重定（WT C:\x3p-wt-regatta-tier 还没提交）、合服结算回拉、买次数「+」置灰、第二轮新手引导各开一个 MR ⑤发 DLC 后实机看原生化和 <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5027" target="_blank" onclick="event.stopPropagation()">!5027</a></div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c3b1ab98c')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c3b1ab98c">任务：推进在途案子「X3联盟总动员（万圣W3 / 运动会=远航赛）」（看板状态：🔨在做，卡在：用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3联盟总动员（万圣W3 / 运动会=远航赛）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 万圣（10-16~11-06）；最近更新 2026-12-18（4 天前）
+- 卡在：用户(两期联盟榜奖 1000062 是否补发、首期 2 盟段位怎么处理、档位重定确认)
+- 下一步：①核各服在 12-15 首期开赛前有没有跑过 GM「远航赛二期补段」，没跑就评估怎么补救 ②测试服开一期短远航赛，等它自然到期，验段位升降和公会榜邮件 ③提 master→dev 同步 MR ④档位重定（WT C:\x3p-wt-regatta-tier 还没提交）、合服结算回拉、买次数「+」置灰、第二轮新手引导各开一个 MR ⑤发 DLC 后实机看原生化和 !5027
+- 入口：P:x3_alliance_mobilization · `KB\产出-数据分析\X3_公会远航赛_二期回归_20261126\README.md` · `KB\产出-数值设计\X3_联盟总动员\风格并排评审_20261114\v5_落地\`
+- 涉及 MR：!5027 !5672 !5753 !6269 !6275（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-18 14:30 自动卡点更新：原文写首期 12-15 已按双周自动开赛，这只能靠 12-08 21:25 那笔「TC 9301 双周自动开」提交实现，说明它已经上线，原第②项「核它有没有进 MR 并合入」可以划掉；其余待办照原文保留</div></div><div class="row"><b>卡在</b><div>用户(两期联盟榜奖 1000062 是否补发、首期 2 盟段位怎么处理、档位重定确认)</div></div><div class="row"><b>入口</b><div>P:x3_alliance_mobilization · <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数据分析/X3_公会远航赛_二期回归_20261126/README.md" target="_blank">KB\产出-数据分析\X3_公会远航赛_二期回归_20261126\README.md</a> · <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_联盟总动员/风格并排评审_20261114/v5_落地/" target="_blank">KB\产出-数值设计\X3_联盟总动员\风格并排评审_20261114\v5_落地\</a></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5027" target="_blank">!5027</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5672" target="_blank">!5672</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5753" target="_blank">!5753</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6269" target="_blank">!6269</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6275" target="_blank">!6275</a></div></div></td></tr><tr class="st" data-k="c044511a8" data-grp="未分组" data-st="🔨在做" data-who="他人" data-fresh="7天内" data-upd="739972" data-age="0" data-text="x3 11-12月形式投放（含深海探宝/不放回抽奖） 未分组 ### x3 11-12月形式投放（含深海探宝/不放回抽奖）
+- 状态: 🔨在做（12-02 凌晨）：圣诞第1包 7 个 mr 已全合 `origin/dev_festival@d908b514cac`（!6471 福箱榜双至尊换装 / !6482 收藏册1081003+补卡包 / !6486 赛米拉酒红蔷薇101710+挚礼10072147换大奖去私密 / !6440 双至尊4项修复+2轮gpt审查pass / !6489 凌霜$49.99旗袍106154+返场5套入库 / !6490 封包前机检3项真阻塞修复 / !6493 3d永冬雪橇王座预制体）；6 条连续实机录屏（01~06）经 leader 抽帧 35 张核验全部通过，主仓/3080逐字节还原；!6136 小额转盘已去冲突+剥18`.bytes`+99单测+gpt r1~r3审查（保持 draft、`ison=0`）
+- 卡在: 他人(张力确认圣诞版猜酒杯是否已全部进 df)
+- 下一步: ①提交记录里已有酒窖圣诞换图（12-11）和酒窖节日版付费礼包并入圣诞累充白名单（12-21），找张力核对猜酒杯还缺哪些内容、上线时间和 mr 号 ②实机补验收藏册 1604 鉴赏证页签 ③核 17 张 igame 单是否已提，以及 goldus3 oap 43~54 是否已启用 ④小额转盘已合 df（!6136），上线前核 igame 开关和 ison ☠清理已合 wt 前须经用户批
+- 入口: `kb\产出-数值设计\x3_12月圣诞节\_目录说明.md` · 机检 `kb\产出-数值设计\x3_12月圣诞节\封包前机检_圣诞第1包_20261201.md` · 实机录屏 `kb\产出-验证报告\x3_圣诞第1包实机验收_20261201\录屏汇总.html` · 快捷方式 `d:\kb_录屏过程稿\产出-数值设计\x3_12月圣诞节\_录屏汇总\` · 排期 `圣诞排期总览\圣诞排期总览_20261119_v1.10.html`
+- 更新: 2026-12-22
+- 巡检: 12-22 14:30 自动卡点更新：原卡点写「张力猜酒杯无 df mr/分支」，但 12-11 提交「atlasitmeicons与p1因酒窖圣诞换图超页」和 12-21 提交「圣诞累充白名单并入酒窖/钓鱼节日版付费礼包（酒窖26包）」说明圣诞版酒窖内容已经入库，卡点改为确认是否齐全
+
+ 6136 6440 6471 6482 6486 6489 6490 6493" onclick="tog(this)"><td><div class="nm">X3 11-12月形式投放（含深海探宝/不放回抽奖）</div><div class="mut">未分组</div></td><td><span class="pill s-1">🔨在做</span></td><td><span class="pill w-o">他人</span></td><td class="nx hide-s">①提交记录里已有酒窖圣诞换图（12-11）和酒窖节日版付费礼包并入圣诞累充白名单（12-21），找张力核对猜酒杯还缺哪些内容、上线时间和 MR 号 ②实机补验收藏册 1604 鉴赏…</td><td class="num">12-22</td><td class="num"><span class="">0</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c044511a8')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'c044511a8')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-1"><b>下一步</b>①提交记录里已有酒窖圣诞换图（12-11）和酒窖节日版付费礼包并入圣诞累充白名单（12-21），找张力核对猜酒杯还缺哪些内容、上线时间和 MR 号 ②实机补验收藏册 1604 鉴赏证页签 ③核 17 张 iGame 单是否已提，以及 goldus3 OAP 43~54 是否已启用 ④小额转盘已合 df（<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6136" target="_blank" onclick="event.stopPropagation()">!6136</a>），上线前核 iGame 开关和 IsOn ☠清理已合 WT 前须经用户批</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c044511a8')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c044511a8">任务：推进在途案子「X3 11-12月形式投放（含深海探宝/不放回抽奖）」（看板状态：🔨在做，卡在：他人）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 11-12月形式投放（含深海探宝/不放回抽奖）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：未分组；最近更新 2026-12-22（0 天前）
+- 卡在：他人(张力确认圣诞版猜酒杯是否已全部进 df)
+- 下一步：①提交记录里已有酒窖圣诞换图（12-11）和酒窖节日版付费礼包并入圣诞累充白名单（12-21），找张力核对猜酒杯还缺哪些内容、上线时间和 MR 号 ②实机补验收藏册 1604 鉴赏证页签 ③核 17 张 iGame 单是否已提，以及 goldus3 OAP 43~54 是否已启用 ④小额转盘已合 df（!6136），上线前核 iGame 开关和 IsOn ☠清理已合 WT 前须经用户批
+- 入口：`KB\产出-数值设计\X3_12月圣诞节\_目录说明.md` · 机检 `KB\产出-数值设计\X3_12月圣诞节\封包前机检_圣诞第1包_20261201.md` · 实机录屏 `KB\产出-验证报告\X3_圣诞第1包实机验收_20261201\录屏汇总.html` · 快捷方式 `D:\KB_录屏过程稿\产出-数值设计\X3_12月圣诞节\_录屏汇总\` · 排期 `圣诞排期总览\圣诞排期总览_20261119_v1.10.html`
+- 涉及 MR：!6136 !6440 !6471 !6482 !6486 !6489 !6490 !6493（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-22 14:30 自动卡点更新：原卡点写「张力猜酒杯无 df MR/分支」，但 12-11 提交「AtlasItmeIcons与P1因酒窖圣诞换图超页」和 12-21 提交「圣诞累充白名单并入酒窖/钓鱼节日版付费礼包（酒窖26包）」说明圣诞版酒窖内容已经入库，卡点改为确认是否齐全</div></div><div class="row"><b>卡在</b><div>他人(张力确认圣诞版猜酒杯是否已全部进 df)</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_12月圣诞节/_目录说明.md" target="_blank">KB\产出-数值设计\X3_12月圣诞节\_目录说明.md</a> · 机检 <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_12月圣诞节/封包前机检_圣诞第1包_20261201.md" target="_blank">KB\产出-数值设计\X3_12月圣诞节\封包前机检_圣诞第1包_20261201.md</a> · 实机录屏 <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-验证报告/X3_圣诞第1包实机验收_20261201/录屏汇总.html" target="_blank">KB\产出-验证报告\X3_圣诞第1包实机验收_20261201\录屏汇总.html</a> · 快捷方式 <a class="chip dir" href="file:///D:/KB_录屏过程稿/产出-数值设计/X3_12月圣诞节/_录屏汇总/" target="_blank">D:\KB_录屏过程稿\产出-数值设计\X3_12月圣诞节\_录屏汇总\</a> · 排期 <code>圣诞排期总览\圣诞排期总览_20261119_v1.10.html</code></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6136" target="_blank">!6136</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6440" target="_blank">!6440</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6471" target="_blank">!6471</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6482" target="_blank">!6482</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6486" target="_blank">!6486</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6489" target="_blank">!6489</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6490" target="_blank">!6490</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6493" target="_blank">!6493</a></div></div></td></tr><tr class="st" data-k="c2a8db3e1" data-grp="X3 其他在途" data-st="⏸暂停" data-who="他人" data-fresh="7天内" data-upd="739869" data-age="103" data-text="x3私密时刻（内衣形态皮肤） x3 其他在途 ### x3私密时刻（内衣形态皮肤）
+- 状态: ⏸暂停（09-10）
+- 卡在: 他人(进阶链踩 5 道至尊判定门，需程序)
+- 下一步: 判定门解决后再推
+- 入口: `kb\产出-交互原型\x3_英雄系统\周年限定品质方案\私密时刻_决策记录_20260910.md`
+- 更新: 2026-09-10
+
+" onclick="tog(this)"><td><div class="nm">X3私密时刻（内衣形态皮肤）</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-o">他人</span></td><td class="nx hide-s">判定门解决后再推</td><td class="num">09-10</td><td class="num"><span class="">103</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c2a8db3e1')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c2a8db3e1')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>判定门解决后再推</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c2a8db3e1')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c2a8db3e1">任务：推进在途案子「X3私密时刻（内衣形态皮肤）」（看板状态：⏸暂停，卡在：他人）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3私密时刻（内衣形态皮肤）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-09-10（103 天前）
+- 卡在：他人(进阶链踩 5 道至尊判定门，需程序)
+- 下一步：判定门解决后再推
+- 入口：`KB\产出-交互原型\X3_英雄系统\周年限定品质方案\私密时刻_决策记录_20260910.md`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>他人(进阶链踩 5 道至尊判定门，需程序)</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-交互原型/X3_英雄系统/周年限定品质方案/私密时刻_决策记录_20260910.md" target="_blank">KB\产出-交互原型\X3_英雄系统\周年限定品质方案\私密时刻_决策记录_20260910.md</a></div></div></td></tr><tr class="st" data-k="c962d4d67" data-grp="X3 其他在途" data-st="⏸暂停" data-who="无" data-fresh="7天内" data-upd="739910" data-age="62" data-text="x3 q版大厅原型 x3 其他在途 ### x3 q版大厅原型
+- 状态: ⏸暂停（10-21）
+- 卡在: 无
+- 下一步: 代码在 worktree c:\x3-wt-qhome 未提交；editor 未实跑（是否随家园 demo 一起暂停待确认）
+- 入口: p:x3_q_lobby_prototype · `kb\产出-交互原型\x3_q版家园_游戏内原型_20261020\方案.md`
+- 更新: 2026-10-21
+
+" onclick="tog(this)"><td><div class="nm">X3 Q版大厅原型</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="mut">—</span></td><td class="nx hide-s">代码在 worktree C:\x3-wt-qhome 未提交；Editor 未实跑（是否随家园 demo 一起暂停待确认）</td><td class="num">10-21</td><td class="num"><span class="">62</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c962d4d67')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c962d4d67')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>代码在 worktree C:\x3-wt-qhome 未提交；Editor 未实跑（是否随家园 demo 一起暂停待确认）</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c962d4d67')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c962d4d67">任务：推进在途案子「X3 Q版大厅原型」（看板状态：⏸暂停，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 Q版大厅原型」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-10-21（62 天前）
+- 卡在：无
+- 下一步：代码在 worktree C:\x3-wt-qhome 未提交；Editor 未实跑（是否随家园 demo 一起暂停待确认）
+- 入口：P:x3_q_lobby_prototype · `KB\产出-交互原型\X3_Q版家园_游戏内原型_20261020\方案.md`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div>P:x3_q_lobby_prototype · <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-交互原型/X3_Q版家园_游戏内原型_20261020/方案.md" target="_blank">KB\产出-交互原型\X3_Q版家园_游戏内原型_20261020\方案.md</a></div></div></td></tr><tr class="st" data-k="c90fc7f35" data-grp="X3 其他在途" data-st="⏸暂停" data-who="无" data-fresh="7天内" data-upd="739910" data-age="62" data-text="x3家具2d化试做 x3 其他在途 ### x3家具2d化试做
+- 状态: ⏸暂停（10-21）
+- 卡在: 无
+- 下一步: 全量 1~2 人日（随家园方向）；☠房间皮走分层，整张壳不能拆卖
+- 入口: `kb\产出-交互原型\x3_家具2d化试做_20261021\_目录说明.md`
+- 更新: 2026-10-21
+
+" onclick="tog(this)"><td><div class="nm">X3家具2D化试做</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="mut">—</span></td><td class="nx hide-s">全量 1~2 人日（随家园方向）；☠房间皮走分层，整张壳不能拆卖</td><td class="num">10-21</td><td class="num"><span class="">62</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c90fc7f35')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c90fc7f35')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>全量 1~2 人日（随家园方向）；☠房间皮走分层，整张壳不能拆卖</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c90fc7f35')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c90fc7f35">任务：推进在途案子「X3家具2D化试做」（看板状态：⏸暂停，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3家具2D化试做」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-10-21（62 天前）
+- 卡在：无
+- 下一步：全量 1~2 人日（随家园方向）；☠房间皮走分层，整张壳不能拆卖
+- 入口：`KB\产出-交互原型\X3_家具2D化试做_20261021\_目录说明.md`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-交互原型/X3_家具2D化试做_20261021/_目录说明.md" target="_blank">KB\产出-交互原型\X3_家具2D化试做_20261021\_目录说明.md</a></div></div></td></tr><tr class="st" data-k="c6362d406" data-grp="X3 其他在途" data-st="⏸暂停" data-who="他人" data-fresh="7天内" data-upd="739912" data-age="60" data-text="x3 q版家园unity demo x3 其他在途 ### x3 q版家园unity demo
+- 状态: ⏸暂停（10-23）：领导反馈主界面已够曝光、只做皮肤小人包体大付费弱，暂停存档
+- 卡在: 他人(领导反馈后暂停)
+- 下一步: 无
+- 入口: p:x3_q_home_demo · `kb\产出-交互原型\x3_q版家园调研_20261020\_目录说明.md`
+- 更新: 2026-10-23
+
+" onclick="tog(this)"><td><div class="nm">X3 Q版家园Unity demo</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-o">他人</span></td><td class="nx hide-s">无</td><td class="num">10-23</td><td class="num"><span class="">60</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c6362d406')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c6362d406')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>无</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c6362d406')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c6362d406">任务：推进在途案子「X3 Q版家园Unity demo」（看板状态：⏸暂停，卡在：他人）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 Q版家园Unity demo」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-10-23（60 天前）
+- 卡在：他人(领导反馈后暂停)
+- 下一步：无
+- 入口：P:x3_q_home_demo · `KB\产出-交互原型\X3_Q版家园调研_20261020\_目录说明.md`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>他人(领导反馈后暂停)</div></div><div class="row"><b>入口</b><div>P:x3_q_home_demo · <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-交互原型/X3_Q版家园调研_20261020/_目录说明.md" target="_blank">KB\产出-交互原型\X3_Q版家园调研_20261020\_目录说明.md</a></div></div></td></tr><tr class="st" data-k="c6f1553f0" data-grp="X3 其他在途" data-st="⏸暂停" data-who="用户" data-fresh="7天内" data-upd="739919" data-age="53" data-text="x3至尊皮肤cg（宣传+获取） x3 其他在途 ### x3至尊皮肤cg（宣传+获取）
+- 状态: ⏸暂停（10-30）：之后的 cg 工作走黑五 !4388
+- 卡在: 用户(万圣 4 支自带音待听)
+- 下一步: 按 4 处重做清单重做（🔴主仓改动被 checkout 冲掉）
+- 入口: p:x3_supreme_skin_share
+- 更新: 2026-10-30
+
+ 4388" onclick="tog(this)"><td><div class="nm">X3至尊皮肤CG（宣传+获取）</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-u">用户</span></td><td class="nx hide-s">按 4 处重做清单重做（🔴主仓改动被 checkout 冲掉）</td><td class="num">10-30</td><td class="num"><span class="">53</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c6f1553f0')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c6f1553f0')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>按 4 处重做清单重做（🔴主仓改动被 checkout 冲掉）</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c6f1553f0')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c6f1553f0">任务：推进在途案子「X3至尊皮肤CG（宣传+获取）」（看板状态：⏸暂停，卡在：用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3至尊皮肤CG（宣传+获取）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-10-30（53 天前）
+- 卡在：用户(万圣 4 支自带音待听)
+- 下一步：按 4 处重做清单重做（🔴主仓改动被 checkout 冲掉）
+- 入口：P:x3_supreme_skin_share
+- 涉及 MR：!4388（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>用户(万圣 4 支自带音待听)</div></div><div class="row"><b>入口</b><div>P:x3_supreme_skin_share</div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/4388" target="_blank">!4388</a></div></div></td></tr><tr class="st" data-k="c00494401" data-grp="X3 其他在途" data-st="⏸暂停" data-who="无" data-fresh="7天内" data-upd="739929" data-age="43" data-text="x3节日英雄养成线强化 x3 其他在途 ### x3节日英雄养成线强化
+- 状态: ⏸暂停（11-09）：周卡已落地
+- 卡在: 无
+- 下一步: 余 5 模块待配（只认导航表标 final 的）
+- 入口: `kb\产出-数值设计\x3_节日英雄养成线强化\_决策记录.md`
+- 更新: 2026-11-09
+
+" onclick="tog(this)"><td><div class="nm">X3节日英雄养成线强化</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="mut">—</span></td><td class="nx hide-s">余 5 模块待配（只认导航表标 FINAL 的）</td><td class="num">11-09</td><td class="num"><span class="">43</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c00494401')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c00494401')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>余 5 模块待配（只认导航表标 FINAL 的）</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c00494401')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c00494401">任务：推进在途案子「X3节日英雄养成线强化」（看板状态：⏸暂停，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3节日英雄养成线强化」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-11-09（43 天前）
+- 卡在：无
+- 下一步：余 5 模块待配（只认导航表标 FINAL 的）
+- 入口：`KB\产出-数值设计\X3_节日英雄养成线强化\_决策记录.md`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_节日英雄养成线强化/_决策记录.md" target="_blank">KB\产出-数值设计\X3_节日英雄养成线强化\_决策记录.md</a></div></div></td></tr><tr class="st" data-k="cbe574301" data-grp="X3 其他在途" data-st="⏸暂停" data-who="无" data-fresh="7天内" data-upd="739929" data-age="43" data-text="x3大富翁多期差异化 x3 其他在途 ### x3大富翁多期差异化
+- 状态: ⏸暂停（11-09）：低优·有空就推（用户 10-26）
+- 卡在: 无
+- 下一步: 原 6 项万圣排期已作废；留下的方向=每期换新鲜深度件解跨期重复
+- 入口: `kb\产出-数值设计\x3_大富翁多期差异化\大富翁多期差异化方案_v0.1_20260923.md`
+- 更新: 2026-11-09
+
+" onclick="tog(this)"><td><div class="nm">X3大富翁多期差异化</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="mut">—</span></td><td class="nx hide-s">原 6 项万圣排期已作废；留下的方向=每期换新鲜深度件解跨期重复</td><td class="num">11-09</td><td class="num"><span class="">43</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'cbe574301')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'cbe574301')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>原 6 项万圣排期已作废；留下的方向=每期换新鲜深度件解跨期重复</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'cbe574301')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-cbe574301">任务：推进在途案子「X3大富翁多期差异化」（看板状态：⏸暂停，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3大富翁多期差异化」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-11-09（43 天前）
+- 卡在：无
+- 下一步：原 6 项万圣排期已作废；留下的方向=每期换新鲜深度件解跨期重复
+- 入口：`KB\产出-数值设计\X3_大富翁多期差异化\大富翁多期差异化方案_v0.1_20260923.md`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_大富翁多期差异化/大富翁多期差异化方案_v0.1_20260923.md" target="_blank">KB\产出-数值设计\X3_大富翁多期差异化\大富翁多期差异化方案_v0.1_20260923.md</a></div></div></td></tr><tr class="st" data-k="c581de39d" data-grp="X3 其他在途" data-st="⏸暂停" data-who="无" data-fresh="7天内" data-upd="739929" data-age="43" data-text="x3常驻返场商店+重复外显补偿改返场币 x3 其他在途 ### x3常驻返场商店+重复外显补偿改返场币
+- 状态: ⏸暂停（11-09）
+- 卡在: 无
+- 下一步: 现行 v0.3
+- 入口: p:x3_resident_rerun_shop
+- 更新: 2026-11-09
+
+" onclick="tog(this)"><td><div class="nm">X3常驻返场商店+重复外显补偿改返场币</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="mut">—</span></td><td class="nx hide-s">现行 v0.3</td><td class="num">11-09</td><td class="num"><span class="">43</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c581de39d')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c581de39d')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>现行 v0.3</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c581de39d')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c581de39d">任务：推进在途案子「X3常驻返场商店+重复外显补偿改返场币」（看板状态：⏸暂停，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3常驻返场商店+重复外显补偿改返场币」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-11-09（43 天前）
+- 卡在：无
+- 下一步：现行 v0.3
+- 入口：P:x3_resident_rerun_shop
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div>P:x3_resident_rerun_shop</div></div></td></tr><tr class="st" data-k="c7b93d258" data-grp="X3 其他在途" data-st="⏸暂停" data-who="用户" data-fresh="7天内" data-upd="739930" data-age="42" data-text="x3节日索引页（福利总线·场景化包装） x3 其他在途 ### x3节日索引页（福利总线·场景化包装）
+- 状态: ⏸暂停（11-10）：尚无产物；参考 lol「巨星之路」做节日索引替换原签到
+- 卡在: 用户(看蛋仔派对/元梦之星的场景化包装参考)
+- 下一步: 用户看完后继续 brainstorming：核心目标→入口位置→推进方式→节点内容→场景包装形式
+- 入口: 无（参考=lol「巨星之路」截图）
+- 更新: 2026-11-10
+
+" onclick="tog(this)"><td><div class="nm">X3节日索引页（福利总线·场景化包装）</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-u">用户</span></td><td class="nx hide-s">用户看完后继续 brainstorming：核心目标→入口位置→推进方式→节点内容→场景包装形式</td><td class="num">11-10</td><td class="num"><span class="">42</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c7b93d258')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c7b93d258')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>用户看完后继续 brainstorming：核心目标→入口位置→推进方式→节点内容→场景包装形式</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c7b93d258')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c7b93d258">任务：推进在途案子「X3节日索引页（福利总线·场景化包装）」（看板状态：⏸暂停，卡在：用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3节日索引页（福利总线·场景化包装）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-11-10（42 天前）
+- 卡在：用户(看蛋仔派对/元梦之星的场景化包装参考)
+- 下一步：用户看完后继续 brainstorming：核心目标→入口位置→推进方式→节点内容→场景包装形式
+- 入口：无（参考=LOL「巨星之路」截图）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>用户(看蛋仔派对/元梦之星的场景化包装参考)</div></div><div class="row"><b>入口</b><div>无（参考=LOL「巨星之路」截图）</div></div></td></tr><tr class="st" data-k="ce159fed5" data-grp="X3 万圣（10-16~11-06）" data-st="⏸暂停" data-who="用户" data-fresh="7天内" data-upd="739932" data-age="40" data-text="🔴ai-43538 猜酒杯放大镜赠送不发（每关清零） x3 万圣（10-16~11-06） ### 🔴ai-43538 猜酒杯放大镜赠送不发（每关清零）
+- 状态: ⏸暂停（11-12）：修复 !4441/!4442 均 closed 未合；万圣已结束，补偿名单没重跑
+- 卡在: 用户(确认修复是否另提 mr 或放弃)
+- 下一步: 查修复有没有被别的 mr 带上；带上了按热更时刻用 winecup_magnifier_comp.py --until 重跑最终名单，再生成补发邮件（口径＝只补历史应得，多发不回收）
+- 入口: `kb\_自动流水\bug排查\ai-43538.md` + `kb\产出-数据分析\x3_万圣_猜酒杯放大镜补偿_20261027\_目录说明.md`
+- 更新: 2026-11-12
+
+ 4441 4442" onclick="tog(this)"><td><div class="nm">🔴AI-43538 猜酒杯放大镜赠送不发（每关清零）</div><div class="mut">X3 万圣（10-16~11-06）</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-u">用户</span></td><td class="nx hide-s">查修复有没有被别的 MR 带上；带上了按热更时刻用 winecup_magnifier_comp.py --until 重跑最终名单，再生成补发邮件（口径＝只补历史应得，多发不回收…</td><td class="num">11-12</td><td class="num"><span class="">40</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'ce159fed5')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'ce159fed5')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>查修复有没有被别的 MR 带上；带上了按热更时刻用 winecup_magnifier_comp.py --until 重跑最终名单，再生成补发邮件（口径＝只补历史应得，多发不回收）</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'ce159fed5')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-ce159fed5">任务：推进在途案子「🔴AI-43538 猜酒杯放大镜赠送不发（每关清零）」（看板状态：⏸暂停，卡在：用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### 🔴AI-43538 猜酒杯放大镜赠送不发（每关清零）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 万圣（10-16~11-06）；最近更新 2026-11-12（40 天前）
+- 卡在：用户(确认修复是否另提 MR 或放弃)
+- 下一步：查修复有没有被别的 MR 带上；带上了按热更时刻用 winecup_magnifier_comp.py --until 重跑最终名单，再生成补发邮件（口径＝只补历史应得，多发不回收）
+- 入口：`KB\_自动流水\BUG排查\AI-43538.md` + `KB\产出-数据分析\X3_万圣_猜酒杯放大镜补偿_20261027\_目录说明.md`
+- 涉及 MR：!4441 !4442（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>用户(确认修复是否另提 MR 或放弃)</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/_自动流水/BUG排查/AI-43538.md" target="_blank">KB\_自动流水\BUG排查\AI-43538.md</a> + <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数据分析/X3_万圣_猜酒杯放大镜补偿_20261027/_目录说明.md" target="_blank">KB\产出-数据分析\X3_万圣_猜酒杯放大镜补偿_20261027\_目录说明.md</a></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/4441" target="_blank">!4441</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/4442" target="_blank">!4442</a></div></div></td></tr><tr class="st" data-k="c08e0fb3e" data-grp="X3 其他在途" data-st="⏸暂停" data-who="无" data-fresh="7天内" data-upd="739944" data-age="28" data-text="x3节日h5兜底（没拉到dlc→网页版活动） x3 其他在途 ### x3节日h5兜底（没拉到dlc→网页版活动）
+- 状态: ⏸暂停（11-24）：用户 11-10「先待定」；我们自己做、不等超哥，做完跟整包
+- 卡在: 无
+- 下一步: 续做：客户端冻结 rsp 离线编译（含注假错反证）→cdn current.json+本期 h5 重打→真机→mr→dev；wt `d:\x3worktrees\webactv-route-a` 本地 2 提交未推；☠新入口要 dlc 下发，对拉不到 dlc 的人无效，入口只能走老包已有跳转口
+- 入口: p:x3_festival_h5_fallback · `kb\产出-交互原型\x3_节日活动h5兜底_20261026\_目录说明.md`（§11-10 现状核查）
+- 更新: 2026-11-24
+
+" onclick="tog(this)"><td><div class="nm">X3节日H5兜底（没拉到DLC→网页版活动）</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="mut">—</span></td><td class="nx hide-s">续做：客户端冻结 RSP 离线编译（含注假错反证）→CDN current.json+本期 H5 重打→真机→MR→dev；WT `D:\X3Worktrees\webactv-r…</td><td class="num">11-24</td><td class="num"><span class="">28</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c08e0fb3e')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c08e0fb3e')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>续做：客户端冻结 RSP 离线编译（含注假错反证）→CDN current.json+本期 H5 重打→真机→MR→dev；WT <a class="chip dir" href="file:///D:/X3Worktrees/webactv-route-a" target="_blank">D:\X3Worktrees\webactv-route-a</a> 本地 2 提交未推；☠新入口要 DLC 下发，对拉不到 DLC 的人无效，入口只能走老包已有跳转口</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c08e0fb3e')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c08e0fb3e">任务：推进在途案子「X3节日H5兜底（没拉到DLC→网页版活动）」（看板状态：⏸暂停，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3节日H5兜底（没拉到DLC→网页版活动）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-11-24（28 天前）
+- 卡在：无
+- 下一步：续做：客户端冻结 RSP 离线编译（含注假错反证）→CDN current.json+本期 H5 重打→真机→MR→dev；WT `D:\X3Worktrees\webactv-route-a` 本地 2 提交未推；☠新入口要 DLC 下发，对拉不到 DLC 的人无效，入口只能走老包已有跳转口
+- 入口：P:x3_festival_h5_fallback · `KB\产出-交互原型\X3_节日活动H5兜底_20261026\_目录说明.md`（§11-10 现状核查）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div>P:x3_festival_h5_fallback · <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-交互原型/X3_节日活动H5兜底_20261026/_目录说明.md" target="_blank">KB\产出-交互原型\X3_节日活动H5兜底_20261026\_目录说明.md</a>（§11-10 现状核查）</div></div></td></tr><tr class="st" data-k="c0550ca0e" data-grp="X3 11月黑五 / 感恩" data-st="⏸暂停" data-who="无" data-fresh="7天内" data-upd="739947" data-age="25" data-text="x3鲸鱼船套装（改做行军） x3 11月黑五 / 感恩 ### x3鲸鱼船套装（改做行军）
+- 状态: ⏸暂停（11-27）：船版 prefab 在远端 feature/june-whale-ship-20261023@76821224313，未合 df、无 mr、配置零行、未实机
+- 卡在: 无
+- 下一步: 实机看鲸鱼船朝向、大小、航迹；5 件里刺豚炮台、蝠鲼风筝补投放位；☠clientconst.hideskinsuitentrances 写死 true 且主城/船只共用一个开关；激活要 5 件全永久；☠p2 皮肤搬 x3 先过风格评估页(a/b/c)
+- 入口: `kb\产出-本地化与美术\x3\主城套装_鲸鱼船搬运_20261022\_目录说明.md`
+- 更新: 2026-11-27
+
+" onclick="tog(this)"><td><div class="nm">X3鲸鱼船套装（改做行军）</div><div class="mut">X3 11月黑五 / 感恩</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="mut">—</span></td><td class="nx hide-s">实机看鲸鱼船朝向、大小、航迹；5 件里刺豚炮台、蝠鲼风筝补投放位；☠ClientConst.HideSkinSuitEntrances 写死 true 且主城/船只共用一个开关；激…</td><td class="num">11-27</td><td class="num"><span class="">25</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c0550ca0e')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c0550ca0e')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>实机看鲸鱼船朝向、大小、航迹；5 件里刺豚炮台、蝠鲼风筝补投放位；☠ClientConst.HideSkinSuitEntrances 写死 true 且主城/船只共用一个开关；激活要 5 件全永久；☠P2 皮肤搬 X3 先过风格评估页(A/B/C)</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c0550ca0e')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c0550ca0e">任务：推进在途案子「X3鲸鱼船套装（改做行军）」（看板状态：⏸暂停，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3鲸鱼船套装（改做行军）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 11月黑五 / 感恩；最近更新 2026-11-27（25 天前）
+- 卡在：无
+- 下一步：实机看鲸鱼船朝向、大小、航迹；5 件里刺豚炮台、蝠鲼风筝补投放位；☠ClientConst.HideSkinSuitEntrances 写死 true 且主城/船只共用一个开关；激活要 5 件全永久；☠P2 皮肤搬 X3 先过风格评估页(A/B/C)
+- 入口：`KB\产出-本地化与美术\X3\主城套装_鲸鱼船搬运_20261022\_目录说明.md`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-本地化与美术/X3/主城套装_鲸鱼船搬运_20261022/_目录说明.md" target="_blank">KB\产出-本地化与美术\X3\主城套装_鲸鱼船搬运_20261022\_目录说明.md</a></div></div></td></tr><tr class="st" data-k="c405eaf62" data-grp="X3 其他在途" data-st="⏸暂停" data-who="他人" data-fresh="7天内" data-upd="739948" data-age="24" data-text="x3节日四条线定位 + 累充线（按节日付费天数累计，12月试） x3 其他在途 ### x3节日四条线定位 + 累充线（按节日付费天数累计，12月试）
+- 状态: ⏸暂停（11-28 巡检判放下）：用户 11-11 最终定=罗盘累充加「累充得纪念卡」、福箱累充加「累充得兑换币」、每日充值任务保留原档并加高档位；df !5466 已合
+- 卡在: 他人(leader 排实机)
+- 下一步: 实机验证：非节日付费只涨旧 901 档；节日多笔累计到 200/500 分可领新奖；日切重置且不能重复领；81 卡自选和紫金图正常显示
+- 入口: `kb\产出-数据分析\x3_万圣_分r投放偏好_20261111\readme.md`（含 `同步dev_festival_20261112\readme.md`）+ r:x3_festival_spend_gradient
+- 更新: 2026-11-28
+
+ 5466" onclick="tog(this)"><td><div class="nm">X3节日四条线定位 + 累充线（按节日付费天数累计，12月试）</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-o">他人</span></td><td class="nx hide-s">实机验证：非节日付费只涨旧 901 档；节日多笔累计到 200/500 分可领新奖；日切重置且不能重复领；81 卡自选和紫金图正常显示</td><td class="num">11-28</td><td class="num"><span class="">24</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c405eaf62')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c405eaf62')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>实机验证：非节日付费只涨旧 901 档；节日多笔累计到 200/500 分可领新奖；日切重置且不能重复领；81 卡自选和紫金图正常显示</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c405eaf62')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c405eaf62">任务：推进在途案子「X3节日四条线定位 + 累充线（按节日付费天数累计，12月试）」（看板状态：⏸暂停，卡在：他人）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3节日四条线定位 + 累充线（按节日付费天数累计，12月试）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-11-28（24 天前）
+- 卡在：他人(leader 排实机)
+- 下一步：实机验证：非节日付费只涨旧 901 档；节日多笔累计到 200/500 分可领新奖；日切重置且不能重复领；81 卡自选和紫金图正常显示
+- 入口：`KB\产出-数据分析\X3_万圣_分R投放偏好_20261111\README.md`（含 `同步dev_festival_20261112\README.md`）+ R:x3_festival_spend_gradient
+- 涉及 MR：!5466（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>他人(leader 排实机)</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数据分析/X3_万圣_分R投放偏好_20261111/README.md" target="_blank">KB\产出-数据分析\X3_万圣_分R投放偏好_20261111\README.md</a>（含 <code>同步dev_festival_20261112\README.md</code>）+ R:x3_festival_spend_gradient</div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5466" target="_blank">!5466</a></div></div></td></tr><tr class="st" data-k="ca22de321" data-grp="X3 其他在途（从已闭环段挪回）" data-st="⏸暂停" data-who="他人" data-fresh="7天内" data-upd="739948" data-age="24" data-text="x3 封包前总检加「新付费点连带项」机检（2026-11-13） x3 其他在途（从已闭环段挪回） ### x3 封包前总检加「新付费点连带项」机检（2026-11-13）
+- 状态: ⏸暂停（11-28 巡检判放下）：precheck.py 要加 a 在售付费包×累充白名单 · b 主玩法配套累充/每日/bp · c 本服榜×serveractivityrankmeta · d 回收单价×存量 · e 已验收付费点正式行在 tip · f 排期ao×igame提单
+- 卡在: 他人(leader 派 claude 开工；验收也归 leader)
+- 下一步: 圣诞封包前做完；验收口径=万圣→黑五 6 起事故在出事前 commit 上跑必须全 block、df tip 误报用豁免清单消掉、交命令+两次运行输出路径
+- 入口: skill `x3-festival-precheck`（precheck.py）；需求要点即本块
+- 更新: 2026-11-28
+
+" onclick="tog(this)"><td><div class="nm">X3 封包前总检加「新付费点连带项」机检（2026-11-13）</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-o">他人</span></td><td class="nx hide-s">圣诞封包前做完；验收口径=万圣→黑五 6 起事故在出事前 commit 上跑必须全 block、df tip 误报用豁免清单消掉、交命令+两次运行输出路径</td><td class="num">11-28</td><td class="num"><span class="">24</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'ca22de321')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'ca22de321')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>圣诞封包前做完；验收口径=万圣→黑五 6 起事故在出事前 commit 上跑必须全 block、df tip 误报用豁免清单消掉、交命令+两次运行输出路径</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'ca22de321')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-ca22de321">任务：推进在途案子「X3 封包前总检加「新付费点连带项」机检（2026-11-13）」（看板状态：⏸暂停，卡在：他人）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 封包前总检加「新付费点连带项」机检（2026-11-13）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-11-28（24 天前）
+- 卡在：他人(leader 派 Claude 开工；验收也归 leader)
+- 下一步：圣诞封包前做完；验收口径=万圣→黑五 6 起事故在出事前 commit 上跑必须全 block、df tip 误报用豁免清单消掉、交命令+两次运行输出路径
+- 入口：skill `x3-festival-precheck`（precheck.py）；需求要点即本块
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>他人(leader 派 Claude 开工；验收也归 leader)</div></div><div class="row"><b>入口</b><div>skill <code>x3-festival-precheck</code>（precheck.py）；需求要点即本块</div></div></td></tr><tr class="st" data-k="c547ff37a" data-grp="X3 11月黑五 / 感恩" data-st="⏸暂停" data-who="用户" data-fresh="7天内" data-upd="739952" data-age="20" data-text="x3 阿米娜钓鱼大师皮肤+qte互动（钓鱼3749最高档投放） x3 11月黑五 / 感恩 ### x3 阿米娜钓鱼大师皮肤+qte互动（钓鱼3749最高档投放）
+- 状态: ⏸暂停
+- 卡在: 用户(第2层 l3/l4 做浪漫版还是搁置；heroskin 查不到时要不要加兜底)
+- 下一步: 实机核「直达换肤视图」和「俱乐部 idle」穿上后是新皮；修 a2 起衬衫下摆打结的服装漂移；核独立头像页；第2层等用户定；☠cheroskin 查不到时礼包预览会显示别人的皮肤
+- 入口: `kb\产出-本地化与美术\x3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\资源盘点.md`
+- 更新: 2026-12-02
+- 巡检: 12-02 09:30 自动判暂时放下：状态还是在做，但看板 15 天没更新；唯一的 mr !5698 在 11-17 合入，已超过 14 天，近 14 天没有新合入的 mr，说明实际没人在推（第 2 层还在等用户拍板）
+
+ 5698" onclick="tog(this)"><td><div class="nm">X3 阿米娜钓鱼大师皮肤+QTE互动（钓鱼3749最高档投放）</div><div class="mut">X3 11月黑五 / 感恩</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-u">用户</span></td><td class="nx hide-s">实机核「直达换肤视图」和「俱乐部 idle」穿上后是新皮；修 A2 起衬衫下摆打结的服装漂移；核独立头像页；第2层等用户定；☠CHeroSkin 查不到时礼包预览会显示别人的皮肤</td><td class="num">12-02</td><td class="num"><span class="">20</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c547ff37a')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c547ff37a')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>实机核「直达换肤视图」和「俱乐部 idle」穿上后是新皮；修 A2 起衬衫下摆打结的服装漂移；核独立头像页；第2层等用户定；☠CHeroSkin 查不到时礼包预览会显示别人的皮肤</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c547ff37a')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c547ff37a">任务：推进在途案子「X3 阿米娜钓鱼大师皮肤+QTE互动（钓鱼3749最高档投放）」（看板状态：⏸暂停，卡在：用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 阿米娜钓鱼大师皮肤+QTE互动（钓鱼3749最高档投放）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 11月黑五 / 感恩；最近更新 2026-12-02（20 天前）
+- 卡在：用户(第2层 L3/L4 做浪漫版还是搁置；HeroSkin 查不到时要不要加兜底)
+- 下一步：实机核「直达换肤视图」和「俱乐部 idle」穿上后是新皮；修 A2 起衬衫下摆打结的服装漂移；核独立头像页；第2层等用户定；☠CHeroSkin 查不到时礼包预览会显示别人的皮肤
+- 入口：`KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\资源盘点.md`
+- 涉及 MR：!5698（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-02 09:30 自动判暂时放下：状态还是在做，但看板 15 天没更新；唯一的 MR <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5698" target="_blank" onclick="event.stopPropagation()">!5698</a> 在 11-17 合入，已超过 14 天，近 14 天没有新合入的 MR，说明实际没人在推（第 2 层还在等用户拍板）</div></div><div class="row"><b>卡在</b><div>用户(第2层 L3/L4 做浪漫版还是搁置；HeroSkin 查不到时要不要加兜底)</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-本地化与美术/X3/钓鱼_阿米娜钓鱼大师_20261106/落地进游戏_20261110/资源盘点.md" target="_blank">KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\资源盘点.md</a></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5698" target="_blank">!5698</a></div></div></td></tr><tr class="st" data-k="c2a6ce4ce" data-grp="X3 其他在途（从已闭环段挪回）" data-st="⏸暂停" data-who="无" data-fresh="7天内" data-upd="739953" data-age="19" data-text="🔴x3万圣弹珠本服榜2033漏发（11-07） x3 其他在途（从已闭环段挪回） ### 🔴x3万圣弹珠本服榜2033漏发（11-07）
+- 状态: ⏸暂停
+- 卡在: 无
+- 下一步: 核 master !5501 有没有带上 marble 修复（serveractivityrankmeta 补 marble），没带上就单独重提；dev 已随 !5808 带上 !5319；☠下一期弹珠开期前必须热更 hotfix dll
+- 入口: `kb\_自动流水\bug排查\x3_万圣弹珠本服榜2033漏发_20261107.md` · 产物 `kb\产出-补发邮件\x3\2026-11-07_万圣弹珠本服榜2033漏发_*`
+- 更新: 2026-12-03
+- 巡检: 12-03 09:30 自动判暂时放下：15天没动：等人状态，最近一次合入是!5808（11-18），近14天没有新合入；「核master !5501是否带上marble修复」一直没人推
+
+ 5319 5501 5808" onclick="tog(this)"><td><div class="nm">🔴X3万圣弹珠本服榜2033漏发（11-07）</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="mut">—</span></td><td class="nx hide-s">核 master !5501 有没有带上 Marble 修复（ServerActivityRankMeta 补 Marble），没带上就单独重提；dev 已随 !5808 带上 !…</td><td class="num">12-03</td><td class="num"><span class="">19</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c2a6ce4ce')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c2a6ce4ce')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>核 master <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5501" target="_blank" onclick="event.stopPropagation()">!5501</a> 有没有带上 Marble 修复（ServerActivityRankMeta 补 Marble），没带上就单独重提；dev 已随 <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5808" target="_blank" onclick="event.stopPropagation()">!5808</a> 带上 <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5319" target="_blank" onclick="event.stopPropagation()">!5319</a>；☠下一期弹珠开期前必须热更 Hotfix dll</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c2a6ce4ce')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c2a6ce4ce">任务：推进在途案子「🔴X3万圣弹珠本服榜2033漏发（11-07）」（看板状态：⏸暂停，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### 🔴X3万圣弹珠本服榜2033漏发（11-07）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-12-03（19 天前）
+- 卡在：无
+- 下一步：核 master !5501 有没有带上 Marble 修复（ServerActivityRankMeta 补 Marble），没带上就单独重提；dev 已随 !5808 带上 !5319；☠下一期弹珠开期前必须热更 Hotfix dll
+- 入口：`KB\_自动流水\BUG排查\X3_万圣弹珠本服榜2033漏发_20261107.md` · 产物 `KB\产出-补发邮件\X3\2026-11-07_万圣弹珠本服榜2033漏发_*`
+- 涉及 MR：!5319 !5501 !5808（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-03 09:30 自动判暂时放下：15天没动：等人状态，最近一次合入是<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5808" target="_blank" onclick="event.stopPropagation()">!5808</a>（11-18），近14天没有新合入；「核master <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5501" target="_blank" onclick="event.stopPropagation()">!5501</a>是否带上Marble修复」一直没人推</div></div><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/_自动流水/BUG排查/X3_万圣弹珠本服榜2033漏发_20261107.md" target="_blank">KB\_自动流水\BUG排查\X3_万圣弹珠本服榜2033漏发_20261107.md</a> · 产物 <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-补发邮件/X3/2026-11-07_万圣弹珠本服榜2033漏发_*" target="_blank">KB\产出-补发邮件\X3\2026-11-07_万圣弹珠本服榜2033漏发_*</a></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5319" target="_blank">!5319</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5501" target="_blank">!5501</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5808" target="_blank">!5808</a></div></div></td></tr><tr class="st" data-k="c768c7d2b" data-grp="X3 11月黑五 / 感恩" data-st="⏸暂停" data-who="他人" data-fresh="7天内" data-upd="739958" data-age="14" data-text="x3 至尊层3互动 qte 播放器（艾琳娜104703/星璃104404，代码线） x3 11月黑五 / 感恩 ### x3 至尊层3互动 qte 播放器（艾琳娜104703/星璃104404，代码线）
+- 状态: ⏸暂停
+- 卡在: 他人(akedia 过目打包收集代码，并真打一次包确认 x3.heroclubqte* 含 json/ogg)
+- 下一步: master 同步方式待定（!5723 已关）；星璃要不要补四语等用户定；艾琳娜多语 ogg 用户点头后从最新 df 开分支放 voice/{lang} 提 mr（不自己合）；☠星璃 qte 整套还没进 master（等嘴型定稿一起）
+- 入口: `kb\产出-数值设计\x3_11月黑五节日\互动qte_20261106\_目录说明.md` · `kb\产出-本地化与美术\x3\11月至尊层3qte_20261110\多语嘴型_20261116\readme.md`
+- 更新: 2026-12-08
+- 巡检: 12-08 09:30 自动判暂时放下：14 天没动（看板最后更新 11-24），最近一次合入 !5808 是 11-18，已 20 天，近 14 天没有新合入；还在等 akedia 打包确认，master 同步方式也没定，实际没人在推
+
+ 5723 5808" onclick="tog(this)"><td><div class="nm">X3 至尊层3互动 QTE 播放器（艾琳娜104703/星璃104404，代码线）</div><div class="mut">X3 11月黑五 / 感恩</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-o">他人</span></td><td class="nx hide-s">master 同步方式待定（!5723 已关）；星璃要不要补四语等用户定；艾琳娜多语 ogg 用户点头后从最新 df 开分支放 voice/{lang} 提 MR（不自己合）；☠星…</td><td class="num">12-08</td><td class="num"><span class="">14</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c768c7d2b')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c768c7d2b')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>master 同步方式待定（<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5723" target="_blank" onclick="event.stopPropagation()">!5723</a> 已关）；星璃要不要补四语等用户定；艾琳娜多语 ogg 用户点头后从最新 df 开分支放 voice/{lang} 提 MR（不自己合）；☠星璃 QTE 整套还没进 master（等嘴型定稿一起）</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c768c7d2b')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c768c7d2b">任务：推进在途案子「X3 至尊层3互动 QTE 播放器（艾琳娜104703/星璃104404，代码线）」（看板状态：⏸暂停，卡在：他人）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 至尊层3互动 QTE 播放器（艾琳娜104703/星璃104404，代码线）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 11月黑五 / 感恩；最近更新 2026-12-08（14 天前）
+- 卡在：他人(akedia 过目打包收集代码，并真打一次包确认 x3.heroclubqte* 含 json/ogg)
+- 下一步：master 同步方式待定（!5723 已关）；星璃要不要补四语等用户定；艾琳娜多语 ogg 用户点头后从最新 df 开分支放 voice/{lang} 提 MR（不自己合）；☠星璃 QTE 整套还没进 master（等嘴型定稿一起）
+- 入口：`KB\产出-数值设计\X3_11月黑五节日\互动QTE_20261106\_目录说明.md` · `KB\产出-本地化与美术\X3\11月至尊层3QTE_20261110\多语嘴型_20261116\README.md`
+- 涉及 MR：!5723 !5808（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-08 09:30 自动判暂时放下：14 天没动（看板最后更新 11-24），最近一次合入 <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5808" target="_blank" onclick="event.stopPropagation()">!5808</a> 是 11-18，已 20 天，近 14 天没有新合入；还在等 akedia 打包确认，master 同步方式也没定，实际没人在推</div></div><div class="row"><b>卡在</b><div>他人(akedia 过目打包收集代码，并真打一次包确认 x3.heroclubqte* 含 json/ogg)</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_11月黑五节日/互动QTE_20261106/_目录说明.md" target="_blank">KB\产出-数值设计\X3_11月黑五节日\互动QTE_20261106\_目录说明.md</a> · <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-本地化与美术/X3/11月至尊层3QTE_20261110/多语嘴型_20261116/README.md" target="_blank">KB\产出-本地化与美术\X3\11月至尊层3QTE_20261110\多语嘴型_20261116\README.md</a></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5723" target="_blank">!5723</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/5808" target="_blank">!5808</a></div></div></td></tr><tr class="st" data-k="c06869466" data-grp="X3 其他在途（从已闭环段挪回）" data-st="⏸暂停" data-who="用户" data-fresh="7天内" data-upd="739958" data-age="14" data-text="x3 团购接管金砖支付·成就礼包子档被拒（11-24 新bug） x3 其他在途（从已闭环段挪回） ### x3 团购接管金砖支付·成就礼包子档被拒（11-24 新bug）
+- 状态: ⏸暂停
+- 卡在: 用户(转 zhangli 修 + 服务端热更)
+- 下一步: zhangli 修 `activitymeta.unionrechargebargain.payment.cs` / `giftmeta.onbuygiftreq` 后热更；统计影响人数（loki 搜带 achievementpackpackid 的 buygiftreq 但无 onbuygiftreq）；「先现金买」绕过未实测
+- 入口: memory reference_x3_datain_asset_query 末节 · 工具 `kb\方法论\tools\x3_player_purchase_trace.py`
+- 更新: 2026-12-08
+- 巡检: 12-08 09:30 自动判暂时放下：14 天没动（看板最后更新 11-24），没有 mr，近期提交里也找不到团购 actualpackid 的修复；转给 zhangli 修和服务端热更都没有下文，实际没人在推
+
+" onclick="tog(this)"><td><div class="nm">X3 团购接管金砖支付·成就礼包子档被拒（11-24 新BUG）</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-u">用户</span></td><td class="nx hide-s">zhangli 修 `ActivityMeta.UnionRechargeBargain.Payment.cs` / `GiftMeta.OnBuyGiftReq` 后热更；统计影…</td><td class="num">12-08</td><td class="num"><span class="">14</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c06869466')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c06869466')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>zhangli 修 <code>ActivityMeta.UnionRechargeBargain.Payment.cs</code> / <code>GiftMeta.OnBuyGiftReq</code> 后热更；统计影响人数（Loki 搜带 achievementPackPackID 的 BuyGiftReq 但无 OnBuyGiftReq）；「先现金买」绕过未实测</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c06869466')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c06869466">任务：推进在途案子「X3 团购接管金砖支付·成就礼包子档被拒（11-24 新BUG）」（看板状态：⏸暂停，卡在：用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 团购接管金砖支付·成就礼包子档被拒（11-24 新BUG）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-12-08（14 天前）
+- 卡在：用户(转 zhangli 修 + 服务端热更)
+- 下一步：zhangli 修 `ActivityMeta.UnionRechargeBargain.Payment.cs` / `GiftMeta.OnBuyGiftReq` 后热更；统计影响人数（Loki 搜带 achievementPackPackID 的 BuyGiftReq 但无 OnBuyGiftReq）；「先现金买」绕过未实测
+- 入口：memory reference_x3_datain_asset_query 末节 · 工具 `KB\方法论\tools\x3_player_purchase_trace.py`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-08 09:30 自动判暂时放下：14 天没动（看板最后更新 11-24），没有 MR，近期提交里也找不到团购 actualPackId 的修复；转给 zhangli 修和服务端热更都没有下文，实际没人在推</div></div><div class="row"><b>卡在</b><div>用户(转 zhangli 修 + 服务端热更)</div></div><div class="row"><b>入口</b><div>memory reference_x3_datain_asset_query 末节 · 工具 <a class="chip dir" href="file:///C:/ADHD_agent/KB/方法论/tools/x3_player_purchase_trace.py" target="_blank">KB\方法论\tools\x3_player_purchase_trace.py</a></div></div></td></tr><tr class="st" data-k="c67acbcc5" data-grp="X3 其他在途（从已闭环段挪回）" data-st="⏸暂停" data-who="用户" data-fresh="7天内" data-upd="739961" data-age="11" data-text="双倍券超哥ui实测与空间恢复（11-22） x3 其他在途（从已闭环段挪回） ### 双倍券超哥ui实测与空间恢复（11-22）
+- 状态: ⏸暂停
+- 卡在: 用户(!6021 已关没合，定俄语修复重提还是由别的 mr 带上)
+- 下一步: 核 11-22 提交「缩短双倍券已浏览礼包俄语标签」是否进 master，没进就重提；6014 shopdesc 接到 actvonline103741.actvdesc；未购买状态回归和 dlc 未做
+- 入口: `kb/产出-验证报告/x3_双倍券超哥改动_unity本地_20261122/readme.md`
+- 更新: 2026-12-11
+- 巡检: 12-11 09:30 自动判暂时放下：状态是等人，但已经 15 天没动（看板最后更新 11-26）。唯一的 mr !6021 已关闭、没有合入，近 14 天也没有新合入的 mr。俄语标签是否重提、6014 shopdesc 接 actvdesc 都没人在推
+
+ 6021" onclick="tog(this)"><td><div class="nm">双倍券超哥UI实测与空间恢复（11-22）</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-u">用户</span></td><td class="nx hide-s">核 11-22 提交「缩短双倍券已浏览礼包俄语标签」是否进 master，没进就重提；6014 ShopDesc 接到 ActvOnline103741.ActvDesc；未购买状…</td><td class="num">12-11</td><td class="num"><span class="">11</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c67acbcc5')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c67acbcc5')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>核 11-22 提交「缩短双倍券已浏览礼包俄语标签」是否进 master，没进就重提；6014 ShopDesc 接到 ActvOnline103741.ActvDesc；未购买状态回归和 DLC 未做</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c67acbcc5')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c67acbcc5">任务：推进在途案子「双倍券超哥UI实测与空间恢复（11-22）」（看板状态：⏸暂停，卡在：用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### 双倍券超哥UI实测与空间恢复（11-22）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-12-11（11 天前）
+- 卡在：用户(!6021 已关没合，定俄语修复重提还是由别的 MR 带上)
+- 下一步：核 11-22 提交「缩短双倍券已浏览礼包俄语标签」是否进 master，没进就重提；6014 ShopDesc 接到 ActvOnline103741.ActvDesc；未购买状态回归和 DLC 未做
+- 入口：`KB/产出-验证报告/X3_双倍券超哥改动_Unity本地_20261122/README.md`
+- 涉及 MR：!6021（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-11 09:30 自动判暂时放下：状态是等人，但已经 15 天没动（看板最后更新 11-26）。唯一的 MR <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6021" target="_blank" onclick="event.stopPropagation()">!6021</a> 已关闭、没有合入，近 14 天也没有新合入的 MR。俄语标签是否重提、6014 ShopDesc 接 ActvDesc 都没人在推</div></div><div class="row"><b>卡在</b><div>用户(<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6021" target="_blank" onclick="event.stopPropagation()">!6021</a> 已关没合，定俄语修复重提还是由别的 MR 带上)</div></div><div class="row"><b>入口</b><div><code>KB/产出-验证报告/X3_双倍券超哥改动_Unity本地_20261122/README.md</code></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6021" target="_blank">!6021</a></div></div></td></tr><tr class="st" data-k="c2fa81ccb" data-grp="X3 其他在途（从已闭环段挪回）" data-st="⏸暂停" data-who="用户" data-fresh="7天内" data-upd="739961" data-age="11" data-text="双倍券viewed俄语修复 · master mr !6021（11-22） x3 其他在途（从已闭环段挪回） ### 双倍券viewed俄语修复 · master mr !6021（11-22）
+- 状态: ⏸暂停
+- 卡在: 用户(定是否重提)
+- 下一步: 核 master 上 txt_giftcoupon_viewedpack_3740 俄语是否已改；没改就从最新 master 重提单格 mr；en 两行溢出另记；顶部说明接线另修
+- 入口: `kb/产出-验证报告/x3_双倍券viewed俄语修复_20261122/`
+- 更新: 2026-12-11
+- 巡检: 12-11 09:30 自动判暂时放下：状态是等人，但已经 15 天没动（看板最后更新 11-26）。!6021 已关闭、没有合入，近 14 天没有新合入的 mr，也没有重提俄语单格的 mr。和 c67acbcc5 是同一件事，实际没人在推
+
+ 6021" onclick="tog(this)"><td><div class="nm">双倍券Viewed俄语修复 · master MR !6021（11-22）</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-u">用户</span></td><td class="nx hide-s">核 master 上 TXT_GiftCoupon_ViewedPack_3740 俄语是否已改；没改就从最新 master 重提单格 MR；EN 两行溢出另记；顶部说明接线另修</td><td class="num">12-11</td><td class="num"><span class="">11</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c2fa81ccb')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'c2fa81ccb')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>核 master 上 TXT_GiftCoupon_ViewedPack_3740 俄语是否已改；没改就从最新 master 重提单格 MR；EN 两行溢出另记；顶部说明接线另修</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c2fa81ccb')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c2fa81ccb">任务：推进在途案子「双倍券Viewed俄语修复 · master MR !6021（11-22）」（看板状态：⏸暂停，卡在：用户）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### 双倍券Viewed俄语修复 · master MR !6021（11-22）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-12-11（11 天前）
+- 卡在：用户(定是否重提)
+- 下一步：核 master 上 TXT_GiftCoupon_ViewedPack_3740 俄语是否已改；没改就从最新 master 重提单格 MR；EN 两行溢出另记；顶部说明接线另修
+- 入口：`KB/产出-验证报告/X3_双倍券Viewed俄语修复_20261122/`
+- 涉及 MR：!6021（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-11 09:30 自动判暂时放下：状态是等人，但已经 15 天没动（看板最后更新 11-26）。<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6021" target="_blank" onclick="event.stopPropagation()">!6021</a> 已关闭、没有合入，近 14 天没有新合入的 MR，也没有重提俄语单格的 MR。和 c67acbcc5 是同一件事，实际没人在推</div></div><div class="row"><b>卡在</b><div>用户(定是否重提)</div></div><div class="row"><b>入口</b><div><code>KB/产出-验证报告/X3_双倍券Viewed俄语修复_20261122/</code></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6021" target="_blank">!6021</a></div></div></td></tr><tr class="st" data-k="cea6ee896" data-grp="X3 其他在途（从已闭环段挪回）" data-st="⏸暂停" data-who="他人" data-fresh="7天内" data-upd="739972" data-age="0" data-text="双倍券prepare提前挡补款入口 · 两单核查11-23 x3 其他在途（从已闭环段挪回） ### 双倍券prepare提前挡补款入口 · 两单核查11-23
+- 状态: ⏸暂停
+- 卡在: 他人(程序同事排服务端热更/部署和客户端 dlc)
+- 下一步: ①核 12-22 14:18 的「sdk付款页取消后券被占」修复（新礼包缺券时自动释放 30 分钟前未结算预占，服务端热更）是否已提 mr、合入哪些分支，合入后安排热更 ②!6108/!6109 的部署和 dlc 是否已做（新增 csshared 持久字段 prepaycanceleligible，大概率要服务端部署）③确认 4078 修复要不要补进 dev_festival ④热更后实测关窗超 20s 的锁券残留是否消除 ⑤处理客服 system 误答的 2 人；2803199 退款 gm 14835 + 邮件 4951734 批后核实扣/投递
+- 入口: `kb/产出-验证报告/x3_双倍券prepare余额拦截_20261123/readme.md` · `kb\产出-验证报告\x3_双倍券线上体检_20261123\readme.md`
+- 更新: 2026-12-22
+- 巡检: 12-22 14:30 自动卡点更新：用户 12-22 14:18 新提交「双倍券：sdk付款页取消后券被占到活动结束+1h，新礼包缺券时自动释放30分钟前未结算预占（服务端热更）」，正对应原文的锁券残留，案子重新有人在推；是否合入和热更还没有证据
+
+ 6108 6109" onclick="tog(this)"><td><div class="nm">双倍券Prepare提前挡补款入口 · 两单核查11-23</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-2">⏸暂停</span></td><td><span class="pill w-o">他人</span></td><td class="nx hide-s">①核 12-22 14:18 的「SDK付款页取消后券被占」修复（新礼包缺券时自动释放 30 分钟前未结算预占，服务端热更）是否已提 MR、合入哪些分支，合入后安排热更 ②!610…</td><td class="num">12-22</td><td class="num"><span class="">0</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'cea6ee896')">✓完成</button><button class="mkb" data-a="doing" onclick="mk(event,this,'cea6ee896')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-2"><b>下一步</b>①核 12-22 14:18 的「SDK付款页取消后券被占」修复（新礼包缺券时自动释放 30 分钟前未结算预占，服务端热更）是否已提 MR、合入哪些分支，合入后安排热更 ②<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6108" target="_blank" onclick="event.stopPropagation()">!6108</a>/<a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6109" target="_blank" onclick="event.stopPropagation()">!6109</a> 的部署和 DLC 是否已做（新增 CSShared 持久字段 prePayCancelEligible，大概率要服务端部署）③确认 4078 修复要不要补进 dev_festival ④热更后实测关窗超 20s 的锁券残留是否消除 ⑤处理客服 SYSTEM 误答的 2 人；2803199 退款 GM 14835 + 邮件 4951734 批后核实扣/投递</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'cea6ee896')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-cea6ee896">任务：推进在途案子「双倍券Prepare提前挡补款入口 · 两单核查11-23」（看板状态：⏸暂停，卡在：他人）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### 双倍券Prepare提前挡补款入口 · 两单核查11-23」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-12-22（0 天前）
+- 卡在：他人(程序同事排服务端热更/部署和客户端 DLC)
+- 下一步：①核 12-22 14:18 的「SDK付款页取消后券被占」修复（新礼包缺券时自动释放 30 分钟前未结算预占，服务端热更）是否已提 MR、合入哪些分支，合入后安排热更 ②!6108/!6109 的部署和 DLC 是否已做（新增 CSShared 持久字段 prePayCancelEligible，大概率要服务端部署）③确认 4078 修复要不要补进 dev_festival ④热更后实测关窗超 20s 的锁券残留是否消除 ⑤处理客服 SYSTEM 误答的 2 人；2803199 退款 GM 14835 + 邮件 4951734 批后核实扣/投递
+- 入口：`KB/产出-验证报告/X3_双倍券Prepare余额拦截_20261123/README.md` · `KB\产出-验证报告\X3_双倍券线上体检_20261123\README.md`
+- 涉及 MR：!6108 !6109（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-22 14:30 自动卡点更新：用户 12-22 14:18 新提交「双倍券：SDK付款页取消后券被占到活动结束+1h，新礼包缺券时自动释放30分钟前未结算预占（服务端热更）」，正对应原文的锁券残留，案子重新有人在推；是否合入和热更还没有证据</div></div><div class="row"><b>卡在</b><div>他人(程序同事排服务端热更/部署和客户端 DLC)</div></div><div class="row"><b>入口</b><div><code>KB/产出-验证报告/X3_双倍券Prepare余额拦截_20261123/README.md</code> · <a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-验证报告/X3_双倍券线上体检_20261123/README.md" target="_blank">KB\产出-验证报告\X3_双倍券线上体检_20261123\README.md</a></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6108" target="_blank">!6108</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6109" target="_blank">!6109</a></div></div></td></tr><tr class="st" data-k="c519f1aa7" data-grp="X3 其他在途" data-st="📌参考" data-who="无" data-fresh="7天内" data-upd="739867" data-age="105" data-text="x3 女仆俱乐部互动加属性 x3 其他在途 ### x3 女仆俱乐部互动加属性
+- 状态: 📌参考（12-01 从 memory.md 移入）：09-08 定档 耳语20% / 亲昵40%
+- 卡在: 无
+- 下一步: ☠头号坑=晋升英雄 cfgid 必须归一到组；取值唯一口=getinteractlayeraffix
+- 入口: p:x3_hero_interact_affix
+- 更新: 2026-09-08
+
+" onclick="tog(this)"><td><div class="nm">X3 女仆俱乐部互动加属性</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-3">📌参考</span></td><td><span class="mut">—</span></td><td class="nx hide-s">☠头号坑=晋升英雄 cfgID 必须归一到组；取值唯一口=GetInteractLayerAffix</td><td class="num">09-08</td><td class="num"><span class="">105</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c519f1aa7')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'c519f1aa7')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-3"><b>下一步</b>☠头号坑=晋升英雄 cfgID 必须归一到组；取值唯一口=GetInteractLayerAffix</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c519f1aa7')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c519f1aa7">任务：推进在途案子「X3 女仆俱乐部互动加属性」（看板状态：📌参考，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 女仆俱乐部互动加属性」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-09-08（105 天前）
+- 卡在：无
+- 下一步：☠头号坑=晋升英雄 cfgID 必须归一到组；取值唯一口=GetInteractLayerAffix
+- 入口：P:x3_hero_interact_affix
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div>P:x3_hero_interact_affix</div></div></td></tr><tr class="st" data-k="cb26e2803" data-grp="X3 万圣（10-16~11-06）" data-st="📌参考" data-who="无" data-fresh="7天内" data-upd="739903" data-age="69" data-text="x3万圣修复10-13（hud组172/拼图/弹弹乐榜/预购改价） x3 万圣（10-16~11-06） ### x3万圣修复10-13（hud组172/拼图/弹弹乐榜/预购改价）
+- 状态: 📌参考（10-14）：修复记录 !3619/!3624/!3626/!3633/!3635
+- 卡在: 无
+- 下一步: 无（查历史用）
+- 入口: `kb\产出-数值设计\x3_8-10月节日需求\万圣修复_hud拼图弹珠审查_20261013.md`
+- 更新: 2026-10-14
+
+ 3619 3624 3626 3633 3635" onclick="tog(this)"><td><div class="nm">X3万圣修复10-13（HUD组172/拼图/弹弹乐榜/预购改价）</div><div class="mut">X3 万圣（10-16~11-06）</div></td><td><span class="pill s-3">📌参考</span></td><td><span class="mut">—</span></td><td class="nx hide-s">无（查历史用）</td><td class="num">10-14</td><td class="num"><span class="">69</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'cb26e2803')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'cb26e2803')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-3"><b>下一步</b>无（查历史用）</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'cb26e2803')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-cb26e2803">任务：推进在途案子「X3万圣修复10-13（HUD组172/拼图/弹弹乐榜/预购改价）」（看板状态：📌参考，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3万圣修复10-13（HUD组172/拼图/弹弹乐榜/预购改价）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 万圣（10-16~11-06）；最近更新 2026-10-14（69 天前）
+- 卡在：无
+- 下一步：无（查历史用）
+- 入口：`KB\产出-数值设计\X3_8-10月节日需求\万圣修复_HUD拼图弹珠审查_20261013.md`
+- 涉及 MR：!3619 !3624 !3626 !3633 !3635（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-数值设计/X3_8-10月节日需求/万圣修复_HUD拼图弹珠审查_20261013.md" target="_blank">KB\产出-数值设计\X3_8-10月节日需求\万圣修复_HUD拼图弹珠审查_20261013.md</a></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/3619" target="_blank">!3619</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/3624" target="_blank">!3624</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/3626" target="_blank">!3626</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/3633" target="_blank">!3633</a><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/3635" target="_blank">!3635</a></div></div></td></tr><tr class="st" data-k="c6aef7eb3" data-grp="X3 其他在途" data-st="📌参考" data-who="无" data-fresh="7天内" data-upd="739915" data-age="57" data-text="x3英雄皮肤视频化 / 皮肤主动buff / 养成手册双版本 x3 其他在途 ### x3英雄皮肤视频化 / 皮肤主动buff / 养成手册双版本
+- 状态: 📌参考（10-26）
+- 卡在: 无
+- 下一步: 各见主题文件（皮肤品质分层 3 项用户 10-26 定不管了）
+- 入口: p:x3_hero_skin_video · p:x3_hero_skin_active_buff · p:x3_hero_handbook
+- 更新: 2026-10-26
+
+" onclick="tog(this)"><td><div class="nm">X3英雄皮肤视频化 / 皮肤主动BUFF / 养成手册双版本</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-3">📌参考</span></td><td><span class="mut">—</span></td><td class="nx hide-s">各见主题文件（皮肤品质分层 3 项用户 10-26 定不管了）</td><td class="num">10-26</td><td class="num"><span class="">57</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'c6aef7eb3')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'c6aef7eb3')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-3"><b>下一步</b>各见主题文件（皮肤品质分层 3 项用户 10-26 定不管了）</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c6aef7eb3')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c6aef7eb3">任务：推进在途案子「X3英雄皮肤视频化 / 皮肤主动BUFF / 养成手册双版本」（看板状态：📌参考，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3英雄皮肤视频化 / 皮肤主动BUFF / 养成手册双版本」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-10-26（57 天前）
+- 卡在：无
+- 下一步：各见主题文件（皮肤品质分层 3 项用户 10-26 定不管了）
+- 入口：P:x3_hero_skin_video · P:x3_hero_skin_active_buff · P:x3_hero_handbook
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div>P:x3_hero_skin_video · P:x3_hero_skin_active_buff · P:x3_hero_handbook</div></div></td></tr><tr class="st" data-k="cc28ad37c" data-grp="待办 / 待查" data-st="📌参考" data-who="无" data-fresh="7天内" data-upd="739915" data-age="57" data-text="杂项周期（x2拓荒节文案 / 节日开发周期 / 下期节日 / 皮肤投放调整 / api切换） 待办 / 待查 ### 杂项周期（x2拓荒节文案 / 节日开发周期 / 下期节日 / 皮肤投放调整 / api切换）
+- 状态: 📌参考（10-26）
+- 卡在: 无
+- 下一步: 各见主题文件
+- 入口: (x2拓荒节装饰复制待办,06-05已完成,memory记录12-01清理删除) · p:festival_dev_cycle · p:x3_nile_next_phase · kb\产出-数值设计\x3_8-10月节日需求\_决策记录_按模块.md · p:api_provider_switch
+- 更新: 2026-10-26
+" onclick="tog(this)"><td><div class="nm">杂项周期（X2拓荒节文案 / 节日开发周期 / 下期节日 / 皮肤投放调整 / API切换）</div><div class="mut">待办 / 待查</div></td><td><span class="pill s-3">📌参考</span></td><td><span class="mut">—</span></td><td class="nx hide-s">各见主题文件</td><td class="num">10-26</td><td class="num"><span class="">57</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'cc28ad37c')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'cc28ad37c')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-3"><b>下一步</b>各见主题文件</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'cc28ad37c')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-cc28ad37c">任务：推进在途案子「杂项周期（X2拓荒节文案 / 节日开发周期 / 下期节日 / 皮肤投放调整 / API切换）」（看板状态：📌参考，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### 杂项周期（X2拓荒节文案 / 节日开发周期 / 下期节日 / 皮肤投放调整 / API切换）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：待办 / 待查；最近更新 2026-10-26（57 天前）
+- 卡在：无
+- 下一步：各见主题文件
+- 入口：(X2拓荒节装饰复制待办,06-05已完成,memory记录12-01清理删除) · P:festival_dev_cycle · P:x3_nile_next_phase · KB\产出-数值设计\X3_8-10月节日需求\_决策记录_按模块.md · P:api_provider_switch
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div>(X2拓荒节装饰复制待办,06-05已完成,memory记录12-01清理删除) · P:festival_dev_cycle · P:x3_nile_next_phase · KB\产出-数值设计\X3_8-10月节日需求\_决策记录_按模块.md · P:api_provider_switch</div></div></td></tr><tr class="st" data-k="ca2ab3947" data-grp="X3 其他在途" data-st="📌参考" data-who="无" data-fresh="7天内" data-upd="739951" data-age="21" data-text="x3 去年圣诞ui资源复用（借dk换黑五） x3 其他在途 ### x3 去年圣诞ui资源复用（借dk换黑五）
+- 状态: 📌参考（12-01 从 memory.md 移入）：去年圣诞整套 ui 资源可直接换黑五借用 dk（分组129框/ice_christmas图标/背景/拼图）
+- 卡在: 无
+- 下一步: 复用时按旧mr新tip重建，注意 reward 撞号、text 别名行处理
+- 入口: r:x3_xmas_reuse_assets_and_rebuild
+- 更新: 2026-12-01
+
+" onclick="tog(this)"><td><div class="nm">X3 去年圣诞UI资源复用（借DK换黑五）</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-3">📌参考</span></td><td><span class="mut">—</span></td><td class="nx hide-s">复用时按旧MR新tip重建，注意 Reward 撞号、Text 别名行处理</td><td class="num">12-01</td><td class="num"><span class="">21</span></td><td class="mk"><button class="mkb" data-a="done" onclick="mk(event,this,'ca2ab3947')">✓完成</button><button class="mkb" data-a="drop" onclick="mk(event,this,'ca2ab3947')">⏸放下</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-3"><b>下一步</b>复用时按旧MR新tip重建，注意 Reward 撞号、Text 别名行处理</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'ca2ab3947')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-ca2ab3947">任务：推进在途案子「X3 去年圣诞UI资源复用（借DK换黑五）」（看板状态：📌参考，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 去年圣诞UI资源复用（借DK换黑五）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-12-01（21 天前）
+- 卡在：无
+- 下一步：复用时按旧MR新tip重建，注意 Reward 撞号、Text 别名行处理
+- 入口：R:x3_xmas_reuse_assets_and_rebuild
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div>R:x3_xmas_reuse_assets_and_rebuild</div></div></td></tr><tr class="st" data-k="c122c4934" data-grp="X3 其他在途" data-st="✅待归档" data-who="无" data-fresh="7天内" data-upd="739971" data-age="1" data-text="x3家园人物融合测试 x3 其他在途 ### x3家园人物融合测试
+- 状态: ✅待归档
+- 卡在: 无
+- 下一步: 结论已出（推荐 a 卡通3d+4.5~5头身+统一调色）
+- 入口: `kb\产出-交互原型\x3_家园人物融合测试_20261021\_说明.md`
+- 更新: 2026-12-21
+- 巡检: 12-21 14:30 自动判完成：原文写「结论已出（推荐 a 卡通3d+4.5~5头身+统一调色）」，入口文档 final_总对照.png 已定稿，没有别的待办，测试的产出就是这个结论
+
+" onclick="tog(this)"><td><div class="nm">X3家园人物融合测试</div><div class="mut">X3 其他在途</div></td><td><span class="pill s-4">✅待归档</span></td><td><span class="mut">—</span></td><td class="nx hide-s">结论已出（推荐 a 卡通3D+4.5~5头身+统一调色）</td><td class="num">12-21</td><td class="num"><span class="">1</span></td><td class="mk"><button class="mkb" data-a="doing" onclick="mk(event,this,'c122c4934')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-4"><b>下一步</b>结论已出（推荐 a 卡通3D+4.5~5头身+统一调色）</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'c122c4934')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-c122c4934">任务：推进在途案子「X3家园人物融合测试」（看板状态：✅待归档，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3家园人物融合测试」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途；最近更新 2026-12-21（1 天前）
+- 卡在：无
+- 下一步：结论已出（推荐 a 卡通3D+4.5~5头身+统一调色）
+- 入口：`KB\产出-交互原型\X3_家园人物融合测试_20261021\_说明.md`
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-21 14:30 自动判完成：原文写「结论已出（推荐 a 卡通3D+4.5~5头身+统一调色）」，入口文档 FINAL_总对照.png 已定稿，没有别的待办，测试的产出就是这个结论</div></div><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div><a class="chip dir" href="file:///C:/ADHD_agent/KB/产出-交互原型/X3_家园人物融合测试_20261021/_说明.md" target="_blank">KB\产出-交互原型\X3_家园人物融合测试_20261021\_说明.md</a></div></div></td></tr><tr class="st" data-k="cd1944faf" data-grp="X3 其他在途（从已闭环段挪回）" data-st="✅待归档" data-who="无" data-fresh="7天内" data-upd="739971" data-age="1" data-text="x3 折扣券 p1 速修（11-24） x3 其他在途（从已闭环段挪回） ### x3 折扣券 p1 速修（11-24）
+- 状态: ✅待归档
+- 卡在: 无
+- 下一步: 无。12-21 核实：速修 a6b9c8c9204（缺券照发 + 金砖不足弹窗按当前用券状态下单）和领券页修复 e6f61756a61/a05ea0648b5/e081ea5074d 都已进 dev_festival 和 dev，不用重提。遗留「金砖不足弹窗里使用折扣券勾选行不显示」未修，随折扣券二期再排
+- 入口: `kb/产出-验证报告/x3_折扣券p1速修_20261124/readme.md` · `kb/_自动流水/bug排查/20261124_折扣券类双倍券bug排查/readme.md`
+- 更新: 2026-12-21
+- 巡检: 12-21 15:50 本人对话核实后关闭：master !6177 在线上，df/dev 已经通过分支互合带上同一修复
+ 6177" onclick="tog(this)"><td><div class="nm">X3 折扣券 P1 速修（11-24）</div><div class="mut">X3 其他在途（从已闭环段挪回）</div></td><td><span class="pill s-4">✅待归档</span></td><td><span class="mut">—</span></td><td class="nx hide-s">无。12-21 核实：速修 a6b9c8c9204（缺券照发 + 金砖不足弹窗按当前用券状态下单）和领券页修复 e6f61756a61/a05ea0648b5/e081ea5074…</td><td class="num">12-21</td><td class="num"><span class="">1</span></td><td class="mk"><button class="mkb" data-a="doing" onclick="mk(event,this,'cd1944faf')">↺恢复</button></td></tr><tr class="dt" hidden><td colspan="7"><div class="vbox s-4"><b>下一步</b>无。12-21 核实：速修 a6b9c8c9204（缺券照发 + 金砖不足弹窗按当前用券状态下单）和领券页修复 e6f61756a61/a05ea0648b5/e081ea5074d 都已进 dev_festival 和 dev，不用重提。遗留「金砖不足弹窗里使用折扣券勾选行不显示」未修，随折扣券二期再排</div><details class="sub2 task"><summary>推进任务 prompt</summary><div class="pbar"><button class="cpy" onclick="cp(event,'cd1944faf')">复制这套 prompt</button><span class="mut">粘贴到新会话即可开工；收尾会回写看板</span></div><pre class="prompt" id="p-cd1944faf">任务：推进在途案子「X3 折扣券 P1 速修（11-24）」（看板状态：✅待归档，卡在：无）
+
+背景
+- 真源：C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md 里「### X3 折扣券 P1 速修（11-24）」整块，先读全块（比下面摘要全）；MEMORY.md 不写在途状态。
+- 分组：X3 其他在途（从已闭环段挪回）；最近更新 2026-12-21（1 天前）
+- 卡在：无
+- 下一步：无。12-21 核实：速修 a6b9c8c9204（缺券照发 + 金砖不足弹窗按当前用券状态下单）和领券页修复 e6f61756a61/a05ea0648b5/e081ea5074d 都已进 dev_festival 和 dev，不用重提。遗留「金砖不足弹窗里使用折扣券勾选行不显示」未修，随折扣券二期再排
+- 入口：`KB/产出-验证报告/X3_折扣券P1速修_20261124/README.md` · `KB/_自动流水/BUG排查/20261124_折扣券类双倍券BUG排查/README.md`
+- 涉及 MR：!6177（x3-project，GitLab project 2859）
+
+要做的事
+1. 先实查现状再动手：上面 MR 逐个查 state/target_branch/merged_at（单个返回 500 = 卡死 MR，走 x3-config-mr 重做）；涉及分支先 fetch 看 tip，结论带 commit 号。
+2. 按「下一步」推进；需要用户拍板的点列成选项问用户，不代答。
+3. 收尾：只改该块的 状态/卡在/下一步/更新 日期；闭环改「✅待归档」；然后跑 python C:\ADHD_agent\KB\方法论\tools\case_board.py html。
+
+禁区：部署 / 热更 / 合 MR / 发邮件等生产操作先报再动；不改其他案子的块。
+停止：实查结果和看板记录对不上（已合当未合、单已撤回等）时，先报实查结果再继续。</pre></details><div class="row"><b>巡检</b><div>12-21 15:50 本人对话核实后关闭：master <a class="mr" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6177" target="_blank" onclick="event.stopPropagation()">!6177</a> 在线上，df/dev 已经通过分支互合带上同一修复</div></div><div class="row"><b>卡在</b><div>无</div></div><div class="row"><b>入口</b><div><code>KB/产出-验证报告/X3_折扣券P1速修_20261124/README.md</code> · <code>KB/_自动流水/BUG排查/20261124_折扣券类双倍券BUG排查/README.md</code></div></div><div class="row"><b>MR</b><div><a class="chip" href="https://git.tap4fun.com/x3/x3-project/-/merge_requests/6177" target="_blank">!6177</a></div></div></td></tr></tbody></table></div><footer>真源 C:\Users\linkang\.claude\projects\C--Users-linkang\memory\project_case_board.md · 生成脚本 C:\ADHD_agent\KB\方法论\tools\case_board.py html · 闭环案子见 project_x3_closed_cases_index.md · MR 链接指向 x3-project</footer></main><div id="mkbar" hidden><span id="mkn"></span><button class="cpy big" onclick="mkcopy()">复制标记命令</button><button class="clr" onclick="mkclr()">清空</button></div><div id="toast"></div><script>
+const rows=[...document.querySelectorAll('tr.st')],sel={};
+function vals(r,g){return r.dataset[g].split('|')}
+function match(r,skip){const q=document.getElementById('q').value.trim().toLowerCase().replace(/^!/,'');
+if(q&&!r.dataset.text.includes(q))return false;for(const g in sel){if(g===skip||!sel[g].size)continue;
+if(![...sel[g]].some(x=>vals(r,g).includes(x)))return false}return true}
+function filt(){let n=0;rows.forEach(r=>{const ok=match(r);r.hidden=!ok;if(!ok)r.nextElementSibling.hidden=true;else if(r.classList.contains('open'))r.nextElementSibling.hidden=false;n+=ok});
+document.getElementById('hit').textContent=n+' / '+rows.length;
+document.querySelectorAll('.fg button').forEach(b=>{const g=b.dataset.g,v=b.dataset.v;
+const c=rows.filter(r=>match(r,g)&&vals(r,g).includes(v)).length;
+b.querySelector('i').textContent=c;b.classList.toggle('zero',!c&&!b.classList.contains('on'))})}
+function pick(b){const g=b.dataset.g;sel[g]=sel[g]||new Set();b.classList.toggle('on');
+b.classList.contains('on')?sel[g].add(b.dataset.v):sel[g].delete(b.dataset.v);filt()}
+function clr(){for(const g in sel)sel[g].clear();document.querySelectorAll('.fg button.on').forEach(b=>b.classList.remove('on'));document.getElementById('q').value='';filt()}
+function quick(q){clr();const[g,v]=q.split(':');const b=document.querySelector(`.fg button[data-g="${g}"][data-v="${v}"]`);if(b)pick(b);document.querySelector('.bar').scrollIntoView()}
+function tog(r){r.classList.toggle('open');r.nextElementSibling.hidden=!r.classList.contains('open')}
+function go(k){clr();const r=document.querySelector(`tr.st[data-k="${k}"]`);if(!r)return;if(!r.classList.contains('open'))tog(r);r.scrollIntoView({block:'center'})}
+let dir={};function srt(k){dir[k]=-(dir[k]||1);const tb=document.getElementById('tb');
+rows.slice().sort((a,b)=>((+a.dataset[k])-(+b.dataset[k]))*dir[k]).forEach(r=>{const d=r.nextElementSibling;tb.appendChild(r);tb.appendChild(d)})}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),1800)}
+function cp(e,k){e.stopPropagation();e.preventDefault();const t=document.getElementById('p-'+k).textContent;
+const row=document.querySelector(`tr.st[data-k="${k}"] .nm`);
+const done=()=>toast(row?'已复制「'+row.textContent+'」的任务 prompt':'已复制「过看板」prompt');
+const legacy=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();
+try{document.execCommand('copy');done()}catch(_){toast('复制失败，请展开详情手动复制')}a.remove()};
+if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(done,legacy);else legacy()}
+const marks={};
+function mk(e,b,k){e.stopPropagation();b.parentElement.querySelectorAll('.mkb').forEach(x=>{if(x!==b)x.classList.remove('on')});
+b.classList.toggle('on');if(b.classList.contains('on'))marks[k]=b.dataset.a;else delete marks[k];mkui()}
+function mkui(){const c={done:0,drop:0,doing:0};Object.values(marks).forEach(a=>c[a]++);
+document.getElementById('mkbar').hidden=!Object.keys(marks).length;
+document.getElementById('mkn').textContent=`已选：完成 ${c.done} · 放下 ${c.drop} · 恢复 ${c.doing}`}
+function mkclr(){for(const k in marks)delete marks[k];document.querySelectorAll('.mkb.on').forEach(b=>b.classList.remove('on'));mkui()}
+function mkcopy(){const g={done:[],drop:[],doing:[]};for(const k in marks)g[marks[k]].push(k);
+let t='python "C:/ADHD_agent/KB/方法论/tools/case_board.py" mark';for(const a in g)if(g[a].length)t+=` --${a} ${g[a].join(',')}`;
+const ok=()=>toast('已复制：在 Claude 对话框输入 ! 再粘贴回车，或在终端运行');
+const legacy=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();
+try{document.execCommand('copy');ok()}catch(_){toast('复制失败')}a.remove()};
+if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(ok,legacy);else legacy()}
+filt();if(location.hash)go(location.hash.slice(1))
+</script></body></html>

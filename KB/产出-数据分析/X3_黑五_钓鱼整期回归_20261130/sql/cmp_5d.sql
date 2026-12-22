@@ -1,0 +1,15 @@
+WITH s AS (SELECT DISTINCT server_id FROM v1090.ods_user_activity WHERE partition_date BETWEEN '2026-11-25' AND '2026-11-26' AND activity_type='0' AND try(json_extract_scalar(attribute1,'$.activityCfgID'))='10072106' AND activity_start_time=TIMESTAMP '2026-11-25 08:00:00'),
+w(play,t0,p0,p1) AS (VALUES ('fish',TIMESTAMP '2026-11-25 08:00:00','2026-11-24','2026-11-30'),('voyage',TIMESTAMP '2026-11-25 08:00:00','2026-11-24','2026-11-30'),('box',TIMESTAMP '2026-11-13 08:00:00','2026-11-12','2026-11-18'),('dig',TIMESTAMP '2026-11-23 08:00:00','2026-11-22','2026-11-28')),
+k(play,iap) AS (SELECT 'fish',x FROM UNNEST(ARRAY['4903063','4903064','4903065','4903066','4903067','4903068','4903069','4903070','4903077','4903078','4903079','4903080','4903081','4903082','4903083','4903084','4903086','4903087','4903088','4903089','4903120','4903121','4903122','4903123','4903124','4903130','4903131']) t(x)
+ UNION ALL SELECT 'box',x FROM UNNEST(ARRAY['212140','212142','212144','212146','212148','212150','130109','130110','130111','130112','130113','130114','130115']) t(x)
+ UNION ALL SELECT 'dig',x FROM UNNEST(ARRAY['13701','13702','13703','13704','13705','208501','208502','208503','208504','208505','208506','208507','208511','208512','208513','208514','208515','208516','208517','208518','208519','208520','208521','208522','208523','208524','208525','208531','208532','208533','208561','208562']) t(x)
+ UNION ALL SELECT 'voyage',x FROM UNNEST(ARRAY['13017','13018','13019','13020','13039','207104','207106','207108','207110','207112','207130','280002','280004','280005','130120','130121','2801137','2801138','2801139','2801140','2801141','2801142']) t(x)),
+o AS (SELECT w.play,o.server_id,o.user_id,o.iap_id,(CASE WHEN o.currency_type='usd' THEN o.actual_charge ELSE o.pay_price END) amt,1+CAST(floor(date_diff('second',w.t0,o.created_at)/86400.0) AS integer) d FROM w JOIN v1090.ods_user_order o ON o.partition_date BETWEEN w.p0 AND w.p1 AND o.created_at>=w.t0 AND o.created_at<w.t0+INTERVAL '5' DAY WHERE o.pay_status=1 AND o.server_id IN (SELECT server_id FROM s)),
+tot AS (SELECT play,count(DISTINCT server_id||'_'||user_id) payers,sum(amt) rev FROM o GROUP BY 1),
+td AS (SELECT play,d,count(DISTINCT server_id||'_'||user_id) payers FROM o GROUP BY 1,2),
+m AS (SELECT o.play,o.d,server_id,user_id,sum(amt) spend FROM o JOIN k ON k.play=o.play AND k.iap=o.iap_id GROUP BY 1,2,3,4),
+md AS (SELECT m.play,m.d,count(*) buyers,round(sum(spend),2) rev,max(td.payers) payers FROM m JOIN td ON td.play=m.play AND td.d=m.d GROUP BY 1,2),
+mp AS (SELECT play,server_id,user_id,sum(spend) spend,count(DISTINCT d) days FROM m GROUP BY 1,2,3)
+SELECT 'day' lvl,md.play,md.d,md.buyers,md.rev,md.payers,NULL multi_day,NULL b100 FROM md
+UNION ALL SELECT 'period',mp.play,0,count(*),round(sum(spend),2),max(tot.payers),count_if(days>=2),count_if(spend>=100) FROM mp JOIN tot ON tot.play=mp.play GROUP BY 2
+ORDER BY 1,2,3

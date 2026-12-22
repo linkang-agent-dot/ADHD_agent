@@ -1,0 +1,1 @@
+SELECT created_at_str,server_id,user_id,asset_id,change_type,change_count,balance,reason_id,reason_sub_id,attribute1 FROM v1090.ods_user_asset WHERE partition_date='2026-11-01' AND user_id='2874315' AND asset_id IN ('Item_10050','Item_10055','Item_4015') ORDER BY created_at

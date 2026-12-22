@@ -17,3 +17,11 @@
 - 再犯 2026-08-26：调用C:\Users\linkang\.Codex\skills下脚本报文件不存在
 
 - 再犯 2026-08-27：调用 C:\Users\linkang\.agents\skills\x3-config-export\scripts\pre_push_check.py 报文件不存在。
+
+- 再犯 2026-09-01：调用 C:\Users\linkang\.agents\skills\x3-config-export\scripts\x3_safe_change.py 报文件不存在
+
+- 再犯 2026-09-01：按旧摘要调用 C:\Users\linkang\.Codex\skills\x3-config-export\scripts\jolt_verify.py，Test-Path 为 False
+
+- 再犯 2026-11-04：Read .agents/skills/x3-config-merge/SKILL.md failed: path absent
+
+- 再犯 2026-11-06：读取.agents/skills/x3-config-review/SKILL.md不存在

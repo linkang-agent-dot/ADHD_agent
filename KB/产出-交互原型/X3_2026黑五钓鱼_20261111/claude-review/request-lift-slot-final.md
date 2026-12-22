@@ -1,0 +1,4 @@
+只读整改复核，不运行/写文件，不碰桌面Unity。项目C:/ADHD_agent/KB/产出-交互原型/X3_2026黑五钓鱼_20261111。先读claude-review/review-lift-slot.md的3个P1，再查当前revision-v2/native.js/motion-slots.json/build_v2.py和reports/rod-lift-slot/verify_lift.py；最新results可能还在刷新，请以测试脚本和代码为准不要宣称测试已通过。
+整改：入口政策已明确entry_policy=从当前任意收线循环相位170ms溶解至拉杆首帧A，不等回环（此为用户已选短溶解做法，leader已报），c6只锁首帧A不锁尾。出口show idle restart:true等seek0；ended当栈内flyToBasket({fromLift:true})先起飞，同时异步show idle短溶解（不再先await idle再生鱼）。handoff.measured=false、fish_center=null；必须实测真实c6尾帧的鱼中心，构建才准启用。接口内存测试用V7c替身明确设置测试点565445，不是实机拉杆素材。飞鱼样式按中心反推130×130图的左上，飞行初始透明逐渐显现，与背景溶解重叠。
+启用asset审批只是leader实际路径而非强制文件命名，expected_filename是暂约接口名，实际c6交片名可不同。1500ms仅假设，duration/ended实际驱动，不用固定长度否决素材。片没到前disabled缺片原500ms流程，不加假停顿。
+测试已改：验证ended到basket<50ms、idle出口startTime0；MutationObserver读取实际动画currentTime<170再reset，避免只凭active推断。请简洁确认3个P1是否闭环、是否新P0/P1；不因真实片尚不存在判本次“预留接口”必须假完成，也不能说真实演出达标。真实首尾/鱼接点接片后必做验收。

@@ -9,3 +9,5 @@
 - 再犯 2026-08-19：改用eval表达式访问GMDebug.Instance仍被ExpressionDispatcher拆为反射链并报同一MissingMemberException
 
 - 再犯 2026-08-20：invoke-chain从GMDebug.GMDebug取继承的Singleton Instance，MCP反射器仅查声明成员而报MissingMember
+
+- 再犯 2026-11-16：GMDebug.Instance DispatchGM通过HTTP eval报MissingMemberException

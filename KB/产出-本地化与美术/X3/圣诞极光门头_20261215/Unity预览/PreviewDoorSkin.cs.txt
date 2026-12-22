@@ -1,0 +1,45 @@
+// 给 UnityMCP execute_code 用：把 A/B 两套门头的 FBX+贴图临时放进 Assets/_Tmp_XmasDoorPreview/<tag>/，
+// 材质克隆 Skin13 的门/墙材质换 _BaseMap，在临时场景里按 门 + 左右各 2 段墙柱 摆好，
+// 用正交相机（水平 28°、俯视 28°，同现网门头机位）各截一张 2048 图，最后删掉临时目录、不保存场景。
+using UnityEngine; using UnityEditor; using UnityEditor.SceneManagement; using System.IO;
+public static class PreviewDoorSkin {
+  const string ROOT = "Assets/_Tmp_XmasDoorPreview";
+  public static string Run(string srcDir, string tag, string outPng) {
+    string dst = ROOT + "/" + tag; Directory.CreateDirectory(dst);
+    foreach (var f in Directory.GetFiles(srcDir)) {
+      var n = Path.GetFileName(f);
+      if (n.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase) || (n.EndsWith(".png") && n.StartsWith("Furniture_")))
+        File.Copy(f, dst + "/" + n, true);
+    }
+    AssetDatabase.Refresh();
+    Material Mk(string refMat, string tex, string name) {
+      var m = new Material(AssetDatabase.LoadAssetAtPath<Material>(refMat));
+      var t = AssetDatabase.LoadAssetAtPath<Texture2D>(tex); m.SetTexture("_BaseMap", t); if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", t);
+      AssetDatabase.CreateAsset(m, dst + "/" + name + ".mat"); return m; }
+    string S13 = "Assets/Res/Furniture/Model/Furniture_Door_Wall_Column_Skin13/Materials/";
+    var doorTex = Directory.GetFiles(dst, "Furniture_Door_*.png")[0].Replace('\\','/');
+    var wallTex = Directory.GetFiles(dst, "Furniture_Wall_Column_*.png")[0].Replace('\\','/');
+    var mDoor = Mk(S13 + "Furniture_Door_Skin13.mat", doorTex, "Door_" + tag);
+    var mWall = Mk(S13 + "Furniture_Wall_Column_Skin13.mat", wallTex, "Wall_" + tag);
+    EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+    GameObject Place(string kind, Material m, Vector3 pos) {
+      var fbx = Directory.GetFiles(dst, "Furniture_" + kind + "_*.fbx")[0].Replace('\\','/');
+      var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbx));
+      go.transform.position = pos;
+      foreach (var r in go.GetComponentsInChildren<Renderer>()) r.sharedMaterials = System.Array.ConvertAll(r.sharedMaterials, _ => m);
+      foreach (var t in go.GetComponentsInChildren<Transform>()) t.gameObject.layer = 19;
+      return go; }
+    Place("Door", mDoor, Vector3.zero);
+    for (int i = 1; i <= 2; i++) foreach (int s in new[]{-1,1}) {
+      Place("Wall", mWall, new Vector3(s * (3.1f + 3.05f + (i-1)*6.1f), 0, 0));
+      Place("Column", mWall, new Vector3(s * (3.1f + (i-1)*6.1f), 0, 0)); }
+    var cam = new GameObject("cam").AddComponent<Camera>();
+    cam.orthographic = true; cam.orthographicSize = 5.2f; cam.cullingMask = 1 << 19;
+    cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.12f,0.17f,0.26f);
+    cam.transform.rotation = Quaternion.Euler(28, 180 + 28, 0); cam.transform.position = new Vector3(0, 2, 0) - cam.transform.forward * 40;
+    var rt = new RenderTexture(2048, 1152, 24); cam.targetTexture = rt; cam.Render();
+    RenderTexture.active = rt; var tx = new Texture2D(2048, 1152, TextureFormat.RGB24, false); tx.ReadPixels(new Rect(0,0,2048,1152),0,0); tx.Apply();
+    File.WriteAllBytes(outPng, tx.EncodeToPNG()); RenderTexture.active = null;
+    return "ok " + outPng; }
+  public static void Cleanup() { AssetDatabase.DeleteAsset(ROOT); EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); }
+}

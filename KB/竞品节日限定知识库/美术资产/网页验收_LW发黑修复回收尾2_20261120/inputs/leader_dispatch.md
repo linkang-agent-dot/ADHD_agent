@@ -1,0 +1,1 @@
+LEADER_DISPATCH 2026-11-20 17:16 leader linkang-25验收通过LW角色发黑修复回收尾2：16124,16126。只替换媒体，ID/配置/原标签不变，旧媒体留档不删；新增A/B/C/D均0。来源为报审_修复回收尾2/manifest.json当前冻结版，与独立producer批准8媒体SHA绑定；原源及历史旗标不改。

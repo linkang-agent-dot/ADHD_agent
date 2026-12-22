@@ -14,3 +14,9 @@
 - 再犯 2026-08-17：FindObjectOfType(typeof(UI.UIActvVoyage))解析报FormatException
 
 - 再犯 2026-08-24：用client.py eval设置PackageManager.Client.LogLevel时，解析器在等号处FormatException
+
+- 再犯 2026-09-01：用 CShopItemCfg.I(1661001).Price 反查运行时价格时报 TypeAccessException，无法解析类型起点。
+
+- 再犯 2026-09-01：用 eval 直接设置 LocalizationMgr.CurrentLanguage 时解析器拒绝等号赋值
+
+- 再犯 2026-09-01：client.py eval执行Logic.G.Player == null，ExpressionParser在等号处报FormatException

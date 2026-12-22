@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using TFW.UI;
+using TFW.Localization;
+using GameCommon.Cfg;
+using UnityEngine;
+
+namespace UI
+{
+    /// <summary>原鱼卡分组列表的适配；复用 TFWLoopListView 池和 UIWidgetContainer。</summary>
+    internal sealed class FishingGameFishGrid
+    {
+        public FishingGameFishGrid(TFWLoopListView view, UIWidgetContainer container, string template, int columns, bool showReward = false, string footerTemplate = null, Func<int, long> count = null)
+        {
+            mView = view;
+            mContainer = container;
+            mTemplate = template;
+            mColumns = columns;
+            mShowReward = showReward;
+            mFooterTemplate = footerTemplate;
+            mCount = count;
+            view.InitListView(0, ProvideRow);
+        }
+        public void Refresh(IReadOnlyList<int> fishIds, int selected, Func<int, bool> reveal, Action<int> clicked)
+        {
+            mFishIds = fishIds;
+            mSelected = selected;
+            mReveal = reveal;
+            mClicked = clicked;
+            mView.SetListItemCount((fishIds.Count + mColumns - 1) / mColumns + (mFooterTemplate == null ? 0 : 1), false);
+            mView.RefreshAllShownItem();
+        }
+        private TFWLoopListViewItem ProvideRow(TFWLoopListView view, int index)
+        {
+            if (mFishIds == null || index < 0) return null;
+            if (mFooterTemplate != null && index == (mFishIds.Count + mColumns - 1) / mColumns)
+                return view.NewListViewItem(mFooterTemplate);
+            if (index * mColumns >= mFishIds.Count) return null;
+            var item = view.NewListViewItem(mTemplate);
+            if (item.UserObjectData is not Row row)
+            {
+                row = mContainer.AddSingle<Row>(item.gameObject);
+                item.UserObjectData = row;
+            }
+            row.Show();
+            row.Bind(mFishIds, index * mColumns, mColumns, mSelected, mReveal, mClicked, mShowReward, mCount);
+            return item;
+        }
+        private sealed class Row : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                for (var i = 0; i < GameObject.transform.childCount; ++i)
+                {
+                    var child = GameObject.transform.GetChild(i);
+                    var card = child.Find("FishCard") ?? child;
+                    mCards.Add(WidgetContainer.AddSingle<FishingGameCardWidget>(card.gameObject));
+                    mRoots.Add(child.gameObject);
+                }
+            }
+            public void Bind(IReadOnlyList<int> ids, int offset, int columns, int selected, Func<int,bool> reveal, Action<int> clicked, bool showReward, Func<int, long> count)
+            {
+                for (var i = 0; i < mCards.Count; ++i)
+                {
+                    var present = i < columns && offset + i < ids.Count;
+                    mRoots[i].SetActive(present);
+                    if (!present) { mCards[i].Hide(); continue; }
+                    var id = ids[offset + i];
+                    mCards[i].Show();
+                    var revealed = reveal?.Invoke(id) ?? true;
+                    mCards[i].Bind(id, revealed, id == selected, clicked, false, showReward);
+                    var name = mRoots[i].transform.Find("name")?.GetComponent<TFWText>();
+                    if (name != null) name.text = revealed ? LocalizationMgr.Get(CActvFishingGameFish.I(id).Name)
+                        : FishingGameText.Get("LC_EVENT_actv_fishing_guide_not_get_fish");
+                    if (count == null) continue;
+                    var number = mCards[i].GameObject.transform.Find("num")?.GetComponent<TFWText>();
+                    if (number != null) number.text = $"x{count(id)}";
+                }
+            }
+            private readonly List<FishingGameCardWidget> mCards = new();
+            private readonly List<GameObject> mRoots = new();
+        }
+        private readonly TFWLoopListView mView;
+        private readonly UIWidgetContainer mContainer;
+        private readonly string mTemplate, mFooterTemplate;
+        private readonly int mColumns;
+        private readonly bool mShowReward;
+        private readonly Func<int, long> mCount;
+        private IReadOnlyList<int> mFishIds;
+        private int mSelected;
+        private Func<int,bool> mReveal;
+        private Action<int> mClicked;
+    }
+}

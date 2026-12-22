@@ -1,0 +1,1 @@
+SELECT event_name,count(*) n,min(json_attrs) example FROM iceberg.v1090.ods_pb_user_event WHERE partition_date BETWEEN '2026-11-13' AND '2026-11-23' AND (lower(event_name) LIKE '%video%' OR lower(event_name) LIKE '%qte%' OR lower(event_name) LIKE '%interact%') GROUP BY 1 ORDER BY n DESC LIMIT 60

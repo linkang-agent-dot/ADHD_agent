@@ -1,0 +1,816 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Hero;
+using Logic;
+using Render;
+using TFW;
+using TFW.ResourceManagement;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace UI
+{
+    public partial class UIHeroClub
+    {
+        // 部位ID（与服务端/遮罩颜色一致）：1手 2头 3身体
+        private const int PartHand = 1;
+        private const int PartHead = 2;
+        private const int PartBody = 3;
+
+        /// <summary>
+        /// 初始化交互：加载当前英雄当前皮肤的遮罩、绑定点击、播放 greet→idle。
+        /// 在 OnShown / 切英雄时调用。
+        /// </summary>
+        private void InitInteract()
+        {
+            BindMaskClick();
+            InitInteractLayers();   // 三层专属互动（共饮/耳语/亲昵），见 UIHeroClub.InteractLayer.cs
+            InitSkinAdvanceTab();   // 进阶皮肤两档开关，见 UIHeroClub.SkinAdvanceTab.cs
+            RefreshInteract(true);
+        }
+
+        private void BindMaskClick()
+        {
+            if (mTFWImageRoleMask == null || mMaskClickBound)
+            {
+                return;
+            }
+
+            mMaskClickBound = true;
+            UIHelper.AddListener(TFW.EventTriggerType.Click, mTFWImageRoleMask.gameObject, OnMaskClick, true);
+        }
+
+        /// <summary>
+        /// 切换/进入英雄时刷新交互：加载遮罩图 + 播放 idle（首次播 greet）。
+        /// </summary>
+        private void RefreshInteract(bool playGreet)
+        {
+            HideDialogue();
+
+            // playGreet 为真 = 进界面 / 切英雄（切两档开关走的是 false），此时清掉皮肤预览覆盖，
+            // 否则会拿上一个英雄的进阶皮肤 ID 去拼新英雄的视频/遮罩路径
+            if (playGreet)
+            {
+                ResetSkinAdvancePreview();
+                // 外部入参要求直达至尊档（英雄资讯的互动入口）：必须在下面各刷新之前置好预览
+                ConsumePendingShowAdvanceTab();
+                // 显式指定预览皮肤的优先级高于「直达至尊档」——两者都传时按指定的那个来
+                ConsumePendingPreviewDress();
+            }
+
+            // 切英雄 / 切档就作废「解锁成功后自动播 CG」的等待标记：解锁失败时服务端只回 Ack、
+            // 不推数据变更 Ntf，标记不会被消费，留着会在下一次任意数据变更时误触发播放
+            mPendingAutoPlayLayer = 0;
+            RefreshInteractLayers();   // 门槛按「当前英雄有没有进阶出至尊皮肤」判，换英雄要跟着刷
+            RefreshSkinAdvanceTab();   // 两档开关：按「当前皮肤有没有进阶」显隐 + 刷档位文案/锁
+            LoadMaskAsync(GetCancellationTokenOnHide()).Forget();
+            // 界面背景跟着当前皮肤走（配了 DK_Background 的用它，没配的还原默认底图）。
+            // 放在 ResetSkinAdvancePreview / ConsumePendingShowAdvanceTab 之后，读到的才是本次该展示的皮肤
+            RefreshClubBackground();
+
+            var dressCfgID = GetCurrentDressCfgID();
+            ApplyEnvBlendEdgeChoke(dressCfgID);
+            if (playGreet)
+            {
+                // 切英雄时旧 greet 的 onEnd(=PlayIdleLoop) 会在双缓冲切换瞬间被触发，把新英雄刚开播的 greet 顶成 idle。
+                // 用自增 token 作代际标记：仅当本次 greet 仍是最新一次播放时其 onEnd 才接 idle，过期 greet 的 onEnd 直接忽略。
+                var token = ++mInteractVideoToken;
+                // 切英雄/首次进入的首支 greet：走 front 直接播，撕掉旧英雄画面、允许起播空窗，不残留上一个英雄末帧。
+                // 其后的 greet→idle 由 PlayIdleLoop(默认双缓冲) 无缝衔接。
+                PlayInteractVideo(BuildGreetVideoPath(GetViewBaseHeroCfgID(), dressCfgID), false,
+                    () => PlayIdleLoopIfCurrent(token), skipDoubleBuffer: true);
+                // 缔约后播 greet 时自动弹一条问好对白（HeroClubInteract.VowGreetTalk）；未缔约 / 未配置则与原来一样不弹
+                ShowVowGreetTalk(GetViewBaseHeroCfgID(), dressCfgID);
+            }
+            else
+            {
+                PlayIdleLoop();
+            }
+        }
+
+        private void PlayIdleLoop()
+        {
+            var dressCfgID = GetCurrentDressCfgID();
+            ApplyEnvBlendEdgeChoke(dressCfgID);
+            PlayInteractVideo(BuildIdleVideoPath(GetViewBaseHeroCfgID(), dressCfgID), true, null);
+        }
+
+        /// <summary>greet 播完转 idle，但仅当 token 仍是最新一次 greet 时才接；被新切换取代的旧 greet 结束回调 token 失配则跳过，避免顶掉新英雄 greet。</summary>
+        private void PlayIdleLoopIfCurrent(int token)
+        {
+            if (token != mInteractVideoToken)
+            {
+                return;
+            }
+
+            PlayIdleLoop();
+        }
+
+        /// <summary>加载当前英雄当前皮肤的遮罩图到 RoleMask（透明展示，仅供点击采样）。</summary>
+        private async UniTaskVoid LoadMaskAsync(CancellationToken token)
+        {
+            mMaskTex = null;
+            if (mTFWImageRoleMask == null)
+            {
+                return;
+            }
+
+            var path = BuildMaskPath(GetViewBaseHeroCfgID(), GetCurrentDressCfgID());
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            // 绑定界面 GameObject 为资源 owner，界面销毁时统一释放各英雄/皮肤遮罩的 bundle 引用
+            var sprite = await ResourceMgr.LoadResourceAsync<Sprite>(path);
+            ResourceMgr.BindAsset(GameObject, path);
+            if (sprite == null || token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            mTFWImageRoleMask.sprite = sprite;
+            // 遮罩不可见，仅作点击热区 + 采样；保持 raycastTarget 接收点击
+            var c = mTFWImageRoleMask.color;
+            mTFWImageRoleMask.color = new Color(c.r, c.g, c.b, 0f);
+            mTFWImageRoleMask.raycastTarget = true;
+            mMaskTex = sprite.texture;
+        }
+
+        /// <summary>
+        /// 点击遮罩：屏幕坐标 → 遮罩本地坐标 → 像素坐标 → 采样颜色 → partID。
+        /// </summary>
+        private void OnMaskClick(GameObject go, PointerEventData data)
+        {
+            var partID = SampleMaskPart(data);
+            if (partID <= 0)
+            {
+                return;
+            }
+
+            // iOS 审核服关掉「身体」部位互动，只留手 / 头
+            if (partID == PartBody && UIHelper.IsIosAuditServer)
+            {
+                return;
+            }
+
+            mLastInteractWorldPos = ScreenToCanvasWorldPos(data.position);
+            DoInteract(partID);
+        }
+
+        /// <summary>点击屏幕坐标转遮罩所在 Canvas 平面的世界坐标，作为飘字/特效起点。</summary>
+        private Vector3 ScreenToCanvasWorldPos(Vector2 screenPos)
+        {
+            if (mTFWImageRoleMask != null
+                && RectTransformUtility.ScreenPointToWorldPointInRectangle(mTFWImageRoleMask.rectTransform, screenPos, WndMgr.UICamera, out var world))
+            {
+                return world;
+            }
+
+            return mTFWImageRoleMask != null ? mTFWImageRoleMask.transform.position : Vector3.zero;
+        }
+
+        private int SampleMaskPart(PointerEventData data)
+        {
+            if (mMaskTex == null || mTFWImageRoleMask == null)
+            {
+                return 0;
+            }
+
+            var rect = mTFWImageRoleMask.rectTransform;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, data.position, WndMgr.UICamera, out var local))
+            {
+                return 0;
+            }
+
+            // 本地坐标(以 pivot 为原点) → [0,1] 归一 → 像素坐标
+            var size = rect.rect.size;
+            var px = (local.x - rect.rect.x) / size.x;
+            var py = (local.y - rect.rect.y) / size.y;
+            if (px < 0f || px > 1f || py < 0f || py > 1f)
+            {
+                return 0;
+            }
+
+            var x = Mathf.Clamp((int)(px * mMaskTex.width), 0, mMaskTex.width - 1);
+            var y = Mathf.Clamp((int)(py * mMaskTex.height), 0, mMaskTex.height - 1);
+            // 遮罩为 R8 单通道值：0=忽略 / 64=头(≈0.251) / 128=身(≈0.502) / 255=手(1.0)
+            // 由 CustomizeAssetPostprocessor 在导入期从源图 RGB 按分区多数票写入 R 通道；此处按带容差区间判定
+            var v = mMaskTex.GetPixel(x, y).r;
+            if (v > 0.18f && v < 0.34f)
+            {
+                return PartHead;
+            }
+
+            if (v > 0.40f && v < 0.62f)
+            {
+                return PartBody;
+            }
+
+            if (v > 0.85f)
+            {
+                return PartHand;
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// 部位交互：判解锁→播视频(解锁按好感等级选low/high，未解锁播reject)+对白+请求加好感。
+        /// </summary>
+        private void DoInteract(int partID)
+        {
+            var baseCfgID = GetViewBaseHeroCfgID();
+            var dressCfgID = GetCurrentDressCfgID();
+            var cfg = GetInteractCfg(baseCfgID, dressCfgID);
+            var heroData = G.Player.GetMeta<HeroMeta>().GetHeroWithCfgID(mViewHeroCfgID);
+            if (cfg == null || heroData == null)
+            {
+                return;
+            }
+
+            GetPartUnlock(cfg, partID, out var unlockLow, out var unlockHigh);
+            var favorLevel = heroData.favorLevel;
+
+
+            string videoPath;
+            string talk;
+            string tier;
+            if (favorLevel >= unlockHigh)
+            {
+                videoPath = BuildTouchVideoPath(baseCfgID, dressCfgID, partID, true);
+                talk = PickTalk(GetPartTalk(cfg, partID, true));
+                tier = "high";
+                G.Player.GetMeta<HeroClubMeta>().ReqInteract(mViewHeroCfgID, partID, cspb.HeroClubInteractLevel.HeroClubInteractLevelHigh);
+            }
+            else if (favorLevel >= unlockLow)
+            {
+                videoPath = BuildTouchVideoPath(baseCfgID, dressCfgID, partID, false);
+                talk = PickTalk(GetPartTalk(cfg, partID, false));
+                tier = "low";
+                G.Player.GetMeta<HeroClubMeta>().ReqInteract(mViewHeroCfgID, partID, cspb.HeroClubInteractLevel.HeroClubInteractLevelLow);
+            }
+            else
+            {
+                // 未解锁：播失败视频 + 失败对白，不请求好感
+                videoPath = BuildRejectVideoPath(baseCfgID, dressCfgID);
+                talk = PickTalk(cfg.TalkReject);
+                tier = "reject";
+            }
+
+            // 缔约后（誓约礼包任一档）解锁部位的对白换成缔约版；未缔约 / 该部位未配缔约对白则保持上面选出的原对白。
+            // 只换对白：视频、加好感请求、BI 的 tier 都不动。
+            if (tier != "reject" && TryGetVowTalk(cfg, partID, out var vowTalk))
+            {
+                talk = vowTalk;
+            }
+
+            TgsHelper.Instance.TraceApplicationLog(BIConst.BI_HEROCLUB_INTERACT, new Dictionary<string, string>
+            {
+                ["heroCfgID"] = mViewHeroCfgID.ToString(),
+                ["part"] = PartName(partID),
+                ["tier"] = tier,
+                ["favorLevel"] = favorLevel.ToString(),
+            });
+
+            ShowTalk(talk);
+            // 与 greet 同一套代际标记：互动视频播放中就切英雄时，它被双缓冲换下会触发 onEnd，
+            // 不挡的话会以「当前英雄」起播 idle，顶掉新英雄刚开播的 greet / 互动视频（工单 AI-41821）
+            var token = ++mInteractVideoToken;
+            PlayInteractVideo(videoPath, false, () => PlayIdleLoopIfCurrent(token));
+        }
+
+        /// <summary>
+        /// 在 GoVideoRoot 内嵌播放视频；loop 循环，onEnd 播放结束回调。
+        /// 视频为 StreamedAssets + OnDemand：bundle 未下载时先 ExtractAsync 触发按需下载+提取（冷路径）；
+        /// bundle 已在本地则同步播放，确保衔接走 UIVideoPlayer 双缓冲、无接档空窗。
+        /// </summary>
+        /// <param name="root">
+        /// 播放容器。null = 立绘容器 <c>mGoVideoRoot</c>（原有行为）；
+        /// 至尊皮肤的三支解锁 CG 传 <c>mGoCgVideoRoot</c>，播到 <c>Root/Cg</c> 那层近全屏节点上。
+        /// </param>
+        private void PlayInteractVideo(string videoAssetPath, bool loop, Action onEnd, bool skipDoubleBuffer = false, GameObject root = null)
+        {
+            var target = root != null ? root : mGoVideoRoot;
+
+            // 界面隐藏时 HideEmbedVideo 会停掉当前视频并触发其 onEnd 链到下一支(idle)，此时界面已 Hiding，
+            // 不应再起新视频，否则 GetCancellationTokenOnHide 在 Hiding 态会打 Error 日志。IsActive 仅在 Shown 态为真。
+            if (!IsActive || target == null || string.IsNullOrEmpty(videoAssetPath))
+            {
+                return;
+            }
+
+            // 主立绘与 CG 独立记录代际，旧下载不能覆盖后一次切英雄/切皮肤的播放。
+            InteractVideoLoadTokens.TryGetValue(target, out var loadToken);
+            InteractVideoLoadTokens[target] = ++loadToken;
+            var isPortrait = target == mGoVideoRoot;
+
+            if (isPortrait)
+            {
+                // 任何一次新的立绘播放都作废上一次冷路径的「加载中」及其下载后自动重播
+                SetVideoLoading(0);
+            }
+
+            // 资源已在本地（编辑器 LocalAsset / 按需 bundle 已下载缓存）→ 必须同步发起播放。
+            // greet→idle 等衔接由上一支视频的结束回调驱动：唯有在回调的同一调用栈内同步调到 PlayEmbedVideo，
+            // UIVideoPlayer 才会把新视频预加载到 back 缓冲、首帧就绪后再 Swap（旧帧持续可见、无缝切换）。
+            // 一旦中间夹了 await（异步提取），回调同步返回后旧视频会被 StopVideo 拆掉，真机即出现
+            // 「greet 消失→黑帧→半秒后 idle」的接档空窗。bundle 本地时 ResolvePlaybackUrl 会同步提取，
+            // 判定口径与此处 Exists(localExist:true) 同源，无需再走 ExtractAsync。
+            if (ResourceMgr.LoadType == TFW.ResourceManagement.AssetType.LocalAsset
+                || ResourceMgr.Exists(videoAssetPath, true))
+            {
+                // 本地资源起播快：切英雄也走双缓冲，旧英雄留到新英雄首帧就绪，再「旧的淡出 → 新的淡入」，
+                // 不空房间、也不两人同屏。旧 greet 被换下时触发的 onEnd 由 token 代际标记挡掉
+                DoPlayEmbedVideo(videoAssetPath, loop, onEnd, false, target, skipDoubleBuffer);
+                return;
+            }
+
+            // 执行http流式播放。远端起播可能要好几秒，旧英雄挂着等会和已切换的名字/背景对不上，仍撕旧帧 + 首帧淡入
+            var remoteUrl = MediaPlaybackUrlResolver.GetRemoteUrl(videoAssetPath);
+
+            // 只有前台直接起播（切英雄 / 进界面的首支 greet）会撕掉旧画面留下空窗，才挂「加载中」；
+            // 双缓冲时旧视频一直可见，且 Swap 换上的视频不再触发首帧回调，挂了就收不掉（同 UIHeroHealing 注释）
+            if (!isPortrait || !skipDoubleBuffer)
+            {
+                // idle/互动/CG 同样可能首次加载失败；正常 HTTP 首播保留，提取成功后仅救回未出画面的当前请求。
+                var cancellationToken = GetCancellationTokenOnHide();
+                var hasShown = false;
+                var streamedData = DoPlayEmbedVideo(remoteUrl, loop, onEnd, skipDoubleBuffer, target,
+                    onScreen: () => hasShown = true);
+                PlayInteractVideoAsync(videoAssetPath, target, loadToken, streamedData, () => hasShown,
+                    cancellationToken).Forget();
+                return;
+            }
+
+            // 远端流在弱网下可能一直出不了首帧，玩家只能再点一次才看到人（X3NEW-3704）：
+            // 空窗期挂「加载中」，下载提取完成时若首帧仍未出就改走本地文件重新起播。
+            // 首帧出来前远端视频就结束（加载失败 / 被本地重播换下）不算播完，不往下接 idle，交给本地重播
+            var request = ++mVideoLoadingSeq;
+            SetVideoLoading(request);
+            DoPlayEmbedVideo(remoteUrl, loop, () =>
+            {
+                if (mLoadingVideoRequest != request && mReplayedColdRequest != request)
+                {
+                    onEnd?.Invoke();
+                }
+            }, true, target, onFirstFrame: () => OnColdVideoFirstFrame(request));
+            PlayLocalWhenPreparedAsync(request, videoAssetPath, loop, onEnd, GetCancellationTokenOnHide()).Forget();
+
+            // 远端按需资源尚未下载（通常仅每个 bundle 首次访问）→ 先异步下载+提取再播。
+            //PlayInteractVideoAsync(videoAssetPath, loop, onEnd, GetCancellationTokenOnHide()).Forget();
+        }
+
+        private async UniTaskVoid PlayInteractVideoAsync(string videoAssetPath, GameObject target, int loadToken,
+            VideoPlayerData streamedData, Func<bool> hasShown, CancellationToken token)
+        {
+            var prepared = await PrepareInteractVideoAsync(videoAssetPath);
+            if (!prepared || token.IsCancellationRequested || !IsActive || target == null || !target.activeInHierarchy || hasShown()
+                || !RVideoPlayer.IsEmbedVideoActive(target) || InteractVideoLoadTokens[target] != loadToken)
+            {
+                return;
+            }
+
+            // 换源属于同一次播放，结束回调只交给本地源，避免旧 greet/CG 提前收尾。
+            var onEnd = streamedData.m_PlayEndCallback;
+            streamedData.m_PlayEndCallback = null;
+            // 未出首帧无需保留旧源；直接换 front，使旧 HTTP 的排队重试因 URL 不同而失效。
+            DoPlayEmbedVideo(videoAssetPath, streamedData.m_IsLoop, () => onEnd?.Invoke(false),
+                skipDoubleBuffer: true, root: target);
+        }
+        
+        private static async UniTask<bool> PrepareInteractVideoAsync(string videoAssetPath)
+        {
+            // 与播放地址解析器共用提取去重，避免同一视频并行提取互相覆盖缓存。
+            var extracted = await MediaPlaybackUrlResolver.ExtractOnceAsync(videoAssetPath);
+
+            if (!extracted)
+            {
+                D.I?.ErrorFormat("[HeroClub] 视频提取失败: {0}", videoAssetPath);
+            }
+            
+            return extracted;
+        }
+
+        /// <summary>冷路径：下载提取完成时远端流若还没出首帧（仍在「加载中」），改走本地文件重新起播，不用玩家再点一次。</summary>
+        private async UniTaskVoid PlayLocalWhenPreparedAsync(int request, string videoAssetPath, bool loop, Action onEnd, CancellationToken token)
+        {
+            var prepared = await PrepareInteractVideoAsync(videoAssetPath);
+
+            // 远端已出首帧、或期间又起了新的立绘播放（切英雄等，会把 mLoadingVideoRequest 清掉）就不再重播
+            if (token.IsCancellationRequested || !prepared || mLoadingVideoRequest != request)
+            {
+                return;
+            }
+
+            // 被换下的远端视频之后才回调 onEnd（此时本地首帧已收起加载中），记下以免它再接一次 idle
+            mReplayedColdRequest = request;
+            DoPlayEmbedVideo(videoAssetPath, loop, onEnd, true, mGoVideoRoot, onFirstFrame: () => OnColdVideoFirstFrame(request));
+        }
+
+        private void OnColdVideoFirstFrame(int request)
+        {
+            if (mLoadingVideoRequest == request)
+            {
+                SetVideoLoading(0);
+            }
+        }
+
+        /// <summary>立绘区「加载中」显隐：传本次冷路径请求号显示，传 0 收起。</summary>
+        private void SetVideoLoading(int request)
+        {
+            mLoadingVideoRequest = request;
+
+            if (mGoLoadingTip != null)
+            {
+                mGoLoadingTip.SetActive(request != 0);
+            }
+        }
+
+        private VideoPlayerData DoPlayEmbedVideo(string videoAssetPath, bool loop, Action onEnd, bool skipDoubleBuffer = false, GameObject root = null,
+            bool switchHero = false, Action onFirstFrame = null, Action onScreen = null, bool transparent = true)
+        {
+            var playerData = new VideoPlayerData
+            {
+                m_UrlPath = videoAssetPath,
+                m_IsLoop = loop,
+                m_ForcePlay = true,
+                m_NeedRelease = true,
+                // 俱乐部现役视频全是左右并排带透明通道的 _sbs；只有 QTE 成片可能是普通不透明视频（见 UIHeroClub.Qte.cs）
+                m_IsTransparentVideo = transparent,
+                // idle 视频常驻 loop 播放，不能抢 BGM——否则界面整个停留期间背景音乐都不会恢复
+                m_PauseBgm = false,
+                // 切英雄的首支 greet 走 front 直接播（撕旧英雄帧、允许空窗）；同源衔接(greet→idle/touch→idle)走双缓冲无缝
+                m_SkipDoubleBuffer = skipDoubleBuffer,
+                // 本地切英雄：新英雄首帧就绪后旧英雄先淡出、再淡入新英雄（greet→idle 等同源衔接不传，仍是原瞬切）
+                m_CrossFadeOutOldFirst = switchHero ? HERO_SWITCH_FADE_OUT : 0f,
+                m_CrossFadeDuration = switchHero ? HERO_SWITCH_FADE_IN : 0f,
+                // 冷启动（进界面 / 远端切英雄）新英雄首帧出来后淡入，别突然弹出
+                m_FirstFrameFadeDuration = VIDEO_FIRST_FRAME_FADE,
+                m_PlayEndCallback = _ => onEnd?.Invoke(),
+                m_PlayStartCallback = onFirstFrame,
+                m_OnScreenCallback = onScreen,
+            };
+            RVideoPlayer.PlayEmbedVideo(root != null ? root : mGoVideoRoot, playerData);
+            return playerData;
+        }
+
+        private void ShowTalk(string talkTid)
+        {
+            HideDialogue();
+            if (string.IsNullOrEmpty(talkTid) || mGoDialogue == null)
+            {
+                return;
+            }
+
+            mDialogueCts = CancellationTokenSource.CreateLinkedTokenSource(GetCancellationTokenOnHide());
+            ShowDialogueAsync(talkTid, mDialogueCts.Token).Forget();
+        }
+
+        /// <summary>
+        /// 播放动画后 1 秒显示对白，再过 1 秒激活遮罩按钮允许点击关闭；显示后 2 秒未点击则自动关闭。
+        /// </summary>
+        private async UniTaskVoid ShowDialogueAsync(string talkTid, CancellationToken token)
+        {
+            await UniTask.Delay(TimeSpan.FromSeconds(1), cancellationToken: token);
+
+            if (mTFWTextDialogueTxt != null)
+            {
+                mTFWTextDialogueTxt.text = talkTid;
+            }
+
+            if (mBtnDialogueMask != null)
+            {
+                mBtnDialogueMask.SetActive(false);
+            }
+
+            mGoDialogue.SetActive(true);
+
+            await UniTask.Delay(TimeSpan.FromSeconds(1), cancellationToken: token);
+
+            if (mBtnDialogueMask != null)
+            {
+                mBtnDialogueMask.SetActive(true);
+            }
+
+            await UniTask.Delay(TimeSpan.FromSeconds(3), cancellationToken: token);
+
+            HideDialogue();
+        }
+
+        /// <summary>立即隐藏对白并取消未完成的延迟任务。</summary>
+        internal void HideDialogue()
+        {
+            if (mDialogueCts != null)
+            {
+                mDialogueCts.Cancel();
+                mDialogueCts.Dispose();
+                mDialogueCts = null;
+            }
+
+            if (mGoDialogue != null)
+            {
+                mGoDialogue.SetActive(false);
+            }
+        }
+
+        private int GetCurrentDressCfgID()
+        {
+            // 进阶皮肤两档开关的预览覆盖（见 UIHeroClub.SkinAdvanceTab.cs）。
+            // 0 = 未在预览，走下面的原有逻辑，行为与加该功能之前逐字一致。
+            if (mPreviewDressCfgID > 0)
+            {
+                return mPreviewDressCfgID;
+            }
+
+            var heroData = G.Player.GetMeta<HeroMeta>().GetHeroWithCfgID(mViewHeroCfgID);
+            var dressCfgID = heroData?.dressCfgID ?? 0;
+            // 配置表 DressCfgID 用 0 表示原皮；运行时原皮 dressCfgID 为原皮皮肤ID(Group==ID)，需归一为 0 才能匹配配置行
+            if (dressCfgID == 0 || (CHeroSkin.I(dressCfgID) is { } skinCfg && skinCfg.Group == skinCfg.ID))
+            {
+                return 0;
+            }
+
+            return dressCfgID;
+        }
+
+        /// <summary>
+        /// 立绘视频/遮罩/交互配置(HeroClubInteract)都按英雄组(基础形象)命名与配置：晋升英雄 cfgID(如10111)归一到其组(1011)，
+        /// 普通英雄 HeroGroup 为 0 或等于自身故返回自身。晋升与皮肤无关——是否用皮肤形象由 dressCfgID 决定，组号只取基础形象。
+        /// 注意：好感/红点/请求加好感仍用真实 mViewHeroCfgID(晋升英雄数据挂在自身 cfgID 上)。
+        /// </summary>
+        private int GetViewBaseHeroCfgID()
+        {
+            return HeroUtils.GetHeroGroupIDByCfgID(mViewHeroCfgID);
+        }
+
+        #region 配置查找 & 视频名拼接
+
+        private static CHeroClubInteractCfg GetInteractCfg(int heroCfgID, int dressCfgID)
+        {
+            CHeroClubInteractCfg baseCfg = null;
+            foreach (var cfg in CHeroClubInteract.Instance.Configs.Values)
+            {
+                if (cfg.HeroCfgID != heroCfgID)
+                {
+                    continue;
+                }
+
+                if (cfg.DressCfgID == dressCfgID)
+                {
+                    return cfg;
+                }
+
+                if (cfg.DressCfgID == 0)
+                {
+                    baseCfg = cfg;
+                }
+            }
+
+            // 皮肤无专属交互配置行时回退到该英雄基础行(DressCfgID=0)：解锁阈值/对白按英雄走，皮肤只换立绘与遮罩
+            return baseCfg;
+        }
+
+        private static void GetPartUnlock(CHeroClubInteractCfg cfg, int partID, out int unlockLow, out int unlockHigh)
+        {
+            switch (partID)
+            {
+                case PartHand:
+                    unlockLow = cfg.HandUnlockLow;
+                    unlockHigh = cfg.HandUnlockHigh;
+                    break;
+                case PartHead:
+                    unlockLow = cfg.HeadUnlockLow;
+                    unlockHigh = cfg.HeadUnlockHigh;
+                    break;
+                case PartBody:
+                    unlockLow = cfg.BodyUnlockLow;
+                    unlockHigh = cfg.BodyUnlockHigh;
+                    break;
+                default:
+                    unlockLow = unlockHigh = int.MaxValue;
+                    break;
+            }
+        }
+
+        private static string GetPartTalk(CHeroClubInteractCfg cfg, int partID, bool isHigh)
+        {
+            return partID switch
+            {
+                PartHand => isHigh ? cfg.HandTalkHigh : cfg.HandTalkLow,
+                PartHead => isHigh ? cfg.HeadTalkHigh : cfg.HeadTalkLow,
+                PartBody => isHigh ? cfg.BodyTalkHigh : cfg.BodyTalkLow,
+                _ => "",
+            };
+        }
+
+        /// <summary>当前查看的英雄是否已缔结海誓（誓约礼包已购任一档）。</summary>
+        private bool IsViewHeroVowed()
+        {
+            return G.Player.GetMeta<HeroMeta>().GetSeaVowTier(mViewHeroCfgID) > 0;
+        }
+
+        /// <summary>
+        /// 仅处理缔约补充路径 · 与原对白选择互不干扰：已缔约且该部位配了 Vow*Talk 时随机取一条缔约对白，否则返回 false 由调用方沿用原对白。
+        /// </summary>
+        private bool TryGetVowTalk(CHeroClubInteractCfg cfg, int partID, out string talk)
+        {
+            talk = "";
+            if (!IsViewHeroVowed())
+            {
+                return false;
+            }
+
+            var group = partID switch
+            {
+                PartHand => cfg.VowHandTalk,
+                PartHead => cfg.VowHeadTalk,
+                PartBody => cfg.VowBodyTalk,
+                _ => "",
+            };
+            if (string.IsNullOrEmpty(group))
+            {
+                return false;
+            }
+
+            talk = PickTalk(group);
+            return true;
+        }
+
+        /// <summary>仅处理缔约补充路径：已缔约且配了 VowGreetTalk 时，随 greet 视频弹一条问好对白（原流程 greet 无对白）。</summary>
+        private void ShowVowGreetTalk(int baseCfgID, int dressCfgID)
+        {
+            if (!IsViewHeroVowed())
+            {
+                return;
+            }
+
+            var cfg = GetInteractCfg(baseCfgID, dressCfgID);
+            if (cfg is not { VowGreetTalk: { Length: > 0 } })
+            {
+                return;
+            }
+
+            ShowTalk(PickTalk(cfg.VowGreetTalk));
+        }
+
+        /// <summary>对白 TID 组（分号分隔）随机取一个。</summary>
+        private static string PickTalk(string talkGroup)
+        {
+            if (string.IsNullOrEmpty(talkGroup))
+            {
+                return "";
+            }
+
+            var arr = talkGroup.Split(';');
+            return arr[UnityEngine.Random.Range(0, arr.Length)];
+        }
+
+        private static string PartName(int partID)
+        {
+            return partID switch
+            {
+                PartHand => "hand",
+                PartHead => "head",
+                PartBody => "body",
+                _ => "",
+            };
+        }
+
+        // 视频命名：RoleF{heroID}_{dressCfgID}_xxx_sbs.mp4（原皮 dressCfgID=0），位于 HeroClubVideoRoot。
+        // 该目录配置为 StreamedAssets + OnDemand（AssetBundle Build Config），不随包、运行时按需下载+提取。
+        private const string HeroClubVideoRoot = "Assets/Res/Video/HeroClubVideo/";
+        private const float VIDEO_FIRST_FRAME_FADE = 0.25f;
+        private const float HERO_SWITCH_FADE_OUT = 0.1f;
+        private const float HERO_SWITCH_FADE_IN = 0.15f;
+        private const string HeroClubMaskRoot = "Assets/Res/UI/Spirits/Club/images/mask/";
+
+        /// <summary>
+        /// 拼会所视频路径，<b>该皮肤档没出这支视频时回退到原皮（dressCfgID=0）的同名视频</b>。
+        /// <para>
+        /// 皮肤档的视频是按档单独出的，出得并不齐：凌霜传说档 104302 一支都没有；
+        /// 柳柳至尊档 101402 只有 greet/idle/interact，没有 reject/touch。逐支判断而非按档整体判断，
+        /// 才能让"有 idle 没 touch"的档位各走各的回退。
+        /// </para>
+        /// <para>
+        /// 判定用 <c>Exists(localExist:false)</c> —— 看资源是否<b>打包过</b>，能区分"没出这支"与"出了但没下载"；
+        /// 用 <c>localExist:true</c> 会把未下载的按需资源误判成缺失，把有专属视频的档也退回原皮。
+        /// </para>
+        /// </summary>
+        private static string ResolveClubVideoPath(int heroCfgID, int dressCfgID, string nameSuffix)
+        {
+            var path = $"{HeroClubVideoRoot}RoleF{heroCfgID}_{dressCfgID}_{nameSuffix}_sbs.mp4";
+
+            // dressCfgID==0 本身就是原皮，无处可退；有专属视频时逐字返回原路径
+            if (dressCfgID == 0 || ResourceMgr.Exists(path, false))
+            {
+                return path;
+            }
+
+            return $"{HeroClubVideoRoot}RoleF{heroCfgID}_0_{nameSuffix}_sbs.mp4";
+        }
+
+        /// <summary>
+        /// 关掉 matte choke 的皮肤：俱乐部视频用 AI 抠像出片（GRFal video_remove_background），本身没有白底毛边。
+        /// 材质默认 choke（0.0035，形态学腐蚀 2–3px）是给老素材吃白边的，会把这些皮肤的细手指啃成锯齿
+        /// （QA-20261109-06 A-7：星璃 104406 入场挥手手指锯齿，编辑器实测关 choke 后消失）。
+        /// 只列这些皮肤；其他皮肤保持材质默认，表现不变。
+        /// </summary>
+        private static readonly HashSet<int> NoEdgeChokeDressCfgIDs = new() { 104406 };
+
+        private UIHeroClubEnvBlend mEnvBlend;
+
+        /// <summary>
+        /// 缔结海誓婚纱：头纱与长发外沿是大片半透明（alpha 0.2–0.8），材质默认 smoothstep(0.06, 0.20) 会把它们硬切成不透明碎块。
+        /// 雅典娜 101890 头纱、露娜 104590 白色长发外沿（硬切后成一圈亮色毛刺）。
+        /// </summary>
+        private static readonly HashSet<int> SeaVowSoftEdgeDressCfgIDs = new() { 101890, 104590 };
+
+        private const float SEA_VOW_EDGE_CHOKE = 0.0007f;
+        private const float SEA_VOW_ALPHA_ERODE = 0.025f;
+        private const float SEA_VOW_ALPHA_FEATHER = 0.8f;
+
+        private void ApplyEnvBlendEdgeChoke(int dressCfgID)
+        {
+            if (mEnvBlend == null)
+            {
+                mEnvBlend = GameObject.GetComponent<UIHeroClubEnvBlend>("Root/CharacterGround");
+                if (mEnvBlend == null)
+                {
+                    return;
+                }
+            }
+
+            // 婚纱头纱保留较宽的透明过渡；只轻收边去掉源视频的青绿细线，避免原强收边啃掉手指和头饰。
+            if (SeaVowSoftEdgeDressCfgIDs.Contains(dressCfgID))
+            {
+                mEnvBlend.SetEdgeChoke(SEA_VOW_EDGE_CHOKE);
+                mEnvBlend.SetAlphaFeather(SEA_VOW_ALPHA_ERODE, SEA_VOW_ALPHA_FEATHER);
+                return;
+            }
+
+            // 复用同一套播放器切换皮肤时，撤销婚纱专属参数，其他皮肤仍使用原材质值。
+            mEnvBlend.SetAlphaFeather(-1f, -1f);
+            mEnvBlend.SetEdgeChoke(NoEdgeChokeDressCfgIDs.Contains(dressCfgID) ? 0f : -1f);
+        }
+
+        private static string BuildIdleVideoPath(int heroCfgID, int dressCfgID)
+        {
+            return ResolveClubVideoPath(heroCfgID, dressCfgID, "idle");
+        }
+
+        private static string BuildGreetVideoPath(int heroCfgID, int dressCfgID)
+        {
+            return ResolveClubVideoPath(heroCfgID, dressCfgID, "greet");
+        }
+
+        private static string BuildRejectVideoPath(int heroCfgID, int dressCfgID)
+        {
+            return ResolveClubVideoPath(heroCfgID, dressCfgID, "reject");
+        }
+
+        private static string BuildTouchVideoPath(int heroCfgID, int dressCfgID, int partID, bool isHigh)
+        {
+            return ResolveClubVideoPath(heroCfgID, dressCfgID, $"touch_{PartName(partID)}_{(isHigh ? "high" : "low")}");
+        }
+
+        /// <summary>
+        /// 遮罩命名：RoleF{heroID}_{dressCfgID}_mask.png（原皮 dressCfgID=0），位于 HeroClubMaskRoot，直接按路径加载，不再走 DisplayKey 配置表。
+        /// <para>
+        /// <b>该皮肤没出遮罩时回退到原皮（dressCfgID=0）的遮罩</b>，与 <see cref="ResolveClubVideoPath"/> 同一口径。
+        /// 遮罩缺失时 mMaskTex 为空、点击采样恒为 0，部位交互整条不触发、也不请求加好感（X3NEW-3665：
+        /// 潮汐女王·尼西斯 102502 等皮肤只上了立绘、会所视频与遮罩都没出，视频已回退原皮而遮罩没回退）。
+        /// 没出视频的皮肤画面本就是原皮视频，原皮遮罩与画面逐像素对齐；出了视频没出遮罩的皮肤热区会有偏差，仍需补专属遮罩。
+        /// </para>
+        /// </summary>
+        private static string BuildMaskPath(int heroCfgID, int dressCfgID)
+        {
+            var path = $"{HeroClubMaskRoot}RoleF{heroCfgID}_{dressCfgID}_mask.png";
+
+            // dressCfgID==0 本身就是原皮，无处可退；有专属遮罩时逐字返回原路径
+            if (dressCfgID == 0 || ResourceMgr.Exists(path, false))
+            {
+                return path;
+            }
+
+            return $"{HeroClubMaskRoot}RoleF{heroCfgID}_0_mask.png";
+        }
+
+        #endregion
+
+        private readonly Dictionary<GameObject, int> InteractVideoLoadTokens = new();
+        private bool mMaskClickBound;
+        private Texture2D mMaskTex;
+        private CancellationTokenSource mDialogueCts;
+        private int mInteractVideoToken; // greet 播放代际：切英雄/重进自增，使被取代的旧 greet 的 onEnd 不再接 idle
+        private int mVideoLoadingSeq; // 冷路径请求号自增源
+        private int mLoadingVideoRequest; // 正在显示「加载中」的冷路径请求号，0 = 未显示
+        private int mReplayedColdRequest; // 已改走本地重播的冷路径请求号，其远端视频的 onEnd 一律忽略
+    }
+}

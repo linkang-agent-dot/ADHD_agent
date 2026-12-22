@@ -1,0 +1,6 @@
+foreach(var m in UnityEngine.Resources.FindObjectsOfTypeAll<UnityEngine.MonoBehaviour>()){ if(m==null||!m.gameObject.activeInHierarchy||!m.gameObject.scene.IsValid()) continue; if(m.GetType().Name!="LoopVerticalScrollRect") continue; var p=PathOf(m.transform); if(!p.EndsWith("Animation/PageReward")) continue;
+ var ms=""; foreach(var mm in m.GetType().GetMethods(BF)) if(mm.Name.Contains("Scroll")&&mm.Name.Contains("Cell")) ms+=mm.Name+"("+mm.GetParameters().Length+") ";
+ var mt=m.GetType().GetMethod("SrollToCell",BF)??m.GetType().GetMethod("ScrollToCell",BF);
+ if(mt!=null){ var ps=mt.GetParameters(); var args=new object[ps.Length]; args[0]=__IDX__; for(int i=1;i<ps.Length;i++) args[i]=ps[i].ParameterType==typeof(float)?(object)3000f:(ps[i].HasDefaultValue?ps[i].DefaultValue:null); mt.Invoke(m,args); return "called "+mt.Name+" | "+ms; }
+ return "no method | "+ms; }
+return "no scroll";

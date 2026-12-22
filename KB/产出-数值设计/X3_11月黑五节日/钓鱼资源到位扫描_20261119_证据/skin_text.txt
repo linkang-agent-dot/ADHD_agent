@@ -1,0 +1,514 @@
+阿米娜钓鱼大师皮肤 引用资源清单
+阿米娜「钓鱼大师」皮肤（HeroSkin 102004）· 引用资源清单
+给程序改皮参考 · 基线 origin/dev_festival
+0cce110b951
+（2026-11-17 07:20 UTC，含 !5751 腿形视频）· 追链：配置行 → DK → Display_*.asset guid → .meta → 文件；另 grep 代码的命名加载与常量引用 · 只读，未改仓库
+改这款皮肤要出的清单
+美术要出（换造型时）
+立绘
+Role_F_20_Skin04
+1024×1536 RGBA（主图，头像/英雄卡从它派生）
+头像
+Img_C_H_20_Skin04
+256×256 RGBA（同时当皮肤道具 5302004 图标）
+英雄卡
+Role_C_20_Skin04
+308×420 RGBA
+皮肤展示视频
+amina_skin04_sbs.mp4
+：SBS 1216×1080（单半 608×1080）/ 30fps / 5s / 无音轨
+俱乐部：待机
+RoleF1020_102004_idle_sbs.mp4
+（SBS 1620×1080 / 24fps / 4.8s）；共饮视频 1000×1600 / 24fps / 10s + 共饮未解锁首帧 1000×1600
+俱乐部第 2 层（耳语）：
+做完但没合
+——中文浪漫版完整审片 v1.1 待用户定稿；定稿后要补四语（目前四语只有第一段），再按游戏格式出 QTE 时间轴 json + 成片 + 语音，落到
+Audio/HeroClubQte/102004/
+俱乐部
+确实没做
+：耳语未解锁首帧（1000×1600，定稿后从成片取帧）、互动界面背景、greet / reject 两段 SBS、触摸遮罩 896×1200
+耳语信物 1249 图标 256 RGBA
+钓鱼场景（Indigo 渔场）：海报 720×1280 + 待机循环 + 腿形四段（720×1280 / 24fps / 视频码率 ≤6000 kbps）
+程序要改
+只换图/视频、名字不变
+：保留原
+.meta
+（guid 不变）直接覆盖文件，DK 和配置都不用动
+改名或新增资源：在
+client/Assets/Editor/Config/DisplayKey/Display_*.asset
+注册 key + guid，并加进
+client/Assets/Editor/Config/tableResInfo.txt
+打包白名单
+⚠
+DK_img_heroclub_amina_102004_interact_frame_bg
+、
+…_interact_whisper_locked_firstframe
+：HeroSkin 配了、白名单有，但
+Display 没注册、也没有文件
+⇒ 现在是死链；要么出图注册，要么清空 HeroSkin col26 / col28
+俱乐部按命名找文件（
+UIHeroClub.Interact.cs:706
+视频 /
+:774
+遮罩、
+HeroClubQteLoader.cs:41
+QTE）：缺 greet / reject / mask 会回退原皮
+_0_
+，画面穿原皮
+钓鱼场景人物是
+代码常量
+（
+UIActivityFishGame.cs:613-616 ResolveFishingLook
+、
+UIActivityFishGame.CatchFlow.cs:31 / 123
+），不跟皮肤配置走。想按竿/皮肤切换：用现成的
+ActvFishingGameRod.SkinIdleVideo / SkinHookedVideo / SkinReelVideo / SkinPoster
+四列（df 目前一行都没填）；出鱼定格、回待机两段目前
+没有
+对应配置列，要换得改代码或加列
+视频提交会过
+.githooks
+视频门禁：H.264，视频码率 ≤6000 kbps（+5% 测量余量）
+配置要改（只在换号 / 换 DK 名时）
+Hero__HeroSkin
+102004：DK_HeadIcon / DK_Fullbody / DK_HeroCard / DK_Video / 俱乐部 4 个 DK 列（col25/26/28/29）；档位相关 DK_CollectIcon、DK_SkinListFrame
+Item__Item
+：5302004（皮肤道具，DK_Icon，UseParameter=102004|-1）、1249（耳语信物）
+HeroClubInteract__HeroClubInteract
+66（皮肤行，对白 TID）；耳语解锁道具在基准行 20（DressCfgID=0），
+不要
+补进皮肤行（表头注明会造成双真相源）
+第 2 层待合入（浪漫版）
+用户还没定稿
+：中文审片 v1.1 待 leader 判 3 处（L2r 起手手位、L3 额头相抵、L4r 亲吻呈现），定稿后才往下做
+成片：L1 / L2r / L3 / L4r 按 0–15.042s 重拼成 60.167s，
+去音轨
+、视频码率压到 ≤6000 kbps →
+Res/Video/HeroClubVideo/RoleF1020_102004_interact_whisper_qte.mp4
+（现成的 clean_4parts.mp4 烤进了 9s 预览等待，不能直接用）
+时间轴 json 改名改字段：video 名、文本键 5302004→102004、bgm/amb/sfx 改 .ogg →
+Res/Audio/HeroClubQte/102004/RoleF1020_102004_interact_whisper_qte.json
+语音 5 句剪好转 ogg →
+…/102004/voice/cn/line_01~05.ogg
+；BGM / 环境声 / 反应声转 ogg 放同目录
+四语只有 L1
+：L2r / L3 / L4r 的 en/ru/de/fr 嘴型片和 voice/{lang}/ 语音都要补，且与中文片同长同停点
+Text 表加 TXT_HeroClubQte_102004_L1~L5、R1~R3、H1~H3（五语）
+耳语未解锁首帧出图并注册 DK（Display_UI / Path_UI / tableResInfo），HeroSkin col26 已指向它
+这批不走 DK：QTE 时间轴、成片、语音都按路径加载；入库后实机核 ResourceMgr.Exists 能找到 json
+逐个资源（25 行）
+缩略图 / 视频首帧
+用途 · DK
+文件路径
+规格
+引用（表.字段 / 代码）
+改皮
+A 英雄皮肤本体（HeroSkin 102004）
+皮肤头像：英雄列表/皮肤列表/编队；同时是皮肤道具 5302004 的图标
+DK_Img_C_H_20_Skin04
+client/Assets/Res/UI/Spirits/Role/Character Portraits/Img_C_H_20_Skin04.png
+256×256 · RGBA · 100 KB
+Hero__HeroSkin.DK_HeadIcon（col5）；Item__Item 5302004.DK_Icon（col20）
+必出
+皮肤立绘：英雄详情/皮肤预览
+DK_Role_F_20_Skin04
+client/Assets/Res/UI/Spirits/Role/FullLength/Role_F_20_Skin04.png
+1024×1536 · RGBA · 676 KB
+Hero__HeroSkin.DK_Fullbody（col6）
+必出
+英雄卡：图鉴/卡片
+DK_Role_C_20_Skin04
+client/Assets/Res/UI/Spirits/Role/HeroCard/Role_C_20_Skin04.png
+308×420 · RGBA · 190 KB
+Hero__HeroSkin.DK_HeroCard（col9）
+必出
+皮肤展示视频（皮肤界面展示）
+DK_video_102004
+client/Assets/Res/Video/VideoRes/HeroSkin/amina_skin04_sbs.mp4
+1216×1080 · 5.00s · 30fps · 484 kbps · 无音轨 · SBS：是（左彩右 alpha，单半 608×1080）
+Hero__HeroSkin.DK_Video（col20）
+必出
+—
+大地图/部队 3D 模型（沿用阿米娜原模型）
+DK_Role_Pirate
+client/Assets/Res/Unit/Role/OutsourcingRes/Pirate/Role_Pirate.prefab
+—
+Hero__HeroSkin.DK_Model（col8）
+可复用
+传说档典藏角标（所有传说皮共用）
+DK_img_heros_card_skin_title2
+client/Assets/Res/UI/Spirits/Skin/img_heros_card_skin_title2.png
+160×64 · RGBA · 19 KB
+Hero__HeroSkin.DK_CollectIcon（col17）+ CollectTxt「传说」
+可复用（换档位才换）
+传说档皮肤卡片边框（所有传说皮共用）
+DK_img_heros_card_skin_bg2
+client/Assets/Res/UI/Spirits/Skin/img_heros_card_skin_bg2.png
+271×340 · RGBA · 69 KB
+Hero__HeroSkin.DK_SkinListFrame（col19）
+可复用（换档位才换）
+B 女仆俱乐部（皮肤专属）
+共饮互动（第1层）未解锁首帧【做完并已合入 df / dev / master】
+DK_img_heroclub_amina_102004_interact_drink_locked_firstframe
+client/Assets/Res/UI/Spirits/Skin/img_heroclub_amina_102004_interact_drink_locked_firstframe.png
+1000×1600 · RGB · 1680 KB
+Hero__HeroSkin.DK_InteractDrinkLockedFirstFrame（col25）
+必出
+共饮互动（第1层）视频：收竿碰杯【做完并已合入 df / dev / master】
+DK_video_heroclub_amina_102004_interact_drink
+client/Assets/Res/Video/HeroClubVideo/video_heroclub_amina_102004_interact_drink.mp4
+1000×1600 · 10.04s · 24fps · 5424 kbps · 无音轨 · SBS：否（不透明）
+Hero__HeroSkin.DK_InteractDrinkVideo（col29）
+必出
+俱乐部待机循环（穿此皮肤时的俱乐部主界面）【做完并已合入 df：!5698，提交 1db031563df，11-17】
+（无 DK，按命名加载）
+client/Assets/Res/Video/HeroClubVideo/RoleF1020_102004_idle_sbs.mp4
+1620×1080 · 4.79s · 24fps · 1062 kbps · 无音轨 · SBS：是（左彩右 alpha，单半 810×1080）
+代码命名：UIHeroClub.Interact.cs:706 ResolveClubVideoPath → RoleF{英雄组}_{皮肤}_idle_sbs.mp4；UIHeroClubPlayingCard.cs:153
+必出
+无文件
+⚠耳语互动（第2层）未解锁首帧
+DK_img_heroclub_amina_102004_interact_whisper_locked_firstframe
+【确实没做】全部远端分支 / KB / D 盘过程稿 / E:/X3Fishing* 都没有这张图；Display_*.asset 未注册（tableResInfo 白名单里有）
+—
+Hero__HeroSkin.DK_InteractWhisperLockedFirstFrame（col26）
+没做：第2层定稿后从成片取高光帧出
+无文件
+⚠互动界面背景
+DK_img_heroclub_amina_102004_interact_frame_bg
+【确实没做】全部远端分支 / KB / D / E 盘都没有；Display_*.asset 未注册（tableResInfo 白名单里有）
+—
+Hero__HeroSkin.DK_InteractBackground（col28）
+没做：要么出图注册，要么清空该列
+未落库
+⚠耳语互动（第2层）QTE：时间轴 json ＋ 成片 mp4（多语 _{语种}.mp4）＋ 音效/语音
+（无 DK，按命名加载）
+【做完但没合，且未定稿】① 中文完整审片「浪漫版 v1.1」69.2s：C:/Users/linkang/Desktop/阿米娜声音审听_手机/一条成片_20261113/阿米娜_中文完整版_浪漫版_v1.1.mp4；② 分段源片 L1/L2 和 L1 四语（EN/RU/DE/FR，只有第一段）：KB/产出-本地化与美术/X3/钓鱼_阿米娜钓鱼大师_20261106/落地进游戏_20261110/第2层R6制作/一条成片/；③ L2r/L3/L4r 段、豆包配音、草稿时间轴 clean_4parts_qte.json：D:/KB_录屏过程稿/阿米娜第2层_20261113/romance_codex/。全部远端分支都没有；df 应落位 client/Assets/Res/Audio/HeroClubQte/102004/RoleF1020_102004_interact_whisper_qte.json（及同目录 mp4 / ogg），目前不存在
+—
+代码命名：HeroClubQteLoader.cs:41 {QTE_ROOT}{皮肤}/RoleF{英雄组}_{皮肤}_interact_{层}_qte.json；HeroSkin.DK_InteractWhisperVideo（col30）留空 ⇒ 走命名。状态：case board「第2层浪漫版仍待用户定」；只有中文完整，四语只有第一段
+做完未合：资源见下方「第 2 层耳语（浪漫版，待合入）」
+无文件
+⚠俱乐部打招呼 / 拒绝动作
+（无 DK，按命名加载）
+【确实没做】全部远端分支 / KB / D / E 盘都没有 RoleF1020_102004_greet_sbs.mp4 / _reject_sbs.mp4 ⇒ 运行时回退原皮 RoleF1020_0_*（画面是原皮造型）
+—
+代码：UIHeroClub.Interact.cs:706-717 找不到专属片回退 _0_
+没做：建议出（否则穿原皮）
+⚠俱乐部触摸遮罩（手/头/身体判定区）
+（无 DK，按路径加载）
+【确实没做】全部远端分支 / KB / D / E 盘都没有 RoleF1020_102004_mask.png ⇒ 回退 client/Assets/Res/UI/Spirits/Club/images/mask/RoleF1020_0_mask.png（原皮轮廓，图为回退件）
+896×1200 · P · 6 KB
+代码：UIHeroClub.Interact.cs:774/782 RoleF{英雄}_{皮肤}_mask.png，缺则 _0_
+没做：建议出（姿势不同判定区会偏）
+—
+俱乐部互动行（对白 TID、好感数值，无美术）
+—
+HeroClubInteract 第 66 行（1020 / 102004）；耳语解锁道具 1249 在基准行 20（DressCfgID=0）
+—
+HeroClubInteract__HeroClubInteract 66（皮肤行）/ 20（基准行 WhisperUnlockItem=1249，WhisperAffixVal=-1）
+只改配置
+C 道具
+皮肤道具「钓鱼大师·阿米娜」5302004：图标 = 皮肤头像（同一张）+ 金色底框
+DK_Img_C_H_20_Skin04 + DK_Bg_CM_Item4
+client/Assets/Res/UI/Spirits/CommonNew/img_cm_bg_iconkuang_gold.png（底框，通用件）
+216×216 · RGBA · 40 KB
+Item__Item 5302004.DK_Icon / DK_Background；UseParameter=102004|-1
+只改配置（图随头像）
+耳语信物 1249 图标（俱乐部耳语层解锁道具，钓鱼兑换商店）
+DK_icon_global_amina_token_whisper
+client/Assets/Res/UI/Spirits/ItemIcons/New/icon_global_amina_token_whisper.png
+256×256 · RGBA · 82 KB
+Item__Item 1249.DK_Icon（col20）
+必出（造型相关）
+E 钓鱼活动场景（Indigo 渔场，阿米娜穿本皮肤造型）
+待机海报（视频加载前 / 待机第 0 帧）
+DK_FishingGame_AminaSternPosterV7
+client/Assets/Res/UI/Sprite/FishingGame/AminaStern20261110/AminaSternPosterV7.jpg
+720×1280 · RGB · 251 KB
+代码常量：UIActivityFishGame.cs:540/616 ResolveFishingLook（indigo 分支）
+必出（造型在画面里）
+待机循环
+DK_FishingGame_AminaSternIdleV7Video
+client/Assets/Res/Video/VideoRes/FishingGame/AminaSternIdleV7.mp4
+720×1280 · 5.04s · 24fps · 5558 kbps · 无音轨 · SBS：否（不透明）
+代码常量：UIActivityFishGame.cs:613
+必出
+腿形四段①：咬钩→进入收线（!5751 今天修正）
+DK_FishingGame_AminaEnterReel20261113Video
+client/Assets/Res/Video/VideoRes/FishingGame/FishingGame_AminaEnterReel20261113Video.mp4
+720×1280 · 2.54s · 24fps · 6074 kbps
+贴门禁
+· 无音轨 · SBS：否（不透明）
+代码常量：UIActivityFishGame.cs:614（hooked）；提交 0cce110b951
+必出
+腿形四段②：收线循环
+DK_FishingGame_AminaSternReelLoopV7cVideo
+client/Assets/Res/Video/VideoRes/FishingGame/FishingGame_AminaSternReelLoopV7cVideo.mp4
+720×1280 · 2.38s · 24fps · 5224 kbps · 无音轨 · SBS：否（不透明）
+代码常量：UIActivityFishGame.cs:615（reel）；0cce110b951
+必出
+腿形四段③：出鱼定格（手动收线有渔获时）
+DK_FishingGame_AminaCatchHold20261113Video
+client/Assets/Res/Video/VideoRes/FishingGame/FishingGame_AminaCatchHold20261113Video.mp4
+720×1280 · 1.29s · 24fps · 5927 kbps
+贴门禁
+· 无音轨 · SBS：否（不透明）
+代码常量：UIActivityFishGame.CatchFlow.cs:31；0cce110b951
+必出
+腿形四段④：回到待机
+DK_FishingGame_AminaReturnIdle20261113Video
+client/Assets/Res/Video/VideoRes/FishingGame/FishingGame_AminaReturnIdle20261113Video.mp4
+720×1280 · 2.54s · 24fps · 5282 kbps · 无音轨 · SBS：否（不透明）
+代码常量：UIActivityFishGame.CatchFlow.cs:123；0cce110b951
+必出
+（已注册但业务代码未引用）咬钩过渡 V7c / 出鱼 V7d
+DK_FishingGame_AminaSternHookBridgeV7cVideo / DK_FishingGame_AminaSternCatchV7dVideo
+client/Assets/Res/Video/VideoRes/FishingGame/FishingGame_AminaSternHookBridgeV7cVideo.mp4（另 …SternCatchV7dVideo.mp4）
+720×1280 · 1.88s · 24fps · 4952 kbps · 无音轨 · SBS：否（不透明）
+只在 DisplayKeyConfig.cs 声明，业务代码无引用（已被 20261113 两段替代）
+不用出
+第 2 层耳语（浪漫版，待合入）
+用户：「要合的，先不合分支就放网页」。以下资源
+都不在任何分支
+，这里只放预览给程序看；视频是 360p 低码率内嵌预览、可直接点播放，音频可直接播放。游戏侧加载：
+UIHeroClub.Qte.cs TryStartLayerQte
+—— 该层有时间轴 json 就走 QTE 播放器（HeroSkin col30 DK_InteractWhisperVideo 可继续留空），解锁道具仍是基准行 20 的 1249。
+预览
+件
+源文件现在在哪
+规格
+合入目标路径 / 文件名
+合入前要处理
+内嵌预览 360p · 4.6 MB
+0.0s
+17.3s
+34.6s
+69.0s
+① 中文完整审片「浪漫版 v1.1」（带字幕 / QTE 提示叠层 / 混音，
+只用于审看，不进游戏
+）
+C:\Users\linkang\Desktop\阿米娜声音审听_手机\一条成片_20261113\阿米娜_中文完整版_浪漫版_v1.1.mp4
+720×1280 · 24fps · 69.167s · 视频 3636 kbps · 有音轨（192kbps） · 33.1 MB
+不入库（游戏里字幕、QTE 提示、等待循环由播放器运行时叠加）
+用户定稿依据；leader 待判 3 处（L2r 起手、L3 额头相抵、L4r 亲吻呈现）
+0.0s
+17.3s
+34.6s
+69.0s
+② 游戏用干净成片（无字幕无叠层，4 段拼接）
+D:\KB_录屏过程稿\阿米娜第2层_20261113\romance_codex\clean_4parts.mp4
+720×1280 · 24fps · 69.167s · 视频 4550 kbps · 有音轨（192kbps） · 41.1 MB
+client/Assets/Res/Video/HeroClubVideo/RoleF1020_102004_interact_whisper_qte.mp4
+（中文嘴型原片，
+无音轨
+；参照现役 RoleF1044_104404_interact_intimate_qte.mp4：720×1280 / 24fps / 无音轨 / 约 3.8 Mbps）
+不能直接用
+：此文件 69.167s 里烤进了 3 处各 3s 的预览等待（台词时间比时间轴晚 3/6/9s），时间轴 duration=60.167 ⇒ 按 part_bounds 用 L1 / L2r / L3 / L4r 各 0–15.042s 重拼 60.167s，去掉音轨，视频码率 ≤6000 kbps
+内嵌预览 360p · 0.5 MB
+0.0s
+3.8s
+7.5s
+14.9s
+③ 分段 L1：背影 → 偷看多久啦 → QTE1 长按扶腰前停住
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层R6制作\一条成片\L1.mp4
+720×1280 · 24fps · 15.072s · 视频 7446 kbps
+超 6Mbps 门禁
+· 有音轨（128kbps） · 14.3 MB
+拼进 RoleF1020_102004_interact_whisper_qte.mp4（不单独入库）
+Seedance 自带音轨丢弃（台词走独立语音 ogg）；源片码率超门禁，靠拼接后整体重编码压到 ≤6000 kbps
+内嵌预览 360p · 0.5 MB
+0.0s
+3.8s
+7.5s
+14.9s
+④ 分段 L2r：贴耳「手这么烫」→ 侧坐「鱼不钓了」→ QTE2 前
+D:\KB_录屏过程稿\阿米娜第2层_20261113\romance_codex\L2r.mp4
+720×1280 · 24fps · 15.072s · 视频 7126 kbps
+超 6Mbps 门禁
+· 有音轨（128kbps） · 13.7 MB
+拼进 RoleF1020_102004_interact_whisper_qte.mp4（不单独入库）
+Seedance 自带音轨丢弃（台词走独立语音 ogg）；源片码率超门禁，靠拼接后整体重编码压到 ≤6000 kbps
+内嵌预览 360p · 0.5 MB
+0.0s
+3.8s
+7.5s
+14.9s
+⑤ 分段 L3：衬衫滑落「胆子变大了嘛」→ QTE3 前
+D:\KB_录屏过程稿\阿米娜第2层_20261113\romance_codex\L3.mp4
+720×1280 · 24fps · 15.072s · 视频 6190 kbps · 有音轨（128kbps） · 11.9 MB
+拼进 RoleF1020_102004_interact_whisper_qte.mp4（不单独入库）
+Seedance 自带音轨丢弃（台词走独立语音 ogg）；源片码率超门禁，靠拼接后整体重编码压到 ≤6000 kbps
+内嵌预览 360p · 0.5 MB
+0.0s
+3.8s
+7.5s
+14.9s
+⑥ 分段 L4r：亲吻 → 靠肩「再待一会儿」
+D:\KB_录屏过程稿\阿米娜第2层_20261113\romance_codex\L4r.mp4
+720×1280 · 24fps · 15.072s · 视频 8087 kbps
+超 6Mbps 门禁
+· 有音轨（128kbps） · 15.5 MB
+拼进 RoleF1020_102004_interact_whisper_qte.mp4（不单独入库）
+Seedance 自带音轨丢弃（台词走独立语音 ogg）；源片码率超门禁，靠拼接后整体重编码压到 ≤6000 kbps
+内嵌预览 360p · 0.7 MB
+0.0s
+3.8s
+7.5s
+14.9s
+⑦ 四语嘴型 L1_EN（
+只有第一段
+）
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层R6制作\一条成片\L1_EN.mp4
+720×1280 · 24fps · 15.072s · 视频 8106 kbps
+超 6Mbps 门禁
+· 有音轨（128kbps） · 15.5 MB
+client/Assets/Res/Video/HeroClubVideo/RoleF1020_102004_interact_whisper_qte_en.mp4（加载器按语种找 _{语种}.mp4，缺则非中文回退 _en，再回退中文原片）
+只有 L1
+，L2r/L3/L4r 四语都没出；各语种成片必须与中文原片
+同长同停点
+（加载器注释要求），译文是临时稿，正式走 Text 表
+内嵌预览 360p · 0.7 MB
+0.0s
+3.8s
+7.5s
+14.9s
+⑦ 四语嘴型 L1_RU（
+只有第一段
+）
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层R6制作\一条成片\L1_RU.mp4
+720×1280 · 24fps · 15.072s · 视频 8695 kbps
+超 6Mbps 门禁
+· 有音轨（128kbps） · 16.6 MB
+client/Assets/Res/Video/HeroClubVideo/RoleF1020_102004_interact_whisper_qte_ru.mp4（加载器按语种找 _{语种}.mp4，缺则非中文回退 _en，再回退中文原片）
+只有 L1
+，L2r/L3/L4r 四语都没出；各语种成片必须与中文原片
+同长同停点
+（加载器注释要求），译文是临时稿，正式走 Text 表
+内嵌预览 360p · 0.6 MB
+0.0s
+3.8s
+7.5s
+14.9s
+⑦ 四语嘴型 L1_DE（
+只有第一段
+）
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层R6制作\一条成片\L1_DE.mp4
+720×1280 · 24fps · 15.072s · 视频 7331 kbps
+超 6Mbps 门禁
+· 有音轨（128kbps） · 14.0 MB
+client/Assets/Res/Video/HeroClubVideo/RoleF1020_102004_interact_whisper_qte_de.mp4（加载器按语种找 _{语种}.mp4，缺则非中文回退 _en，再回退中文原片）
+只有 L1
+，L2r/L3/L4r 四语都没出；各语种成片必须与中文原片
+同长同停点
+（加载器注释要求），译文是临时稿，正式走 Text 表
+内嵌预览 360p · 0.6 MB
+0.0s
+3.8s
+7.5s
+14.9s
+⑦ 四语嘴型 L1_FR（
+只有第一段
+）
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层R6制作\一条成片\L1_FR.mp4
+720×1280 · 24fps · 15.072s · 视频 7379 kbps
+超 6Mbps 门禁
+· 有音轨（128kbps） · 14.1 MB
+client/Assets/Res/Video/HeroClubVideo/RoleF1020_102004_interact_whisper_qte_fr.mp4（加载器按语种找 _{语种}.mp4，缺则非中文回退 _en，再回退中文原片）
+只有 L1
+，L2r/L3/L4r 四语都没出；各语种成片必须与中文原片
+同长同停点
+（加载器注释要求），译文是临时稿，正式走 Text 表
+⑧ 中文配音 line_01「偷看多久啦？嗯？」
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层剧本R6\配音\N1v3_h.wav
+2.92s · 44100 Hz · 706 kbps · 251 KB
+成片里实际用的截段：0–1.60s + 2.12–2.916s
+client/Assets/Res/Audio/HeroClubQte/102004/voice/cn/line_01.ogg（ogg；时间轴 lines[].voice = voice/{lang}/line_01.ogg）
+按截段剪好再转 ogg；四语 voice/en|ru|de|fr/ 全部没出
+⑧ 中文配音 line_02「手这么烫……是在想我吧？」
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层剧本R6\配音\P3_a.wav
+3.30s · 44100 Hz · 706 kbps · 284 KB
+成片里实际用的截段：0–1.48s + 2.02–3.297s
+client/Assets/Res/Audio/HeroClubQte/102004/voice/cn/line_02.ogg（ogg；时间轴 lines[].voice = voice/{lang}/line_02.ogg）
+按截段剪好再转 ogg；四语 voice/en|ru|de|fr/ 全部没出
+⑧ 中文配音 line_03「鱼不钓了。现在，只想钓你。」
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层剧本R6\配音\P4_b.wav
+3.55s · 44100 Hz · 706 kbps · 306 KB
+成片里实际用的截段：0–0.83s + 1.17–1.85s + 2.25–3.553s
+client/Assets/Res/Audio/HeroClubQte/102004/voice/cn/line_03.ogg（ogg；时间轴 lines[].voice = voice/{lang}/line_03.ogg）
+按截段剪好再转 ogg；四语 voice/en|ru|de|fr/ 全部没出
+⑧ 中文配音 line_04「胆子变大了嘛……那，再靠近一点。」
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层剧本R6\配音\P5_b.wav
+4.95s · 44100 Hz · 706 kbps · 426 KB
+成片里实际用的截段：0–1.35s + 1.65–2.55s + 2.96–4.95s
+client/Assets/Res/Audio/HeroClubQte/102004/voice/cn/line_04.ogg（ogg；时间轴 lines[].voice = voice/{lang}/line_04.ogg）
+按截段剪好再转 ogg；四语 voice/en|ru|de|fr/ 全部没出
+⑧ 中文配音 line_05「嗯……再待一会儿，好不好？」
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\第2层剧本R6\配音\P6_b.wav
+3.69s · 44100 Hz · 706 kbps · 318 KB
+成片里实际用的截段：0–0.95s + 1.38–3.693s
+client/Assets/Res/Audio/HeroClubQte/102004/voice/cn/line_05.ogg（ogg；时间轴 lines[].voice = voice/{lang}/line_05.ogg）
+按截段剪好再转 ogg；四语 voice/en|ru|de|fr/ 全部没出
+⑨ BGM（豆包，夕阳海面）
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\五语新造型\声音\heroclub_qte_bgm_amina_sunset_doubao_src.mp3
+60.05s · 24000 Hz · 64 kbps · 470 KB
+client/Assets/Res/Audio/HeroClubQte/102004/heroclub_qte_bgm_amina_sunset_doubao.ogg
+草稿 json 里写的是 .mp3 / _src 名，入库转 ogg 并同步改 json 的 bgm.clip / amb.clip / sfx[].clip
+⑩ 环境声（豆包，船/衣料）
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\五语新造型\声音\heroclub_qte_amb_amina_boat_cloth_doubao_src.mp3
+6.05s · 24000 Hz · 64 kbps · 48 KB
+client/Assets/Res/Audio/HeroClubQte/102004/heroclub_qte_amb_amina_boat_cloth_doubao.ogg
+草稿 json 里写的是 .mp3 / _src 名，入库转 ogg 并同步改 json 的 bgm.clip / amb.clip / sfx[].clip
+⑪ QTE 成功反应声（豆包轻笑，三处 QTE 共用）
+C:\ADHD_agent\KB\产出-本地化与美术\X3\钓鱼_阿米娜钓鱼大师_20261106\落地进游戏_20261110\五语新造型\声音\heroclub_qte_react_amina_softlaugh_doubao_a.mp3
+1.94s · 24000 Hz · 64 kbps · 16 KB
+client/Assets/Res/Audio/HeroClubQte/102004/heroclub_qte_react_amina_softlaugh_doubao.ogg
+草稿 json 里写的是 .mp3 / _src 名，入库转 ogg 并同步改 json 的 bgm.clip / amb.clip / sfx[].clip
+json
+⑫ 时间轴草稿 clean_4parts_qte.json（5 句台词 / 3 句玩家回应 / 3 个 QTE：长按扶腰、下滑拉近、长按迎上去）
+D:\KB_录屏过程稿\阿米娜第2层_20261113\romance_codex\clean_4parts_qte.json
+duration 60.167s；QTE 停点 15.0 / 30.042 / 44.25s
+client/Assets/Res/Audio/HeroClubQte/102004/RoleF1020_102004_interact_whisper_qte.json
+必须改
+：video「5302004_interact_intimate_qte.mp4」→「RoleF1020_102004_interact_whisper_qte.mp4」（5302004 是道具号、intimate 是亲昵层）；文本键 TXT_HeroClubQte_5302004_* → TXT_HeroClubQte_102004_L1~L5 / R1~R3（+ QTE 提示 H1~H3，照星璃补 hint 字段）并加进 Text 表；四语 langT 时间要补
+没做
+⑬ 耳语未解锁首帧
+无（定稿后从干净成片取高光帧）
+1000×1600（照共饮首帧）
+client/Assets/Res/UI/Spirits/Skin/img_heroclub_amina_102004_interact_whisper_locked_firstframe.png
+注册 DK_img_heroclub_amina_102004_interact_whisper_locked_firstframe：Display_UI.asset + Path_UI.asset(objPath) + tableResInfo.txt；HeroSkin 102004 col26 已填该 DK
+定稿后出图；照 celeste 104404 的四件注册方式
+已知坑
+HeroSkin 查不到时，预览会显示别人的皮肤
+：改号、删行或行没导进客户端配置时，皮肤预览会串成其他皮肤。改完先核目标分支导表产物里有 HeroSkin 102004 这一行。
+视频码率门禁 6Mbps
+（
+.githooks/video_policy.json
+：
+max_video_bitrate_kbps=6000
+，允许约 5% 余量）。腿形四段①EnterReel 视频流实测 6.06 Mbps，贴着线，重出时压到 ≤5.5 Mbps 更稳。
+腿形视频今天刚合 !5751
+（提交 0cce110b951，2026-11-17）：EnterReel / CatchHold / ReturnIdle / SternReelLoopV7c 四段是新版，别拿旧的本地副本当底改。
+两个死链 DK（互动界面背景、耳语未解锁首帧）确实没做，见「程序要改」第 3 条。第 2 层耳语 QTE 有中文完整审片（浪漫版 v1.1）但未定稿、未落库；草稿时间轴
+clean_4parts_qte.json
+里视频名写成
+5302004_interact_intimate_qte.mp4
+（道具号 + 亲昵层），落库时要改成
+RoleF1020_102004_interact_whisper_qte
+命名，否则加载器找不到。
+俱乐部 greet / reject / 触摸遮罩没做专属件 ⇒ 运行时回退原皮
+RoleF1020_0_*
+，换上这款皮肤后打招呼会穿原皮衣服，触摸判定区按原皮轮廓。
+换文件要保留原
+.meta
+：新建 meta 会改 guid，所有 DK 引用都会断，pre-push 的 GUID 闸也会拦。
+标签：
+必出
+换造型必须重出 ·
+可复用
+通用件不动 ·
+只改配置
+·
+缺/建议
+现在缺件或在回退 ·
+不用出
+。SBS = 左半彩色、右半 alpha 灰度。数据脚本在 D:\AminaRes\（collect / resolve / fetch / specs / build_html，可复跑）。

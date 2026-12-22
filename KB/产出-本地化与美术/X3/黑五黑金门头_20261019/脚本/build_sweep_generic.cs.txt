@@ -1,0 +1,36 @@
+// 通用版：__SKIN__ __DOORTEX__ __WALLTEX__ __COLOR__ __MLOW__ __MHIGH__ __SPEED__ __PERIOD__ __INT__
+// 黑金刷光：叠加层用专用 shader X3/Tavern/FX_Sweep（Res/Shader/X3/Tavern/X3_Tavern_FX_Sweep.shader）。☠ X3 版通用特效 shader 没有世界坐标 UV、ZTest 默认 Less，不能用。
+// 给门/墙/柱预制体里每个用 Skin14 贴图的 MeshRenderer 加一个叠加子物体；顺手删掉门口金粉光点 jinfen。参数占位 __SPEED__(m/s) __PERIOD__(m) __INT__
+var MATDIR = "Assets/Res/Effect/Prefab/Furniture/Materials/";
+var shader = UnityEngine.Shader.Find("X3/Tavern/FX_Sweep");
+System.Func<string, UnityEngine.Texture, UnityEngine.Material> mk = (name, mask) => {
+  var path = MATDIR + name + ".mat"; var m = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
+  if (m == null) { m = new UnityEngine.Material(shader); UnityEditor.AssetDatabase.CreateAsset(m, path); } else m.shader = shader;
+  m.shaderKeywords = new string[0];
+  m.SetTexture("_MaskTex", mask); m.SetColor("_SweepColor", __COLOR__);
+  m.SetFloat("_Intensity", __INT__); m.SetFloat("_Period", __PERIOD__); m.SetFloat("_Speed", __SPEED__);
+  m.SetFloat("_Width", 0.35f); m.SetFloat("_Halo", 1.0f); m.SetFloat("_HaloInt", 0.25f); m.SetFloat("_Tilt", 0.6f);
+  m.SetFloat("_MaskLow", __MLOW__); m.SetFloat("_MaskHigh", __MHIGH__); m.SetFloat("_ManualDitherParam", 1f);
+  UnityEditor.EditorUtility.SetDirty(m); return m; };
+var doorTex = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>(__DOORTEX__);
+var wallTex = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>(__WALLTEX__);
+var mDoor = mk("Fx_Sweep_Door___SKIN__", doorTex); var mWall = mk("Fx_Sweep_Wall___SKIN__", wallTex);
+UnityEditor.AssetDatabase.SaveAssets();
+var sb = new System.Text.StringBuilder();
+foreach (var pp in new[] { "Furniture_Door___SKIN__", "Furniture_Wall___SKIN__", "Furniture_Column___SKIN__" }) {
+  var path = "Assets/Res/Furniture/Prefabs/Door/__SKIN__/" + pp + ".prefab";
+  var root = UnityEditor.PrefabUtility.LoadPrefabContents(path);
+  foreach (var old in root.GetComponentsInChildren<UnityEngine.Transform>(true).Where(t => t.name == "fx_sweep").ToList()) UnityEngine.Object.DestroyImmediate(old.gameObject);
+  int n = 0;
+  foreach (var r in root.GetComponentsInChildren<UnityEngine.MeshRenderer>(true).ToList()) {
+    var mat = r.sharedMaterial; if (mat == null || !mat.name.Contains("__SKIN__") || mat.name.Contains("Props") || mat.name.Contains("Sweep") || mat.name.Contains("Leaf")) continue;
+    var mf = r.GetComponent<UnityEngine.MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue;
+    var g = new UnityEngine.GameObject("fx_sweep"); g.layer = r.gameObject.layer; g.transform.SetParent(r.transform, false);
+    g.AddComponent<UnityEngine.MeshFilter>().sharedMesh = mf.sharedMesh; var nr = g.AddComponent<UnityEngine.MeshRenderer>();
+    nr.sharedMaterial = mat.name.Contains("Door") ? mDoor : mWall; nr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; nr.receiveShadows = false; n++;
+  }
+  // 删门口金粉光点
+  foreach (var j in root.GetComponentsInChildren<UnityEngine.Transform>(true).Where(t => t.name == "jinfen").ToList()) { UnityEngine.Object.DestroyImmediate(j.gameObject); sb.Append("[removed jinfen] "); }
+  UnityEditor.PrefabUtility.SaveAsPrefabAsset(root, path); UnityEditor.PrefabUtility.UnloadPrefabContents(root); sb.Append(pp + " sweep x" + n + "; ");
+}
+return sb.ToString() + " shader=" + (shader != null);

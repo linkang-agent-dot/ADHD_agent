@@ -1,0 +1,25 @@
+<div class="cols">
+<div class="col"><h3>美术要出（换造型时）</h3><ol>
+<li>立绘 <code>Role_F_20_Skin04</code> 1024×1536 RGBA（主图，头像/英雄卡从它派生）</li>
+<li>头像 <code>Img_C_H_20_Skin04</code> 256×256 RGBA（同时当皮肤道具 5302004 图标）</li>
+<li>英雄卡 <code>Role_C_20_Skin04</code> 308×420 RGBA</li>
+<li>皮肤展示视频 <code>amina_skin04_sbs.mp4</code>：SBS 1216×1080（单半 608×1080）/ 30fps / 5s / 无音轨</li>
+<li>俱乐部：待机 <code>RoleF1020_102004_idle_sbs.mp4</code>（SBS 1620×1080 / 24fps / 4.8s）；共饮视频 1000×1600 / 24fps / 10s + 共饮未解锁首帧 1000×1600</li>
+<li>俱乐部第 2 层（耳语）：<b>做完但没合</b>——中文浪漫版完整审片 v1.1 待用户定稿；定稿后要补四语（目前四语只有第一段），再按游戏格式出 QTE 时间轴 json + 成片 + 语音，落到 <code>Audio/HeroClubQte/102004/</code></li>
+<li>俱乐部 <b>确实没做</b>：耳语未解锁首帧（1000×1600，定稿后从成片取帧）、互动界面背景、greet / reject 两段 SBS、触摸遮罩 896×1200</li>
+<li>耳语信物 1249 图标 256 RGBA</li>
+<li>钓鱼场景（Indigo 渔场）：海报 720×1280 + 待机循环 + 腿形四段（720×1280 / 24fps / 视频码率 ≤6000 kbps）</li>
+</ol></div>
+<div class="col"><h3>程序要改</h3><ol>
+<li><b>只换图/视频、名字不变</b>：保留原 <code>.meta</code>（guid 不变）直接覆盖文件，DK 和配置都不用动</li>
+<li>改名或新增资源：在 <code>client/Assets/Editor/Config/DisplayKey/Display_*.asset</code> 注册 key + guid，并加进 <code>client/Assets/Editor/Config/tableResInfo.txt</code> 打包白名单</li>
+<li>⚠ <code>DK_img_heroclub_amina_102004_interact_frame_bg</code>、<code>…_interact_whisper_locked_firstframe</code>：HeroSkin 配了、白名单有，但 <b>Display 没注册、也没有文件</b> ⇒ 现在是死链；要么出图注册，要么清空 HeroSkin col26 / col28</li>
+<li>俱乐部按命名找文件（<code>UIHeroClub.Interact.cs:706</code> 视频 / <code>:774</code> 遮罩、<code>HeroClubQteLoader.cs:41</code> QTE）：缺 greet / reject / mask 会回退原皮 <code>_0_</code>，画面穿原皮</li>
+<li>钓鱼场景人物是<b>代码常量</b>（<code>UIActivityFishGame.cs:613-616 ResolveFishingLook</code>、<code>UIActivityFishGame.CatchFlow.cs:31 / 123</code>），不跟皮肤配置走。想按竿/皮肤切换：用现成的 <code>ActvFishingGameRod.SkinIdleVideo / SkinHookedVideo / SkinReelVideo / SkinPoster</code> 四列（df 目前一行都没填）；出鱼定格、回待机两段目前<b>没有</b>对应配置列，要换得改代码或加列</li>
+<li>视频提交会过 <code>.githooks</code> 视频门禁：H.264，视频码率 ≤6000 kbps（+5% 测量余量）</li>
+</ol></div>
+<div class="col"><h3>配置要改（只在换号 / 换 DK 名时）</h3><ol>
+<li><code>Hero__HeroSkin</code> 102004：DK_HeadIcon / DK_Fullbody / DK_HeroCard / DK_Video / 俱乐部 4 个 DK 列（col25/26/28/29）；档位相关 DK_CollectIcon、DK_SkinListFrame</li>
+<li><code>Item__Item</code>：5302004（皮肤道具，DK_Icon，UseParameter=102004|-1）、1249（耳语信物）</li>
+<li><code>HeroClubInteract__HeroClubInteract</code> 66（皮肤行，对白 TID）；耳语解锁道具在基准行 20（DressCfgID=0），<b>不要</b>补进皮肤行（表头注明会造成双真相源）</li>
+</ol></div></div>

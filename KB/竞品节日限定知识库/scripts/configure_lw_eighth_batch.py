@@ -1,0 +1,10 @@
+"""Exact approved eighth10 after recovered16199; third-batch full regression."""
+import json
+from pathlib import Path
+R=Path(__file__).resolve().parent.parent;A=R/'美术资产';E=A/'网页验收_LW第八批原DLC10_20261120'
+cfg=json.loads((A/'网页验收_LW第七批原DLC10_20261120/batch.json').read_text(encoding='utf-8'))
+cfg.update(title='LW第八批原DLC10',evidence_dir=str(E),source_manifest=str(A/'交付暂存/A主城_20261119/LastWar_第八批10配置10外观/manifest.json'),ids='16121,16046,16052,16143,16086,16091,16101,16130,16026,16085'.split(','),authority_label='LEADER_DISPATCH 2026-11-20 04:08 exact10 nativeDLC eighth batch',authority_text='# 收到的leader派单原文（2026-11-20 04:08）\n\n已批待接：交付暂存\\A主城_20261119\\LastWar_第八批10配置10外观\\manifest.json，精确10个：16121,16046,16052,16143,16086,16091,16101,16130,16026,16085；16130/16052标主体偏小·待重取景。\n',selection_note='Only the exact ten approved IDs. Preserve current155 half-collection covers including recovered16199 and14 cover revisions; keep remaining17 blocked IDs excluded. 16130/16052 keep explicit small-body/reframe warnings. Preserve original source shader/lighting/animation scope; no new renders or captures. Third batch since03:53 full baseline requires fresh local+online native/ABC/shared regressions.',quality_warning_ids=['16130','16052'],expected_A=232,expected_batches_since_full=3,full_regression=True,contact_name='LW第八批原DLC10_首中帧',marker='lw-native-eighth10-current',upload_archive_path='E:/KB_归档/竞品图库_已上传tar_20261120/lw-native-eighth10-0408-media.tar.gz')
+assert not (E/'batch.json').exists();m=json.loads(Path(cfg['source_manifest']).read_text(encoding='utf-8'));assert isinstance(m,dict) and isinstance(m['records'],list)
+assert len(m['records'])==m['appearance_count']==10 and {r['id'] for r in m['records']}==set(cfg['ids']) and all(r['qualified'] for r in m['records'])
+(E/'batch.json').write_text(json.dumps(cfg,ensure_ascii=False,indent=2),encoding='utf-8')
+print(json.dumps({'result':'PASS','exact_keys':[r['key'] for r in m['records']],'full_regression_due':True,'evidence_backing':str(E.resolve())},ensure_ascii=False))

@@ -1,0 +1,1 @@
+SELECT event_name,count(*) n,count(distinct user_id) users,min(created_at) first_t,max(created_at) last_t,min(json_attrs) example FROM iceberg.v1090.ods_pb_user_event WHERE partition_date BETWEEN '2026-11-13' AND '2026-11-23' AND (json_attrs LIKE '%BtnInteractPreview%' OR json_attrs LIKE '%HeroClubQtePreview%') GROUP BY 1

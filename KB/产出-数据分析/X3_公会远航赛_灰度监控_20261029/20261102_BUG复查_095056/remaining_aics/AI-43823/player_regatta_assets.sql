@@ -1,0 +1,1 @@
+SELECT created_at,server_id,asset_id,change_type,change_count,reason_id FROM v1090.ods_user_asset WHERE partition_date BETWEEN '2026-10-29' AND '2026-11-02' AND user_id='2727722' AND reason_id LIKE '%guild_regatta%' ORDER BY created_at;

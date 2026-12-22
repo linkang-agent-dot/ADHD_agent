@@ -1,0 +1,701 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>异族大富翁数值稿</title><style>
+:root{--bg:#fbfaf7;--fg:#1f2328;--mut:#59636e;--line:#d8dee4;--acc:#0b6bcb;--hl:#fff4d6}
+@media (prefers-color-scheme:dark){:root{--bg:#16181d;--fg:#e6e6e6;--mut:#9aa4ae;--line:#30363d;--acc:#58a6ff;--hl:#3a3220}}
+body{background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;max-width:1080px;margin:0 auto;padding:24px 16px}
+h1{font-size:26px;margin:.2em 0 .6em}h2{font-size:20px;margin-top:1.8em;border-bottom:1px solid var(--line);padding-bottom:4px}h3{font-size:16px;margin-top:1.4em}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:top}th{background:rgba(127,127,127,.08);text-align:left}
+td:has(strong){background:var(--hl)}blockquote{color:var(--mut);border-left:3px solid var(--line);margin:0;padding:2px 12px}
+code{font-size:13px;background:rgba(127,127,127,.12);padding:1px 4px;border-radius:3px}a{color:var(--acc)}
+</style></head><body><h1>异族大富翁 · 数值稿 v0.1（一期 / 二期）</h1>
+<blockquote>
+<p>读者最关心：每期给多少骰子、700 骰能拿到多少东西、ROI 跟现役大富翁比怎么样、16 格多出来的产出怎么压。
+状态：<strong>草稿，待用户拍板（见 §0）</strong>；配置分支先用占位值搭行，定稿后再换生产值。11-25 数值配置线（接 Codex B 派单）。
+一页版：<a href="异族大富翁_数值稿_v0.1.html">异族大富翁_数值稿_v0.1.html</a>（与本文同源）。</p>
+</blockquote>
+<h2>0. 要你拍板的点（★=推荐）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>问题</th>
+<th>选项</th>
+<th>推荐理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>①</td>
+<td>16 格多出的产出怎么调平</td>
+<td><strong>★B 不改攻击格权重(全 100)，奖励直接按 16 格事件次数定量</strong>；A 6 个攻击格权重降到 50；C 降到 75</td>
+<td>三个方案按 16 格真实规则复跑后，700 骰总产出都和现役一致（偏差 &lt;1%），区别只在手感：B 每 700 骰击杀 79 只、死亡复活 24 次；A 击杀 73、复活只剩 12 次（原版 28 格是 39 次，"死亡复活"玩法被削掉七成）；C 介于两者之间。B 也不用改开发已经跑过的规则夹具</td>
+</tr>
+<tr>
+<td>②</td>
+<td>骰子用什么道具</td>
+<td><strong>★新建「异族普通骰 / 异族指定骰」，一二期共用，一期结束不回收，二期结束回收</strong>；复用航海罗盘 1057 / 海神罗盘 1058</td>
+<td>普通大富翁 P1、P3 夹在两期异族中间，共用罗盘会让两边互相囤；P2 原版本来就是独立骰子</td>
+</tr>
+<tr>
+<td>③</td>
+<td>兑换币</td>
+<td><strong>★复用「节日航海代币」1202，集市照搬黑五 P2 模板，只把卡换成 97 / 98</strong>；新建异族币</td>
+<td>零新增道具，集市价格表可以直接抄</td>
+</tr>
+<tr>
+<td>④</td>
+<td>成就礼包怎么解锁</td>
+<td><strong>★按累计击杀 2/3/6/12/18/30 只</strong>（对应现役 3/5/10/20/30/50 圈在 700 骰进度里的位置）；按累计伤害</td>
+<td>P2 原版的情景包也是按击杀触发，玩家好理解</td>
+</tr>
+<tr>
+<td>⑤</td>
+<td>存钱罐</td>
+<td><strong>★保留，触发口径照现役「掷出 6 点累计 10/20/30 次」</strong>；一期先不上</td>
+<td>异族骰也是 1～6 点，口径能直接沿用。<strong>但协议 v0.3 主表没有存钱罐字段</strong>，要开发补字段（见 §7）</td>
+</tr>
+<tr>
+<td>⑥</td>
+<td>累计伤害 5 档要不要覆盖到鲸鱼段</td>
+<td><strong>★5 档，第 5 档（终奖）放在现役 1500 抽的位置，卡共 8 张、信物共 30 个，与现役阶段奖到 1500 抽时的数量一致</strong>；压到 700 抽（卡 4 张）</td>
+<td>现役阶段奖本来就延伸到 1500～1800 抽，砍掉会少给鲸鱼 4 张卡</td>
+</tr>
+<tr>
+<td>⑦</td>
+<td>二期换什么</td>
+<td><strong>★规则和数值同一期，只换 BOSS 外观、包装和纪念卡 98</strong>；二期加难（BOSS 血量 ×1.2，奖励同比 ×1.2）</td>
+<td>两期 ROI 保持一致，二期的工作量放在包装上</td>
+</tr>
+<tr>
+<td>⑧</td>
+<td>ROI 目标</td>
+<td><strong>★和现役黑五大富翁同口径 1:1（玩法内约 1.05x，罗盘按 500 钻）</strong>；向参考库「大富翁整活动 8x」靠</td>
+<td>8x 是深海案按岛屿升级的估值口径，现役黑五同口径实际算不到 8x；往 8x 靠等于给异族多发好几倍，和现役大富翁不一致</td>
+</tr>
+</tbody>
+</table>
+<h2>1. 结论（方案 B）</h2>
+<ul>
+<li><strong>ROI 对齐</strong>：异族玩法内产出按「现役黑五 P2 大富翁（AO102816）700 外部罗盘的产出向量」<strong>逐道具相对守恒</strong>反推每个事件给多少。用开发的 16 格真实规则引擎、按本稿发布的奖励表复跑（300 局 × 700 骰）：除节日航海代币外，每种道具偏差都在 ±0.1% 以内；代币因为照 P2 勋章表 1:1 取整，少 2.7%；折成钻石总价值差 −0.12%。所以玩法内 ROI 和现役相同：<strong>≈1.05x（罗盘按工具认可的 500 钻锚），不含纪念卡</strong>。如果罗盘按深海案的 250 钻算，是 2.09x。礼包骨架按 1:1 照搬（罗盘换成异族骰），每个礼包的 ROI 也不变。</li>
+<li><strong>16 格调平</strong>：如果直接按 28 格的事件次数定奖量，搬到 16 格后投骰奖会多 4.9%、击杀奖多 16.9%。按 X3 奖池的价值构成算，总价值约多 5.8%，开发文档里的 +16.4% 是 P2 勋章这一项的口径。现在直接按 16 格的事件次数定奖量，这部分已经消掉了。</li>
+<li><strong>每期 700 骰（中深 R 锚）能拿到</strong>：钻石 3.19 万、节日航海代币 1.56 万、英雄装备材料袋 426、高级木板 383、30 分钟加速 200、5 分钟加速 255、传奇技能书 72、1 小时加速 53、神秘金属 51、万能传奇信物 42.5（投骰 18.5 + 伤害档 24）、纪念卡 4 张、异族指定骰 4.7；击杀还会返骰约 158 个（返骰率 22.5%，现役珍珠贝返 188）。</li>
+<li><strong>骰子投放（单期）</strong>：免费 82～83 个（每日登录 7/8 + 拼图 55 + 通行证免费轨 20）。付费侧：豪礼链<strong>每天刷新</strong>（PackDailyRefresh=1），每轮 561 个（含 105 个免费节点），$284.94。一次性来源合计 1,115 个：成就礼包 420 / 存钱罐 383 / 通行证 163 / 累充 149，对应 $386.89 + 累充 $200。只买一轮链的全买量 ≈1,676 个，约 $672 + 累充；理论上限（一期链买满 7 轮 / 二期 8 轮）≈5,042 / 5,603 个。</li>
+</ul>
+<h2>2. 现役对照：黑五 P2 大富翁 700 骰产出（基准）</h2>
+<p>来源 <code>origin/dev_festival@dd0f08f1b54</code>，AO 102816 → Voyage 2816 → 岛组 11。命中率按均匀模型估，规则已对照 <code>ActivityMeta.Voyage.cs</code>：</p>
+<ul>
+<li>过起点从 16 座幸运岛和钻石岛里<strong>均匀</strong>抽 1 座，发 2 次奖励；</li>
+<li>神秘宝藏（1206→Reward 2063）放在 3 座神秘岛之一，每次投骰约 1/24 概率踩中；</li>
+<li>珍珠贝场上保持 4 枚，攒满 108 枚领完 17 档共 132 罗盘，之后每 10 枚再给 14 个。700 外部罗盘会滚出 <strong>188 个回流罗盘，共 888 次投掷</strong>。</li>
+<li>阶段奖（OtherReward 114）按使用次数发：888 次以内给信物 24 个、纪念卡 4 张。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>道具</th>
+<th style="text-align: right;">700 骰数量</th>
+<th style="text-align: right;">估值（钻/个）</th>
+<th>价值来源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>钻石 1002</td>
+<td style="text-align: right;">31,912</td>
+<td style="text-align: right;">1</td>
+<td>—</td>
+</tr>
+<tr>
+<td>节日航海代币 1202</td>
+<td style="text-align: right;">15,738</td>
+<td style="text-align: right;"><strong>1</strong></td>
+<td>集市 1000 币换 1 个信物（信物 1000 钻），保守取 1</td>
+</tr>
+<tr>
+<td>英雄装备材料袋 165905</td>
+<td style="text-align: right;">425.5</td>
+<td style="text-align: right;">170</td>
+<td><code>x3_pack_rate_compare.py</code> 锚</td>
+</tr>
+<tr>
+<td>高级木板 55100 / 神秘金属 55101</td>
+<td style="text-align: right;">383 / 51</td>
+<td style="text-align: right;">50 / 125</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>加速 1h 11004 / 30m 11003 / 5m 11002</td>
+<td style="text-align: right;">53.5 / 200 / 255</td>
+<td style="text-align: right;">800 / 400<em> / 67</em></td>
+<td>*按时长比例推算，无直购锚</td>
+</tr>
+<tr>
+<td>传奇技能书 19003</td>
+<td style="text-align: right;">72.3</td>
+<td style="text-align: right;">500</td>
+<td>锚</td>
+</tr>
+<tr>
+<td>万能传奇信物 52003</td>
+<td style="text-align: right;">18.5 + 24</td>
+<td style="text-align: right;">1000</td>
+<td>锚</td>
+</tr>
+<tr>
+<td>海神罗盘 1058</td>
+<td style="text-align: right;">4.7</td>
+<td style="text-align: right;">500</td>
+<td>暂按罗盘价</td>
+</tr>
+<tr>
+<td>纪念卡 180098</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">不估值</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>合计（不含卡）</strong></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"><strong>≈36.6 万钻</strong></td>
+<td>罗盘 250 钻 → ROI 2.09x；500 钻 → 1.05x</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>注意：深海案的「ROI 8」用的是另一套估值口径（和深海岛屿升级挂钩），<strong>不能拿来和本表横比</strong>。本稿只要求异族和现役在同一口径下 1:1。罗盘按 250 钻还是 500 钻，KB 里两种说法都有，不影响 1:1 守恒，只影响报出来的绝对值。</p>
+</blockquote>
+<h2>3. 异族玩法奖励表（方案 B；A/C 的数字见 §6）</h2>
+<h3>3.0 16 格盘面（方案 B：所有格各等级落点权重 100；格子构成照开发冻结夹具）</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>格型</th>
+<th>身份（Variant）</th>
+<th style="text-align: right;">等级上限</th>
+<th>效果（Lv1 / Lv2 / Lv3）</th>
+<th>落点权重</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>起点（固定首格）</td>
+<td>—</td>
+<td style="text-align: right;">1</td>
+<td>骰伤 6（落中或越过都触发）</td>
+<td>100</td>
+</tr>
+<tr>
+<td>1</td>
+<td>魔骰</td>
+<td>—</td>
+<td style="text-align: right;">1</td>
+<td>连抽最多 3 次：全回血 200 / 冰火群升 100 / 武器群升 100 / 回血群升 200 / 免伤 3 回合 200 / 技能无效 5 回合 200 / 空 2600</td>
+<td>100</td>
+</tr>
+<tr>
+<td>2–3</td>
+<td>冰攻 ×2</td>
+<td>—</td>
+<td style="text-align: right;">3</td>
+<td>伤害 6 / 12 / 18</td>
+<td>100 / 100 / 100</td>
+</tr>
+<tr>
+<td>4–5</td>
+<td>火攻 ×2</td>
+<td>—</td>
+<td style="text-align: right;">3</td>
+<td>伤害 6 / 12 / 18</td>
+<td>100 / 100 / 100</td>
+</tr>
+<tr>
+<td>6</td>
+<td>武器·真伤</td>
+<td>1</td>
+<td style="text-align: right;">3</td>
+<td>伤害 5 / 10 / 15，无视抗性</td>
+<td>100 / 100 / 100</td>
+</tr>
+<tr>
+<td>7</td>
+<td>武器·轻武</td>
+<td>2</td>
+<td style="text-align: right;">3</td>
+<td>伤害 2 / 4 / 6</td>
+<td>100 / 100 / 100</td>
+</tr>
+<tr>
+<td>8</td>
+<td>回血·大</td>
+<td>1</td>
+<td style="text-align: right;">3</td>
+<td>回血 3 / 6 / 9</td>
+<td>100 / 100 / 100</td>
+</tr>
+<tr>
+<td>9–10</td>
+<td>回血·小 ×2</td>
+<td>2</td>
+<td style="text-align: right;">3</td>
+<td>回血 2 / 4 / 6</td>
+<td>100 / 100 / 100</td>
+</tr>
+<tr>
+<td>11</td>
+<td>特殊回血</td>
+<td>—</td>
+<td style="text-align: right;">3</td>
+<td>血上限 +6，回血 4 / 8 / 12</td>
+<td>100 / 100 / 100</td>
+</tr>
+<tr>
+<td>12</td>
+<td>升级·冰火</td>
+<td>—</td>
+<td style="text-align: right;">1</td>
+<td>随机升 1 个冰或火格</td>
+<td>100</td>
+</tr>
+<tr>
+<td>13</td>
+<td>升级·武器</td>
+<td>—</td>
+<td style="text-align: right;">1</td>
+<td>升 1 个武器格</td>
+<td>100</td>
+</tr>
+<tr>
+<td>14–15</td>
+<td>升级·回血 ×2</td>
+<td>—</td>
+<td style="text-align: right;">1</td>
+<td>升 1 个回血格</td>
+<td>100</td>
+</tr>
+</tbody>
+</table>
+<p>起点以外的 15 格在开新盘时洗牌。方案 A / C 只把 #2～#7 六个攻击格的各级权重改成 50 / 75，其余格不变。</p>
+<h3>3.1 投骰奖（每次攻击骰发 1 次，单抽权重池，权重合计 10000）</h3>
+<table>
+<thead>
+<tr>
+<th>道具</th>
+<th style="text-align: right;">数量</th>
+<th style="text-align: right;">权重</th>
+<th>对应现役</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>英雄装备材料袋 165905</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2552</td>
+<td>幸运岛·英雄</td>
+</tr>
+<tr>
+<td>高级木板 55100</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2296</td>
+<td>幸运岛·船改</td>
+</tr>
+<tr>
+<td>5 分钟加速 11002</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1531</td>
+<td>幸运岛·加速</td>
+</tr>
+<tr>
+<td>30 分钟加速 11003</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1199</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>传奇技能书 19003</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">868</td>
+<td>幸运岛·英雄</td>
+</tr>
+<tr>
+<td>1 小时加速 11004</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">641</td>
+<td>幸运岛·加速 + 神秘宝藏</td>
+</tr>
+<tr>
+<td>神秘金属 55101</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">612</td>
+<td>幸运岛·船改</td>
+</tr>
+<tr>
+<td>钻石 1002（大奖）</td>
+<td style="text-align: right;">1272</td>
+<td style="text-align: right;">301</td>
+<td>钻石岛（3% 出 1272 钻）</td>
+</tr>
+</tbody>
+</table>
+<p>每次投骰期望约 367 钻；700 外部骰共约 834 次攻击骰。</p>
+<h3>3.2 BOSS 血量与四段奖</h3>
+<ul>
+<li><strong>BOSS</strong>：照 P2 原版 20 只（冻结夹具，开发已用它跑过规则测试）。开局 9 只间隔怪按 Lv1→2→3 循环，HP 40～65；之后从 3 个等级组按权重抽，Lv1 组 HP 50～55、Lv2 组 60～70、Lv3 组 75～85。BOSS 每 2 回合反击 2 点，每 6 回合放一次技能（重击 6 / 回血 10% / 封格 10 回合，权重 500/300/200），抗性 50%。棋子初始 9 血，上限 18，封顶 30，复活回 2 血。</li>
+<li><strong>四段奖（每掉 25% 血发一次）</strong>：发节日航海代币，<strong>数量照 P2 勋章表 1:1</strong>。按 16 格复跑，700 骰共给 1.53 万代币，比现役少 2.7%（约 420 钻），偏保守。如果要严格 1:1，可以把各段乘 1.02，但会出现 31、41 这种零碎数，不推荐。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>BOSS</th>
+<th style="text-align: right;">第 1 段</th>
+<th style="text-align: right;">第 2 段</th>
+<th style="text-align: right;">第 3 段</th>
+<th style="text-align: right;">第 4 段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>间隔怪 Lv1</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">40</td>
+</tr>
+<tr>
+<td>间隔怪 Lv2 / 等级组 Lv1</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">50</td>
+</tr>
+<tr>
+<td>间隔怪 Lv3 / 等级组 Lv2</td>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">60</td>
+</tr>
+<tr>
+<td>等级组 Lv3</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">70</td>
+<td style="text-align: right;">80</td>
+</tr>
+</tbody>
+</table>
+<p>第 4 段另有 <strong>5.98%</strong> 概率给异族指定骰 ×1（对应现役神秘岛出海神罗盘），700 骰约 4.7 个。
+- <strong>击杀奖</strong>：返骰照 P2 原版分布（Lv1 期望 1.27 / Lv2 1.88 / Lv3 2.88，700 骰约返 158 个），另有 <strong>23.4%</strong> 概率给万能传奇信物 ×1（对应现役神秘宝藏出的信物），700 骰约 18.5 个。
+- <strong>复活奖（三骰点数和）</strong>：3～6 点给代币 ×10，7～14 点 ×20，15～18 点 ×40。700 骰约复活 24 次。</p>
+<h3>3.3 累计伤害 5 档 + 终奖（替代现役「按抽数阶段奖」）</h3>
+<table>
+<thead>
+<tr>
+<th>档</th>
+<th style="text-align: right;">累计伤害（方案 B）</th>
+<th style="text-align: right;">对应现役抽数</th>
+<th>奖励</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td style="text-align: right;">300</td>
+<td style="text-align: right;">50</td>
+<td>万能传奇信物 ×4</td>
+</tr>
+<tr>
+<td>2</td>
+<td style="text-align: right;">1,000</td>
+<td style="text-align: right;">150</td>
+<td>信物 ×6</td>
+</tr>
+<tr>
+<td>3</td>
+<td style="text-align: right;">2,200</td>
+<td style="text-align: right;">350</td>
+<td>信物 ×4 + 纪念卡 ×2</td>
+</tr>
+<tr>
+<td>4</td>
+<td style="text-align: right;">4,400</td>
+<td style="text-align: right;">700</td>
+<td>信物 ×10 + 纪念卡 ×2</td>
+</tr>
+<tr>
+<td>5 终奖</td>
+<td style="text-align: right;">9,500</td>
+<td style="text-align: right;">1500</td>
+<td>信物 ×6 + <strong>纪念卡 ×4</strong>（一期卡 97 猎月之约 180097 / 二期卡 98 包厢里的邀约 180098）</td>
+</tr>
+</tbody>
+</table>
+<p>700 外部骰约打出 5,615 伤害，能拿到第 1～4 档。档位伤害 = 现役抽数占 888 次的比例 × 700 骰伤害（方案 A：300/900/2000/4000/8700）。</p>
+<h2>4. 配套付费骨架（照现役黑五 P2 同期一套，罗盘 1:1 换成异族骰）</h2>
+<table>
+<thead>
+<tr>
+<th>模块（现役源）</th>
+<th>价位</th>
+<th style="text-align: right;">骰子</th>
+<th>其他</th>
+<th>改动</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>豪礼链（ChainPack 463，<strong>每日刷新</strong>，一期可买 7 轮 / 二期 8 轮）</td>
+<td>$4.99 / 9.99 / 19.99 / 49.99 / 99.99 / 99.99，中间穿插 7 个免费节点</td>
+<td style="text-align: right;">付费 456 + 免费 105</td>
+<td>钻 + VIP；含海神罗盘 13 个 → 改异族指定骰</td>
+<td>罗盘换异族骰；单链 ROI 3.95（工具算出）</td>
+</tr>
+<tr>
+<td>成就礼包（AchievePack 132）</td>
+<td>$1.99 / 4.99 / 9.99 / 19.99 / 49.99 / 99.99</td>
+<td style="text-align: right;">4 / 11 / 22 / 45 / 113 / 225</td>
+<td>钻 + VIP + 异国美酒；后三档纪念卡 1 / 2 / 3 张</td>
+<td>解锁条件：圈数 → 击杀 2/3/6/12/18/30（拍板④）</td>
+</tr>
+<tr>
+<td>存钱罐（280002/4/5）</td>
+<td>$19.99 / 49.99 / 99.99</td>
+<td style="text-align: right;">45 / 113 / 225</td>
+<td>钻 + VIP</td>
+<td>掷出 6 点 10/20/30 次解锁（拍板⑤，需开发补字段）</td>
+</tr>
+<tr>
+<td>通行证（BP 2275 + 包 130118/119）</td>
+<td>高级 $9.99 / 至尊 $19.99</td>
+<td style="text-align: right;">免费 20 / 高级 35 / 至尊 128</td>
+<td>至尊轨表情等照抄</td>
+<td>BP 积分来自集结 / 采集 / 情报，和骰子无关，直接克隆</td>
+</tr>
+<tr>
+<td>骰子累充（630）</td>
+<td>累计充 $10 / 40 / 100 / 200</td>
+<td style="text-align: right;">8 / 25 / 46 / 70</td>
+<td>—</td>
+<td>罗盘换异族骰</td>
+</tr>
+<tr>
+<td>集市（Exchange 1359）</td>
+<td>代币 1202 兑换</td>
+<td style="text-align: right;">—</td>
+<td>卡 3 张×1000 币 + 19 张×2500 币、琥珀皮 12000 币等</td>
+<td>卡 98 换成本期的卡</td>
+</tr>
+<tr>
+<td>拼图（Puzzle 1842）</td>
+<td>任务</td>
+<td style="text-align: right;">55</td>
+<td>完成全图：卡 ×1 + 信物 2 + 5000 钻</td>
+<td>罗盘换异族骰</td>
+</tr>
+<tr>
+<td>每日登录（DailyReward 2021）</td>
+<td>—</td>
+<td style="text-align: right;">1 / 天</td>
+<td>—</td>
+<td>换道具</td>
+</tr>
+</tbody>
+</table>
+<p><strong>单期纪念卡投放上限</strong>（照现役）：伤害档 8 + 成就礼包 6 + 拼图 1 + 集市 22。☠卡 97 / 98 是返场卡，玩家已有等级，按 must-check「既有卡返场按逐卡真实等级核」再确认总数（§7）。</p>
+<h2>5. 一期 / 二期</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>一期（12-17～23，7 天，替普通 P2）</th>
+<th>二期（12-31～01-07，8 天，替普通 P4）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>规则 / BOSS / 奖励表</td>
+<td>§3</td>
+<td>同一期（拍板⑦ 推荐不改）</td>
+</tr>
+<tr>
+<td>纪念卡</td>
+<td>97 猎月之约（180097）</td>
+<td>98 包厢里的邀约（180098）</td>
+</tr>
+<tr>
+<td>免费骰</td>
+<td>每日 7 + 拼图 55 + 通行证 20 = 82</td>
+<td>每日 8 + 55 + 20 = 83</td>
+</tr>
+<tr>
+<td>结束回收</td>
+<td>不回收（骰子带到二期）</td>
+<td>回收异族骰 / 指定骰（ItemRecycle，按抽奖道具口径，回收价待定）</td>
+</tr>
+<tr>
+<td>包装 / DK</td>
+<td>题材 A 占位</td>
+<td>换包装（随第 3 包）</td>
+</tr>
+</tbody>
+</table>
+<h2>6. 三个调平方案对比（16 格真实规则，300 局 × 700 外部骰）</h2>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th style="text-align: right;">28 格原版</th>
+<th style="text-align: right;"><strong>B 权重 100★</strong></th>
+<th style="text-align: right;">C 权重 75</th>
+<th style="text-align: right;">A 权重 50</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>攻击骰 / 700</td>
+<td style="text-align: right;">795</td>
+<td style="text-align: right;">834</td>
+<td style="text-align: right;">835</td>
+<td style="text-align: right;">833</td>
+</tr>
+<tr>
+<td>击杀 / 700</td>
+<td style="text-align: right;">67.6</td>
+<td style="text-align: right;"><strong>79.0</strong></td>
+<td style="text-align: right;">76.6</td>
+<td style="text-align: right;">72.8</td>
+</tr>
+<tr>
+<td>复活 / 700</td>
+<td style="text-align: right;">39.5</td>
+<td style="text-align: right;"><strong>23.7</strong></td>
+<td style="text-align: right;">18.0</td>
+<td style="text-align: right;">11.8</td>
+</tr>
+<tr>
+<td>返骰 / 700</td>
+<td style="text-align: right;">134.6</td>
+<td style="text-align: right;">157.5</td>
+<td style="text-align: right;">152.8</td>
+<td style="text-align: right;">145.2</td>
+</tr>
+<tr>
+<td>每骰累计伤害</td>
+<td style="text-align: right;">5.99</td>
+<td style="text-align: right;">6.73</td>
+<td style="text-align: right;">6.50</td>
+<td style="text-align: right;">6.19</td>
+</tr>
+<tr>
+<td>阶段代币系数（× P2 勋章）</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">1.02 → 取 1</td>
+<td style="text-align: right;">1.06</td>
+<td style="text-align: right;">1.13</td>
+</tr>
+<tr>
+<td>第 4 段指定骰概率</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">5.98%</td>
+<td style="text-align: right;">6.17%</td>
+<td style="text-align: right;">6.48%</td>
+</tr>
+<tr>
+<td>击杀信物概率</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">23.4%</td>
+<td style="text-align: right;">24.2%</td>
+<td style="text-align: right;">25.4%</td>
+</tr>
+<tr>
+<td>投骰池</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">三个方案几乎相同（攻击骰数差不到 0.2%）</td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"></td>
+</tr>
+<tr>
+<td>复跑总产出与现役的偏差</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">总价值 −0.12%（按发布表，代币 −2.7%）</td>
+<td style="text-align: right;">逐道具 &lt;0.6%（系数 1.06 复跑）</td>
+<td style="text-align: right;">逐道具 &lt;0.3%（系数 1.13 复跑）</td>
+</tr>
+</tbody>
+</table>
+<h2>7. 待确认（协议 v0.3 没写的，转开发 01a20dac，不自己猜）</h2>
+<ol>
+<li><strong>累计伤害档位奖 / 击杀计数</strong>用哪张表、哪个条件号（协议只写了「M2 给出实际条件号」）。成就礼包的击杀解锁类型也一样（AchievePack.UnlockType 现在 3 = 航海圈数）。</li>
+<li><strong>存钱罐</strong>：<code>ActvMonsterMonopolyCfg</code> 没有 PiggyBank 相关字段，掷出 6 点的计数也没有。</li>
+<li><strong>排行榜</strong>：现役按 totalCount（消耗次数）冲榜，异族按什么冲榜、挂在哪个字段。</li>
+<li><code>NormalDiceCount / SpecificDiceCount / RecoverDiceCount</code> 是不是「每次动作扣几个」，占位先都填 1。</li>
+<li>投骰奖要用 Reward 权重单抽（DropType 2），击杀奖要在同一个 RewardID 里混合「按权重返骰 + 按概率给信物」，资产层是否两种都支持。</li>
+<li>各 DK 字段（Map / Role / Square / Monster / Skill / Magic / Resistance）是否允许空串；占位先填现有大富翁 DK。</li>
+<li>纪念卡 97 / 98 返场的总投放上限，要和用户 / leader 再对一次（返场卡的满级张数和已有等级）。</li>
+<li>比较器（ComparisonRunner）目前只模拟普通骰。要评估指定骰最优策略对 ROI 的影响，需要开发加策略开关。</li>
+</ol>
+<h2>8. 依据与复跑</h2>
+<ul>
+<li>现役产出向量：<code>_计算/calc_current.py</code> → <code>current_vector.json</code>（git show <code>origin/dev_festival</code>，不读工作区）。</li>
+<li>异族反推与复跑：<code>_计算/run_markers.py</code>（标记奖励测事件次数）→ <code>design.py</code>（反推奖量、生成 X3 夹具、调用开发的 16 格比较器 <code>D:\CodexEvidence\MonsterMonopoly_20261125\board16_comparison\bin16\MonsterMonopoly.Comparison.exe</code> 复跑，exit 0）→ <code>summary.py</code>。夹具和结果放在 <code>D:\X3Work_mm_num\sim\</code>。</li>
+<li>规则基准：开发 README「配置字段协议 v0.3」、<code>28转16_影响与收益对比.md</code>；P2 BOSS / 返骰数据都来自开发冻结的夹具，不是 P2 线上快照。</li>
+<li>未做：<strong>指定骰的最优策略</strong>。玩家能选点，伤害和击杀会更高，ROI 偏高一些。指定骰的量和现役海神罗盘 1:1：豪礼链每轮 13 个 + 玩法 4.7 个，相对 700 普通骰约 2.5%，现役也有同样的偏差，所以不影响「和现役 1:1」这个结论。真要量化，需要开发的比较器加「指定骰策略」开关，已列入 §7。另一项未做的是集市选品的饱和度。</li>
+</ul>
+<h2>9. 配置占位（第 2 项）</h2>
+<ul>
+<li><strong>WT / 分支</strong>：<code>D:\X3Worktrees\monster-monopoly-config-20261125</code>（稀疏：gdconfig/.githooks/.agents/scripts），分支 <code>feature/monster-monopoly-config-20261125</code>。</li>
+<li><strong>基座</strong>：开发分支 commit <code>5d9430f8ddd</code>，它建在 <code>origin/dev_festival@28620f1232d</code> 之上。没有直接从 df tip 拉，因为八张异族表的 schema 只在这个开发提交里，df 上还没有。<strong>开发分支本身没有改动</strong>。合入顺序：开发分支先进 df，本分支再 rebase / 合到 df。</li>
+<li><strong>提交</strong>：<code>9947f9f7bcb</code>，已推送远端功能分支（hook 正常跑，未绕过；<code>ls-remote</code> 核对一致）。没有开 MR，没有合 df / dev / master。</li>
+<li><strong>导表</strong>：在本 WT 的 <code>gdconfig/Tools/table_exporter</code> 下跑 <code>python -X utf8 ExportTable.py</code>，<strong>exit 0</strong>，0 错误。2 条 WARN 是稀疏 WT 没有客户端目录，跳过了纪念卡 DK 和会所素材检查，不能算资源校验通过。日志 <code>D:\X3Work_mm_num\cfg\export2.log</code>。第一次导表 exit 1，原因是 ActvOnline 的 TimeCycle=0，已撤掉 AO 行，见下表。</li>
+<li><strong>引用自检</strong>：两期都核了 Cfg → 16 格（配比 1/1/2/2/2/3/1/4）/ 怪物 / 分组 / 魔骰 / 复活，怪物 → 技能 / 抗性 / 奖励，奖励 → 道具，断链 0。</li>
+<li><strong>只追加行，不改已有行</strong>；Content <code>Enabled=0</code>，生产值等 §0 拍板后再换。生成脚本 <code>D:\X3Work_mm_num\cfg\gen_placeholder.py</code>，可重跑，撞号会断言失败。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>表</th>
+<th style="text-align: right;">新增</th>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Item</td>
+<td style="text-align: right;">2</td>
+<td>1280 异族普通骰 / 1281 异族指定骰（克隆 1057/1058，图标暂借罗盘）</td>
+</tr>
+<tr>
+<td>Reward</td>
+<td style="text-align: right;">56 行 / 24 组</td>
+<td>行 51000001～056；组 5100001 投骰池、5100011～017 阶段代币、5100024/25/26/28 第 4 段（含指定骰）、5100031～033 击杀、5100041～043 复活、5100051～055 一期伤害档（卡 97）、5100061～065 二期伤害档（卡 98）</td>
+</tr>
+<tr>
+<td>ActvMonsterMonopolyCfg</td>
+<td style="text-align: right;">2</td>
+<td>51001 一期 / 51002 二期</td>
+</tr>
+<tr>
+<td>Square / Skill / Resistance / Magic / Recover</td>
+<td style="text-align: right;">16 / 3 / 3 / 7 / 3</td>
+<td>5101001～016 / 5101～5103 / 5101～5103 / 5101～5107 / 5101～5103（组 51），两期共用</td>
+</tr>
+<tr>
+<td>Monster / Group</td>
+<td style="text-align: right;">40 / 6</td>
+<td>一期 5111001～020、组 5111～5113；二期 5112001～020、组 5121～5123</td>
+</tr>
+<tr>
+<td>ActvOnline</td>
+<td style="text-align: right;">0（号预留未落）</td>
+<td>计划 151001 一期 / 151002 二期（ActvType 510）。导表器要求 TimeCycle≠0 或在 ActvGroupSchedule 里排期（<code>PostProcessData.py:1918</code>）。圣诞的活动分组和排期还在第 1 包 !6135 分支上，本基座里没有。所以等挂圣诞排期时再落，生成脚本加 <code>--with-ao</code> 就会写入。号没占进仓库，落之前要再跑一次撞号检查</td>
+</tr>
+</tbody>
+</table>
+<p><strong>没落的部分</strong>（要等拍板或开发补字段，不猜）：豪礼链、成就礼包、存钱罐、通行证、累充、集市、拼图、每日登录这些付费骨架的克隆（依赖拍板②③④⑤和 §7 的 1～3 条）；DK / i18n；累计伤害档的挂载表（§7-1）。</p>
+<h2>10. 接手要点（骨 vs 皮）</h2>
+<ul>
+<li><strong>骨</strong>：700 外部骰与现役黑五 P2 大富翁的产出向量逐道具守恒（§2 向量 → §3 奖量），16 格规则和 P2 原版 20 只 BOSS 不动，礼包 1:1 照搬。</li>
+<li><strong>皮</strong>：纪念卡（97 / 98）、BOSS 外观 DK、包装、道具图标。二期只换皮。</li>
+<li><strong>换期 / 换数值</strong>：改 <code>_计算/calc_current.py</code> 的现役基准 → 重跑 <code>run_markers.py</code> → <code>design.py</code> → <code>run_published.py</code> → <code>gen_placeholder.py</code>。</li>
+</ul></body></html>

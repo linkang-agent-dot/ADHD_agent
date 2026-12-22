@@ -68,5 +68,5 @@ metadata:
 ## 相关
 
 - 客户端实际资源位置：[[reference_x3_client_resources]]
-- DK 资源接入流程：[[feedback_dk_resource_workflow]]
+- DK 资源接入流程：[[workflow_x3_dk_registration]]
 - ActvOnline.ActvImg 等字段：[[reference_x3_config]]

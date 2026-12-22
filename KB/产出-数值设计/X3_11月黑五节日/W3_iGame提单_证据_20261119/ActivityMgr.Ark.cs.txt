@@ -1,0 +1,593 @@
+using GameCommon;
+using TFW.Google.Protobuf;
+using cspb;
+using GameCommon.Activity;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.GM;
+using HEngine;
+using Newtonsoft.Json;
+using Play.Model;
+using TFW;
+
+namespace Play
+{
+    public sealed partial class ActivityMgr
+    {
+        [MsgHandler]
+        private void OnGetArkActivitiesStatusReq(AsyncResponse response, GetArkActivitiesStatusReq req)
+        {
+            D.I?.InfoFormat("OnGetArkActivitiesStatusReq: {0}", JsonConvert.SerializeObject(req));
+            var ack = new GetArkActivitiesStatusAck() { serverID = Config.ServerID };
+            using var _ = Defer.DeferCall(() => response.Reply(ack));
+
+            var activityIds = new List<long>(req.activityIds);
+
+            if (activityIds.Count == 0)
+            {
+                foreach (var kv in mArkID2ActivityIds)
+                {
+                    activityIds.Add(kv.Value.Min());
+                }
+            }
+
+            foreach (var activityId in activityIds)
+            {
+                var activity = mServerActivities.GetValueOrDefault(activityId);
+
+                if (activity == null)
+                {
+                    continue;
+                }
+                ack.activityStatus[activityId] = activity.ArkActivityStatus;
+            }
+        }
+
+        [MsgHandler]
+        private async Task OnUpdateArkActivityStatusReq(AsyncResponse response, UpdateArkActivityStatusReq req)
+        {
+            D.I?.InfoFormat("OnUpdateArkActivityStatusReq: {0}", JsonConvert.SerializeObject(req));
+            var ack = new UpdateArkActivityStatusAck() { };
+            using var _ = Defer.DeferCall(() => response.Reply(ack));
+
+            if (mCrossArkIds.Contains(req.arkId))
+            {
+                ack = await CallCenterServiceMsgAsync<UpdateArkActivityStatusAck>(req, Config.ServerID);
+                ack.isCross = true;
+                return;
+            }
+
+            if (!mArkID2ActivityIds.TryGetValue(req.arkId, out var activityIds))
+            {
+                ack.errCode = ErrCode.ErrCodeArkIdActivityNotExisted;
+                return;
+            }
+
+            if (activityIds.Count == 0)
+            {
+                ack.errCode = ErrCode.ErrCodeArkIdActivityNotExisted;
+                return;
+            }
+
+            if (req.status == 0)
+            {
+                ack.errCode = ErrCode.ErrCodeArkIdStatusError;
+                return;
+            }
+
+            var removed = false;
+
+            foreach (var activityId in activityIds)
+            {
+                var activity = mServerActivities.GetValueOrDefault(activityId);
+
+                if (activity == null)
+                {
+                    ack.errCode = ErrCode.ErrCodeActivityNotExisted;
+                    continue;
+                }
+
+                activity.SetArkActivityStatus(req.status);
+
+                if (req.status == ArkConst.ARK_ACTIVITY_STATUS_CANCEL || req.status == ArkConst.ARK_ACTIVITY_STATUS_OFFLINE)
+                {
+                    var playerMgr = GetModule<PlayerMgr>();
+                    activity.OnActivityTimeEnd();
+                    playerMgr.OnSeaAreaActivityEnd(activity.SeaArea, activityId, activity.CfgId, activity.EndTime, true);
+
+                    if (ActivityConst.SeaAreaUnionActivityTypes.Contains(activity.ActivityType))
+                    {
+                        var unionMgr = GetModule<UnionMgr>();
+                        unionMgr.OnSeaAreaActivityEnd(activity.SeaArea, activityId, activity.CfgId, activity.EndTime, true);
+                    }
+
+                    DeleteActivity(activityId);
+                    ack.update = "success";
+                    ack.status = req.status;
+                    removed = true;
+                }
+            }
+
+            if (removed)
+            {
+                mArkID2ActivityIds.Remove(req.arkId);
+            }
+        }
+
+        [MsgHandler]
+        private async ValueTask OnDeployArkActivityReq(AsyncResponse response, DeployArkActivityReq req)
+        {
+            D.I?.InfoFormat("OnDeployArkActivityReq: {0}", JsonConvert.SerializeObject(req));
+            var ack = new DeployArkActivityAck() { };
+            using var _ = Defer.DeferCall(() => response.Reply(ack));
+
+            var result = CheckCanDeployArkActivity(req.activityData);
+
+            var errorCode = result.Item1;
+
+            if (errorCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                ack.errCode = errorCode;
+                return;
+            }
+
+            var activityData = result.Item2;
+            var cfgId = int.Parse(activityData.activityConfigId);
+            var startTime = activityData.startTime;
+            var endTime = activityData.endTime;
+            var endDataTime = GameTime.GetUtcDateTime(endTime);
+
+            if (endDataTime is { Hour: 0, Minute: 0, Second: 0 })
+            {
+                endTime -= GameTime.ONE_SEC;
+                D.I?.InfoFormat("OnDeployArkActivityReq endTime: {0} {1}", endDataTime, GameTime.GetUtcDateTime(endTime));
+            }
+
+            var arkActivityId = activityData.id;
+
+            if (!ServerSwitch.IS_PUBLIC_VERSION)
+            {
+                var isCrossActivity = ActivityUtils.IsCrossActivity(cfgId);
+
+                if (isCrossActivity)
+                {
+                    D.I?.InfoFormat("DeployArkActivityReq is cross activity, forward to center server. arkActivityId: {0}, cfgId: {1}", arkActivityId, cfgId);
+                    ack = await GetModule<ActivityMgr>().CallCenterServiceMsgAsync<DeployArkActivityAck>(req, Config.ServerID);
+                    return;
+                }
+            }
+
+            var cfg = CActvOnline.I(cfgId);
+
+            if (IsSirenTrappingPlayerActivity(cfg))
+            {
+                D.I?.InfoFormat("OnDeployArkActivityReq blocked: siren-trapping player activity cfgId {0} follows framework, arkActivityId {1}", cfgId, arkActivityId);
+                ack.errCode = ErrCode.ErrCodeActivityCreateFailedServerNotSupported;
+                return;
+            }
+
+            // 同 cfgId 重复部署闸：仅拦 ark/iGame 部署路径，配置驱动创建链路（TimeCycle / 海域开放补建）不受影响。
+            // 传 ANY_SEA_AREA —— 本次部署会 fan-out 到全部海域，任一海域已有同 cfgId 重叠实例即整次拒掉。
+            var duplicate = FindOverlappingActivity(cfgId, ANY_SEA_AREA, startTime, endTime, arkActivityId);
+
+            if (duplicate != null)
+            {
+                D.I?.InfoFormat(
+                    "OnDeployArkActivityReq blocked by duplicate: cfgId {0} arkActivityId {1} [{2} ~ {3}) conflicts with existing activityId {4} arkActivityId {5} [{6} ~ {7})",
+                    cfgId, arkActivityId, GameTime.GetUtcDateTime(startTime), GameTime.GetUtcDateTime(endTime),
+                    duplicate.ID, duplicate.ArkActivityId, GameTime.GetUtcDateTime(duplicate.StartTime), GameTime.GetUtcDateTime(duplicate.EndTime));
+                ack.errCode = ErrCode.ErrCodeActivityDuplicateDeploy;
+                return;
+            }
+
+            var sirenConflict = FindSirenTrappingWindowConflict(cfg, startTime, endTime);
+
+            if (sirenConflict != null)
+            {
+                D.I?.InfoFormat("OnDeployArkActivityReq blocked: siren-trapping framework cfgId {0} [{1} ~ {2}] differs from existing activityId {3} cfgId {4} [{5} ~ {6}]",
+                    cfgId, GameTime.GetUtcDateTime(startTime), GameTime.GetUtcDateTime(endTime), sirenConflict.ID, sirenConflict.CfgId,
+                    GameTime.GetUtcDateTime(sirenConflict.StartTime), GameTime.GetUtcDateTime(sirenConflict.EndTime));
+                ack.errCode = ErrCode.ErrCodeParamError;
+                return;
+            }
+
+            if (ActivityConst.SeaAreaActivityTypes.Contains(cfg.ActvType))
+            {
+                // 导量 B 方案：B 服只建一份覆盖全服（见 GetSeaActivityOriginSeaAreas）
+                var seaAreas = GetSeaActivityOriginSeaAreas();
+
+                foreach (var originSeaArea in seaAreas)
+                {
+                    var activity = CreateNewServerActivity(cfgId, originSeaArea, startTime, endTime, arkActivityId, arkCustomParam: activityData.customParam);
+
+                    if (activity == null)
+                    {
+                        ack.errCode = ErrCode.ErrCodeActivityCreateFailedServerNotSupported;
+                        return;
+                    }
+                }
+
+                var minActivityId = mArkID2ActivityIds[arkActivityId].Min();
+                var minActivity = mServerActivities.GetValueOrDefault(minActivityId);
+                ack.arkActivityDatas.Add(new ArkActivityItemData()
+                {
+                    id = arkActivityId,
+                    activityId = minActivityId.ToString(),
+                    activityConfigId = activityData.activityConfigId,
+                    status = minActivity.ArkActivityStatus,
+                    serverId = Config.ServerID.ToString(),
+                    deploy = "success",
+                });
+            }
+            else
+            {
+                var activity = CreateNewServerActivity(cfgId, 0, startTime, endTime, arkActivityId, arkCustomParam: activityData.customParam);
+
+                if (activity == null)
+                {
+                    ack.errCode = ErrCode.ErrCodeActivityCreateFailedServerNotSupported;
+                    return;
+                }
+
+                ack.arkActivityDatas.Add(new ArkActivityItemData()
+                {
+                    id = arkActivityId,
+                    activityId = activity.ID.ToString(),
+                    activityConfigId = activityData.activityConfigId,
+                    status = activity.ArkActivityStatus,
+                    serverId = Config.ServerID.ToString(),
+                    deploy = "success",
+                });
+            }
+        }
+
+        /// <summary>
+        /// <see cref="FindOverlappingActivity"/> 的 originSeaArea 取此值表示「不限海域」。真实 originSeaArea 恒 &gt;= 0，故 -1 不会与之相撞。
+        /// </summary>
+        public const int ANY_SEA_AREA = -1;
+
+        /// <summary>
+        /// 同 cfgId 并存判定：本服进程内是否已存在同 cfgId、非同一次部署且运行窗口与 [startTime, endTime) 相重叠的活动实例，命中则返回冲突实例。
+        /// 按半开区间判重叠，首尾相接（上一期正好结束、下一期开始）不算冲突，因此提前排非重叠的后续档期不会被拦。
+        /// <para>两个调用方，海域粒度不同：</para>
+        /// <list type="bullet">
+        /// <item>ark/iGame 部署入口 <see cref="OnDeployArkActivityReq"/> 传 <see cref="ANY_SEA_AREA"/> —— 一次部署会覆盖全部海域，任一海域已有即算冲突，整次拒掉并报错给运营；</item>
+        /// <item>活动组 fan-out <c>ServerActivityBasicMeta.CreateGroupActivityIds</c> 传 <c>Master.OriginSeaArea</c> —— 它只为该海域建一份，
+        /// 必须按海域比对，否则同一主活动在多海域各自 fan-out 同 cfgId 子活动时会互相拦死。
+        /// 比对规则见下方循环内注释：0 视为「全服可见」不参与比对，只有两侧都是具体海域且不同才放行并存。</item>
+        /// </list>
+        /// 三类实例不参与判定：
+        /// 1) 同 arkActivityId —— 同一次部署的重试与海域 fan-out，放行以保持既有幂等语义；
+        /// 2) 合服迁入实例（ServerId 为源服）—— 其残留活动壳 EndTime 未过时会误伤本服正常开活动，与 IsServerActivityBaseActvMutexBlocked 同口径；
+        /// 3) 运营已下线实例（ARK_ACTIVITY_STATUS_CLOSED）—— 下线后应允许重开。
+        /// </summary>
+        public ServerActivity FindOverlappingActivity(int cfgId, int originSeaArea, long startTime, long endTime, long arkActivityId)
+        {
+            if (!mCid2Ids.TryGetValue(cfgId, out var ids))
+            {
+                return null;
+            }
+
+            foreach (var id in ids)
+            {
+                var activity = mServerActivities.GetValueOrDefault(id, null);
+
+                if (activity == null || activity.ServerId != Config.ServerID)
+                {
+                    continue;
+                }
+
+                // 海域维度：沿用 ServerActivity.Equals 的口径 —— originSeaArea 为 0 表示「不分海域、全服可见」，不参与比对。
+                // 只有两侧都是具体海域且不同，玩家可见集合才互不相交，可以并存；任一侧为 0 都算相交。
+                // ⚠️ 同一 cfgId 的 originSeaArea 会因创建路径而不同：非海域类活动（如 ActvType=5）走部署入口拿 0，
+                // 而它作为海域类主活动（如 ActvType=28）的子活动被 fan-out 时拿到的是主活动的具体海域号，
+                // 若写成 != 直接排除，就会漏掉「手开一份(0) + 主活动带一份(N)」这个真冲突。
+                if (originSeaArea > 0 && activity.OriginSeaArea > 0 && activity.OriginSeaArea != originSeaArea)
+                {
+                    continue;
+                }
+
+                if (arkActivityId != 0 && activity.ArkActivityId == arkActivityId)
+                {
+                    continue;
+                }
+
+                if (activity.ArkActivityStatus == ArkConst.ARK_ACTIVITY_STATUS_CLOSED)
+                {
+                    continue;
+                }
+
+                if (startTime >= activity.EndTime || activity.StartTime >= endTime)
+                {
+                    continue;
+                }
+
+                return activity;
+            }
+
+            return null;
+        }
+
+        private ValueTuple<ErrorCode, DeployActivityItemData> CheckCanDeployArkActivity(string activityDataStr)
+        {
+            if (string.IsNullOrEmpty(activityDataStr))
+            {
+                return (ErrCode.ErrCodeArkIdActivityDataIsEmpty, null);
+            }
+
+            var activityData = JsonConvert.DeserializeObject<DeployActivityItemData>(activityDataStr);
+
+            if (activityData == null)
+            {
+                return (ErrCode.ErrCodeArkIdActivityDataError, null);
+            }
+
+            var cfgIdStr = activityData.activityConfigId;
+
+            if (string.IsNullOrEmpty(cfgIdStr))
+            {
+                return (ErrCode.ErrCodeArkIdActivityDataNoActivityConfigId, null);
+            }
+            var cfgId = int.Parse(cfgIdStr);
+            var cfg = CActvOnline.I(cfgId);
+
+            if (cfg == null)
+            {
+                return (ErrCode.ErrCodeActivityCfgNotFound, null);
+            }
+
+            var now = GameTime.Time;
+            D.I?.InfoFormat("CheckCanDeployArkActivity[Game] check: serverID={0} cfgId={1} rawData={2} endTime={3}(utc {4:yyyy-MM-dd HH:mm:ss}) now={5}(utc {6:yyyy-MM-dd HH:mm:ss}) endTimeLessNow={7}",
+                Config.ServerID, cfgId, activityDataStr, activityData.endTime, GameTime.GetUtcDateTime(activityData.endTime), now, GameTime.GetUtcDateTime(now), activityData.endTime < now);
+
+            if (activityData.endTime < now)
+            {
+                return (ErrCode.ErrCodeArkIdActivityEndTimeLessNow, null);
+            }
+
+            return (ErrCodeCommon.ErrCodeSuccess, activityData);
+        }
+
+        private void OnHandlerActivityEnd(long activityId)
+        {
+            D.I?.InfoFormat("OnHandlerActivityEnd: {0}", activityId);
+            var activity = mServerActivities.GetValueOrDefault(activityId);
+
+            if (activity == null)
+            {
+                return;
+            }
+
+            D.I?.InfoFormat("OnHandlerActivityEnd: {0} cfgId: {1}, actvType: {2}", activityId, activity.CfgId, activity.ActivityType);
+            activity.OnActivityTimeEnd();
+            var playerMgr = GetModule<PlayerMgr>();
+            playerMgr.OnSeaAreaActivityEnd(activity.SeaArea, activityId, activity.CfgId, activity.EndTime);
+
+            if (ActivityConst.SeaAreaUnionActivityTypes.Contains(activity.ActivityType))
+            {
+                var unionMgr = GetModule<UnionMgr>();
+                unionMgr.OnSeaAreaActivityEnd(activity.SeaArea, activityId, activity.CfgId, activity.EndTime);
+            }
+            
+            if (mArkID2ActivityIds.TryGetValue(activity.ArkActivityId, out var activityIds))
+            {
+                activityIds.Remove(activityId);
+
+                if (activityIds.Count == 0)
+                {
+                    mArkID2ActivityIds.Remove(activity.ArkActivityId);
+                }
+            }
+
+            if (GameTime.Time >= activity.ActvEndShowTime)
+            {
+                DeleteActivity(activityId);
+            }
+        }
+
+        #region GM
+
+        /// <summary>
+        /// GM 部署单服活动。仅支持单服活动类型，跨服活动请走 Ark 或 Center 部署。
+        /// 参数：activityCfgId 活动配置ID，startTime 开始时间戳(秒)，endTime 结束时间戳(秒)。内部会转为毫秒。
+        /// </summary>
+        [GMHandler("[活动_活动]GM部署单服活动", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMDeployServerActivity(int activityCfgId, long startTime, long endTime)
+        {
+            // GM 传入秒，转为服务器使用的毫秒
+            startTime *= 1000;
+            endTime *= 1000;
+
+            var cfg = CActvOnline.I(activityCfgId);
+
+            if (cfg == null)
+            {
+                return (ErrCode.ErrCodeActivityCfgNotFound, "activity config not found");
+            }
+
+            if (ActivityUtils.IsCrossActivity(activityCfgId))
+            {
+                return (ErrCode.ErrCodeParamError, "cross activity not supported by this GM, use Ark or Center");
+            }
+
+            if (IsSirenTrappingPlayerActivity(cfg))
+            {
+                return (ErrCode.ErrCodeActivityCreateFailedServerNotSupported, "siren-trapping player activity follows framework, deploy 107022~107024 instead");
+            }
+
+            var now = GameTime.Time;
+
+            if (endTime < now)
+            {
+                var nowUtc = GameTime.GetUtcDateTime(now);
+                var endUtc = GameTime.GetUtcDateTime(endTime);
+                var msg = $"endTime already passed. now(ms)={now} utc={nowUtc:yyyy-MM-dd HH:mm:ss}, endTime(ms)={endTime} utc={endUtc:yyyy-MM-dd HH:mm:ss}";
+                D.I?.InfoFormat("GMDeployServerActivity: {0}", msg);
+                return (ErrCode.ErrCodeArkIdActivityEndTimeLessNow, msg);
+            }
+
+            var endDataTime = GameTime.GetUtcDateTime(endTime);
+
+            if (endDataTime is { Hour: 0, Minute: 0, Second: 0 })
+            {
+                endTime -= GameTime.ONE_SEC;
+            }
+
+            var sirenConflict = FindSirenTrappingWindowConflict(cfg, startTime, endTime);
+
+            if (sirenConflict != null)
+            {
+                return (ErrCode.ErrCodeParamError,
+                    $"siren-trapping framework window must equal existing activityId={sirenConflict.ID} cfgId={sirenConflict.CfgId} " +
+                    $"[{GameTime.GetUtcDateTime(sirenConflict.StartTime):yyyy-MM-dd HH:mm:ss} ~ {GameTime.GetUtcDateTime(sirenConflict.EndTime):yyyy-MM-dd HH:mm:ss}]");
+            }
+
+            if (ActivityConst.SeaAreaActivityTypes.Contains(cfg.ActvType))
+            {
+                // 导量 B 方案：B 服只建一份覆盖全服（见 GetSeaActivityOriginSeaAreas）
+                var seaAreas = GetSeaActivityOriginSeaAreas();
+                var count = 0;
+
+                foreach (var originSeaArea in seaAreas)
+                {
+                    var activity = CreateNewServerActivity(activityCfgId, originSeaArea, startTime, endTime, arkActivityId: 0);
+
+                    if (activity == null)
+                    {
+                        return (ErrCode.ErrCodeActivityCreateFailedServerNotSupported, "CreateNewServerActivity failed");
+                    }
+
+                    count++;
+                }
+
+                return (ErrCodeCommon.ErrCodeSuccess, $"deployed cfgId={activityCfgId} x{count} sea areas");
+            }
+            else
+            {
+                var activity = CreateNewServerActivity(activityCfgId, 0, startTime, endTime, arkActivityId: 0);
+
+                if (activity == null)
+                {
+                    return (ErrCode.ErrCodeActivityCreateFailedServerNotSupported, "CreateNewServerActivity failed");
+                }
+
+                return (ErrCodeCommon.ErrCodeSuccess, $"deployed activityId={activity.ID} cfgId={activityCfgId}");
+            }
+        }
+
+        [GMHandler("[活动_活动]强制删除单服活动", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMForceRemoveServerActivity(long activityId)
+        {
+            var st = DeleteActivity(activityId);
+
+            if (!st && GetModule<EntityModule>().HasEntity(activityId))
+            {
+                GetModule<EntityModule>().DelEntity(activityId, true);
+            }
+            return (ErrCodeCommon.ErrCodeSuccess, $"remove success {activityId}");
+        }
+
+        /// <summary>
+        /// GM 部署用起止时间：与玩家侧 AddNewActivityIds 的 TriggerType 重算规则对齐，
+        /// 避免 ServerActivity.endTime 与玩家 activityItem.endTime 不一致导致每次登录重建活动。
+        /// </summary>
+        private static (long startTime, long endTime) ResolveGmActivityWindow(int activityCfgId, long durationSec)
+        {
+            var durationMs = durationSec * 1000;
+            var now = GameTime.Time;
+            var cfg = CActvOnline.I(activityCfgId);
+
+            if (cfg == null || cfg.TriggerType <= 0)
+            {
+                var startTime = GameTime.GetUtcTimestamp(GameTime.Today);
+                return (startTime, startTime + durationMs);
+            }
+
+            switch (cfg.TriggerType)
+            {
+                case ActivityConst.TRIGGER_TYPE_TIME_TODAY:
+                    {
+                        var startTime = GameTime.GetUtcTimestamp(GameTime.Today);
+                        return (startTime, startTime + durationMs);
+                    }
+                case ActivityConst.TRIGGER_TYPE_TIME_CURRENT:
+                    return (now, now + durationMs);
+                default:
+                    {
+                        var startTime = GameTime.GetUtcTimestamp(GameTime.Today);
+                        return (startTime, startTime + durationMs);
+                    }
+            }
+        }
+
+        /// <summary>
+        /// GM 部署世界杯竞猜活动（ActvType=71）：通过 customParam 直接指定两个礼包池，
+        /// 复现 iGame Ark deploy 链路，便于本地测试。durationSec 为活动时长（秒）。
+        /// </summary>
+        [GMHandler("[活动_活动]GM部署世界杯竞猜活动", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMDeployWorldCupGuess(int activityCfgId, int packIdA, int packIdB, long durationSec)
+        {
+            var cfg = CActvOnline.I(activityCfgId);
+
+            if (cfg == null)
+            {
+                return (ErrCode.ErrCodeActivityCfgNotFound, $"activity cfg not found: {activityCfgId}");
+            }
+
+            // ActvType 与 TriggerType 同枚举值；71 = 世界杯竞猜
+            if (cfg.ActvType != ActivityConst.TRIGGER_TYPE_WORLD_CUP_GUESS)
+            {
+                return (ErrCode.ErrCodeParamError, $"cfgId={activityCfgId} ActvType={cfg.ActvType} is not WorldCupGuess(71)");
+            }
+
+            if (CPack.I(packIdA) == null || CPack.I(packIdB) == null)
+            {
+                return (ErrCode.ErrCodeParamError, $"packIdA={packIdA} or packIdB={packIdB} not found in CPack");
+            }
+
+            if (durationSec <= 0)
+            {
+                return (ErrCode.ErrCodeParamError, $"durationSec must be > 0, got {durationSec}");
+            }
+
+            var (startTime, endTime) = ResolveGmActivityWindow(activityCfgId, durationSec);
+            var customParamJson = JsonConvert.SerializeObject(new { packIdA, packIdB });
+
+            D.I?.InfoFormat(
+                "GMDeployWorldCupGuess: cfgId={0} triggerType={1} start={2} end={3} durationSec={4}",
+                activityCfgId, cfg.TriggerType,
+                GameTime.GetUtcDateTime(startTime), GameTime.GetUtcDateTime(endTime), durationSec);
+
+            var activity = CreateNewServerActivity(activityCfgId, 0, startTime, endTime, arkActivityId: 0, arkCustomParam: customParamJson);
+
+            if (activity == null)
+            {
+                return (ErrCode.ErrCodeActivityCreateFailedServerNotSupported, "CreateNewServerActivity failed");
+            }
+
+            return (ErrCodeCommon.ErrCodeSuccess,
+                $"deployed activityId={activity.ID} cfgId={activityCfgId} packA={packIdA} packB={packIdB} " +
+                $"start={GameTime.GetUtcDateTime(startTime):yyyy-MM-dd HH:mm:ss} end={GameTime.GetUtcDateTime(endTime):yyyy-MM-dd HH:mm:ss} customParam={customParamJson}");
+        }
+
+        #endregion
+
+        /// <summary>用跨服共享的 arkActivityId 反查本服 relay 活动实例；未部署到本服或已结束返回 null。</summary>
+        public ServerActivity GetServerActivityByArkId(long arkActivityId)
+        {
+            if (arkActivityId == 0)
+            {
+                return null;
+            }
+            if (!mArkID2ActivityIds.TryGetValue(arkActivityId, out var ids) || ids.Count == 0)
+            {
+                return null;
+            }
+            return mServerActivities.GetValueOrDefault(ids.Min());
+        }
+
+        private Dictionary<long, HashSet<long>> mArkID2ActivityIds = new();
+
+        private HashSet<long> mCrossArkIds = new();
+    }
+}

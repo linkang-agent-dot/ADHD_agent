@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X3 节日活动 Review 清单</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#6b7280; --line:#e3e6ea;
+  --accent:#8b5cf6; --accent-soft:#f3efff;
+  --block:#dc2626; --warn:#d97706; --ok:#059669;
+  --chip:#eef1f5;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171c; --panel:#1d2026; --ink:#e8eaed; --muted:#9aa3af; --line:#2b2f37;
+    --accent:#a78bfa; --accent-soft:#2a2340;
+    --block:#f87171; --warn:#fbbf24; --ok:#34d399;
+    --chip:#262a32;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15171c; --panel:#1d2026; --ink:#e8eaed; --muted:#9aa3af; --line:#2b2f37;
+  --accent:#a78bfa; --accent-soft:#2a2340;
+  --block:#f87171; --warn:#fbbf24; --ok:#34d399;
+  --chip:#262a32;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 16px 80px}
+header h1{font-size:24px;margin:0 0 6px;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted);font-size:13.5px}
+.meta{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--chip);border-radius:99px;padding:3px 10px;font-size:12px;color:var(--muted)}
+
+.bar{position:sticky;top:0;z-index:20;background:var(--bg);padding:14px 0 10px;
+  border-bottom:1px solid var(--line);margin:18px 0 0}
+.picker{display:flex;flex-wrap:wrap;gap:6px}
+.picker button{border:1px solid var(--line);background:var(--panel);color:var(--ink);
+  border-radius:8px;padding:5px 11px;font-size:13px;cursor:pointer;font-family:inherit}
+.picker button:hover{border-color:var(--accent)}
+.picker button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.picker button .n{opacity:.6;font-size:11px;margin-left:4px}
+
+.progress{margin-top:10px;display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted)}
+.track{flex:1;height:6px;background:var(--chip);border-radius:99px;overflow:hidden}
+.fill{height:100%;background:var(--accent);width:0;transition:width .25s}
+.tools{display:flex;gap:6px}
+.tools button{border:1px solid var(--line);background:var(--panel);color:var(--muted);
+  border-radius:7px;padding:3px 9px;font-size:12px;cursor:pointer;font-family:inherit}
+.tools button:hover{color:var(--ink);border-color:var(--accent)}
+
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  margin:18px 0;overflow:hidden}
+section>h2{margin:0;padding:13px 16px;font-size:15px;background:var(--accent-soft);
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;cursor:pointer}
+section>h2 .cnt{margin-left:auto;font-size:12px;color:var(--muted);font-weight:400}
+section>h2 .tw{transition:transform .2s;display:inline-block;font-size:11px;color:var(--muted)}
+section.closed>h2 .tw{transform:rotate(-90deg)}
+section.closed .body{display:none}
+.sub{padding:9px 16px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);
+  background:var(--bg)}
+
+.item{display:flex;gap:11px;padding:12px 16px;border-bottom:1px solid var(--line);align-items:flex-start}
+.item:last-child{border-bottom:none}
+.item:hover{background:var(--bg)}
+.item input{margin:4px 0 0;width:16px;height:16px;accent-color:var(--accent);cursor:pointer;flex:none}
+.item.done .txt{opacity:.45}
+.item.done .t{text-decoration:line-through}
+.txt{flex:1;min-width:0}
+.t{font-weight:600;font-size:14px;display:flex;gap:7px;align-items:baseline;flex-wrap:wrap}
+.sev{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;flex:none}
+.sev.b{background:color-mix(in srgb,var(--block) 16%,transparent);color:var(--block)}
+.sev.w{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;
+  background:var(--chip);padding:1px 5px;border-radius:4px}
+.d{font-size:13px;color:var(--muted);margin-top:4px}
+.d b{color:var(--ink);font-weight:600}
+.src{font-size:11.5px;color:var(--muted);margin-top:5px;font-family:ui-monospace,Consolas,monospace}
+.src::before{content:"坑源 ";opacity:.6;font-family:inherit}
+
+.empty{padding:26px 16px;text-align:center;color:var(--muted);font-size:13.5px}
+footer{margin-top:26px;color:var(--muted);font-size:12.5px;line-height:1.8}
+footer code{font-family:ui-monospace,Consolas,monospace;background:var(--chip);padding:1px 5px;border-radius:4px}
+@media print{
+  .bar,.tools{display:none} section.closed .body{display:block}
+  body{background:#fff} section{break-inside:avoid}
+}
+@media (max-width:640px){ .wrap{padding:20px 16px 60px} header h1{font-size:20px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>X3 节日活动 Review 清单</h1>
+  <p><b>它对应 skill 的第 ②③ 步</b>（语义查 + 真机）——第 ① 步机检跑 <code>precheck.py</code> 不在这里手点，第 ④ 步提单核对看提单清单。<br>选一个玩法 → 过「通用 review」+「该玩法专属 review」。勾选进度存在本机浏览器，换玩法互不影响。</p>
+  <div class="meta">
+    <span class="chip">口径：X3NEW 2192 条缺陷 → 节日相关 424 条 → 逐单读根因 131 条</span>
+    <span class="chip">＋ 三节日换皮实战坑</span>
+    <span class="chip">配套 skill：x3-festival-precheck</span>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="picker" id="picker"></div>
+  <div class="progress">
+    <span id="ptext">—</span>
+    <div class="track"><div class="fill" id="pfill"></div></div>
+    <div class="tools">
+      <button onclick="toggleDone()" id="btnHide">只看未完成</button>
+      <button onclick="resetOne()">重置本玩法</button>
+      <button onclick="toggleTheme()">切换主题</button>
+    </div>
+  </div>
+</div>
+
+<div id="out"></div>
+
+<footer>
+  <b>怎么用</b>：封包前每个活动过一遍。🔴 不过不能封包；🟡 脚本判不了、要人看一眼。<br>
+  <b>机检部分不用手点</b>：<code>python ~\.claude\skills\x3-festival-precheck\scripts\precheck.py --repo C:\x3-project\gdconfig --group &lt;组号&gt; --ref origin/dev_festival</code><br>
+  <b>查某玩法的历史单</b>：<code>python ~\.claude\skills\x3-festival-precheck\scripts\bug_library.py --type 转盘</code><br>
+  <b>遇到新 BUG</b>：判「换个玩法还会不会犯」→ 会就进通用、不会就进专属，回写
+  <code>references\bug_library_by_type.md</code> 后重出本页。
+</footer>
+
+</div>
+
+<script>
+const GENERAL_CFG = [
+ {s:'b',t:'MailID 兜底',d:'除 <b>ActvType=8</b> 外必须填 <code>101109</code>。☠ 克隆源自己可能就是空的，别"照抄就行"——服务端有 4 处 <code>MailID&lt;=0</code> 直接 continue，未领奖励<b>静默吞掉</b>，不报错，客诉才发现。',src:'马戏周卡/酒馆四行现网存量全空'},
+ {s:'b',t:'累充白名单（col49）',d:'本活动所有 <b>有 Price 的包</b>都要在 <code>RechargePointPackWhitelist</code> 里，否则玩家买了不计累充。<b>是 col49，col50 是 DK_Video</b>。加档 / 玩法表自带 Pack 列的类型（BpFund 82xxxx、ActvCrafting、存钱罐 PiggyBankPackID2/3）是重灾区——做<b>全量差集</b>，别只补刚加的那个。',src:'X3NEW-761 · 存钱罐加档 · 星光巡演 820011/12（重复发生类别）'},
+ {s:'b',t:'展示道具 c33 / 回收 c44',d:'<code>TopResource</code>(col33) 与 <code>ItemRecycle</code>(col44) 都要换成本节日的券对，组内应收敛。☠ 另一种触发：<b>改了 Reward 组的道具种类</b>也要同步展示列，否则「显示的」和「实发的」不一致，玩家当漏发。',src:'深海撞 4 次才收口 6 处 · 2026-09-01 Reward 组改道具后漏同步'},
+ {s:'b',t:'规则文本独占',d:'含玩法描述的 <code>RuleTips</code> 禁与别的活动共用——改内容会连源节日一起改。必须新建独立 ID 并 repoint，<b>正文逐条核语义</b>（获取途径/玩法描述会留源活动逻辑），不是只换道具名。<b>例外</b>：1017（全项目 BP 通用）、15007（累充通用）属正常共用。',src:'世界杯开箱蹭元旦 16031 · X3NEW-2380 世界杯累充误用尼罗 15013'},
+ {s:'b',t:'i18n 自动 key 齐',d:'新 ID 必按新 ID 建全部 <code>TXT_</code> key（活动名/描述/礼包名/规则）。<b>导表不校验 i18n，缺了能一路上线</b>；缺 `TXT_Pack_Name_*` 不只礼包名渲染成空白，还把 <b>dim.iap 的 SKU 名字一起打空</b>（bi_upload 对 TXT_ 开头不做中文回退）。☠ 读 Text 表两个坑：key 列用 <code>|</code> 打包多 key 必须拆开判；<b>key 只在 col0</b>（<code>gen_i18n.py:191</code>）——col2 表头虽叫「中文修改备份」但存的是<b>旧 key 串</b>，按「col0 空则取 col2」会把死 key 当活 key。',src:'马戏抢购 211101-108 礼包名一条没有 · 周年 15 个包缺 TXT_Pack_Name'},
+ {s:'w',t:'合服屏蔽 = 1',d:'现行政策（2026-08-18 定案）＝<b>节日活动一律 shield=1</b>，合服后各服独立玩。跨服活动豁免（<code>IsCrossActivity</code> 直接跳过判断）。☠ 这条被错误改动冲空过<b>三次</b>，每次发版合并都要复查。',src:'be73a95c 错改 → 8b0a5113 撤销 → dev 侧副本未撤又复活'},
+ {s:'w',t:'提单口径两分',d:'查 <code>ActvGroupSchedule</code>：<b>有绑定行 → 禁止单独提 iGame 单</b>（宿主带开，提了双开）；<b>没有 → 必须逐个进提单清单</b>，漏一个该活动就不开。',src:'深海拼图 101828 差点漏部署'},
+ {s:'w',t:'TimeCycle 是本期的',d:'自带 TC 的活动逐个开表核起止时间。☠ TC 的<b>备注可能是上一个使用者留的</b>，别按备注认；误占会双结算真发两次奖。同时查解锁条件——TC 配错 + 解锁条件超上限会<b>双重阻断</b>。',src:'X3NEW-1694 TC StartTime=9999d ＋ 酒馆 98 级（上限 35）'},
+ {s:'w',t:'Sort / Priority 显式填',d:'新增 SKU / 奖励行漏填 <code>Sort</code> ⇒ 默认 0 ⇒ 排到列表最末。按 Sort 降序打出来，看<b>价格与位次是否同向</b>。同类字段还有 Priority / DisplayOrder / Order。',src:'马戏珍宝集市 134316 全场最贵却排最后'},
+ {s:'w',t:'礼包图字段与售卖窗',d:'拜访门头包/装饰子包/连锁子包的弹窗背景由 prefab 写死，<b>图字段一律留空</b>；排查图层污染要一次看完 Pack 表全部 5-7 个图字段。<code>TimeCycleID=6001</code> 是永久窗，节日专属包挂了＝活动结束还能买。',src:'夏日 210921 填了→紫色三武器（排查 3 次）· 深海拜访包误挂 6001'},
+];
+
+const GENERAL_ROOT = [
+ {id:'G-01',s:'b',t:'「关单」≠「修复」',d:'复查任何"历史已修"的问题，判据是 <b>git log 里有没有对应 commit</b>，不是 Jira 状态。☠ AI 客服项目不走 Jira 流转，状态永远"打开"，更不能当判据。',src:'X3NEW-1908：老单 1612 是以「无法复现」关的，git log 零提交，线上复发'},
+ {id:'G-02',s:'b',t:'延迟开启的活动，入口态会与真实开启态分叉',d:'凡"部署后 N 天才开"的活动，<b>必须在未开启期间点一次入口</b>，确认是禁用态而不是可点但报错。症状谱：入口能点但报"活动未开始" / 跨服榜空 / 倒计时循环回滚 / 窗口关闭后入口没变禁用态。',src:'X3NEW-2334/2337/2338/2339 四单同根因（客户端错误获取活动实体）'},
+ {id:'G-03',s:'b',t:'限购 / 免费次数跨期不重置',d:'验<b>三种切换</b>：跨天 / 换活动实例（新一期）/ 两档活动首尾相接。成因之一：<code>OnDayUpdate()</code> 的清零<b>只在 startTime≤now≤endTime 成立时执行</b>，窗口判定错位就静默失效。',src:'X3NEW-294/343/371 转盘三连 · 2481 周卡 · 1907 约会'},
+ {id:'G-04',s:'b',t:'「无限 / 循环 / 续杯」段必须有持久游标',d:'凡"达标后可无限继续"的档位结构，问一句：<b>已发到第几档记在哪个持久字段上</b>。用每次重新初始化的局部变量循环发奖＝每次从头重发一遍。',src:'X3NEW-1833 深海大富翁无限续杯：普通档有 progressRewardIndex，续杯段用局部 nextThreshold'},
+ {id:'G-05',s:'b',t:'错误码没配文案 → 界面显示 key 原文',d:'把新活动<b>所有报错路径都点一遍</b>（次数不足 / 活动已结束 / 前置未完成 / 资源不足）。☠ i18n 扫描器按"活动ID"圈范围，<b>认不出不带 ID 的 key</b>（<code>Text_ErrCode*</code>、UI 通用文案、<code>TXT_RuleTips_*_&lt;规则ID&gt;</code>）——必须另按<b>功能前缀</b>（C# 类名 / 玩法英文名）扫一遍。',src:'X3NEW-2476/2525/2562/2629；抢车位一次补齐 14 条'},
+ {id:'G-06',s:'b',t:'代码里写死中文：只改"弹窗那批"必留残余',d:'本地化改造必须<b>全量 grep 代码与 prefab 生成器里的中文字面量</b>，不能按界面逐个补。',src:'X3NEW-2659 接了 14 个 key → 2686 复发（气泡/徽章/线索/旁白整块没覆盖）'},
+ {id:'G-07',s:'b',t:'复用别人的 RewardID ⇒ 展示有、实发无',d:'新玩法/新模块的奖励组一律<b>独立 RewardID</b>。复用共享组前必须 <code>awk -F&#39;\\t&#39; &#39;$2=="&lt;组号&gt;"&#39;</code> dump 内容逐行看 ItemID——看到 8xxxx(外显)/82xxx(头衔)/18xxxx(纪念卡)/53xxxxx(英雄皮) 就是节日专属件，必须克隆改写。⚠️ 这类错<b>导表全绿、外键有效、静态扫不出</b>。',src:'X3NEW-2623/2626 同游复用礼包奖励组 · 周年榜奖差点发马戏头衔+岛屿皮'},
+ {id:'G-08',s:'b',t:'客户端没有该道具配置 ⇒ 问号 + 误报"版本过时"',d:'新道具必须与客户端包同批；<b>老包新服场景必测</b>（新服玩家可能还在老包上）。机制：<code>CItem.I()==null</code> 的已知分支。',src:'X3NEW-2346 / 2294 系列（巢穴奖励箱整片复发）'},
+ {id:'G-09',s:'b',t:'「前往」只判活动开不开，不校验道具在不在售',d:'<b>每个道具的获取途径逐个点进去，确认落点那里真的在卖</b>。<code>JumpType=24</code> 纯配置驱动，不是代码 bug。',src:'X3NEW-2539 圣甲虫勋章跳错市场 · 2453 周卡跳商城'},
+ {id:'G-10',s:'w',t:'同玩法多期并行 ⇒ 列表出现重复条目',d:'⚠️ <b>别按「多期就必须配互斥」去改配置</b>——实查惯例：<code>BaseActvID</code> 是跟<b>上一期同玩法</b>互斥（跨节日），周年大富翁四期全部指向马戏巡游 102803；而马戏自己的三期拼图、两期集市、两条累充<b>全是空</b>。正确动作＝<b>拿提单清单的时间窗对一遍看有没有真重叠</b>，重叠了才谈互斥，且先问策划是否设计上允许并存。<b>配置层看不出重叠（TC 多为 0，窗口在 iGame 单里），机检判不了。</b>',src:'X3NEW-3210（原文即写"需策划确认"）· 3329 周年双份（根因未定位，AI-38806 致重复购买要求退款）'},
+ {id:'G-11',s:'b',t:'每个入口是一条独立代码路径',d:'入口清单逐个点：<b>HUD / 日历 / 商城 / 酒馆活动页签 / 聊天分享卡片 / 道具获取途径 / NPC 气泡</b>。',src:'X3NEW-2635：HUD 走 ActvType 74 特化正常，日历入口漏了这层 → 开到通用活动中心没页签'},
+ {id:'G-12',s:'w',t:'TimeCycle 与解锁条件会双重阻断',d:'活动不出现时，TC 与 <code>RequireFunction</code>/<code>PlayerLv</code>/<code>FinshTask</code> <b>一起查</b>，别只查一个。',src:'X3NEW-1694'},
+ {id:'G-13',s:'b',t:'配置缺失时服务端静默 return ＝ 无响应也无报错',d:'「点了没反应、也不报错」这个症状，<b>第一嫌疑是配置 ID 指空</b>，不是客户端卡了。',src:'X3NEW-3028 传奇战令：奖励组 162 的 ID 段配错（20000-20019 应为 16201-16220）'},
+ {id:'G-14',s:'w',t:'「关掉某功能」的配置项，客户端未必跟',d:'每个<b>开关型</b>配置字段，开和关两种状态都要在真机上看一眼。',src:'X3NEW-737 CloseDailyFree 关了，UI 仍显示 "Next free" 且永不归零'},
+ {id:'G-15',s:'w',t:'活动误上 / 误部署，配置侧查不出来',d:'出现"配置全对但玩家看到的不对"时，<b>先查 iGame 上这个服到底部署了什么</b>，再翻配置。',src:'X3NEW-2715 / 2792 / 2524，排查结论都是配置正常、运营侧误部署'},
+ {id:'G-16',s:'b',t:'展示层与结算层不同步（显示≠实发）',d:'<b>界面显示的数字 / 图标 / 名次，和真实结算结果对一遍</b>，别只看配置对不对。',src:'1906 转盘指针 ≠ 结果 · 1495 商店读 original_price 收费 · 2645 排行榜 mSelfRanks 缓存不同步'},
+ {id:'G-17',s:'w',t:'极小概率被四舍五入显示成 0%',d:'奖池概率公示前，<b>把每档换算后的显示值看一遍</b>，出现 0% 就要么提权重要么改显示精度。',src:'X3NEW-1906：真实权重 1 → 1/98401 ≈ 0.001% → 显示 "0%"，玩家举报是骗人的'},
+];
+
+const GENERAL_RUNTIME = [
+ {s:'b',t:'入口出现',d:'HUD / 日历 / 商城三处该有的都有；图标不是占位、有名字。'},
+ {s:'b',t:'入口消失',d:'买完 / 领完后入口按设计消失或置灰；活动结束后不再露出。'},
+ {s:'b',t:'跳转落点',d:'每个「前往」点到正确界面——不是跳商城 / 跳主城 / 停在原地。'},
+ {s:'w',t:'红点',d:'可领取时各层级（HUD → 页签 → 条目）红点都亮，领完都灭。'},
+ {s:'b',t:'领取链路',d:'点领取 → 到账 → 界面刷新 → 状态变已领；<b>中途退出不扣次数</b>。'},
+ {s:'b',t:'跨天',d:'跨天后每日次数 / 限购 / 免费次数重置；跨天不重复发。'},
+ {s:'b',t:'重复点击 / 重复购买',d:'连点不会重复扣、不会重复发；一键购买后页签消失。'},
+ {s:'w',t:'倒计时',d:'数值真在递减、单位对、该到秒的到秒；预告期不发奖。'},
+ {s:'b',t:'文本三语',d:'中 / 英 / <b>俄或德</b>（最长语言）各点一遍：无 key 原文、无超框、无中外混排。'},
+ {s:'b',t:'图标资产',d:'每个道具 / 奖励图标都是正式图——无问号、无占位、无上期节日图。'},
+ {s:'w',t:'价格与折扣',d:'显示价 = 实扣价；折扣原价对；代币 / 金砖模式下都对。'},
+ {s:'b',t:'活动结束后',d:'入口消失；未领奖励走 MailID 补发；代币按 ItemRecycle 转换。'},
+];
+
+const TYPES = [
+ {k:'转盘', at:'10 / 60', n:39, items:[
+  {s:'b',t:'限购与免费次数跨期刷新',d:'转盘是这类坑的发源地，<b>三次复发</b>：老服重开、框架转盘接循环转盘，礼包限购沿用上一阶段占用直接买不了。',src:'X3NEW-294/343/371'},
+  {s:'b',t:'多主题各自独立进度',d:'两个主题共用进度字段 ⇒ 抽一个另一个也涨。',src:'X3NEW-1120'},
+  {s:'w',t:'指针动画与实际结果一致',d:'自动连抽/十连模式下指针停留位置可能没跟真实抽奖结果同步。',src:'X3NEW-1906'},
+  {s:'w',t:'免费抽判定与按钮态一致',d:'前端"免费抽1次"可点，点了报 Not enough Free Attempts。',src:'X3NEW-2908'},
+  {s:'w',t:'单日抽奖次数计数器',d:'服务端 <code>OneDayMax</code> 误判已满（抽 1 次就判满）。',src:'X3NEW-1952'},
+  {s:'w',t:'页签别整块消失',d:'转盘界面消失导致依赖转盘的任务做不完。',src:'X3NEW-2920'},
+ ]},
+ {k:'开箱福箱', at:'15', n:8, items:[
+  {s:'b',t:'主题文本 + 规则说明 + 榜奖三处一起换',d:'夏日节开箱<b>三连漏</b>：活动主题文本、活动说明标题与内容、排行榜奖励全部未替换。',src:'X3NEW-753/754/759'},
+  {s:'w',t:'皮肤预览返回后模型还在',d:'进入英雄皮肤预览再返回，主界面英雄模型消失。',src:'X3NEW-1661'},
+  {s:'w',t:'本服排名入口',d:'主界面缺本服排名入口。',src:'X3NEW-1658'},
+  {s:'w',t:'CID 行的界面 bg / 特效 DK 逐个问',d:'克隆源自己都没换干净：世界杯开箱 1516 的界面 bg 是新年 540×364，FullBg 全屏拉 3.6 倍糊成条纹。',src:'2026-07-17 马戏福箱'},
+ ]},
+ {k:'大富翁航海', at:'28', n:15, items:[
+  {s:'b',t:'续杯 / 无限段的持久游标',d:'见通用 G-04。深海实证：每收集一次珍珠贝就把所有历史续杯档<b>从头重发一遍</b>。',src:'X3NEW-1833'},
+  {s:'b',t:'成就礼包是独立 AchievePack 表，别漏搬',d:'≠存钱罐(PiggyBankPackID) ≠珍珠贝进度(ProgressReward)。靠 <code>col9 TriggerParameter=活动cfgID</code> 关联，<b>不在 ActvVoyage 主表里</b>。只搬主表系列会漏掉整个成就礼包模块。',src:'2026-07-16 航海之路常驻版漏整块'},
+  {s:'b',t:'存钱罐多档全进累充白名单',d:'单档改三档时 <code>PiggyBankPackID2/3</code> 的新包没跟进白名单 ⇒ 买这两档不计累充，<b>活动本身完全正常所以自测发现不了</b>。',src:'2026-07-28 用户抓出'},
+  {s:'w',t:'地块图在 ActvVoyageEvent.DKImg',d:'不在 Island 表也不在 AO 行。克隆节日＝整组 DKImg 全是上期残留（马戏 48 行全中）。',src:'2026-07-17'},
+  {s:'w',t:'阶梯式累计门槛的进度表现',d:'加速道具进度"看着没动"，真因是只在跨档那一刻才点亮格子——不是 bug，但要能解释。',src:'X3NEW-3461'},
+  {s:'w',t:'按钮显示道具 = 实扣道具',d:'单抽按钮图标被代码重复赋值覆盖，5 连按钮图标从未被赋值、全靠 prefab 烤死默认图。',src:'MR!709'},
+ ]},
+ {k:'BP通行证', at:'22 / 82', n:2, items:[
+  {s:'b',t:'逐轨对 ItemID（免费/高级/至尊）',d:'与换皮源<b>逐轨比</b>，重点确认<b>至尊轨的养成道具行有没有整段丢失</b>——只比"钻石/券对不对"必漏。判漏配要跟<b>各自的换皮源</b>比，别拿两条新 BP 互相比。',src:'马戏福箱 BP 至尊轨零养成 → 大R 渗透 -16.2pp'},
+  {s:'b',t:'积分来源（BattlePassScore col3）',d:'同节日两条 BP 若都挂通用任务 <code>501-506|601|602</code>，玩家打一遍游戏两条同步涨分＝<b>免费奖励翻倍发</b>。换皮后真机积分恒 0 多半也是这里。',src:'2026-07-28 马戏福箱通行证'},
+  {s:'b',t:'奖励行 id = 组×100+等级',d:'违反这个硬契约 ⇒ 点升级无响应但奖励显示正常，<b>极易误判成积分错</b>。',src:'世界杯 142xx / 深海 14121'},
+  {s:'w',t:'满级门槛重算',d:'任务无上限 + 门槛太低 + 双 BP 共任务 = 上线即满级；夏日反例是门槛太高（满级率 5.8%）。',src:'深海 16400 → D1 满级 1.8%'},
+  {s:'w',t:'RuleTips 1017 是通用的，不用新建',d:'26 个 BP 共用，正文只讲积分/升级/买等级，零节日专属词。通用清单里"RuleTips 禁共用"那条<b>对 BP 不适用</b>。',src:'2026-07-28 实证'},
+  {s:'w',t:'TC 与解锁条件',d:'TimeCycle StartTime 配错 + 解锁等级超上限 ⇒ 全服活动标签直接不出现。',src:'X3NEW-1694'},
+ ]},
+ {k:'拼图', at:'18', n:21, items:[
+  {s:'b',t:'每一类任务源都触发一次看计数',d:'"承诺的碎片棋盘"任务进度不计入：<code>totalTaskCount</code> 全 0、数据层无 actvType=18 记录，整块逻辑没跑。马戏拼图同类复发（登录 / 已付费购买任务不计）。',src:'X3NEW-1595 / 2822 / 3200'},
+  {s:'b',t:'三种奖励都要 MailID 兜底',d:'格子任务 / 整行整列 / 大奖，未领取的都要能补发。',src:'X3NEW-747'},
+  {s:'w',t:'暂停 / 中断 / 重进',d:'暂停后点弹窗外区域关闭 → 倒计时停住，拼图无法完成只能退出。',src:'X3NEW-1737'},
+  {s:'w',t:'重复玩同一局的状态重置',d:'重复拼同一英雄，拼图图像持续缩小无法复原。',src:'X3NEW-1719 / 2279'},
+  {s:'w',t:'拼图内容/美术是本期的',d:'马戏巡游子活动的拼图内容与美术仍是上期深海"美人鱼的梦境"。',src:'X3NEW-2837'},
+ ]},
+ {k:'拜访', at:'56', n:4, items:[
+  {s:'b',t:'钻石 + VIP 点数有没有',d:'历史拜访礼包统一带 钻石×50000 + VIP×500，新配容易漏。',src:'X3NEW-727 / 夏日 210921'},
+  {s:'b',t:'门头图是本期的',d:'<code>VisitPack.DK_PackIcon</code> 是<b>每期专属门头陈列大图</b>（圣诞/埃及/新春各一张），克隆必残留上期＝「外显全错」观感头号来源。',src:'2026-07-17 马戏节'},
+  {s:'b',t:'DailyRewardDesc 自动 key',d:'<code>TXT_ActvVisitPack_DailyRewardDesc_&lt;CID&gt;</code> 漏了＝界面中部说明<b>整段空白</b>。',src:'同上'},
+  {s:'w',t:'装扮名三处一致',d:'规则文 / 邀请函 Item.Desc / VisitPack 说明三处的【装扮名】必须同名。',src:'马戏节撞过：规则写马戏庆典、邀请函写樱花'},
+  {s:'w',t:'进度奖励能领 + 邀请通知能跳',d:'拜访进度奖励无法领取；公会邀请拜访通知点击 silent-fail 无跳转无反馈。',src:'X3NEW-896 / 1475'},
+ ]},
+ {k:'累充', at:'5 / 39', n:7, items:[
+  {s:'b',t:'白名单全量差集（col49）',d:'跨活动通用礼包（如许愿池的许愿礼包）最容易漏。用 <code>x3_recharge_whitelist_scan.py --group</code> 跑，专治"扫完之后又新建活动"。',src:'X3NEW-761（漏配原型单）'},
+  {s:'b',t:'TaskType=902 + Parameter1 同时对',d:'<code>ActvTask</code> 的 <code>Parameter1=&lt;本活动 ContentID&gt;</code> 漏了会<b>退回全局累充 900</b>，两个活动进度互相污染。',src:'2026-07-29 马戏拆双累充'},
+  {s:'b',t:'RuleTips 独立',d:'世界杯累充误用尼罗之辉专属 15013 当规则说明，玩家据此误解"泛指所有活动礼包"。',src:'X3NEW-2380'},
+  {s:'w',t:'多条累充并存时的积分图标',d:'同时开两个累充后，部分活动的累充积分图标显示异常。',src:'X3NEW-786'},
+  {s:'w',t:'断档期间的进度补不回',d:'☠ 白名单断档期间玩家的充值进度<b>永远补不上</b>，只能人工补（无双发风险）。',src:'reference_x3_recharge_isolation'},
+ ]},
+ {k:'兑换集市', at:'13', n:10, items:[
+  {s:'b',t:'Limit 反复触发测一次',d:'单次活动窗口内限购计数可被重置/绕过，玩家<b>超额兑换达配置上限的 2~3 倍</b>。',src:'X3NEW-2147 商会大促销'},
+  {s:'b',t:'逐行比三元组（ItemID / 数量 / 币价）',d:'换皮时<b>数量列 ItemNum 最容易漏抄</b>——周年巡游集市「硬木板 3代币」从 ×1000 抄成 ×1，价值缩水一千倍，<b>导表/外键/巡检全绿</b>。给每张兑换表算一遍 ROI 就是抓漏抄的网。',src:'2026-09-01'},
+  {s:'b',t:'Sort 降序与价格同向',d:'漏填 Sort ⇒ 默认 0 ⇒ 全场最贵的大奖排到列表最末。',src:'马戏 134316'},
+  {s:'w',t:'入口跳转落点',d:'活动内「兑换商店」入口跳到远征商店；道具获取入口跳错市场。',src:'X3NEW-3141 / 2539'},
+ ]},
+ {k:'签到', at:'14', n:1, items:[
+  {s:'b',t:'按 7 天多期部署，不能配长整段',d:'整段＝只签 7 天，后面空着。',src:'must-check 部署段'},
+  {s:'w',t:'发出去的道具有本地化',d:'抽奖券道具无本地化，界面显示英文。',src:'X3NEW-1660 世界杯签到'},
+ ]},
+ {k:'许愿池', at:'50 / 26', n:27, items:[
+  {s:'b',t:'许愿礼包进累充白名单',d:'跨节日复用的许愿礼包是白名单漏配的原型。',src:'X3NEW-761'},
+  {s:'b',t:'选择 → 确认 → 提交全链路点一遍',d:'线上三连：选定品项后<b>确认按钮不出现</b>，无法完成许愿，持续数天。',src:'X3NEW-3116 / 3125 / 3140'},
+  {s:'w',t:'累计进度奖励红点 + MailID 兜底',d:'可领取时无红点；未领取的累计奖励没补发。',src:'X3NEW-733 / 742'},
+  {s:'w',t:'奖池组跨节日共享',d:'许愿池奖池组 105 与春节共用——要改内容先建独立组（新活动壳指向新组＝纯新增零污染，不用等上届下线）。',src:'马戏 07-10 实证'},
+ ]},
+ {k:'扭蛋机', at:'83', n:1, items:[
+  {s:'b',t:'旁挂积分轨活动建齐并绑定',d:'扭蛋机底部积分轨的数据源是一个 ActvType=7 的「庆功宴」旁挂活动。正确形态＝<b>GroupId 空 / TC=0 / Calendar=0 / 在 ActvGroupSchedule 上绑到宿主</b>。客户端侧已改成挂<b>宿主类型</b>（<code>DataSourceOnlyHostActvTypes</code>），新一期零代码改动。',src:'2026-08-31 周年庆功宴漏登记 → 轨道整条隐藏（积分在涨玩家领不到）'},
+  {s:'b',t:'别把子活动 ActvType 当判据',d:'☠ 旁挂活动复用通用类型（庆功宴用 ActvType=7 最佳酒馆），按子活动类型排会把<b>同类正常活动一起误伤</b>（马戏酒馆/周年酒馆等 9 个）。挂宿主类型才精准。',src:'ActivityConst.cs 注释'},
+  {s:'w',t:'活动背景图',d:'活动界面缺背景图。',src:'X3NEW-2366'},
+ ]},
+ {k:'限时抢购', at:'84', n:1, items:[
+  {s:'b',t:'PriceType 过滤条件全部三处',d:'放开"钻石档也支持"时只改了建 gift 那一处，<code>RemoveFlashSaleGifts</code> 和 <code>FlashSaleOnBuyGift</code> 漏改 ⇒ 钻石档买了<b>完全不记账</b>（一个 return 同时废掉全服限量 + 个人限购 + BI 三样）。判据＝批量操作日志的计数跟配置条数对一遍。',src:'2026-09-10 实证'},
+  {s:'w',t:'三表七坑',d:'真限量在 <code>GlobalLimit</code>；<code>Price</code> 是 PackPrice 行号；☠ 备注里的 ROI 用另一套锚，差 2-8 倍；各档 Reward 行数不一样。',src:'reference_x3_flashsale_config'},
+  {s:'w',t:'改了机制数字必扫文案',d:'把"每日 3 场各 1h"改成"每日 1 场 2h"，配置全对但 ActvDesc / RuleTips 仍写着"每日三場"，<b>i18n 不会跟着变、导表也不校验</b>。',src:'2026-08-05'},
+ ]},
+ {k:'推币机', at:'65', n:146, items:[
+  {s:'b',t:'延迟开启期的入口态',d:'本玩法是 G-02 的原型：四单同根因，入口显示出来了但活动实际没开。',src:'X3NEW-2334/2337/2338/2339'},
+  {s:'b',t:'新号 / GM 号首次进',d:'新号用 GM 后首次打开活动界面是挂的，需重启才恢复——修法＝活动开启即初始化玩家子数据。',src:'X3NEW-1249'},
+  {s:'b',t:'跨服与单服数据隔离',d:'跨服两个服的排行榜数据对不上；后来加了互斥逻辑防两个推币机同时跑。',src:'X3NEW-1350'},
+  {s:'w',t:'进度字段拆分',d:'炮台累计币与奖励进度<b>共用字段</b> ⇒ 投币后币堆/箱子进度不增长。',src:'X3NEW-1240 / 1291'},
+  {s:'w',t:'阶梯加价档位没有"售罄隐藏"逻辑',d:'程序只控制"下一档出现"，买完的灰档与新档并排同屏——最终改设计废弃阶梯加价。',src:'X3NEW-1346'},
+  {s:'w',t:'台面临时道具别进背包',d:'问号宝箱被结算逻辑错误写成常驻背包条目，零流水、无法交互。',src:'X3NEW-2306'},
+ ]},
+ {k:'周卡', at:'70', n:14, items:[
+  {s:'b',t:'Day1~7 日期递增',d:'出现两个 Day1（X3 周卡与 X2 不同：付费立即获取 + 首日可领＝两个奖励，表现本就不同，别照 X2 配）。',src:'X3NEW-2443'},
+  {s:'b',t:'新一期开启后数据重置',d:'仍保留上期已领取状态。',src:'X3NEW-2481'},
+  {s:'b',t:'非首日购买可追溯领取',d:'前面已过去的天数奖励要能补领。',src:'X3NEW-2496'},
+  {s:'w',t:'倒计时真在跑',d:'按钮上的倒计时数值写死不递减（上一单加了倒计时元素但没真正跑起来）。',src:'X3NEW-2474 / 2444'},
+  {s:'w',t:'红点与特效',d:'可领取时各层级入口红点全缺、icon 上缺特效提示。',src:'X3NEW-2446/2447'},
+  {s:'w',t:'PackType=4 的 TimeCycle 支持',d:'历史上不支持开服天数限制；配了游戏内不显示。',src:'X3NEW-379 / 385'},
+ ]},
+ {k:'阶梯连锁礼包', at:'63', n:22, items:[
+  {s:'b',t:'PackTypeInfo 行在不在',d:'63 类<b>没有活动界面</b>（<code>GetActivityUIType()</code> 返回 null），唯一入口是商城 <code>Pack__PackTypeInfo</code>，而<b>活动表根本不引用它</b>——顺着 AO→ChainPack→Pack→Reward 查每一环都绿，就是没有入口可点。建行＝以 <code>ChainPack.PackList[0]</code> 为 ID，<code>MallType=9</code>。',src:'2026-07-29 马戏装饰礼包，用户报"3080看不到"'},
+  {s:'b',t:'"配好暂不上架"必须删行',d:'☠ <code>IsOn=0</code> 没用——<code>TryBuildChainRoute</code> 的判定链<b>全程不读 IsOn</b>。',src:'GiftNavigator.cs:407-429'},
+  {s:'b',t:'首包 RepeatTrigger',d:'链的「已触发」标记在实例按旧配置过期被移除后<b>仍残留</b>，而所有建链入口都以此标记为跳过条件 ⇒ <b>该链对玩家永久消失</b>；清除标记的机制要求首包配 <code>RepeatTrigger=1</code>，没配则清除路径永不触发。',src:'X3NEW-2730 海妖破冰 ChainPack 605'},
+  {s:'b',t:'一键购买后的状态',d:'一键购买报 Invalid parameter 拉不起支付；购买完成后页签未消失且可重复购买。',src:'X3NEW-2023 / 2084'},
+  {s:'w',t:'ActvImg 是死配置，别为它出图',d:'63 类的 <code>ActvOnline.ActvImg</code> 全仓<b>没有消费点</b>（没有独立活动面板），扫描器会报成待修项但玩家一辈子看不到。真正驱动视觉的是 ChainPack 自己的 <code>Icon</code>(col3) 与 <code>Video</code>(col8)。',src:'2026-07-28 差点白出两张图'},
+  {s:'w',t:'日历 / HUD / 商城三入口',d:'日历里无法前往礼包界面；买完后日历入口未消失。',src:'X3NEW-725 / 726'},
+ ]},
+ {k:'进度每日礼包', at:'29', n:75, items:[
+  {s:'b',t:'集满后的终奖能不能领',d:'集齐 5 日礼包后最终奖励无法领取（配置无误，代码侧）。',src:'X3NEW-1967 深海 ActvPack 3002'},
+  {s:'b',t:'FinalReward 类必配 MailID 兜底',d:'手动领 + 活动结束零兜底 = 终奖无人领事故。',src:'深海 102993 → X3NEW-1829 客诉，83 人补偿'},
+  {s:'b',t:'跨天购买',d:'跨天后每日礼包不能购买，提示超过上限。',src:'X3NEW-1987'},
+  {s:'w',t:'进度随购买增长',d:'购买后阶段奖励进度未增加。',src:'X3NEW-1986'},
+ ]},
+ {k:'酒馆积分', at:'7', n:16, items:[
+  {s:'b',t:'阶段结算邮件',d:'跨天后未收到本服 / 跨服阶段排行榜的排名奖励邮件。',src:'X3NEW-1523'},
+  {s:'b',t:'跨服合并排名',d:'跨服排行榜中同组服务器玩家未合并排名。',src:'X3NEW-1527'},
+  {s:'b',t:'每条积分任务都触发一次',d:'战斗获胜但击杀水手进度未记录；「如何获得积分」面板的任务在非中文环境显示中文。',src:'X3NEW-2991 / 1468'},
+  {s:'w',t:'非首海域服验一次',d:'非首海域玩家活动实例未按自身窗口刷新，每日新问题不出现——<b>第 3 次复现</b>。',src:'X3NEW-1160 / 1829 / 2493'},
+  {s:'w',t:'榜单与个人页排名一致',d:'同分不同名（客户端 <code>mSelfRanks</code> 独立缓存与完整榜拉取时机不同步）。',src:'X3NEW-2645'},
+  {s:'w',t:'多阶段时长约束',d:'各阶段时长之和必须等于活动时长。',src:'must-check 部署段'},
+ ]},
+ {k:'寻宝拓荒', at:'81', n:93, items:[
+  {s:'b',t:'X2 残留三处：图标 / 规则文案 / 命名',d:'矿点界面排行榜图标默认显示 <b>X2 icon</b>（刷新后才变 X3）；活动规则文本内仍有 X2 包装（晶潮之争 / 克劳迪娅 / 紫晶矿）。',src:'X3NEW-2436 / 2444'},
+  {s:'b',t:'全部错误码点一遍',d:'本玩法一次补齐 <b>14 条</b>错误码 LC_Key 映射——界面原样显示 <code>Text_ERRCODE_2041702</code> 这种。',src:'X3NEW-2476 / 2525 / 2562'},
+  {s:'b',t:'红点三层透传',d:'活动内有红点时未透传到酒馆活动页签及 HUD 入口。',src:'X3NEW-2397 / 2437 / 2550'},
+  {s:'w',t:'空列表边界',d:'矿点列表为空时 <code>beginIdx=0</code> 仍被判越界，点开始打捞必现报错。',src:'X3NEW-2523'},
+  {s:'w',t:'跳转落点',d:'点左上角错误跳到商店且返回不回活动界面；挑战券周卡「前往」跳商城。',src:'X3NEW-2411 / 2453'},
+ ]},
+ {k:'纪念卡集卡册', at:'—', n:221, items:[
+  {s:'b',t:'兵种属性跟随卡面英雄',d:'☠ 克隆卡会<b>继承源卡 PropType（兵种）</b>张冠李戴且零报错。链＝Memory1Dialogue → Dialogue 首个非旁白 RoleName → Hero.Soldier。工具 <code>x3_memorialcard_troop_check.py</code>。',src:'26 周年 6 张里至少 2 张错'},
+  {s:'b',t:'UseParameter 格式按 UseEffect 分家',d:'<code>UseEffect=15</code>(纪念卡) 的 UseParameter <b>只填卡 ID</b>，不能带 <code>|-1</code>——那是英雄皮肤/头像框那类「ID|时长」格式的产物，会被当成 MemorialCard 外键导表报错。',src:'2026-08-24 周年'},
+  {s:'w',t:'预览图 = 实发卡面',d:'活动预览图与实际获得的卡面服装不一致。',src:'X3NEW-1867'},
+  {s:'w',t:'卡册计数',d:'收藏页显示 1/3 但实际已收集 2 张。',src:'X3NEW-2815'},
+  {s:'w',t:'道具图标是卡面的机械派生',d:'别重新 AI 出图——<code>icon_card_image_{id}</code> 就是卡面做仿射变换 + 投影，用 <code>make_card_icon.py</code> 程序化复现，零随机偏差。',src:'2026 马戏节'},
+ ]},
+ {k:'竞猜', at:'71', n:8, items:[
+  {s:'b',t:'礼包 id 跨轮复用按 settle_from 隔离',d:'否则把上一轮下注算进来<b>重复发奖</b>；跨轮间隔近时用 created_at 时间戳而非日粒度。',src:'must-check 结算段'},
+  {s:'b',t:'对阵按权威源，不按占位序号推',d:'淘汰赛对阵等 ESPN 真实队名；开球时间只认 ESPN（ET 锚 + 12h 换北京），别信 Wikipedia。',src:'世界杯'},
+  {s:'w',t:'全量推到所有服',d:'ActvOnline 备注带"(测试)"字样的活动可能没全量推送，某服直接没部署。',src:'X3NEW-1711'},
+  {s:'w',t:'别串到别的礼包入口',d:'开启活动后 HUD 错误显示三选一礼包入口。',src:'X3NEW-1672'},
+ ]},
+ {k:'垂钓', at:'17', n:10, items:[
+  {s:'b',t:'全服宝箱与个人档位互不锁死',d:'先领完全服宝箱会触发上锁 ⇒ 个人档位奖励被误判为已领取，<b>永久锁死</b>（<code>finishProgressItems.Count != 0</code> 把"零档位达成"误判成"档位全领完"）。',src:'X3NEW-2926'},
+  {s:'w',t:'英雄选择界面',d:'iOS 未拉全 DLC 时上阵英雄列表只渲染 1 个；清空槽位后出现从未拥有的英雄。',src:'X3NEW-2738 / 2872'},
+ ]},
+ {k:'弹珠弹弹乐', at:'86', n:0, items:[
+  {s:'b',t:'球体卡死的兜底',d:'球体卡住不动、首次一次性大量卡死随后复发——修法＝加停滞看门狗，连续 10 秒无出局即按现有落点强制结算。',src:'X3NEW-3509'},
+  {s:'w',t:'LC_ 自定义 key 别被合并冲掉',d:'功能分支合主干时整表取自己那侧，净删 43 个 <code>LC_*</code> key ⇒ 界面直接显示 key 原文。用 <code>x3_i18n_keyset_diff.py --expect</code> 守。',src:'2026-09-10 庆典弹弹乐'},
+ ]},
+ {k:'排行榜', at:'—', n:46, items:[
+  {s:'b',t:'排名奖励邮件真的发了',d:'活动结束未收到排名奖励邮件；或在新一期开始后才发。',src:'X3NEW-1768 / 2112 / 2958'},
+  {s:'b',t:'邮件模板参数填充',d:'标题与正文的 <code>{0}{1}{2}</code> 未填充，原样暴露占位符（每服前 3 名公会全员命中）。',src:'X3NEW-2612'},
+  {s:'w',t:'本服榜与跨服榜分开显示',d:'两种排名奖励显示在同一页签；「排名奖励」按钮不随页签切换。',src:'X3NEW-1520 / 3230（致 7 张客服工单）'},
+  {s:'w',t:'砍榜要清两个字段',d:'见 <code>reference_x3_rank_config_chain</code>。',src:'配置链'},
+ ]},
+ {k:'首充三选一', at:'64', n:35, items:[
+  {s:'b',t:'买完后 HUD 只剩一个入口',d:'购买后 HUD 上出现两个礼包入口；三天奖励全领完后入口未消失。',src:'X3NEW-1776 / 1788'},
+  {s:'b',t:'皮肤获取途径可达',d:'新皮肤获取途径列表显示为空；「前往」点了跳不到礼包位置。',src:'X3NEW-1777 / 1778'},
+  {s:'w',t:'合服后礼包状态',d:'合服后礼包状态与合服前不一致。',src:'X3NEW-1822'},
+  {s:'w',t:'二次确认弹窗只弹一次',d:'现在每次点购买都弹；弹窗内文本被写死中文。',src:'X3NEW-1363 / 1359'},
+ ]},
+ {k:'触发破冰礼包', at:'—', n:32, items:[
+  {s:'b',t:'触发后立即弹出',d:'触发后没有立即弹，要二次进入界面才显示。',src:'X3NEW-（海妖触发礼包批次）'},
+  {s:'b',t:'无礼包时入口直接隐藏',d:'无礼包时点击入口表现异常、没有倒计时，应直接消失。',src:'触发礼包批次'},
+  {s:'w',t:'跨天重新触发',d:'经验耗尽触发礼包跨天后未重新触发。',src:'X3NEW-（破冰批次）'},
+  {s:'w',t:'买完不再弹',d:'购买完后主城仍弹出礼包；未达基地等级/未解锁时仍弹窗且商城露出。',src:'破冰礼包批次'},
+ ]},
+ {k:'外显皮肤头衔', at:'—', n:78, items:[
+  {s:'b',t:'大奖是皮肤时核本体可获得',d:'皮肤无本体＝废奖。延伸：消耗券→消耗活动是否部署；外显→客户端 DK 资源包；视频皮肤→客户端展示程序版本。',src:'世界杯足球宝贝 5304001 vs 本体传奇限定'},
+  {s:'b',t:'换承接主体要裸扫两类词',d:'①ID ②特征字符串（英文名/中文名/DK 片段/模型名）。☠ 裸 grep 数字 ID <b>必须加数字边界</b>（<code>(^|[^0-9])ID([^0-9]|$)</code>），否则 <code>100600</code> 会命中 <code>1006001</code> 这类错误码，全是噪音。<code>Reward__Reward</code> 按 ItemID 引用、不出现在活动配置里，是最容易漏的一层。',src:'2026-07-29 马戏换英雄 · 2026-09-22 周年扫描实踩边界问题'},
+  {s:'b',t:'DK 注册两处人工',d:'<code>Display_*.asset</code>（runtime 真源）+ <code>Path_*.asset</code>（<b>keys 和 values 两侧成对追加</b>，只插 keys 会让插入点之后全部错位）。<code>tableResInfo</code> 是机器人维护的，<b>"它有"≠"资源能用"</b>。',src:'2026-07-17 错位血案'},
+  {s:'w',t:'换英雄的四件套',d:'同步换 <code>HeroSkin.DK_Model</code>（皮肤沿用本体模型）· 先核兵种（属性按兵种）· DK 命名前导零看本体行别按位数推 · 全仓清点该角色形象散落在几张图上。',src:'马戏节 07-29'},
+ ]},
+ {k:'邮件补发回收', at:'—', n:26, items:[
+  {s:'b',t:'MailID 兜底 + ItemRecycle 配套',d:'活动结束补发未领奖励（<code>101109</code>）；手里的代币要按 <code>ItemRecycle</code> 转换。☠ 同一源道具被两个活动声明回收<b>且转换目标不同</b>＝冲突，改前全表 grep 该道具 ID 在 col44 出现过没有。',src:'2026-07-29 马戏 1207 已由 AO103101 回收成 4200110'},
+  {s:'b',t:'赛季/节日道具真的被回收了',d:'赛季结束 51 小时后回声币未按 1:1 转换，回收邮件零命中。',src:'X3NEW-3498'},
+  {s:'w',t:'补发邮件里的道具客户端认得',d:'补发邮件中图标显示为问号无法领取（见通用 G-08）。',src:'X3NEW-2873'},
+ ]},
+];
+
+let cur = 0, hideDone = false;
+const KEY = 'x3fest_review_v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch(e) { state = {}; }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+
+function esc(s){ return s; }
+
+function itemHtml(gid, i, it){
+  const id = gid + '|' + i;
+  const done = !!state[TYPES[cur].k + '::' + id];
+  if (hideDone && done) return '';
+  const sev = it.s === 'b' ? '<span class="sev b">BLOCK</span>' : '<span class="sev w">WARN</span>';
+  return '<label class="item' + (done ? ' done' : '') + '">' +
+    '<input type="checkbox" data-id="' + id + '"' + (done ? ' checked' : '') + '>' +
+    '<span class="txt"><span class="t">' + sev + esc(it.t) + (it.id ? ' <span class="code">' + it.id + '</span>' : '') + '</span>' +
+    '<span class="d">' + esc(it.d) + '</span>' +
+    (it.src ? '<div class="src">' + esc(it.src) + '</div>' : '') +
+    '</span></label>';
+}
+
+function sectionHtml(title, sub, gid, arr, openDefault){
+  const body = arr.map((it, i) => itemHtml(gid, i, it)).join('');
+  const closed = openDefault ? '' : ' closed';
+  return '<section class="' + closed.trim() + '" data-g="' + gid + '">' +
+    '<h2 onclick="this.parentNode.classList.toggle(\'closed\')"><span class="tw">▼</span>' + title +
+    '<span class="cnt">' + arr.length + ' 项</span></h2>' +
+    '<div class="body">' + (sub ? '<div class="sub">' + sub + '</div>' : '') +
+    (body || '<div class="empty">本组已全部勾完 ✅</div>') + '</div></section>';
+}
+
+function render(){
+  const t = TYPES[cur];
+  document.getElementById('picker').innerHTML = TYPES.map((x, i) =>
+    '<button class="' + (i === cur ? 'on' : '') + '" onclick="pick(' + i + ')">' + x.k +
+    '<span class="n">' + x.n + '</span></button>').join('');
+
+  document.getElementById('out').innerHTML =
+    sectionHtml('① 通用 · 配置层（每个活动都查）',
+      '与玩法无关，配错了导表照样全绿。', 'cfg', GENERAL_CFG, true) +
+    sectionHtml('② 通用 · 历史根因 17 条',
+      '从 424 条节日缺陷里逐单读根因归纳出来的，判据＝换一个玩法还会不会犯。', 'root', GENERAL_ROOT, true) +
+    sectionHtml('③ 通用 · 真机走查 12 条',
+      '活动域 BUG 约 60% 只有真机能暴露，这一组不能省。每个活动都过。', 'rt', GENERAL_RUNTIME, true) +
+    sectionHtml('④ 【' + t.k + '】专属 · ActvType ' + t.at + '　历史 ' + t.n + ' 单',
+      '只在这个玩法的机制上成立的坑。配这类活动前先跑 <code>bug_library.py --type ' + t.k + '</code> 看最新单。',
+      'own', t.items, true);
+
+  document.querySelectorAll('.item input').forEach(cb => {
+    cb.addEventListener('change', e => {
+      state[t.k + '::' + e.target.dataset.id] = e.target.checked;
+      save(); render();
+    });
+  });
+  updateProgress();
+}
+
+function updateProgress(){
+  const t = TYPES[cur];
+  const groups = [['cfg', GENERAL_CFG], ['root', GENERAL_ROOT], ['rt', GENERAL_RUNTIME], ['own', t.items]];
+  let total = 0, done = 0;
+  groups.forEach(([gid, arr]) => arr.forEach((_, i) => {
+    total++; if (state[t.k + '::' + gid + '|' + i]) done++;
+  }));
+  const pct = total ? Math.round(done / total * 100) : 0;
+  document.getElementById('ptext').textContent = t.k + '：' + done + ' / ' + total + '（' + pct + '%）';
+  document.getElementById('pfill').style.width = pct + '%';
+}
+
+function pick(i){ cur = i; render(); window.scrollTo({top:0, behavior:'smooth'}); }
+function toggleDone(){ hideDone = !hideDone;
+  document.getElementById('btnHide').textContent = hideDone ? '显示全部' : '只看未完成'; render(); }
+function resetOne(){
+  const t = TYPES[cur];
+  Object.keys(state).forEach(k => { if (k.indexOf(t.k + '::') === 0) delete state[k]; });
+  save(); render();
+}
+function toggleTheme(){
+  const cu = document.documentElement.getAttribute('data-theme');
+  const next = cu === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('x3fest_theme', next); } catch(e){}
+}
+try { const th = localStorage.getItem('x3fest_theme'); if (th) document.documentElement.setAttribute('data-theme', th); } catch(e){}
+
+render();
+</script>
+</body>
+</html>

@@ -11,3 +11,9 @@
 - 状态：resolved
 
 - 再犯 2026-08-18：基于最新dev直接cherry-pick dev_festival旧提交，纪念卡与i18n TSV出现225项冲突和内容守恒失败。
+
+- 再犯 2026-09-01：dev_festival改价提交cherry-pick到qa时ShopItemCfg出现14处冲突，QA基底缺少部分1661商品行
+
+- 再犯 2026-09-08：用户要求driver流程但仅推qa未回流dev_festival；末次Reward检查失败后使用no-verify推送，汇报却称最终校验通过
+
+- 再犯 2026-11-20：Text路径和翻译键匹配错误导致脚本中止；复合命令仍启动导表

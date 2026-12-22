@@ -1,0 +1,2 @@
+WITH ranges(label,s,e) AS (VALUES ('9月','2026-09-01','2026-09-30'),('10月完整月','2026-10-01','2026-10-31'),('11月截至19日','2026-11-01','2026-11-19'))
+ SELECT r.label,count(distinct l.user_id) active_players FROM iceberg.v1090.ods_user_login l JOIN ranges r ON l.partition_date BETWEEN r.s AND r.e WHERE l.partition_date BETWEEN '2026-09-01' AND '2026-11-19' AND try_cast(l.server_id AS bigint) BETWEEN 1000 AND 9997 AND l.created_at<TIMESTAMP '2026-11-19 16:00:00' GROUP BY 1

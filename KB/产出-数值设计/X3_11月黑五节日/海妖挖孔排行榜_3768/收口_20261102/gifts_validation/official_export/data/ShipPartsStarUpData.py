@@ -1,0 +1,27 @@
+
+tableData = {
+	'CfgCount': 21,
+	'Configs': {
+		0:{'Id': 0, 'Probability': 10000, 'ProtectItem': 0, 'ProtectItemNum': 0, 'CostItems': {}, 'ProtectCostItems': {}},
+		1:{'Id': 1, 'Probability': 5000, 'ProtectItem': 55102, 'ProtectItemNum': 1, 'CostItems': {55101: 5}, 'ProtectCostItems': {55101: 5, 55102: 1}},
+		2:{'Id': 2, 'Probability': 4500, 'ProtectItem': 55102, 'ProtectItemNum': 2, 'CostItems': {55101: 10}, 'ProtectCostItems': {55101: 10, 55102: 2}},
+		3:{'Id': 3, 'Probability': 4000, 'ProtectItem': 55102, 'ProtectItemNum': 3, 'CostItems': {55101: 15}, 'ProtectCostItems': {55101: 15, 55102: 3}},
+		4:{'Id': 4, 'Probability': 3500, 'ProtectItem': 55102, 'ProtectItemNum': 4, 'CostItems': {55101: 20}, 'ProtectCostItems': {55101: 20, 55102: 4}},
+		5:{'Id': 5, 'Probability': 3000, 'ProtectItem': 55102, 'ProtectItemNum': 5, 'CostItems': {55101: 25}, 'ProtectCostItems': {55101: 25, 55102: 5}},
+		6:{'Id': 6, 'Probability': 2800, 'ProtectItem': 55102, 'ProtectItemNum': 6, 'CostItems': {55101: 30}, 'ProtectCostItems': {55101: 30, 55102: 6}},
+		7:{'Id': 7, 'Probability': 2600, 'ProtectItem': 55102, 'ProtectItemNum': 8, 'CostItems': {55101: 35}, 'ProtectCostItems': {55101: 35, 55102: 8}},
+		8:{'Id': 8, 'Probability': 2400, 'ProtectItem': 55102, 'ProtectItemNum': 10, 'CostItems': {55101: 40}, 'ProtectCostItems': {55101: 40, 55102: 10}},
+		9:{'Id': 9, 'Probability': 2200, 'ProtectItem': 55102, 'ProtectItemNum': 12, 'CostItems': {55101: 45}, 'ProtectCostItems': {55101: 45, 55102: 12}},
+		10:{'Id': 10, 'Probability': 2000, 'ProtectItem': 55102, 'ProtectItemNum': 15, 'CostItems': {55101: 50}, 'ProtectCostItems': {55101: 50, 55102: 15}},
+		11:{'Id': 11, 'Probability': 1800, 'ProtectItem': 55102, 'ProtectItemNum': 18, 'CostItems': {55101: 55}, 'ProtectCostItems': {55101: 55, 55102: 18}},
+		12:{'Id': 12, 'Probability': 1600, 'ProtectItem': 55102, 'ProtectItemNum': 21, 'CostItems': {55101: 60}, 'ProtectCostItems': {55101: 60, 55102: 21}},
+		13:{'Id': 13, 'Probability': 1400, 'ProtectItem': 55102, 'ProtectItemNum': 25, 'CostItems': {55101: 65}, 'ProtectCostItems': {55101: 65, 55102: 25}},
+		14:{'Id': 14, 'Probability': 1200, 'ProtectItem': 55102, 'ProtectItemNum': 30, 'CostItems': {55101: 70}, 'ProtectCostItems': {55101: 70, 55102: 30}},
+		15:{'Id': 15, 'Probability': 1000, 'ProtectItem': 55102, 'ProtectItemNum': 35, 'CostItems': {55101: 75}, 'ProtectCostItems': {55101: 75, 55102: 35}},
+		16:{'Id': 16, 'Probability': 900, 'ProtectItem': 55102, 'ProtectItemNum': 40, 'CostItems': {55101: 80}, 'ProtectCostItems': {55101: 80, 55102: 40}},
+		17:{'Id': 17, 'Probability': 800, 'ProtectItem': 55102, 'ProtectItemNum': 46, 'CostItems': {55101: 85}, 'ProtectCostItems': {55101: 85, 55102: 46}},
+		18:{'Id': 18, 'Probability': 800, 'ProtectItem': 55102, 'ProtectItemNum': 48, 'CostItems': {55101: 90}, 'ProtectCostItems': {55101: 90, 55102: 48}},
+		19:{'Id': 19, 'Probability': 800, 'ProtectItem': 55102, 'ProtectItemNum': 50, 'CostItems': {55101: 95}, 'ProtectCostItems': {55101: 95, 55102: 50}},
+		20:{'Id': 20, 'Probability': 800, 'ProtectItem': 55102, 'ProtectItemNum': 50, 'CostItems': {55101: 100}, 'ProtectCostItems': {55101: 100, 55102: 50}},
+	},
+}

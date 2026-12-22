@@ -1,0 +1,328 @@
+using GameCommon;
+using HEngine;
+using RestSharp;
+using TFW;
+using Play.Model;
+using GameCommon.GM;
+
+namespace Play
+{
+    public sealed partial class BIServerMgr
+    {
+        /// <summary>
+        /// 幸运礼包推荐
+        /// </summary>
+        /// <param name="userId"></param>
+        /// <returns></returns>
+        public async Task<LuckyIapRecommendData> GetUserLuckyIapRecommendAsync(long userId)
+        {
+            if (mClient == null)
+            {
+                return null;
+            }
+
+            var request = new RestRequest($"/lucky_iap_recommend/{userId}");
+            var response = await GetAsync<LuckyIapRecommendModel>(request);
+
+            if (response is not { code: BIServerConst.SUCCESS })
+            {
+                return null;
+            }
+
+            return response.data;
+        }
+
+        /// <summary>
+        /// 梯度礼包推荐：按 (userId, delay) 取 BI 预测的三档价格 + 高付费意愿标记。
+        /// delay 是查询入参而非返回值 —— 0 取即时推送档位、1 取延迟推送档位，同一玩家两者可能不同。
+        /// 无推荐数据时 BI 返三档全 0，此处原样返回由业务侧判 0 走兜底；请求失败返 null。
+        /// </summary>
+        /// <param name="userId">玩家 ID</param>
+        /// <param name="delay">0 即时推送 / 1 延迟推送</param>
+        public async Task<SequentialIapRecommendData> GetUserSequentialIapRecommendAsync(long userId, int delay)
+        {
+            if (!ServerSwitch.ENABLE_BI_SEQUENTIAL_IAP)
+            {
+                D.I?.Info("BIServerMgr.SequentialIap is disabled");
+                return null;
+            }
+
+            if (mClient == null)
+            {
+                return null;
+            }
+
+            var request = new RestRequest($"/x3_sequential_iap_recommend/{userId}/{delay}");
+            var response = await GetAsync<SequentialIapRecommendModel>(request);
+
+            if (response is not { code: BIServerConst.SUCCESS })
+            {
+                return null;
+            }
+
+            return response.data;
+        }
+
+        /// <summary>
+        /// 获取用户R级别
+        /// </summary>
+        /// <param name="userId"></param>
+        /// <returns></returns>
+        public async Task<int> GetUserRLevelAsync(long userId)
+        {
+            if (mClient == null)
+            {
+                return 0;
+            }
+
+            var request = new RestRequest($"/user_rlevel/{userId}");
+            var response = await GetAsync<UserRLevelModel>(request);
+
+            if (response is not { code: BIServerConst.SUCCESS } || response.data == null)
+            {
+                return 0;
+            }
+
+            return response.data.rlevel - 1;
+        }
+
+        /// <summary>
+        /// 启动 BI 场景礼包推荐全服批拉定时器，每小时 10 分（UTC）整点触发；partial 内部使用，由主文件 BIServerMgr.cs OnInit 调用
+        /// </summary>
+        private void AddSceneIapTimer()
+        {
+            if (CheckServerIsAudit(Config.ServerID))
+            {
+                D.I?.Info("BIServerMgr.SceneIap timer not scheduled for audit server");
+                return;
+            }
+            
+            var now = GameTime.Time;
+            var nowDt = GameTime.GetUtcDateTime(now);
+            var nextTrigger = new DateTime(nowDt.Year, nowDt.Month, nowDt.Day, nowDt.Hour, SCENE_IAP_TRIGGER_MINUTE, 0, DateTimeKind.Utc);
+
+            if (nextTrigger <= nowDt)
+            {
+                nextTrigger = nextTrigger.AddHours(1);
+            }
+
+            var initialDelay = GameTime.GetUtcTimestamp(nextTrigger) - now;
+
+            // 错过本小时对齐点时（距离下次 > 10min）先补一次，避免最长 60min 真空期
+            var catchUp = initialDelay > SCENE_IAP_TRIGGER_MINUTE * GameTime.ONE_MINS;
+
+            if (catchUp)
+            {
+                mSceneIapCatchUpTimerId = GetModule<TimerModule>().AddTimer(CATCH_UP_SCENE_IAP_DELAY, OnSceneIapTick);
+            }
+
+            mSceneIapTimerId = GetModule<TimerModule>().AddRepeatForeverTimer(initialDelay, REFRESH_SCENE_IAP_INTERVAL, OnSceneIapTick);
+            D.I?.InfoFormat("BIServerMgr.SceneIap timer scheduled, nextTrigger={0:yyyy-MM-dd HH:mm:ss} UTC, initialDelay={1}ms, catchUp={2}", nextTrigger, initialDelay, catchUp);
+        }
+
+        /// <summary>
+        /// 释放定时器；与 InitSceneIap 配对，由主文件 BIServerMgr.cs OnDestroy / OnPreReload 调用
+        /// </summary>
+        private void DeleteSceneIapTimer()
+        {
+            var tm = GetModule<TimerModule>();
+
+            if (mSceneIapTimerId > 0)
+            {
+                tm.DelTimer(mSceneIapTimerId);
+                mSceneIapTimerId = 0;
+            }
+
+            if (mSceneIapCatchUpTimerId > 0)
+            {
+                tm.DelTimer(mSceneIapCatchUpTimerId);
+                mSceneIapCatchUpTimerId = 0;
+            }
+
+            if (mSceneIapRetryTimerId > 0)
+            {
+                tm.DelTimer(mSceneIapRetryTimerId);
+                mSceneIapRetryTimerId = 0;
+            }
+        }
+
+        /// <summary>
+        /// 业务侧查询入口：按 (playerId, sceneLabel) 取 BI 推荐价（美分）；未拉到返回 0。
+        /// 跨 partial / 跨 file 同 assembly 调用（GiftMeta.Recommend.cs 等业务层）
+        /// </summary>
+        public int GetSceneIapPrice(long playerId, string sceneLabel)
+        {
+            mScenePriceCache.TryGetValue(playerId, out var byScene);
+            return byScene?.GetValueOrDefault(sceneLabel, 0) ?? 0;
+        }
+
+        /// <summary>
+        /// GM 测试入口：直接写本玩家某 sceneLabel 的内存缓存（美分），便于无 mysql 表也能验证推荐流程
+        /// </summary>
+        internal void SetSceneIapPriceForTest(long playerId, string sceneLabel, int priceCents)
+        {
+            if (!mScenePriceCache.TryGetValue(playerId, out var byScene))
+            {
+                byScene = [];
+                mScenePriceCache[playerId] = byScene;
+            }
+
+            byScene[sceneLabel] = priceCents;
+        }
+
+        /// <summary>
+        /// GM 测试入口：取本玩家全部 sceneLabel → priceCents 缓存；无缓存返回 null
+        /// </summary>
+        internal Dictionary<string, int> GetSceneIapCacheForTest(long playerId)
+        {
+            return mScenePriceCache.GetValueOrDefault(playerId);
+        }
+
+        private void OnSceneIapTick(float _)
+        {
+#pragma warning disable CS4014
+            HandleSceneIapRefreshAsync();
+#pragma warning restore CS4014
+        }
+
+        private async Task HandleSceneIapRefreshAsync(int retriesNumber = 0)
+        {
+            if (!ServerSwitch.ENABLE_BI_SCENE_IAP)
+            {
+                D.I?.Info("BIServerMgr.SceneIap is disabled");
+                return;
+            }
+
+            if (mClient == null)
+            {
+                D.I?.Warn("BIServerMgr.SceneIap refresh failed: mClient is null");
+                return;
+            }
+            
+            // 先填临时表，拉完整体替换 mScenePriceCache 引用，避免拉取期间 cache 是空表
+            var newCache = new Dictionary<long, Dictionary<string, int>>();
+
+            if (Config.EnvName == Config.EnvDefine.GOLD)
+            {
+                // 线上 BI 网关一次返回全量
+                var request = new RestRequest($"/scene_iap_recommend/{Config.ServerID}");
+                var response = await GetAsync<SceneIapRecommendModel>(request, ignoreEnv: true);
+                FillSceneIapCache(newCache, response);
+            }
+            else
+            {
+                // 非线上 BI 单次只返回一页，循环拉到 < pageSize 才算完，BIServerMgr.Union.cs 同模式
+                var pageIndex = 1;
+                int pulledCount;
+                do
+                {
+                    var request = new RestRequest($"/scene_iap_recommend/{Config.ServerID}");
+                    request.AddParameter("page_index", pageIndex);
+                    request.AddParameter("page_size", BI_SERVER_PAGE_SIZE);
+                    var response = await GetAsync<SceneIapRecommendModel>(request, ignoreEnv: true);
+
+                    pulledCount = response?.data?.list?.Count ?? 0;
+                    FillSceneIapCache(newCache, response);
+                    pageIndex++;
+                } while (pulledCount >= BI_SERVER_PAGE_SIZE);
+            }
+
+            mScenePriceCache = newCache;
+
+            if (mScenePriceCache.Count == 0)
+            {
+                if (retriesNumber == 0)
+                {
+                    D.I?.Info("BIServerMgr.SceneIap is empty, will retry after 10min");
+
+                    // 首拉拿到空结果时挂一次 10min 重试，避免 BI 暂时不可用导致整整 60min 真空期
+                    mSceneIapRetryTimerId = GetModule<TimerModule>().AddTimer(RETRY_SCENE_IAP_INTERVAL, OnSceneIapRetryTick);
+                }
+                else
+                {
+                    D.I?.Warn("BIServerMgr.SceneIap is empty after retry");
+                }
+            }
+            else
+            {
+                D.I?.InfoFormat("BIServerMgr.SceneIap refresh: {0} players, retries={1}", mScenePriceCache.Count, retriesNumber);
+            }
+        }
+
+        private void OnSceneIapRetryTick(float _)
+        {
+#pragma warning disable CS4014
+            HandleSceneIapRefreshAsync(1);
+#pragma warning restore CS4014
+        }
+
+        private static void FillSceneIapCache(Dictionary<long, Dictionary<string, int>> cache, SceneIapRecommendModel response)
+        {
+            if (response is not { code: BIServerConst.SUCCESS } || response.data?.list == null || response.data.list.Count <= 0)
+            {
+                return;
+            }
+
+            foreach (var item in response.data.list)
+            {
+                if (item == null || string.IsNullOrEmpty(item.sceneLabel))
+                {
+                    continue;
+                }
+
+                if (!cache.TryGetValue(item.userId, out var byScene))
+                {
+                    byScene = [];
+                    cache[item.userId] = byScene;
+                }
+
+                // 美元 → 美分；接口返回 decimal 保 2 位小数
+                byScene[item.sceneLabel] = (int)(item.predPayPrice * 100m);
+            }
+        }
+
+        #region GM
+
+        [GMHandler("[程序_服务器]拉取场景推荐礼包数据", GMAuthorityType.GM_NORMAL)]
+        private async ValueTask<ValueTuple<ErrorCode, string>> GMRefreshSceneIapAsync()
+        {
+            await HandleSceneIapRefreshAsync();
+            return (ErrCodeCommon.ErrCodeSuccess, $"{nameof(GMRefreshSceneIapAsync)} success");
+        }
+
+        [GMHandler("[程序_服务器]查询梯度礼包推荐三档价(playerId, delay: 0即时/1延迟)", GMAuthorityType.GM_NORMAL)]
+        private async ValueTask<ValueTuple<ErrorCode, string>> GMQuerySequentialIapAsync(long playerId, int delay)
+        {
+            var data = await GetUserSequentialIapRecommendAsync(playerId, delay);
+
+            if (data == null)
+            {
+                return (ErrCodeCommon.ErrCodeSuccess, $"{nameof(GMQuerySequentialIapAsync)} playerId={playerId} delay={delay} 无返回(开关关闭/请求失败/code!=1)");
+            }
+
+            return (ErrCodeCommon.ErrCodeSuccess,
+                $"playerId={playerId} delay={delay} isPassHigh={data.isPassHigh} " +
+                $"low={data.menuLowPrice}({data.LowPriceCents}) mid={data.menuMidPrice}({data.MidPriceCents}) high={data.menuHighPrice}({data.HighPriceCents})");
+        }
+
+        #endregion
+
+        private long mSceneIapTimerId;
+
+        private long mSceneIapCatchUpTimerId;
+
+        private long mSceneIapRetryTimerId;
+
+        private Dictionary<long, Dictionary<string, int>> mScenePriceCache = new();
+
+        private const int REFRESH_SCENE_IAP_INTERVAL = 60 * 1000 * 60;
+
+        private const int RETRY_SCENE_IAP_INTERVAL = 60 * 1000 * 10;
+
+        private const int CATCH_UP_SCENE_IAP_DELAY = 60 * 1000 * 2;
+
+        private const int SCENE_IAP_TRIGGER_MINUTE = 10;
+
+        private const int BI_SERVER_PAGE_SIZE = 1000;
+    }
+}

@@ -1,0 +1,4 @@
+只读快速复核最后一个P2修正，不运行/写文件。项目C:/ADHD_agent/KB/产出-交互原型/X3_2026黑五钓鱼_20261111。上一审review-catch-v7c.md没有P0/P1，发现飞鱼opacity被全局弧线缓动拖慢。
+当前native.js flyToBasket第142行附近：fromLift时从arc删除全部opacity属性，另开WAAPI opacity动画easing=linear、offset=166.667/660；transform仍保持原缓动。不是单纯又加一段全局ease。请确认动画合成属性无冲突。
+证据已按最新index重录：reports/catch-v7c/results.json（33检查，真实普通2+传说1，源blobSHA相同）、handoff-contact-final.jpg、marked-video-preview.png、boundary-results.json（真实片内置fade中reset，mobile无后续奖励）。请查看前后同系列handoff-contact.jpg（旧）和-final.jpg（新），确认P2低谷是否消除，无新P0/P1即可。原片银鱼变实际鱼种是共用演出已如实标注，方向重影可列P2不扩成奖励ID错误；首帧表述采用跳到0后播放、首个呈现时间0.041667。既定竿梢/水花瑕疵照leader先用。
+请简洁输出结果，不重复全套长审。

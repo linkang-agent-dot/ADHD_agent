@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X3 海妖皮肤系统 · 测试文档 v0.2</title>
+<style>
+:root{--ink:#182033;--muted:#586174;--line:#cbd2df;--head:#20283c;--accent:#6650a8;--soft:#f5f3fa;--warn:#b45309;--ok:#0f766e}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#eceef3;font-family:"Microsoft YaHei","Noto Sans SC",sans-serif;font-size:15px;line-height:1.65}
+main{width:min(1180px,calc(100% - 40px));margin:28px auto;padding:34px;background:#fff;box-shadow:0 8px 28px rgba(24,32,51,.10)}
+h1{margin:0 0 6px;font-size:26px}h2{margin:26px 0 10px;font-size:19px;color:var(--head);border-left:5px solid var(--accent);padding-left:10px}
+.meta{color:var(--muted);font-size:13.5px;margin-bottom:14px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0}
+th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;word-wrap:break-word}
+th{color:#fff;background:var(--head);text-align:left;font-size:14px}
+td:first-child{font-weight:700;background:#f7f8fb;width:64px}
+code{background:var(--soft);padding:1px 5px;border-radius:3px;font-size:13px}
+.notice{margin:10px 0;padding:10px 14px;background:var(--soft);border-left:5px solid var(--accent);font-weight:600}
+.tag{display:inline-block;padding:0 8px;border-radius:10px;font-size:12.5px;font-weight:700;color:#fff;background:var(--accent);margin-right:6px}
+.tag.w{background:var(--warn)}
+ul{margin:6px 0;padding-left:1.3em}li+li{margin-top:4px}
+.small{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body><main>
+<h1>X3 海妖皮肤系统 · 测试文档 <span class="tag">v0.2</span></h1>
+<p class="meta">2026-08-24 · 测试标的：MechaSkin 皮肤系统（dev_festival），锚定测试皮肤 <b>40020202 提亚马特·测试皮肤</b> · 依据：Mecha__MechaSkin.tsv + UIMechaSkin.cs 实装逻辑 + AIDocs/Siren 入口文档（06-Entrances）· 已核实 dev 分支皮肤入口代码与 dev_festival 一致（无更新版本）</p>
+
+<div class="notice">检索三套名（AIDocs/Siren 铁律）：代码搜 <code>Mecha</code>、资源搜 <code>siren/Kraken</code>、策划文案搜「海妖」；<b>「机甲」仅为代码代号，严禁出现在玩家可见文案</b>——测试中见到文案带"机甲"即报 BUG。</div>
+
+<h2>0. 测试前置</h2>
+<table><colgroup><col style="width:130px"><col></colgroup>
+<tr><th>项</th><th>内容</th></tr>
+<tr><td>分支/环境</td><td>dev_festival 部署测试服（gdconfig <code>b6a8fb77</code>+ / client 资源 <code>b4c169cf0f8</code> + 视频替换 <code>a24531f834e</code>）；部署走 <code>deploy_beta.py</code>，GM/调时间走 test-env-prepare-x3</td></tr>
+<tr><td>账号条件</td><td>海妖功能已解锁（<code>FunctionType.SirenMecha=1096</code>），拥有提亚马特 40011002（付费海妖，无则 GM 补）</td></tr>
+<tr><td>测试道具</td><td>GM 发放 <b>54001 永久</b> / <b>54002 七天限时</b>（提亚马特·测试皮肤），各准备有/无两种账号态</td></tr>
+<tr><td>GM 速查</td><td>
+<b>beta/dev 走 iGame 网关</b>（test-env-prepare-x3：<code>python scripts/gm_execute.py --server 330 --player &lt;uid&gt; --cmd &lt;cmd&gt; --args "..." --env beta</code>；cmd 全小写自动补 gm 前缀，玩家级必带 playerIds）：<br>
+· 给海妖本体：<code>addmecha 40011002</code><br>
+· 发皮肤道具：<code>additem</code> args <code>54001,1,0</code>（永久）/ <code>54002,1,0</code>（7天卡）<br>
+· 直解锁皮肤（绕过道具链路）：<code>unlockmechaskin 40020202 -1</code>（-1=永久；<b>填秒数=限时，如 600=10分钟</b>——测过期用这个最快，不用调服务器时间）<br>
+· 全皮肤解锁：<code>unlockallmechaskin -1</code> · 切换穿戴：<code>changemechaskin 40011002 40020202</code><br>
+· 强制存盘（Mongo 反查前）：<code>trysaveanddestroy</code><br>
+<b>本地服走 telnet</b>：<code>python ~/x3_gm.py "!gm @&lt;uid&gt; unlockmechaskin 40020202 -1"</code>（uid 从 bi.log 取，报 1001005=号不存在换新 uid）；调时间 <code>GMSetServerTimeOffset yyyy-MM-dd/HH:mm:ss</code>（仅此条持久化）。<br>
+<span style="color:#b45309">⚠️ 测第 2 节按钮五态必须走 <code>additem</code> 道具链路（UseItem 态靠背包道具触发）；<code>unlockmechaskin</code> 是跳过道具的快捷路径，只用于 3/4/5/6 节铺前置。</span>
+</td></tr>
+<tr><td>入口链路</td><td>底部菜单海妖按钮 →（未解锁= UIMechaPreview 预览窗 / 已解锁= UIMechaMain）→ 皮肤页 UIMechaSkin</td></tr>
+<tr><td>配置速记</td><td>40020202：品质3史诗紫 · 解锁道具 54001|54002（持有任一≥1可激活）· 穿戴Buff 220000,200+220010,200 · 拥有Buff 220000,100（全局免穿戴）· 虚战力1000 · 头像/立绘/模型/全身/卡框 DK 全空=回退本体 · 视频=紫黑海盗4支（v2贝壳抹胸版）</td></tr>
+</table>
+
+<h2>1. 入口与列表</h2>
+<table><colgroup><col style="width:64px"><col style="width:180px"><col><col></colgroup>
+<tr><th>#</th><th>用例</th><th>步骤</th><th>预期</th></tr>
+<tr><td>1.1</td><td>皮肤页入口</td><td>海妖主界面 → 提亚马特 → 皮肤入口</td><td>打开 UIMechaSkin，默认选中当前穿戴皮肤</td></tr>
+<tr><td>1.2</td><td>列表排序</td><td>查看格子顺序</td><td>同品质按 Order 从大到小；本体皮肤 40020201（IsDefault=1）存在且可穿回</td></tr>
+<tr><td>1.3</td><td>未拥有可见性</td><td>未拥有账号看列表</td><td>40020202 可见（ShowReq 空=无可见条件），名称/紫色品质框正确</td></tr>
+<tr><td>1.4</td><td>拥有计数</td><td>对照持有状态</td><td>页内「已拥有 N/M」计数正确</td></tr>
+</table>
+
+<h2>2. 解锁与主按钮五态（核心状态机）</h2>
+<p class="small">优先级：<b>已穿戴 &gt; 激活 &gt; 穿戴 &gt; 使用道具 &gt; 前往获得</b>；「激活」是唯一金色强引导，仅在"已解锁但从未穿过"出现，与红点同源。</p>
+<table><colgroup><col style="width:64px"><col style="width:250px"><col style="width:140px"><col></colgroup>
+<tr><th>#</th><th>账号态</th><th>预期按钮</th><th>点击行为</th></tr>
+<tr><td>2.1</td><td>未解锁 + 背包无 54001/54002</td><td>前往获得(Goto)</td><td>跳获取途径；当前投放渠道未配→记录兜底表现（<b>待跟进①</b>）</td></tr>
+<tr><td>2.2</td><td>未解锁 + 背包有道具</td><td>使用道具(UseItem)</td><td>弹道具详情由玩家确认使用；<b>皮肤页不得代为消耗道具</b></td></tr>
+<tr><td>2.3</td><td>已解锁 + 从未穿过</td><td>激活(Activate·金色)</td><td>首次穿上；格子红点/入口红点同步出现、穿后消失</td></tr>
+<tr><td>2.4</td><td>已解锁 + 穿过 + 当前未穿</td><td>穿戴(Wear)</td><td>切换穿戴成功</td></tr>
+<tr><td>2.5</td><td>当前穿戴中</td><td>已穿戴(Worn)</td><td>不可重复操作</td></tr>
+<tr><td>2.6</td><td>已永久 + 重复获取 54001</td><td>—</td><td>走 Regained 重复补偿（当前列空→实测记录，道具不得凭空消失；<b>待跟进②</b>）</td></tr>
+</table>
+
+<h2>3. 限时皮肤（54002 · 7天 · UseType=2 手动起算）</h2>
+<p class="small">提速技巧：3.3/3.4 用 <code>unlockmechaskin 40020202 600</code>（600 秒限时）10 分钟自然过期即可验证到期链路，无需 GM 跨天调时间；但 3.1 的"使用时刻起算"必须走 54002 真道具验证。</p>
+<table><colgroup><col style="width:64px"><col style="width:230px"><col></colgroup>
+<tr><th>#</th><th>用例</th><th>预期</th></tr>
+<tr><td>3.1</td><td>使用 54002</td><td>从<b>使用时刻</b>起算 7 天（非获得时刻）；背包可囤多张不自动消耗</td></tr>
+<tr><td>3.2</td><td>剩余时间条</td><td>皮肤页倒计时条+剩余时间文本，进度随时间收缩</td></tr>
+<tr><td>3.3</td><td>到期瞬间（GM 跨过期点调时间）</td><td>触发过期回调：穿戴中→自动脱下（记录回落到哪张皮）；穿戴+拥有两轨 Buff 全移除；按钮态回落</td></tr>
+<tr><td>3.4</td><td>到期后再用一张 54002</td><td>重新计时可再穿</td></tr>
+<tr><td>3.5</td><td>限时期间叠用 54001</td><td>升级永久，倒计时条消失</td></tr>
+</table>
+
+<h2>4. Buff 双轨与虚战力</h2>
+<table><colgroup><col style="width:64px"><col style="width:230px"><col></colgroup>
+<tr><th>#</th><th>用例</th><th>预期</th></tr>
+<tr><td>4.1</td><td>拥有生效 InnateBuff（220000,100）</td><td><b>解锁即生效、免穿戴、跨海妖全局累加</b>——解锁前后属性面板对比 +100</td></tr>
+<tr><td>4.2</td><td>穿戴生效（220000,200 + 220010,200）</td><td>仅提亚马特穿着时生效；换回本体→这两条消失、拥有轨保留</td></tr>
+<tr><td>4.3</td><td>词缀展示</td><td>皮肤页区分「穿戴生效/拥有生效」两行，数值与配置一致</td></tr>
+<tr><td>4.4</td><td>虚战力 1000</td><td>解锁后战力仅含虚战力口径，穿脱不重复加减</td></tr>
+<tr><td>4.5</td><td>实战抽查</td><td>带 Buff 打一场 PVE，面板/伤害方向与配置一致</td></tr>
+</table>
+
+<h2>5. 表现层（双形态视频 + DK 回退）</h2>
+<table><colgroup><col style="width:64px"><col style="width:230px"><col></colgroup>
+<tr><th>#</th><th>用例</th><th>预期</th></tr>
+<tr><td>5.1</td><td>海妖形态视频</td><td>展示循环 <code>_1</code>（5s 无缝循环首尾不跳帧）/ 升级演出 <code>_2</code>（10s，结束衔接待机不跳变）</td></tr>
+<tr><td>5.2</td><td>海兽形态视频</td><td><code>_0</code> 循环（至尊拖尾版）/ <code>_3</code> 进场；两形态切换无黑屏残帧</td></tr>
+<tr><td>5.3</td><td>装扮一致性</td><td><code>_1/_2</code> 内=<b>v2 贝壳抹胸卸甲版</b>（落库 a24531f834e）；见旧盔甲版=客户端资源未更新</td></tr>
+<tr><td>5.4</td><td>DK 回退</td><td>头像/立绘/模型/全身/卡框 DK 全空→各处回退本体显示，<b>不得白图/粉块</b>（列表头像、地图、详情立绘逐处过）</td></tr>
+<tr><td>5.5</td><td>地图外显</td><td>当前测试行无独立模型/拖尾（回退本体）；<b>九月正式皮肤配上模型+拖尾后本条重测</b>（<b>待跟进③</b>）</td></tr>
+<tr><td>5.6</td><td>健壮性</td><td>弱机/低画质播放不卡死；断网进页不黑屏（视频加载失败兜底）</td></tr>
+</table>
+
+<h2>6. 皮肤剧情入口（DialogueID · 剧情CG互动）</h2>
+<p class="small">实装：MechaSkin.DialogueID 字段 + 皮肤页「皮肤剧情」按钮（<b>已解锁且已配对话才显示</b>），走通用对话系统按 NextID 链推进。先例参照：海妖解锁剧情 Dialogue 表 518-537 行（CG 前后分段 + DK_StoryImg_Siren_Unlock1/2 语法）——皮肤剧情 CG（《失手》）照此接入。</p>
+<table><colgroup><col style="width:64px"><col style="width:230px"><col></colgroup>
+<tr><th>#</th><th>用例</th><th>预期</th></tr>
+<tr><td>6.1</td><td>未配 DialogueID（当前 40020202 态）</td><td>「皮肤剧情」按钮不显示</td></tr>
+<tr><td>6.2</td><td>未拥有 + 已配 DialogueID</td><td>按钮不显示（锁态不漏入口）</td></tr>
+<tr><td>6.3</td><td>已拥有 + 已配（接入《失手》后）</td><td>按钮显示；对白链 6 句逐级推进→纯 CG 尾节点停留→再点退出；<b>每级 DialogueID 必须非 0</b>（=0 断链点了无反应，地牢 CGStar 同款坑）</td></tr>
+<tr><td>6.4</td><td>剧情 CG 素材</td><td>尾节点 CG=《失手》定稿（1360×2048 无手版）：完整无裁切、无叠字卡框</td></tr>
+</table>
+
+<h2>7. 服务端 / 协议与回归</h2>
+<table><colgroup><col style="width:64px"><col style="width:230px"><col></colgroup>
+<tr><th>#</th><th>用例</th><th>预期</th></tr>
+<tr><td>7.1</td><td>穿戴持久化</td><td>穿皮肤→重登：穿戴态/限时倒计时/双轨 Buff 不丢</td></tr>
+<tr><td>7.2</td><td>本体回归</td><td>海鳐 40020101 / 提亚马特本体 40020201 显示与功能不受影响</td></tr>
+<tr><td>7.3</td><td>与海妖地牢互不干扰</td><td>穿 40020202 进地牢：立绘/热区/CG 照常（地牢按 mechaCfgID 拼资源、无皮肤维度）</td></tr>
+<tr><td>7.4</td><td>与转盘/猎场/破冰礼包</td><td>深渊藏珍转盘 106006、破冰阶梯礼包 2009001 等链路中海妖形象/奖励不受皮肤影响</td></tr>
+<tr><td>7.5</td><td>出征作战</td><td>穿皮肤后正常编队/出征/技能（MechaSkill 无皮肤关联字段应零影响）；地图单位模型=本体（DK_Model 回退）</td></tr>
+<tr><td>7.6</td><td>预览/弹窗链路回归</td><td>UIMechaPreview 自动弹窗（礼包购买 10000-10002 / 酒馆 7/9/11 级触发）不因皮肤数据异常</td></tr>
+</table>
+
+<h2>8. 已知待跟进项（非 BUG，测试时顺带确认）</h2>
+<ul>
+<li><span class="tag w">①</span>54001/54002 无投放渠道（九月「海妖皮肤抽奖」待上）——Goto 兜底表现需记录。</li>
+<li><span class="tag w">②</span>Regained 重复获取补偿列为空——实测记录表现；正式皮肤必配。</li>
+<li><span class="tag w">③</span>DK_Model/拖尾未配（正式皮肤带模型+拖尾变化）——配上后 5.5/7.5 重测。</li>
+<li><span class="tag w">④</span>DialogueID 未配——《失手》脚本+CG 在 <code>提亚马特_紫黑海盗\_发出包_...</code>，待程序接 Dialogue 表后测 6.3/6.4。</li>
+<li><span class="tag w">⑤</span>40020202 为<b>测试占位行</b>（名称/来源描述均测试文案）——上线前必须换正式行，禁止带上线。</li>
+</ul>
+
+<h2>9. 代码/文档锚点（复查用）</h2>
+<ul class="small">
+<li>配置：<code>gdconfig tsv/Mecha__MechaSkin.tsv</code>（dev_festival）· 客户端：<code>client/Assets/Scripts/UI/Mecha/UIMechaSkin.cs</code>（已核实 dev 与 dev_festival 一致）</li>
+<li>系统权威文档：<code>x3-project AIDocs/Siren/</code>（00 总览 / 03 配置 / 06 入口清单 / Profiles 单海妖档案；在 dev_x3_2200_VerificationSiren / dev_541_Siren 分支）</li>
+<li>dev 新增但与皮肤无关：MechaSkillAwaken（技能觉醒）/ SirenTracking 追猎时间线——本文档不覆盖，另立测试。</li>
+<li>提亚马特资产/落库明细：<code>KB\产出-本地化与美术\X3\海妖皮肤\提亚马特_紫黑海盗\_唯一入口.md</code></li>
+</ul>
+<p class="small">v0.2（2026-08-24）：v0.1 md 转 HTML；补入口链路（底部菜单→Preview/Main→皮肤页）、剧情先例（Dialogue 518-537）、命名三套名铁律、7.6 预览弹窗回归；核实 dev 无新皮肤入口代码。</p>
+</main></body></html>

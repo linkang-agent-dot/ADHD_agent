@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using cspb;
+using GameCommon.Cfg;
+using GameCommon.Endow;
+using Logic;
+using TFW.UI;
+using UnityEngine;
+
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public partial class UICombinationPack
+    {
+        // 单列档位展示：购买按钮、折扣标签、奖励图标（顶部大奖励 + 底部小奖励）。
+        // 奖励分类与 UIMechaStaircasePack 一致：个人礼包 Content + 公会礼 GuildGift 正序合并，先填顶部再填底部。
+        private partial class PackWidget : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                OnAutoLoad();
+
+                mUIBtnPurchase = WidgetContainer.AddSingle<UIBtnPurchase>(mGoBtnPurchase);
+
+                // TopReward / BottomReward 为奖励图标根节点，逐列槽位数不同（1~3），运行时按子节点 ItemUnitView 动态获取
+                mTopRewardSlots = mGoTopReward != null ? mGoTopReward.GetComponentsInChildren<ItemUnitView>(true) : Array.Empty<ItemUnitView>();
+                mBottomRewardSlots = mGoBottomReward != null ? mGoBottomReward.GetComponentsInChildren<ItemUnitView>(true) : Array.Empty<ItemUnitView>();
+            }
+
+            /// <summary>
+            /// 刷新单档礼包展示，返回该档是否已购买。
+            /// <paramref name="locked"/> 为 true 表示前置档位未购买，购买按钮置灰且不可点击。
+            /// </summary>
+            public bool Refresh(GiftInfo giftInfo, int packID, bool locked, Action<Action> confirmBeforeBuy)
+            {
+                if (giftInfo == null || CPack.I(packID) is not { } packCfg)
+                {
+                    return false;
+                }
+
+                // 价格 / 限购 / 已购态均由 UIBtnPurchase 内部维护
+                mUIBtnPurchase.ShowChainPack(giftInfo.ID, packID);
+                mUIBtnPurchase.ConfirmAction = confirmBeforeBuy;
+
+                // 前置档位未购买时置灰按钮：SetGray 同时屏蔽点击事件，前档购买成功后 BuyGiftSuccess → RefreshView 自动恢复
+                UIHelper.SetGray(mGoBtnPurchase, locked);
+
+                RefreshDiscount(packCfg);
+                RefreshRewardSlots(packCfg);
+
+                return giftInfo.GetBuyChainCount(packID) >= packCfg.BuyCount;
+            }
+
+            private void RefreshDiscount(CPackCfg packCfg)
+            {
+                if (!string.IsNullOrEmpty(packCfg.Tag))
+                {
+                    mGoDiscount.SetActive(true);
+                    mTextDiscount.text = packCfg.Tag;
+                }
+                else
+                {
+                    mGoDiscount.SetActive(false);
+                }
+            }
+
+            /// <summary>个人礼包 Content + 公会礼 GuildGift 正序合并，先填满顶部大奖励槽位再填底部小奖励槽位，多余槽位隐藏。</summary>
+            private void RefreshRewardSlots(CPackCfg packCfg)
+            {
+                mRewardItems.Clear();
+
+                if (packCfg.Content > 0)
+                {
+                    var mainItems = EndowHelper.GetPreviewEndowItems(packCfg.Content);
+                    if (mainItems is { Count: > 0 })
+                    {
+                        mRewardItems.AddRange(mainItems);
+                    }
+                }
+
+                if (packCfg.GuildGift > 0 && CUnionGiftCfg.I(packCfg.GuildGift) is { } unionGiftCfg && unionGiftCfg.Reward > 0)
+                {
+                    var guildItems = EndowHelper.GetPreviewEndowItems(unionGiftCfg.Reward);
+                    if (guildItems is { Count: > 0 })
+                    {
+                        mRewardItems.AddRange(guildItems);
+                    }
+                }
+
+                var filled = FillRewardSlots(mTopRewardSlots, 0);
+                FillRewardSlots(mBottomRewardSlots, filled);
+            }
+
+            /// <summary>从 <paramref name="startIndex"/> 起依次填充槽位，返回已消费到的奖励下标。</summary>
+            private int FillRewardSlots(ItemUnitView[] slots, int startIndex)
+            {
+                if (slots == null)
+                {
+                    return startIndex;
+                }
+
+                var itemIndex = startIndex;
+                foreach (var slot in slots)
+                {
+                    if (slot == null)
+                    {
+                        continue;
+                    }
+
+                    if (itemIndex < mRewardItems.Count)
+                    {
+                        slot.gameObject.SetActive(true);
+                        slot.Refresh(mRewardItems[itemIndex]);
+                        itemIndex++;
+                    }
+                    else
+                    {
+                        slot.gameObject.SetActive(false);
+                    }
+                }
+
+                return itemIndex;
+            }
+
+            private UIBtnPurchase mUIBtnPurchase;
+            private ItemUnitView[] mTopRewardSlots;
+            private ItemUnitView[] mBottomRewardSlots;
+            private readonly List<EndowItemData> mRewardItems = new();
+        }
+    }
+}

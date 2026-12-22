@@ -11,3 +11,5 @@
 - 状态：resolved
 
 - 再犯 2026-08-17：用rg --files按CActvOnline.cs等猜测文件名搜索，返回exit1
+
+- 再犯 2026-11-13：读UIActivityFishGame.Guide.cs不存在

@@ -1,0 +1,1204 @@
+using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using Logic;
+using TFW;
+using TFW.Localization;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using EventTriggerType = TFW.EventTriggerType;
+
+namespace UI
+{
+    /// <summary>
+    /// 船只个性化界面的「套装」页签（ShipSkinSuit 表），布局与交互全程对齐主城套装（<c>UIPlayerSkin.Suit</c>）：
+    /// - 下方列表：一张卡一套套装；
+    /// - 模型区左右两侧 <c>Root/SuitWearBar</c> 5 格穿戴条（左 2 船体、右 3 部件），每格 = 卡 + 卡下部位名，
+    ///   点卡片只做选中（模型跟着切、底部出「启用」按钮），穿脱统一走卡片角标 <c>Card/Toggle</c>
+    ///   与底部按钮；船体位互斥单选、没有「卸下」，部件位可多选；
+    /// - <c>Root/SuitGoalBar</c>：叠在模型区顶部的目标浮窗 —— 最终形态缩略图（点开预览界面）+ 套装名 +
+    ///   收集进度 + 下一步提示 + 合成按钮（不能合成时置灰、点了弹提示）。它替代三页签共用的皮肤名标题；
+    /// - <c>Root/Animation/DescArea/SuitAttrRow</c>：「集齐5个部位…」汇总行，文案与数值分挂两个节点。
+    ///   它是属性区 <c>DescArea</c> 的子节点，与「声望 / 攻击」共用同一块深色底框并由
+    ///   <c>DescArea</c> 上的 VerticalLayoutGroup + ContentSizeFitter 统一竖排（靠左对齐、高度自适应）；
+    /// - 底部复用界面自带的 <c>BtnUse</c>（按状态在「激活套装 / 整套穿戴 / 穿戴部位」间切换）。
+    ///
+    /// ⚠️ 与船只**装备**套装（<c>ShipEquipSuit</c>）无关，本文件命名一律带 SkinSuit。
+    /// </summary>
+    public partial class UIShipPersonalization
+    {
+        #region Data
+
+        /// <summary>列表数据：全部套装按 Order 排序，已拥有任一部位的排前面</summary>
+        private void ResetShowDataWithSkinSuit()
+        {
+            if (ClientConst.HideSkinSuitEntrances)
+            {
+                return;
+            }
+
+            var shipMeta = G.Player.GetMeta<ShipMeta>();
+            using var _ = GameCommon.Pool.ListPool<CShipSkinSuitCfg>.Get(out var suits);
+
+            foreach (var kv in CShipSkinSuit.Instance.Configs)
+            {
+                if (G.Player.GetMeta<SkinMeta>().IsShipSkinSuitReleased(kv.Key))
+                {
+                    suits.Add(kv.Value);
+                }
+            }
+
+            suits.Sort(static (a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order) : a.ID.CompareTo(b.ID));
+            using var __ = GameCommon.Pool.ListPool<int>.Get(out var notOwned);
+
+            foreach (var suitCfg in suits)
+            {
+                if (shipMeta.GetSkinSuitOwnedCount(suitCfg.ID) > 0 || shipMeta.IsSkinSuitActive(suitCfg.ID))
+                {
+                    mSkinIDs.Add(suitCfg.ID);
+                }
+                else
+                {
+                    notOwned.Add(suitCfg.ID);
+                }
+            }
+
+            mSkinIDs.AddRange(notOwned);
+        }
+
+        /// <summary>换船时的默认选中套装：这条船正穿着的那套 → 第一套</summary>
+        private int GetDefaultSkinSuitCfgId(int shipId)
+        {
+            if (ClientConst.HideSkinSuitEntrances)
+            {
+                return 0;
+            }
+
+            var shipData = G.Player.GetMeta<ShipMeta>().GetShipData(shipId);
+
+            var skinMeta = G.Player.GetMeta<SkinMeta>();
+            if (shipData != null && ShipConst.GetSkinSuitCfgOfSkin(shipData.skinId) is { } cfg && skinMeta.IsShipSkinSuitReleased(cfg.ID))
+            {
+                return cfg.ID;
+            }
+
+            foreach (var kv in CShipSkinSuit.Instance.Configs)
+            {
+                if (skinMeta.IsShipSkinSuitReleased(kv.Key))
+                {
+                    return kv.Value.ID;
+                }
+            }
+
+            return 0;
+        }
+
+        #endregion
+
+        #region Refresh
+
+        private void RefreshSelectWithSkinSuit()
+        {
+            EnsureSkinSuitWidgets();
+            var suitCfg = CShipSkinSuit.I(mSelectDic[(int)ShowTabType.ShipSkinSuit]);
+
+            if (ClientConst.HideSkinSuitEntrances || suitCfg == null || !G.Player.GetMeta<SkinMeta>().IsShipSkinSuitReleased(suitCfg.ID))
+            {
+                ClearSkinPreview();
+
+                return;
+            }
+
+            var shipMeta = G.Player.GetMeta<ShipMeta>();
+            SetSkinSuitWidgetsVisible(true);
+
+            foreach (var slot in mSuitSlots)
+            {
+                slot.Refresh(suitCfg, CurShipId);
+            }
+
+            mTFWTextShipSkinName.text = suitCfg.Name;
+            UIHelper.SetSkinTextColor(mTFWTextShipSkinName, suitCfg.Quality);
+
+            // 属性区：选中部位时显示该部位属性；未选部位时显示最终合体船体的属性
+            var partId = mSelectedSuitPartId != 0 ? mSelectedSuitPartId : suitCfg.FinalSkinID;
+            var partCfg = CShipSkin.I(partId);
+            var affix = partCfg != null ? new Dictionary<int, int>(partCfg.AffixInfos) : new Dictionary<int, int>();
+
+            if (partCfg != null && shipMeta.IsInnateActivated(partId))
+            {
+                foreach (var kv in partCfg.InnateAffixInfos)
+                {
+                    affix[kv.Key] = affix.GetValueOrDefault(kv.Key) + kv.Value;
+                }
+            }
+
+            RefreshSkinSuitAttrLine(suitCfg, affix);
+            // 浮窗是套装级信息（名字 / 进度 / 目标），与选中哪个部位无关
+            RefreshSkinSuitGoalBar(suitCfg);
+            RefreshSkinSuitFuseButton(suitCfg);
+
+            // 3D 预览：预览合体中 / 已激活 → 最终船体；否则按掩码取船体（高级 > 基础），都没穿则取基础
+            var active = shipMeta.IsSkinSuitActive(suitCfg.ID);
+            var set = shipMeta.GetSkinSuitSet(CurShipId);
+            var hullId = ShipConst.GetSkinSuitHullSkinId(suitCfg, set, mSuitPreview || active);
+
+            // 选中（或最近点过）的船体位优先：点 lv2 就该立刻看到 lv2，哪怕还没穿上。
+            // 上面那行只认「已穿戴掩码」，在「点卡只选中、不直接穿」之后模型会一直停在 lv1
+            // （2026-09-14 实机）。已合成 / 预览整套时不适用，那两种情况固定走最终船体。
+            if (!mSuitPreview && !active
+                && ShipConst.GetSkinSuitPartIndex(suitCfg, mSelectedSuitHullId) is >= 0 and <= ShipConst.SHIP_SKIN_SUIT_IDX_ADVANCED_HULL)
+            {
+                hullId = mSelectedSuitHullId;
+            }
+
+            if (hullId == 0)
+            {
+                hullId = suitCfg.PartSkinIDs[ShipConst.SHIP_SKIN_SUIT_IDX_BASE_HULL];
+            }
+
+            if (CShipSkin.I(hullId) is { } hullCfg && CUnitConfigTroop.I(hullCfg.UnitTroopID) is { } unitCfg)
+            {
+                mModelDisplayConfigShipModel.DisplayKey = unitCfg.DKPrefab;
+                mModelDisplayConfigShipModel.CancelAllEffect();
+
+                // 换船体只解决两个船体位；翅膀 / 炮台 / 特效是同一模型内的节点，必须按掩码单独显隐，
+                // 否则穿脱这三个部位模型上不会有任何变化
+                mSuitPreviewCts?.Cancel();
+                mSuitPreviewCts = new CancellationTokenSource();
+                ApplySkinSuitPreviewPartsAsync(unitCfg.DKPrefab, suitCfg, mSuitPreviewCts.Token).Forget();
+            }
+
+            RefreshSkinSuitButtons(suitCfg);
+        }
+
+        /// <summary>
+        /// 属性区 —— 结构照搬主城套装 <c>UIPlayerSkin.Suit.RefreshSuitAttrLines</c>：
+        /// 属性行用主城同款 <see cref="UICommonAttribute"/> 渲染，「集齐N个部位…」汇总行紧随其后，
+        /// 两者同在 <c>DescArea</c> 的 VerticalLayoutGroup 下竖排（靠左、高度自适应）。
+        ///
+        /// <para>本页把三页共用的 <c>UIShipAttribute</c> 换成 <c>UICommonAttribute</c>：前者子项由池化的
+        /// <c>ChildGroupController</c> 生成、高度不随内容走，排不出「属性行 + 汇总行紧挨着」的效果。
+        /// 两个组件同在 <c>DescArea</c> 下并存，靠显隐切换，装扮 / 航行特效两页不受影响。</para>
+        /// </summary>
+        private void RefreshSkinSuitAttrLine(CShipSkinSuitCfg suitCfg, IReadOnlyDictionary<int, int> ownAffix)
+        {
+            var hasLine = BuildSkinSuitAttrParts(suitCfg, out var desc, out var value);
+            // 只剩套装整句时也要留着属性区（与主城同）
+            mGoDescArea.SetActive(ownAffix is { Count: > 0 } || hasLine);
+            SetDescAreaLayoutEnabled(true);
+            mGoUIShipAttribute.SetActive(false);
+            mGoSuitAttribute?.SetActive(true);
+            mSuitAttribute?.Refresh(ownAffix, true);
+
+            if (mTextSuitAttr != null)
+            {
+                mTextSuitAttr.text = desc;
+                mTextSuitAttr.gameObject.SetActive(hasLine);
+            }
+
+            if (mTextSuitValue != null)
+            {
+                mTextSuitValue.text = value;
+                mTextSuitValue.gameObject.SetActive(hasLine && !string.IsNullOrEmpty(value));
+            }
+        }
+
+        /// <summary>
+        /// <c>DescArea</c> 上的 VerticalLayoutGroup + ContentSizeFitter <b>只在套装页启用</b>。
+        ///
+        /// <para>那套参数是从主城 <c>Sp_Effect</c> 照搬的，成立的前提是子项为 <see cref="UICommonAttribute"/>
+        /// —— 它能正确报告 preferredHeight。装扮 / 航行特效两页用的 <c>UIShipAttribute</c>，子项由池化的
+        /// <c>ChildGroupController</c> 运行时生成、报不出高度，一旦被 <c>childControlHeight</c> 接管
+        /// 就会被压成 0 高、属性整块消失（2026-09-14 实机踩到）。</para>
+        ///
+        /// <para>所以离开套装页时把两个组件停掉、高度复位，那两页回到改动前的绝对定位形态。</para>
+        /// </summary>
+        private void SetDescAreaLayoutEnabled(bool enabled)
+        {
+            if (mGoDescArea == null)
+            {
+                return;
+            }
+
+            // UnityEngine.Object 判空必须 != null：is { } / ?? 走的是真引用判空，
+            // 会把 GetComponent 未命中时返回的 fake null 当成非 null
+            var vlg = mGoDescArea.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+
+            if (vlg != null)
+            {
+                vlg.enabled = enabled;
+            }
+
+            var fitter = mGoDescArea.GetComponent<UnityEngine.UI.ContentSizeFitter>();
+
+            if (fitter != null)
+            {
+                fitter.enabled = enabled;
+            }
+
+            if (!enabled && mGoDescArea.transform is RectTransform rt)
+            {
+                var size = rt.sizeDelta;
+                size.y = DESC_AREA_HEIGHT_DEFAULT;
+                rt.sizeDelta = size;
+            }
+        }
+
+        /// <summary>
+        /// 套装激活属性拆成「文案」+「数值」两段分别填两个文本节点，与主城套装
+        /// <c>UIPlayerSkin.Suit.BuildSuitAttrParts</c> 同一套。
+        /// 为什么要拆：文案要挂 <c>UIGradient</c> 金渐变，而 <c>UIGradient</c> 是 <c>BaseMeshEffect</c>（改顶点色），
+        /// 会把配置表 <c>AffixFormat</c> 富文本里数值的绿色 <c>&lt;color=#82b03d&gt;</c> 一起乘成金色 ——
+        /// 数值必须待在没有渐变的独立节点上。
+        /// 多条 affix（当前配置每套只有 1 条）退回整串塞文案栏、数值栏留空。
+        /// </summary>
+        private bool BuildSkinSuitAttrParts(CShipSkinSuitCfg suitCfg, out string desc, out string value)
+        {
+            desc = string.Empty;
+            value = string.Empty;
+
+            if (suitCfg is not { AffixInfos: { Count: > 0 } })
+            {
+                return false;
+            }
+
+            using var _ = GameCommon.Pool.ListPool<int>.Get(out var ids);
+            ids.AddRange(suitCfg.AffixInfos.Keys);
+            ids.Sort();
+            var partCount = GetSkinSuitValidPartCount(suitCfg);
+
+            if (ids.Count == 1)
+            {
+                // GetAffixName 返回的是**本地化 key**（TXT_BuffTemplate_AffixName_xxx）。
+                // TFWText.text 只对「整串就是一个 key」自动本地化，嵌进 Format 里不会被解析，
+                // 实机会原样显示成 TXT_BuffTemplate_AffixName_220000，所以这里必须自己 Get 一次。
+                var attrName = LocalizationMgr.Get(UIHelper.GetAffixName(ids[0]));
+                desc = LocalizationMgr.Format("Text_CitySuit_SuitAttr", partCount, attrName);
+                value = UIHelper.GetAffixShowVal(ids[0], suitCfg.AffixInfos[ids[0]], true);
+
+                return true;
+            }
+
+            using var __ = StringBuilderCache.Acquire(out var sb);
+
+            foreach (var id in ids)
+            {
+                if (sb.Length > 0)
+                {
+                    sb.Append('，');
+                }
+
+                sb.Append(UIHelper.GetAffixInfo(id, suitCfg.AffixInfos[id], true));
+            }
+
+            desc = LocalizationMgr.Format("Text_CitySuit_SuitAttr", partCount, sb.ToString());
+
+            return true;
+        }
+
+        /// <summary>套装实际有几个部位 —— <c>PartSkinIDs</c> 允许留空槽，进度分母与「集齐N个部位」都按非空槽数算</summary>
+        private static int GetSkinSuitValidPartCount(CShipSkinSuitCfg suitCfg)
+        {
+            if (suitCfg == null)
+            {
+                return 0;
+            }
+
+            var count = 0;
+
+            for (var i = 0; i < suitCfg.PartSkinIDs.Count && i < ShipConst.SHIP_SKIN_SUIT_PART_COUNT; i++)
+            {
+                if (suitCfg.PartSkinIDs[i] > 0)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// 合成按钮：<b>常显</b>，不能合成时置灰（点了弹提示，见 <see cref="OnBtnSkinSuitFuseTrigger"/>）。
+        /// 已合成的套装没什么可再点，按钮整体收起。
+        /// </summary>
+        private void RefreshSkinSuitFuseButton(CShipSkinSuitCfg suitCfg)
+        {
+            if (mBtnFuse == null)
+            {
+                return;
+            }
+
+            var shipMeta = G.Player.GetMeta<ShipMeta>();
+            var fused = suitCfg != null && shipMeta.IsSkinSuitActive(suitCfg.ID);
+            mBtnFuse.SetActive(suitCfg != null && !fused);
+
+            if (fused || suitCfg == null)
+            {
+                return;
+            }
+
+            var canFuse = shipMeta.CanActivateSkinSuit(suitCfg.ID);
+            UIHelper.SetGray(mBtnFuse, !canFuse);
+
+            // SetGray 出来的灰偏亮，在深底浮窗上视觉权重反而超过原本的金色 —— 再压一档 alpha
+            if (mBtnFuse.GetComponent<TFWImage>("bg") is { } bgImg)
+            {
+                var c = bgImg.color;
+                c.a = canFuse ? 1f : 0.65f;
+                bgImg.color = c;
+            }
+        }
+
+        /// <summary>刷新目标浮窗：最终形态缩略图 + 套装名 + 进度 + 下一步提示。替代三页签共用的皮肤名标题。</summary>
+        private void RefreshSkinSuitGoalBar(CShipSkinSuitCfg suitCfg)
+        {
+            if (mSuitGoalBar == null || suitCfg == null)
+            {
+                return;
+            }
+
+            var shipMeta = G.Player.GetMeta<ShipMeta>();
+            var active = shipMeta.IsSkinSuitActive(suitCfg.ID);
+            var owned = shipMeta.GetSkinSuitOwnedCount(suitCfg.ID);
+            var total = GetSkinSuitValidPartCount(suitCfg);
+
+            if (mTextSuitGoalName != null)
+            {
+                // 不按品质染色：深蓝半透明底上紫 / 蓝品质色对比度不足，品质靠缩略图的品质框表达
+                mTextSuitGoalName.text = suitCfg.Name;
+            }
+
+            if (mTextSuitGoalCount != null)
+            {
+                mTextSuitGoalCount.text = active
+                    ? LocalizationMgr.Get("Text_CitySuit_Fused")
+                    : LocalizationMgr.Format("Text_CitySuit_Progress", owned, total);
+            }
+
+            if (mTextSuitGoalSub != null)
+            {
+                mTextSuitGoalSub.text = active ? "Text_CitySuit_FusedTip" : "Text_CitySuit_FuseTip";
+            }
+
+            if (CShipSkin.I(suitCfg.FinalSkinID) is not { } finalCfg)
+            {
+                return;
+            }
+
+            if (mImageSuitGoalArtBg != null)
+            {
+                UIHelper.SetSkinQualityBg(mImageSuitGoalArtBg, finalCfg.Quality);
+            }
+
+            if (mImageSuitGoalArt != null)
+            {
+                // prefab 里它是 disabled 的 —— uGUI 的 Graphic 在 sprite 为空时会画一个白色 quad，
+                // 会把下面的金框整块盖住，所以等真的拿到图再开
+                mImageSuitGoalArt.enabled = true;
+                UIHelper.SetImageWithDisplayKey(mImageSuitGoalArt, finalCfg.DKIcon);
+                // 没合成时压暗，但仍常驻 —— 最终形态是玩法目标，不该藏
+                UIHelper.SetGray(mImageSuitGoalArt, !active);
+            }
+        }
+
+        /// <summary>
+        /// 底部按钮 = 把这套整体启用为当前船只外观，与本界面另两个页签共用同一个 <c>Bottom/BtnUse</c>、同一句文案。
+        /// **只在已合成时出现**：没合成的套装还在收集阶段，单件穿脱由穿戴条上的卡片与勾选框承担，
+        /// 底部再放一个整体启用只会和它们打架（2026-09-10 决定）。合成入口只在浮窗 BtnFuse 一处。
+        /// </summary>
+        private void RefreshSkinSuitButtons(CShipSkinSuitCfg suitCfg)
+        {
+            var shipMeta = G.Player.GetMeta<ShipMeta>();
+            mSuitUseMode = SkinSuitUseMode.None;
+
+            // 「已合成、但这条船现在没穿着这套」才需要按钮。
+            // ⚠ 不能只比掩码：skinSuitSet 是**每条船一份、且不记录属于哪套套装**，两套都合成时掩码同为全 1，
+            //   必须再拿船体皮肤反查当前穿的到底是哪套（已合成时船体皮肤 = 该套的 FinalSkinID，
+            //   GetSkinSuitCfgOfSkin 能反查到最终合体船体）。
+            var shipData = shipMeta.GetShipData(CurShipId);
+            var wornSuitCfg = shipData != null ? ShipConst.GetSkinSuitCfgOfSkin(shipData.skinId) : null;
+            var wearingThisSuit = wornSuitCfg != null
+                                  && wornSuitCfg.ID == suitCfg.ID
+                                  && shipMeta.GetSkinSuitSet(CurShipId) == ShipConst.SHIP_SKIN_SUIT_BIT_ALL;
+
+            if (shipMeta.IsSkinSuitActive(suitCfg.ID) && !wearingThisSuit)
+            {
+                mSuitUseMode = SkinSuitUseMode.WearWhole;
+            }
+
+            mBtnBtnUse.SetActive(mSuitUseMode != SkinSuitUseMode.None);
+            // 「获取」只在真有获取途径时显示 —— 部位道具还没配的阶段，按钮点了也没东西可弹
+            mBtnBtnClaim.SetActive(mSuitUseMode == SkinSuitUseMode.None
+                                   && shipMeta.GetSkinSuitOwnedCount(suitCfg.ID) == 0
+                                   && HasSkinSuitClaimPath(suitCfg));
+
+            if (mBtnBtnUse.GetComponent<TFWText>("Txt") is { } txt)
+            {
+                txt.text = SKIN_SUIT_USE_BTN_KEY;
+            }
+        }
+
+        #endregion
+
+        #region Click
+
+        private void OnClickSkinSuitUse(int suitCfgId)
+        {
+            var shipMeta = G.Player.GetMeta<ShipMeta>();
+            var code = mSuitUseMode switch
+            {
+                SkinSuitUseMode.WearWhole => shipMeta.ReqWearWholeSkinSuit(CurShipId, suitCfgId),
+                _ => ErrCodeCommon.ErrCodeSuccess,
+            };
+            UIHelper.CheckErrorCode(code);
+        }
+
+        /// <summary>
+        /// 3D 预览的部件显隐，判据是「已穿戴」，三态：
+        /// 已穿 → 真身材质；未穿但当前选中 → 虚影 + 描边（让玩家预览一下）；<b>未穿且未选中 → 整个节点隐藏</b>。
+        /// 特效位没有虚影形态，同样穿了或被选中才放。
+        /// <para>⚠️ 与主城 <c>UIPlayerSkin.Suit.ApplySuitPreviewPartsAsync</c> 的差异就在最后一态：
+        /// 主城是节点一律显示、未穿的挂虚影；船只这边没装备的部件<b>不显示</b>，不让它飘在船上（2026-09-14）。</para>
+        /// ⚠️ 换船体只解决两个船体位；翅膀 / 炮台 / 特效是同一模型内的节点，不走本方法模型上不会有任何变化。
+        /// </summary>
+        private async UniTaskVoid ApplySkinSuitPreviewPartsAsync(string dk, CShipSkinSuitCfg suitCfg, CancellationToken ct)
+        {
+            // InternalModelManager 加载完成后把模型命名为 DisplayKey
+            await UniTask.WaitUntil(
+                () => mModelDisplayConfigShipModel == null
+                      || (mModelDisplayConfigShipModel.RefModelManager?.mCurModel is { } m && m.name == dk),
+                cancellationToken: ct);
+
+            if (ct.IsCancellationRequested || mModelDisplayConfigShipModel == null)
+            {
+                return;
+            }
+
+            var model = mModelDisplayConfigShipModel.RefModelManager?.mCurModel;
+
+            if (model == null)
+            {
+                return;
+            }
+
+            using var _ = GameCommon.Pool.ListPool<Transform>.Get(out var nodes);
+            model.GetComponentsInChildren(true, nodes);
+
+            // 合体形态（预览中 / 已激活）本来就该整套真身显示，不上虚影
+            var ghost = !mSuitPreview && !G.Player.GetMeta<ShipMeta>().IsSkinSuitActive(suitCfg.ID);
+            var selectedIdx = ShipConst.GetSkinSuitPartIndex(suitCfg, mSelectedSuitPartId);
+            var outlineWidth = suitCfg.OutlineWidth > 0f ? suitCfg.OutlineWidth : ShipConst.SHIP_SKIN_SUIT_DEFAULT_OUTLINE_WIDTH;
+
+            ApplySkinSuitPreviewPart(nodes, dk, suitCfg, suitCfg.WingNodes, ShipConst.SHIP_SKIN_SUIT_IDX_WING, ghost, selectedIdx, outlineWidth);
+            ApplySkinSuitPreviewPart(nodes, dk, suitCfg, suitCfg.CannonNodes, ShipConst.SHIP_SKIN_SUIT_IDX_CANNON, ghost, selectedIdx, outlineWidth);
+            // 特效位没有虚影形态，只能显 / 不显：与其它部件同一判据 —— 穿着才放真特效，没穿时选中它也放一下让玩家看看
+            var effectIdx = ShipConst.SHIP_SKIN_SUIT_IDX_EFFECT;
+            SetSkinSuitPreviewNodes(nodes, suitCfg.EffectNodes, !ghost || IsSkinSuitPartWornAt(suitCfg, effectIdx) || selectedIdx == effectIdx);
+        }
+
+        /// <summary>该部位是否正穿在这条船上 —— 决定模型上显不显它（没装备的部件不该飘在船上）</summary>
+        private bool IsSkinSuitPartWornAt(CShipSkinSuitCfg suitCfg, int partIdx)
+        {
+            if (suitCfg == null || partIdx < 0 || partIdx >= suitCfg.PartSkinIDs.Count)
+            {
+                return false;
+            }
+
+            return G.Player.GetMeta<ShipMeta>().IsSkinSuitPartWorn(CurShipId, suitCfg.ID, suitCfg.PartSkinIDs[partIdx]);
+        }
+
+        private void ApplySkinSuitPreviewPart(List<Transform> allNodes, string dk, CShipSkinSuitCfg suitCfg, IReadOnlyList<string> nodeNames, int partIdx,
+            bool ghost, int selectedIdx, float outlineWidth)
+        {
+            if (nodeNames == null || nodeNames.Count == 0)
+            {
+                return;
+            }
+
+            // 判据是「已穿戴」：船体位（lv1 / lv2）下没装备的部件<b>整个不显示</b>，
+            // 而不是挂个虚影飘在船上（2026-09-14）。虚影只留给「当前选中、想预览一下」的那一个部位。
+            var worn = IsSkinSuitPartWornAt(suitCfg, partIdx);
+            var selected = ghost && !worn && selectedIdx == partIdx;
+            // 已合成 / 整套预览时一律真身；否则只有穿戴中的是真身，选中的走虚影，其余隐藏
+            var solid = !ghost || worn;
+            var show = solid || selected;
+
+            foreach (var node in allNodes)
+            {
+                if (node == null || !IsSkinSuitNodeName(node.name, nodeNames, out var attachedEffect))
+                {
+                    continue;
+                }
+
+                if (attachedEffect)
+                {
+                    // 附属特效只跟真身走 —— 虚影不该冒特效（solid 成立时 show 必然成立）
+                    node.gameObject.SetActive(solid);
+
+                    continue;
+                }
+
+                node.gameObject.SetActive(show);
+
+                if (!show || !node.TryGetComponent<SkinnedMeshRenderer>(out var skin))
+                {
+                    continue;
+                }
+
+                CacheSkinSuitOriginMaterial(dk, node.name, skin);
+
+                if (solid)
+                {
+                    RestoreSkinSuitOriginMaterial(dk, node.name, skin);
+
+                    continue;
+                }
+
+                var ghostMat = GetSkinSuitGhostMaterial(partIdx);
+
+                if (ghostMat == null)
+                {
+                    continue;
+                }
+
+                skin.sharedMaterial = ghostMat;
+                SetSkinSuitGhostOutline(ghostMat, selected, outlineWidth);
+            }
+        }
+
+        private static void SetSkinSuitPreviewNodes(List<Transform> allNodes, IReadOnlyList<string> nodeNames, bool active)
+        {
+            if (nodeNames == null || nodeNames.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var node in allNodes)
+            {
+                if (node != null && IsSkinSuitNodeName(node.name, nodeNames, out _))
+                {
+                    node.gameObject.SetActive(active);
+                }
+            }
+        }
+
+        /// <summary>节点名是否命中配置里的部件节点；<paramref name="attachedEffect"/> = 命中的是 <c>&lt;节点名&gt;_Effect</c> 附属特效而非本体网格</summary>
+        private static bool IsSkinSuitNodeName(string name, IReadOnlyList<string> nodeNames, out bool attachedEffect)
+        {
+            attachedEffect = false;
+
+            foreach (var nodeName in nodeNames)
+            {
+                if (string.IsNullOrEmpty(nodeName))
+                {
+                    continue;
+                }
+
+                if (name == nodeName)
+                {
+                    return true;
+                }
+
+                if (name.Length == nodeName.Length + 7 && name.StartsWith(nodeName) && name.EndsWith("_Effect"))
+                {
+                    attachedEffect = true;
+
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void CacheSkinSuitOriginMaterial(string dk, string nodeName, SkinnedMeshRenderer skin)
+        {
+            var key = dk + "/" + nodeName;
+
+            if (mSuitOriginMaterials.ContainsKey(key))
+            {
+                return;
+            }
+
+            var cur = skin.sharedMaterial;
+
+            // 模型实例可能被复用，上一轮挂的虚影材质还留在 renderer 上 —— 那不是真身，缓存了就再也换不回来
+            if (cur == null || mSuitGhostMaterials.ContainsValue(cur))
+            {
+                return;
+            }
+
+            mSuitOriginMaterials[key] = cur;
+        }
+
+        private void RestoreSkinSuitOriginMaterial(string dk, string nodeName, SkinnedMeshRenderer skin)
+        {
+            if (mSuitOriginMaterials.TryGetValue(dk + "/" + nodeName, out var origin) && origin != null && skin.sharedMaterial != origin)
+            {
+                skin.sharedMaterial = origin;
+            }
+        }
+
+        /// <summary>
+        /// 把当前模型上所有被换成虚影的节点整体还原回真身材质 —— 离开套装页、销毁虚影实例<b>之前</b>调。
+        /// 单节点版 <see cref="RestoreSkinSuitOriginMaterial"/> 只在刷新时按部位调，覆盖不到「整页退出」这条路径。
+        /// </summary>
+        private void RestoreAllSkinSuitMaterials()
+        {
+            if (mModelDisplayConfigShipModel == null || mSuitOriginMaterials.Count == 0)
+            {
+                return;
+            }
+
+            var model = mModelDisplayConfigShipModel.RefModelManager?.mCurModel;
+            var dk = mModelDisplayConfigShipModel.DisplayKey;
+
+            if (model == null || string.IsNullOrEmpty(dk))
+            {
+                return;
+            }
+
+            using var _ = GameCommon.Pool.ListPool<Transform>.Get(out var nodes);
+            model.GetComponentsInChildren(true, nodes);
+
+            foreach (var node in nodes)
+            {
+                if (node != null && node.TryGetComponent<SkinnedMeshRenderer>(out var skin))
+                {
+                    RestoreSkinSuitOriginMaterial(dk, node.name, skin);
+                }
+            }
+        }
+
+        /// <summary>逐部位各一份虚影材质实例 —— 共用一份会让描边开关互相覆盖</summary>
+        private Material GetSkinSuitGhostMaterial(int partIdx)
+        {
+            if (mSuitGhostMaterials.TryGetValue(partIdx, out var mat) && mat != null)
+            {
+                return mat;
+            }
+
+            if (mSuitGhostMaterialTpl == null)
+            {
+                mSuitGhostMaterialTpl = ResourceMgr.LoadMaterial(this, SUIT_GHOST_MATERIAL_PATH);
+            }
+
+            if (mSuitGhostMaterialTpl == null)
+            {
+                D.I?.Error("[ShipSkinSuit] 虚影材质缺失: " + SUIT_GHOST_MATERIAL_PATH);
+
+                return null;
+            }
+
+            mat = new Material(mSuitGhostMaterialTpl);
+            mSuitGhostMaterials[partIdx] = mat;
+
+            return mat;
+        }
+
+        private static void SetSkinSuitGhostOutline(Material mat, bool on, float width)
+        {
+            mat.EnableKeyword(on ? SUIT_KEYWORD_OUTLINE_ON : SUIT_KEYWORD_OUTLINE_OFF);
+            mat.DisableKeyword(on ? SUIT_KEYWORD_OUTLINE_OFF : SUIT_KEYWORD_OUTLINE_ON);
+            mat.SetFloat(sSuitOutlineToggleId, on ? 1f : 0f);
+
+            if (on)
+            {
+                mat.SetFloat(sSuitLightWidthId, width);
+            }
+        }
+
+        /// <summary>
+        /// 「获取」按钮：引导到能获得该部位的道具，逻辑与船体皮肤页签（<c>ShipModelSkin</c>）同口径。
+        /// 选中了具体部位就引导那一个，没选就找套装里第一个有获取途径的部位。
+        /// </summary>
+        private void OnClickSkinSuitClaim()
+        {
+            var suitCfg = CShipSkinSuit.I(mSelectDic[(int)ShowTabType.ShipSkinSuit]);
+
+            if (suitCfg == null)
+            {
+                return;
+            }
+
+            if (TryShowSkinSuitObtain(mSelectedSuitPartId))
+            {
+                return;
+            }
+
+            foreach (var partId in suitCfg.PartSkinIDs)
+            {
+                if (TryShowSkinSuitObtain(partId))
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>该部位有没有可引导的获取道具；<paramref name="show"/> 为 true 时顺带弹出获取途径</summary>
+        private bool TryShowSkinSuitObtain(int shipSkinId, bool show = true)
+        {
+            if (shipSkinId == 0 || !CItem.Instance.ShipSkinIDs.TryGetValue(shipSkinId, out var itemIds))
+            {
+                return false;
+            }
+
+            foreach (var itemId in itemIds.Vals)
+            {
+                if (!UIHelper.CanShowItemObtain(itemId))
+                {
+                    continue;
+                }
+
+                if (show)
+                {
+                    UIHelper.ShowItemObtain(itemId, 1);
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>套装里有没有任何一个部位能引导获取 —— 决定「获取」按钮显不显示，避免出现点了没反应的死按钮</summary>
+        private bool HasSkinSuitClaimPath(CShipSkinSuitCfg suitCfg)
+        {
+            if (suitCfg == null)
+            {
+                return false;
+            }
+
+            foreach (var partId in suitCfg.PartSkinIDs)
+            {
+                if (TryShowSkinSuitObtain(partId, false))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>穿戴条点选部位卡（再点一次取消选中）</summary>
+        private void OnSuitSlotClicked(int shipSkinId)
+        {
+            mSuitPreview = false;
+            mSelectedSuitPartId = mSelectedSuitPartId == shipSkinId ? 0 : shipSkinId;
+
+            // 船体位的选择要粘住：之后点部件位时模型仍留在这条船上，
+            // 否则按「在穿的船体」重算会把刚点开的高级船体又切回基础船体
+            // （照主城 UIPlayerSkin.Suit 的 mSelectedSuitSkinId）
+            if (ShipConst.GetSkinSuitPartIndex(CShipSkinSuit.I(mSelectDic[(int)ShowTabType.ShipSkinSuit]), shipSkinId)
+                is >= 0 and <= ShipConst.SHIP_SKIN_SUIT_IDX_ADVANCED_HULL)
+            {
+                mSelectedSuitHullId = shipSkinId;
+            }
+
+            RefreshSelectUI();
+        }
+
+        /// <summary>
+        /// 合成（整套激活）—— 不可撤销。船只这边没有独立的「激活」协议：激活是服务端在
+        /// <c>ReqWearWholeSkinSuit</c> 的 CheckActivate 通过时顺带做的（见 <see cref="OnClickSkinSuitUse"/> 注释）。
+        /// 按钮是置灰而非隐藏，所以这里要先自己判一次：不能合成就弹提示告诉玩家还差什么，别静默失败。
+        /// </summary>
+        private void OnBtnSkinSuitFuseTrigger(GameObject go, PointerEventData data)
+        {
+            if (CShipSkinSuit.I(mSelectDic[(int)ShowTabType.ShipSkinSuit]) is not { } suitCfg)
+            {
+                return;
+            }
+
+            var shipMeta = G.Player.GetMeta<ShipMeta>();
+
+            if (!shipMeta.CanActivateSkinSuit(suitCfg.ID))
+            {
+                UIFloatTips.Show(LocalizationMgr.Format("Text_CitySuit_FuseLack",
+                    shipMeta.GetSkinSuitOwnedCount(suitCfg.ID), GetSkinSuitValidPartCount(suitCfg)));
+
+                return;
+            }
+
+            UIHelper.CheckErrorCode(shipMeta.ReqWearWholeSkinSuit(CurShipId, suitCfg.ID));
+        }
+
+        /// <summary>点最终形态缩略图 → 本页模型区就地切到最终形态整套外观，不再另开预览弹窗</summary>
+        private void OnSkinSuitFinalArtTrigger(GameObject go, PointerEventData data)
+        {
+            if (CShipSkinSuit.I(mSelectDic[(int)ShowTabType.ShipSkinSuit]) is not { FinalSkinID: > 0 })
+            {
+                return;
+            }
+
+            // 与主城套装 UIPlayerSkin.Suit.OnSuitFinalArtTrigger 同一套：mSuitPreview 置位后
+            // RefreshSelectWithSkinSuit 取最终船体（GetSkinSuitHullSkinId 的末参），且 ghost 判定
+            // 短路为 false，未拥有的部件也按实体显示 —— 即整页直接变成合成后的样子。
+            // 选中态必须一起清：模型已是整套，穿戴条再留着单格选中框就对不上了。
+            mSuitPreview = true;
+            mSelectedSuitPartId = 0;
+            mSelectedSuitHullId = 0;
+            RefreshSelectUI();
+        }
+
+        private void OnShipSkinSuitChange(int shipId)
+        {
+            RefreshSkinSelect();
+            RefreshSelectUI();
+        }
+
+        #endregion
+
+        #region Widgets
+
+        private void EnsureSkinSuitWidgets()
+        {
+            if (mSuitWidgetsInited)
+            {
+                return;
+            }
+
+            mSuitWidgetsInited = true;
+            mGoSuitEmptyTip = GameObject.FindByFullPath("Root/Animation/Content/Pages/EmptyTip");
+            mSuitWearBar = GameObject.FindByFullPath("Root/SuitWearBar");
+            mTextSuitAttr = GameObject.GetComponent<TFWText>("Root/Animation/DescArea/SuitAttrRow/Txt_SuitAttr");
+            mTextSuitValue = GameObject.GetComponent<TFWText>("Root/Animation/DescArea/SuitAttrRow/Txt_SuitVal");
+
+            // 套装页的目标浮窗（Root/SuitGoalBar）：最终形态缩略图 + 套装名 + 进度 + 副标题 + 合成按钮。
+            // 它替代三页签共用的皮肤名标题 Animation/Top —— 那个船体皮肤 / 涂装页还要用，只按页签隐藏、不删。
+            // ⚠ 取的是 Top 整块而不是 Top/Name：Top 下还有半透明底板 Bg，只藏文字会在浮窗下方留一条横带。
+            mGoSuitSkinName = GameObject.FindByFullPath("Root/Animation/Top");
+            mSuitGoalBar = GameObject.FindByFullPath("Root/SuitGoalBar");
+
+            if (mSuitGoalBar != null)
+            {
+                // Art 是道具品质底框、Art/Icon 才是缩略图 —— 照实机卡片的层序（bg 在下、图在上）。
+                // 点 Art 把模型区就地切成最终形态整套（预览入口从按钮挪到缩略图，省一个按钮位）
+                mImageSuitGoalArtBg = mSuitGoalBar.GetComponent<TFWImage>("Art");
+                mImageSuitGoalArt = mSuitGoalBar.GetComponent<TFWImage>("Art/Icon");
+                mTextSuitGoalName = mSuitGoalBar.GetComponent<TFWText>("Txt_Name");
+                mTextSuitGoalCount = mSuitGoalBar.GetComponent<TFWText>("Txt_Count");
+                mTextSuitGoalSub = mSuitGoalBar.GetComponent<TFWText>("Txt_Sub");
+                UIHelper.AddListener(EventTriggerType.Click, mSuitGoalBar, "Art", OnSkinSuitFinalArtTrigger, out _);
+                // 合成按钮常显：不能合成时置灰，点了弹提示告诉玩家还差什么
+                UIHelper.AddListener(EventTriggerType.Click, mSuitGoalBar, "BtnFuse", OnBtnSkinSuitFuseTrigger, out mBtnFuse);
+            }
+
+            if (mSuitWearBar == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < SUIT_SLOT_PATHS.Length; i++)
+            {
+                var slotGo = mSuitWearBar.FindByFullPath(SUIT_SLOT_PATHS[i]);
+
+                if (slotGo != null)
+                {
+                    mSuitSlots.Add(new SkinSuitSlot(this, slotGo, i));
+                }
+            }
+
+            SetSuitGroupTitle("GroupSkin/Title/title", "Text_Dressup_Title");
+            SetSuitGroupTitle("GroupPart/Title/title", "Text_CitySuit_GroupPart");
+        }
+
+        private void SetSuitGroupTitle(string path, string languageKey)
+        {
+            if (mSuitWearBar.GetComponent<TFWText>(path) is { } txt)
+            {
+                txt.text = languageKey;
+            }
+        }
+
+        /// <summary>离开套装页时把穿戴条与整句收掉（属性区 / 按钮是三个页签共用的，各自 Refresh 会覆盖）</summary>
+        private void SetSkinSuitWidgetsVisible(bool visible)
+        {
+            EnsureSkinSuitWidgets();
+            mGoSuitEmptyTip?.SetActive(false);
+
+            if (!visible)
+            {
+                mSuitPreview = false;
+                mSelectedSuitPartId = 0;
+                mSelectedSuitHullId = 0;
+                mSuitPreviewCts?.Cancel();
+                mSuitPreviewCts = null;
+
+                // ⚠️ 必须先还原真身材质，再销毁虚影 —— 顺序反了 renderer 会指向已销毁的 Material，
+                // Unity 把整块渲染成品红。装扮页选到套装的船体位时（「未来战舰」就是套装的基础船体）
+                // 复用的是同一个模型实例，于是切过去看到一船紫块（2026-09-14 实机）。
+                RestoreAllSkinSuitMaterials();
+
+                // new Material(...) 出来的实例不归资源系统管，不自己销毁每次进出页签都漏一份
+                foreach (var kv in mSuitGhostMaterials)
+                {
+                    if (kv.Value != null)
+                    {
+                        UnityEngine.Object.Destroy(kv.Value);
+                    }
+                }
+
+                mSuitGhostMaterials.Clear();
+                mSuitOriginMaterials.Clear();
+            }
+
+            mSuitWearBar?.SetActive(visible);
+            // 套装页用目标浮窗替代皮肤名标题；标题是三页签共用的，离开套装页要还回去
+            mSuitGoalBar?.SetActive(visible);
+            mGoSuitSkinName?.SetActive(!visible);
+
+            if (visible)
+            {
+                return;
+            }
+
+            mBtnFuse?.SetActive(false);
+
+            // 属性栏是三个页签共用的，离开套装页要主动把套装汇总行收掉
+            if (mTextSuitAttr != null)
+            {
+                mTextSuitAttr.gameObject.SetActive(false);
+            }
+
+            if (mTextSuitValue != null)
+            {
+                mTextSuitValue.gameObject.SetActive(false);
+            }
+        }
+
+        #endregion
+
+        #region SkinSuitSlot
+
+        /// <summary>
+        /// 穿戴条单格：Card（卡面：Item/bg · Item/Mask/Img · Item/Darken · Item/Choose）+ Card/Name（部位名）。
+        /// 船体位（0/1）互斥单选，点卡即选即穿，没有勾选框；
+        /// 部件位（2~4）可多选，卡片右上角挂 Card/Toggle 勾选框（Off 图 + On 子节点显隐），点框切穿脱、点卡只选中看虚影。
+        /// </summary>
+        private class SkinSuitSlot
+        {
+            public SkinSuitSlot(UIShipPersonalization owner, GameObject go, int index)
+            {
+                mOwner = owner;
+                mIndex = index;
+                mGo = go;
+                var card = go.FindByFullPath("Card");
+                mImageIcon = card?.GetComponent<TFWImage>("Item/Mask/Img");
+                mImageBg = card?.GetComponent<TFWImage>("Item/bg");
+                mGoDarken = card?.FindByFullPath("Item/Darken");
+                mGoChoose = card?.FindByFullPath("Item/Choose");
+                // 部位名挂在 Slot 上而不是 Card 里 —— Card 带 localScale 0.6，放里面字会被一起压小，
+                // 且卡面就那么大、只能压在图上看不清。挪到 Slot 底部的卡片下方空白处（2026-09-10）
+                mTextName = go.GetComponent<TFWText>("Name");
+                var item = card?.FindByFullPath("Item");
+
+                if (item != null)
+                {
+                    UIHelper.AddListener(EventTriggerType.Click, item, OnCardClick);
+                }
+
+                mGoToggle = card?.FindByFullPath("Toggle");
+
+                if (mGoToggle != null)
+                {
+                    UIHelper.AddListener(EventTriggerType.Click, mGoToggle, OnToggleClick);
+                    mGoToggleOn = mGoToggle.FindByFullPath("On");
+                }
+            }
+
+            /// <summary>船体位互斥单选，部件位可多选</summary>
+            private bool IsHullSlot => mIndex <= ShipConst.SHIP_SKIN_SUIT_IDX_ADVANCED_HULL;
+
+            public void Refresh(CShipSkinSuitCfg suitCfg, int shipId)
+            {
+                mSuitCfgId = suitCfg.ID;
+                mShipId = shipId;
+                mSkinCfgId = mIndex < suitCfg.PartSkinIDs.Count ? suitCfg.PartSkinIDs[mIndex] : 0;
+                var skinCfg = CShipSkin.I(mSkinCfgId);
+                mGo.SetActive(skinCfg != null);
+
+                if (skinCfg == null)
+                {
+                    return;
+                }
+
+                var shipMeta = G.Player.GetMeta<ShipMeta>();
+                var unlock = shipMeta.IsHaveSkin(mSkinCfgId);
+                var worn = shipMeta.IsSkinSuitPartWorn(shipId, suitCfg.ID, mSkinCfgId);
+                var active = shipMeta.IsSkinSuitActive(suitCfg.ID);
+
+                if (mImageIcon != null)
+                {
+                    UIHelper.SetImageWithDisplayKey(mImageIcon, skinCfg.DKIcon);
+                }
+
+                if (mImageBg != null)
+                {
+                    UIHelper.SetSkinQualityBg(mImageBg, skinCfg.Quality);
+                }
+
+                // 解锁后只把遮罩连锁一起收掉，不再额外盖「使用中」大勾
+                mGoDarken?.SetActive(!unlock);
+                // 选中框只表示「当前查看的是哪个部位」—— 船体 / 部件、解锁 / 未解锁一律同一套规则。
+                // 别把它绑到「是否穿戴」：那样已穿戴的船体会常显选中框，点别的格子也不消失。
+                mGoChoose?.SetActive(mOwner.mSelectedSuitPartId == mSkinCfgId);
+
+                if (mTextName != null)
+                {
+                    mTextName.text = skinCfg.Name;
+                    // 卡片名按品质染色 —— 卡下名字带黑色描边（ExOutlineMix width 3.2），
+                    // 紫 / 蓝这类深色品质色也压得住，不像浮窗那条深蓝底上会糊
+                    UIHelper.SetSkinTextColor(mTextName, skinCfg.Quality);
+                }
+
+                if (mGoToggle != null)
+                {
+                    // 已合成 = 服务端把整套掩码钉死，全部部件自动穿着且永远改不了 —— 此时勾选框是纯噪音：
+                    // 永远勾着、永远点不动。状态信息不缺（模型已是最终形态、浮窗写着「已合成」），直接收起。
+                    mGoToggle.SetActive(unlock && !active);
+                    mGoToggleOn?.SetActive(unlock && !active && worn);
+                }
+            }
+
+            private void OnCardClick(GameObject go, PointerEventData data)
+            {
+                if (mSkinCfgId == 0)
+                {
+                    return;
+                }
+
+                // 点卡片只做选中（看模型 + 出底部「启用」按钮），穿戴统一交给角标勾选框与那个按钮 ——
+                // 船体位过去点一下就直接穿上了，玩家想挨个点开比对两个船体都做不到（2026-09-11）
+                mOwner.OnSuitSlotClicked(mSkinCfgId);
+            }
+
+            /// <summary>
+            /// 卡片左上角勾选框：点框切穿 / 脱。船体位是互斥单选、没有「卸下」这个动作
+            /// （卸了这条船就没外观了，换另一张即替换），所以船体位只处理「穿」，已穿时点它不做任何事 ——
+            /// 守卫放在这里而不是 <see cref="ShipMeta.ReqTakeOffSkinSuitPart"/>：那是双端共享逻辑，
+            /// 且主城侧同名接口已自带该拒绝，这边只补 UI 入口，不动共享层。
+            /// 已合成时 <see cref="Refresh"/> 已把框收了，这里的判断只是防御。
+            /// </summary>
+            private void OnToggleClick(GameObject go, PointerEventData data)
+            {
+                if (mSkinCfgId == 0)
+                {
+                    return;
+                }
+
+                var shipMeta = G.Player.GetMeta<ShipMeta>();
+
+                if (shipMeta.IsSkinSuitActive(mSuitCfgId))
+                {
+                    return;
+                }
+
+                var worn = shipMeta.IsSkinSuitPartWorn(mShipId, mSuitCfgId, mSkinCfgId);
+
+                if (worn && IsHullSlot)
+                {
+                    return;
+                }
+
+                var code = worn
+                    ? shipMeta.ReqTakeOffSkinSuitPart(mShipId, mSuitCfgId, mSkinCfgId)
+                    : shipMeta.ReqWearSkinSuitPart(mShipId, mSuitCfgId, mSkinCfgId);
+                UIHelper.CheckErrorCode(code);
+            }
+
+            private readonly UIShipPersonalization mOwner;
+            private readonly int mIndex;
+            private readonly GameObject mGo;
+            private readonly TFWImage mImageIcon;
+            private readonly TFWImage mImageBg;
+            private readonly GameObject mGoDarken;
+            private readonly GameObject mGoChoose;
+            private readonly TFWText mTextName;
+            private readonly GameObject mGoToggle;
+            private readonly GameObject mGoToggleOn;
+            private int mSkinCfgId;
+            private int mSuitCfgId;
+            private int mShipId;
+        }
+
+        #endregion
+
+        #region Field
+
+        /// <summary>
+        /// 底部按钮的动作，只剩「整套穿戴」一种，且仅在套装已合成时可用。
+        /// ⚠ 没有 Activate（合成入口只在浮窗 <c>SuitGoalBar/BtnFuse</c>），
+        /// 也没有 WearPart（未合成时的单件穿脱全在穿戴条的卡片 / 勾选框上）。
+        /// </summary>
+        private enum SkinSuitUseMode
+        {
+            None,
+            WearWhole,
+        }
+
+        /// <summary>
+        /// 底部启用按钮的文案 —— 与装扮 / 航行特效页签共用同一个 <c>Bottom/BtnUse</c>，
+        /// 所以沿用 prefab 上原本那句「更改」，本界面三个页签保持一致。
+        /// </summary>
+        private const string SKIN_SUIT_USE_BTN_KEY = "Text_Ship_Change_Btn";
+
+        /// <summary><c>DescArea</c> 在 prefab 里的原始高（装扮 / 航行特效两页沿用这个固定值）</summary>
+        private const float DESC_AREA_HEIGHT_DEFAULT = 120f;
+
+        /// <summary>穿戴条 5 个格子相对 <c>Root/SuitWearBar</c> 的路径，顺序 = 位掩码位序（左 2 船体、右 3 部件）</summary>
+        private static readonly string[] SUIT_SLOT_PATHS =
+        {
+            "GroupSkin/Slot0", "GroupSkin/Slot1", "GroupPart/Slot2", "GroupPart/Slot3", "GroupPart/Slot4",
+        };
+
+        /// <summary>套装部件的虚影材质（与主城套装同一张；FX_Skin shader 靠 USE_OUTLINE keyword 开关描边）</summary>
+        private const string SUIT_GHOST_MATERIAL_PATH = "Assets/Res/Unit/WorldMap/Homeland/Homeland_ScienceSkin2025/Material/FXScienceSkinSelect.mat";
+        private const string SUIT_KEYWORD_OUTLINE_ON = "USE_OUTLINE_ON";
+        private const string SUIT_KEYWORD_OUTLINE_OFF = "USE_OUTLINE_OFF";
+        private static readonly int sSuitOutlineToggleId = Shader.PropertyToID("USE_OUTLINE");
+        private static readonly int sSuitLightWidthId = Shader.PropertyToID("_LightWidth");
+
+        private CancellationTokenSource mSuitPreviewCts;
+        private Material mSuitGhostMaterialTpl;
+
+        /// <summary>部位下标 → 该部位专用的虚影材质实例</summary>
+        private readonly Dictionary<int, Material> mSuitGhostMaterials = new();
+
+        /// <summary>「模型DK/节点名」→ 该节点的真身材质，首次见到时缓存，用于把虚影换回去</summary>
+        private readonly Dictionary<string, Material> mSuitOriginMaterials = new();
+
+        private readonly List<SkinSuitSlot> mSuitSlots = new();
+        private bool mSuitWidgetsInited;
+        private GameObject mGoSuitEmptyTip;
+        private bool mSuitPreview;
+        private int mSelectedSuitPartId;
+
+        /// <summary>最近点过的船体位（粘性）—— 点部件位时模型据此留在同一条船上，不回落到基础船体</summary>
+        private int mSelectedSuitHullId;
+        private SkinSuitUseMode mSuitUseMode;
+        private GameObject mSuitWearBar;
+        private GameObject mBtnFuse;
+        private TFWText mTextSuitAttr;
+
+        /// <summary>套装属性的**数值**单独一个节点 —— 不能挂 UIGradient，否则富文本的绿色会被乘成金色</summary>
+        private TFWText mTextSuitValue;
+
+        /// <summary>套装页的目标浮窗（叠在模型区顶部），套装页显示、其它页签隐藏</summary>
+        private GameObject mSuitGoalBar;
+
+        /// <summary>三页签共用的皮肤名标题 <c>Root/Animation/Top/Name</c> —— 套装页由浮窗替代，所以只隐藏不删</summary>
+        private GameObject mGoSuitSkinName;
+        private TFWImage mImageSuitGoalArtBg;
+        private TFWImage mImageSuitGoalArt;
+        private TFWText mTextSuitGoalName;
+        private TFWText mTextSuitGoalCount;
+        private TFWText mTextSuitGoalSub;
+
+        #endregion
+    }
+}

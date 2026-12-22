@@ -25,3 +25,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-13：Get-ChildItem C:\\ -Recurse 搜 editor_reload.py 60 秒超时，虽已输出命中路径
+
+- 再犯 2026-11-02：读取仓库规则时Get-ChildItem的Filter被传AGENTS.md,CLAUDE.md数组而报类型转换错

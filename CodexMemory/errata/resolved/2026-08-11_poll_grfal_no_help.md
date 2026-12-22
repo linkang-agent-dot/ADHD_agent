@@ -12,3 +12,5 @@
 - 再犯 2026-08-20：尝试读取 banner_postprocess.py 用法时直接 IndexError，因为脚本按位置参数取 args[0]/args[1]
 
 - 再犯 2026-08-21：以 --help 探测 x3-media/scripts/banner_postprocess.py 时脚本直接按位置参数执行并抛 IndexError。
+
+- 再犯 2026-11-21：对codex_session_tail.py传--help导致以UUID搜索而报IndexError

@@ -1,3 +1,11 @@
+---
+name: x2-localization-translator
+description: >-
+  Use when handling X2 game localization, adding or translating UI copy,
+  generating multilingual text, checking localization keys, or updating the
+  X2 localization spreadsheet from screenshots or source text.
+---
+
 # X2 游戏本地化翻译全流程工具
 
 ## 核心能力

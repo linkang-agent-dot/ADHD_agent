@@ -1,0 +1,58 @@
+{
+  "day": "2026-12-19",
+  "sha": "e581083b3d55a362b92491a6d75ff526850e1b1b",
+  "status": "partial",
+  "summary": "代码审查 C01–C08 全部过了一遍：6 项未核、2 项不通过，无一项可判通过，整轮 partial。不通过：C05 典藏返场抽奖发奖失败只写日志不回滚（券已扣、格已占）；C07 HeroClubInteractFrameInset 按皮肤 101711 新增硬编码内缩值。未核主因：本轮目录没有同提交的 BundleMarkConfig、MarkedFolder、Context、MainPromotionGate、保留清单原文，也没有 Unity 收集器结果、构建日志、编译或测试证据，因此不能确认拦包或放行。资源预检有 184 条白名单外引用链候选未排除，其中 12 条在钓鱼 UI 图目录；本轮新增或改动的 6 个按需多段视频目录（钓鱼 13 段 27.56MiB、赛米拉 101711 俱乐部 9 段与互动 2 段、Skin/1017、Skin/1040、Memory）未命中逐段拆分登记，分包未证实；视频静态直引为 0。差异证据有缺口：6 条敏感路径被略过，UIPayGachaRerun.prefab 差异为空（新增概率钮节点无法确认），3 个 .agents 脚本差异为空；代码文件只有差异片段，没有完整文件。另外钓鱼热更兼容只改了服务端两处，共享的 ActivityFishingGameCondition 和客户端仍直接读四个新列，旧主程序下是否安全未能确认。前一日验包为 blocked，无可沿用的回归结论。",
+  "checks": [
+    {
+      "item": "C01",
+      "verdict": "未核",
+      "basis": "assets-check/结论.md 第5、7行；scan.json missingMarks、candidates=184、baselineHits=362；静态引用候选.csv 第135–146行（Assets/Res/UI/Sprite/FishingGame）、第102–104行（UI/Prefab/Abyss、UI/Spirits/Abyss）、第105行（ActvGuildRegatta）、第106–128行（BigPictureNoAtlas、Role/FullLength）、第129–134行（Sprite/DateTravel/Scenes）、第2–101行（Assets/Res/Effect，经 EffectDurationConfig.asset）、第147–185行（Unit/WorldMap/Monster 与 Ship_*）；预制体直引.csv 第1312–1316、1325–1329、1346、1358、1361、1363、1388–1390、1395行；目录标记.csv 第2行；review-diffs.json 第2456–2459行（NativeUiOnDemand.txt）",
+      "actual": "本轮目录没有同提交的 BundleMarkConfig、MarkedFolder、Context、MainPromotionGate、保留清单原文，只有预检脚本的派生结果（101 条标记、4178 个预制体、438 条基线）。预检未跑 Unity 收集器，自述无法确认实际入包、存续主包豁免和动态加载。白名单外静态候选 184 条全部未排除，其中钓鱼 UI 图 12 条由 FishCard、FishCard_blue/pink/red/yellow、BtnInfo、ContBubble、sp_icon_item 等预制体直引（来源按需=0、基线内=0）。目录标记有 1 个 DOWNLOAD 条目的 GUID 6ef4478cad5d4cfe9f07e1ee6d15fcd2 未解析。本轮差异未改 BundleMarkConfig，只在 NativeUiOnDemand.txt 加了 1 行赛米拉海报 jpg（提交 3cc434c8）。存续主包和构建条件未核实，缺构建依据，不能确认拦包，也不能放行。"
+    },
+    {
+      "item": "C02",
+      "verdict": "未核",
+      "basis": "assets-check/视频目录.csv 第651、148、339、551、569、587行；scan.json registered 列表（7 项）与 staticVideos=[]、videoRefs=0；视频直引.csv 仅表头；前次对照.json 仍命中、新增、不再命中三组；review-diffs.json 第2466、2487、1052行（Path_FishingGame、Path_Video）及第2897–2960、2715–2890、1392–1413、20–27行；结论.md 末行",
+      "actual": "本轮涉及 6 个按需多段目录，预检均判“多段可能合包”，未命中逐段拆分登记：VideoRes/FishingGame 13 段、合计 27.56MiB、最大 4.91MiB（本轮加 5 段赛米拉视频，上轮已命中）；Hero/Club/1017/101711 9 段、9.43、1.38；Hero/Interact/1017/101711 2 段、8.81、4.59；Hero/Skin/1017 13 段、34.54、5.99；Hero/Skin/1040 13 段、48.55、7.21（两段入场视频替换，2.76→3.45MB、2.29→3.41MB）；Memory 40 段、21.07、1.36（加纪念卡 1091 两段）。登记的精确目录只有 AbyssVideo、SirenDungeonVideo、TradeHarborVideo 及其 Lv2、MonsterMonopoly、VideoRes、VideoRes/XmasCannon，子目录 FishingGame 不在其中。静态直引单独查过：视频直引 0 条。路径核对：DK 的 Path 登记与 mp4、meta 在同批提交里成对出现；Catalog、Tools、旧硬编码未提供，未查。与上轮对照新增 465、仍命中 10、不再命中 2，待实包复验。大富翁 341a51d910f 的对照材料不在本轮目录，未比。未跑收集器，分包未证实。"
+    },
+    {
+      "item": "C03",
+      "verdict": "未核",
+      "basis": "review-diffs.json 第3005行（UIActivityFishGame.CatchFlow.cs）、第3012行（Reeling.cs）、第3026行（UIActivityFishGame.cs）、第2991行（FishingGameLook.cs）、第2984行（FishingGameCatchPresentation.cs）；全文检索新增行中的 VideoClip、decoder.clip、HasClip、clip.length/width/height",
+      "actual": "差异内未新增 decoder.clip、HasClip、VideoClip.length/width/height 直调，命中的只有 .meta 里的 VideoClipImporter。新形象沿用现有 PlayFishingVideoClip 加 DK 路径播放，起鱼和回待机分别有 10 秒、8 秒超时并带取消令牌；未知形象名回退扶桑花并告警；缺某段 DK 时只显示海报。未能核实的部分：PlayFishingVideoClip、RVideoPlayer 的下载、取消和释放实现不在差异内；弱网首播、连点、跳过、关闭、切后台、下载失败回退没有实机或测试证据；赛米拉收线分段 121、133、176 帧和关键帧只有代码注释自述，无法独立复核。"
+    },
+    {
+      "item": "C04",
+      "verdict": "未核",
+      "basis": "review-diffs.json gaps 第4548–4565行、第3124行（UIPayGachaRerun.prefab 差异为空）、第3131行（mBtnProb）、第3159行（8b1073e 撤回）、第9与16行（e3ff6e1）、第1430、1437、1458行；diff-parts 6 个文件首行路径；snapshot.json commits；history.json",
+      "actual": "证据缺口：6 条敏感路径被略过；UIPayGachaRerun.prefab 差异为空，而提交 15d51f29 的代码按 Top/BtnProb 找节点后直接挂监听和 SetActive、没有判空，节点是否已进预制体无法确认。.agents/skills/bug-fix 有 9 个文件差异缺失：其中 6 个可在 diff-parts 按首行路径补到（run.py、fast_client_tests.py、test_fast_client_tests.py、test_bootstrap_mission.py、search_guard_run16_calls.json、test_delivery_gates.py），均为工具脚本，不影响游戏逻辑；bootstrap_mission.py、investigate.py 和一个测试夹具为删除且无内容。撤回已核：9c74363 的立绘子 Canvas 在 8b1073e 整段移除，一致。同字段多改：Bindings.cs 先在 4029852 直读新列，再在 e3ff6e1 改为反射；但共享的 ActivityFishingGameCondition.ResolveMilestoneReward 和客户端 ActivityMeta.FishingGame.Gift、UIMainLeftPart 仍直读 AchvPackIDs、MilestoneRewardFrom/To，旧主程序下是否触发缺方法无法确认。配置与代码同包：DF 的 ActvFishingGameCfg 第7–8行已有 4 个新列和 IndigoLook=SamiraXmas，ProtoGen bytes 与 AllTableDataMd5 同批提交。master、dev 与 DF 的差异材料未提供，未比；上轮基线 542852e 当日验包为 blocked。"
+    },
+    {
+      "item": "C05",
+      "verdict": "不通过",
+      "basis": "review-diffs.json 第3117行（ActivityMeta.PayGachaTier.cs，GrantPayGachaTierReward）、第3145行（ActivityMeta.cs，RemoveActivity、HandleServerActivityInfo、ReleaseKeptActivityAssets）、第3152行（GiftMeta.Activity.cs）、第9与16行（钓鱼里程碑）；DF/ActvFishingGameCfg 第8行；DF/Reward__Reward.tsv 第27、31、44113、44114行",
+      "actual": "扣发原子性不满足：典藏返场发奖时 HandleEndowItemDatas 返回失败只写错误日志，代码注释写明“券已扣、格已占，这里不回滚”，背包满或发放失败时奖励丢失，靠人工补发。其余已见事实：改结束时间触发原 ID 重建时，仅在同窗口且仍解锁才保留活动币、绑定礼包和转盘进度，重建没建出来会补做回收；绑定礼包同活动 ID 沿用并只改结束时间，已购次数保留。钓鱼里程碑沿用原顺序：已领校验、数量校验、奖励组校验、发奖；节日版替换目标组 82062359、82062360、82062361 在 DF 奖励表中存在。未能核实：并发重试幂等、重复领取、断线重连、跨日和结束补发所在的函数全貌不在差异内；e3ff6e1 的反射兼容没有旧主程序运行证据。"
+    },
+    {
+      "item": "C06",
+      "verdict": "未核",
+      "basis": "review-diffs.json 第3110行（UIPayGachaRerun.cs，提交 59d4e438）、第3131行（提交 15d51f29）、第3033行（UIActvGuildRegattaBoard.cs）、第1465行（UICombinationPack.FishingGame.cs）、第3019行（SurfEffect.cs）",
+      "actual": "差异内可见的保护：倒计时结束回调和回包超时回调都先判 IsActive 再刷新；mEnded 每次打开复位；提交被拒后只剔除已拥有项，其余已选保留；跳过动画时普通奖品改飘字，新外显和新纪念卡的获得窗照常弹。未能确认的风险点：mBtnProb 无判空，依赖预制体节点（预制体差异为空）；UIActvGuildRegattaBoard 对 Root/Bg 的查找结果直接 AddComponent，Refresh 里对 mBgDismiss、mScrollDismiss 直接赋 enabled，没有判空；UICombinationPack 的 mFishingRodPoster 依赖 EnsureFishingRodScene 先建，gameCfg 的来源不在差异内；mSkinHoldTimeout 在关窗时是否取消不可见。只有差异片段，没有完整文件和实机证据，页面销毁后的异步返回、监听解绑、遮罩残留无法判定。"
+    },
+    {
+      "item": "C07",
+      "verdict": "不通过",
+      "basis": "review-diffs.json 第3040行（HeroClubInteractFrameInset.cs）、第1458行（UIMainLeftPart.cs）、第1437行与第1570行（成就礼包兜底号段）、第1465行（UICombinationPack.FishingGame.cs）；DF/ActvOnline 第945、1018行；DF/Pack__ChainPack.tsv 第327–328行；DF/HeroClubInteract 第91行；history-rules/must-check.md 第133–152行、precheck-list.md 第204–209行",
+      "actual": "命中“禁按单一皮肤 ID 硬编码”：HeroClubInteractFrameInset 的按皮肤字典新增 [101711] 一条内缩值，每出一个新皮肤都要改代码。同类残留：UIMainLeftPart 仍保留 4903063–4903085 的写死号段，本次只是并联了配置读取；客户端和服务端的成就礼包等级都保留 4903063–70、4903123/124 的写死兜底。改进项已核：鱼竿链不再写死 960，改读活动的 ChainPackID；成就礼包和里程碑换奖改读主配置。配置对应：节日版 10072106 的 ContentID 为 21219101、鱼竿链 961；常驻版 10072113 为 21219100、链 960；HeroClubInteract 已有 101711 行。未核：链 961 的图标仍用与 960 相同的 DK_FishingGame_Tab_main_20261016，是否含阿米娜形象无图可判；红点与解锁没有实机证据。"
+    },
+    {
+      "item": "C08",
+      "verdict": "未核",
+      "basis": "snapshot.json commits（16 条）；history.json 第3–16行；review-diffs.json 第54–58行（ActvExchange.bytes）、第62行（AllTableDataMd5.txt）、第3044行（UiFrictionBatch20261215Tests.cs）、第9行（e3ff6e1 说明）；config-index.json",
+      "actual": "实际合入：快照列出的 16 条提交在差异中都有对应文件，含 2 次“自动合并 dev 后重新导表/生成协议”。导表产物：ProtoGen 的 bytes、AllTableDataMd5、ActvFishingGameCfg 的 proto 和生成类与配置同批提交；config-index 的 17 张表全部 ok、无遗漏。缺失证据：本轮目录没有任何编译日志、导表退出码、单元测试或真机结果；EditMode 测试文件有改动但没有运行结果；前一日验包为 blocked，无可沿用结论。热更依赖：e3ff6e1 声称热更包可先于停服发版，但只有服务端两处改反射，客户端和共享代码仍直读新列，新增视频和图片还依赖按需资源下发，均无构建或实包证据。按规则无证据不记通过，也不记产品缺陷。"
+    }
+  ],
+  "ended": "2026-12-19T00:11:38",
+  "attempt": 1
+}

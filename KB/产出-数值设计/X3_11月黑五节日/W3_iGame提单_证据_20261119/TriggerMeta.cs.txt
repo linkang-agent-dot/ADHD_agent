@@ -1,0 +1,1779 @@
+using cspb;
+using GameCommon;
+using GameCommon.Activity;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Hero;
+using GameCommon.Mecha;
+using GameCommon.Pool;
+using GameCommon.Task;
+using GameCommon.Troop;
+using Utils;
+
+namespace Play
+{
+    [Name(MetaName.TRIGGER)]
+    public sealed partial class TriggerMeta : PlayerMetaBase, ITriggerMeta
+    {
+        private TaskDataHandler Handler => GetMeta<EventTaskMeta>().Handler;
+
+        public int GetRefreshTaskInitProgressOffset(int taskType, int param1, int param2)
+        {
+            switch (taskType)
+            {
+                case TaskType.ShipEquipSuitActivate:
+                    {
+                        var shipMeta = GetMeta<ShipMeta>();
+
+                        if (shipMeta != null)
+                        {
+                            return shipMeta.GetEquipSuitActivateCount(param1);
+                        }
+                    }
+                    break;
+                case TaskType.MechaLevelUpTo:
+                    {
+                        var mechaMeta = GetMeta<MechaMeta>();
+
+                        if (mechaMeta != null)
+                        {
+                            return mechaMeta.GetMaxMechaLevelAcrossAll();
+                        }
+                    }
+                    break;
+                case TaskType.MechaSkillLevelUpTo:
+                    {
+                        var mechaMeta = GetMeta<MechaMeta>();
+
+                        if (mechaMeta != null)
+                        {
+                            return mechaMeta.GetMaxMechaSkillLevelAcrossAll();
+                        }
+                    }
+                    break;
+                // X3NEW-3173：这两类的触发数据是本次新加的，老玩家在上线前就觉醒过的档数不在里面，
+                // 只能从玩家现状回算 —— 这正是 TaskType 表 RefreshCount 列注释里那句「填 1 的需要找程序做功能」。
+                // ⚠️ 配置侧必须 PreTrace=AFRESH 才会走到本函数（USE_CURRENT 直接读触发数据，对老玩家会读到 0）。
+                case TaskType.HeroTalentAwakenTo:
+                    {
+                        var heroMeta = GetMeta<HeroMeta>();
+
+                        if (heroMeta != null)
+                        {
+                            // param1 = HeroGroup，与 TriggerHeroTalentAwaken 投递时用的 key 同源
+                            return heroMeta.GetHeroAwakenUnlockedCountByGroup(param1);
+                        }
+                    }
+                    break;
+                case TaskType.HeroTalentAwakenTotalCount:
+                    {
+                        var heroMeta = GetMeta<HeroMeta>();
+
+                        if (heroMeta != null)
+                        {
+                            return heroMeta.GetTotalAwakenUnlockedCount();
+                        }
+                    }
+                    break;
+                // 活动3(觉醒排行)的逐档试炼积分：与上面两类同因 —— 400 的触发数据也是本次新加的，
+                // 上线前已通关试炼的玩家不在里面。区别是 param1 不是英雄维度的 key 而是**情报任务 ID**,
+                // 需经 HeroTalent.TrialMonster 反查回档位再判是否已解锁。
+                case TaskType.BattleFinishIntelligenceCount:
+                    {
+                        var heroMeta = GetMeta<HeroMeta>();
+
+                        if (heroMeta != null)
+                        {
+                            // param1 = ActvScoreTask.Parameter1 填的情报任务 ID(如 43530)
+                            return heroMeta.GetFinishedTrialCountByIntelligenceTask(param1);
+                        }
+                    }
+                    break;
+                default:
+                    Logger.ErrorFormatWithoutStackTrace("GetStartInitProgressOffset: unknown taskType {0}", taskType);
+                    return 0;
+            }
+
+            return 0;
+        }
+
+        public override void OnDayUpdate(int dayPassed, long now)
+        {
+            // 触发每日登录次数
+            Handler.AddTriggerData(EventTaskType.PlayerTotalLoginDay, 1);
+            Handler.SetTriggerData(EventTaskType.PlayerDailyLogin, 1);
+        }
+
+        /// <summary>
+        /// 触发收取制作蓝图
+        /// </summary>
+        /// <param name="blueprintsCfgID"></param>
+        /// <param name="num"></param>
+        /// <param name="qualityType"></param>
+        /// <param name="tier"></param>
+        public void TriggerGetBlueprintsTask(int blueprintsCfgID, int num, ItemQualityType qualityType, int tier)
+        {
+            Handler.AddTriggerData(EventTaskType.CraftAnyItemCount, num);
+
+            Handler.AddTriggerData(EventTaskType.CraftItemQualityCount, (int)qualityType, num);
+
+            Handler.AddTriggerData(EventTaskType.CraftItemTierCount, tier, num);
+
+            if (CBlueprints.I(blueprintsCfgID) is { } blueprintsCfg)
+            {
+                if (blueprintsCfg.IsCount)
+                {
+                    Handler.AddTriggerData(EventTaskType.CraftItemTotalCount, blueprintsCfgID, num);
+
+                    // TODO: 
+                    Handler.AddTriggerData(EventTaskType.CraftItemUnlockCount, blueprintsCfgID, num);
+                }
+
+                Handler.AddTriggerData(EventTaskType.CraftItemTypeCount, blueprintsCfg.Type, num);
+            }
+        }
+
+        /// <summary>
+        /// 触发完成探索任务
+        /// </summary>
+        /// <param name="questCfgID"></param>
+        /// <param name="endowItemDatas"></param>
+        public void TriggerCompleteExploreQuest(int questCfgID, Dictionary<int, long> endowItemDatas)
+        {
+            Handler.AddTriggerData(EventTaskType.ExploreQuestTypeCount, questCfgID, 1);
+            Handler.AddTriggerData(EventTaskType.ExploreTotalCount, 1);
+
+            foreach (var endowItemData in endowItemDatas)
+            {
+                Handler.AddTriggerData(EventTaskType.ExploreQuestTypeGainCount, questCfgID, endowItemData.Key, endowItemData.Value);
+            }
+        }
+
+        /// <summary>
+        /// 触发创建家具
+        /// </summary>
+        /// <param name="furnitureCfgID"></param>
+        /// <param name="num"></param>
+        public void TriggerCreateFurniture(int furnitureCfgID, int num)
+        {
+            Handler.AddTriggerData(EventTaskType.FurnitureBuyCount, furnitureCfgID, num);
+            Handler.AddTriggerData(EventTaskType.FurnitureTotalBuyCount, num);
+
+            if (CFurnitureDecorate.I(furnitureCfgID) is { } furnitureDecorateCfg)
+            {
+                Handler.AddTriggerData(EventTaskType.FurnitureBuySpecialTypeCount, furnitureDecorateCfg.Type, num);
+            }
+        }
+
+        /// <summary>
+        /// 触发扩建房间
+        /// </summary>
+        /// <param name="roomID"></param>
+        public void TriggerExpansionRoom(int roomID)
+        {
+            Handler.AddTriggerData(EventTaskType.PlayerExpandStoreCount, 1);
+        }
+
+        /// <summary>
+        /// 触发玩家升级
+        /// </summary>
+        /// <param name="oldLevel"></param>
+        /// <param name="newLevel"></param>
+        public void TriggerPlayerLevelUp(int oldLevel, int newLevel)
+        {
+            Handler.SetTriggerData(EventTaskType.PlayerLevelUpTo, newLevel);
+            GetMeta<GuideTaskMeta>()?.OnPlayerLevelUpForBridge();
+        }
+
+        /// <summary>
+        /// 触发商店售卖道具
+        /// </summary>
+        /// <param name="itemCfgID"></param>
+        /// <param name="num"></param>
+        public void TriggerShopSellItem(int itemCfgID, int num)
+        {
+            if (CItem.I(itemCfgID) is { } itemCfg && CBlueprints.I(itemCfg.Blueprint) is { } blueprintsCfg)
+            {
+                Handler.AddTriggerData(EventTaskType.TradeSellTypeItemCount, blueprintsCfg.Type, num);
+            }
+
+            Handler.AddTriggerData(EventTaskType.TradeSellItemCount, itemCfgID, num);
+        }
+
+        /// <summary>
+        /// 触发获取商店收益
+        /// </summary>
+        /// <param name="num"></param>
+        public void TriggerShopGained(int num)
+        {
+            Handler.AddTriggerData(EventTaskType.TradeTotalGained, num);
+        }
+
+        /// <summary>
+        /// 触发向顾客加价售卖
+        /// </summary>
+        /// <param name="times"></param>
+        public void TriggerTradeSurcharge(int times)
+        {
+            Handler.AddTriggerData(EventTaskType.TradeSurcharge, times);
+        }
+
+        /// <summary>
+        /// 触发向顾客打折售卖
+        /// </summary>
+        /// <param name="times"></param>
+        public void TriggerTradeDiscount(int times)
+        {
+            Handler.AddTriggerData(EventTaskType.TradeDiscountCount, times);
+        }
+
+        /// <summary>
+        /// 触发与顾客聊天
+        /// </summary>
+        /// <param name="times"></param>
+        public void TriggerTradeChat(int times)
+        {
+            Handler.AddTriggerData(EventTaskType.TradeChatCount, times);
+        }
+
+        /// <summary>
+        /// 触发建筑解锁
+        /// </summary>
+        /// <param name="buildingID"></param>
+        /// <param name="buildingCfgID"></param>
+        public void TriggerBuildingUnlocked(int buildingID, int buildingCfgID)
+        {
+            Handler.AddTriggerData(EventTaskType.BuildingUnlockCount, 1);
+            Handler.SetTriggerData(EventTaskType.BuildingLevelTo, buildingID, 1);
+        }
+
+        /// <summary>
+        /// 触发建筑升级
+        /// </summary>
+        /// <param name="buildingCfgID"></param>
+        /// <param name="oldLevel"></param>
+        /// <param name="newLevel"></param>
+        public void TriggerBuildingUpgraded(int buildingCfgID, int oldLevel, int newLevel)
+        {
+            var changeLevel = newLevel - oldLevel;
+
+            // TODO: 
+            // AddTriggerData(EventTriggerDataKey.BuildingUnlockWithCfgID, buildingCfgID, changeLevel);
+            Handler.AddTriggerData(EventTaskType.BuildingTotalLevelCount, changeLevel);
+            Handler.SetTriggerData(EventTaskType.BuildingLevelTo, buildingCfgID, newLevel);
+            // 主线计数桥接，见 GuideTaskMeta.COUNTER_BRIDGE_TASKS
+            GetMeta<GuideTaskMeta>()?.OnCounterChangedForBridge();
+        }
+
+
+        /// <summary>
+        /// 触发招募英雄
+        /// </summary>
+        /// <param name="num"></param>
+        public void TriggerRecruitHero(int num)
+        {
+            Handler.AddTriggerData(EventTaskType.HeroRecruitTotalCount, num);
+            // 主线计数桥接，见 GuideTaskMeta.COUNTER_BRIDGE_TASKS
+            GetMeta<GuideTaskMeta>()?.OnCounterChangedForBridge();
+        }
+
+        /// <summary>
+        /// 触发英雄升星
+        /// </summary>
+        /// <param name="heroCfgID"></param>
+        /// <param name="starLevel"></param>
+        /// <param name="starStep"></param>
+        public void TriggerHeroStarLevelUp(int heroCfgID, int starLevel, int starStep)
+        {
+            var heroGroupId = heroCfgID;
+
+            if (CHero.I(heroCfgID) is { HeroGroup: > 0 } heroCfg)
+            {
+                heroGroupId = heroCfg.HeroGroup;
+            }
+
+            var oldStarLevel = Handler.GetTriggerData(EventTaskType.HeroStarLevelTo, heroGroupId);
+            var haveStar = HeroUtils.GetHaveStar(starLevel, starStep);
+
+            if (oldStarLevel != haveStar)
+            {
+                Handler.SetTriggerData(EventTaskType.HeroStarLevelTo, heroGroupId, starLevel);
+            }
+
+            var oldCombineStarLevel = Handler.GetTriggerData(EventTaskType.HeroStarStepLevelTo, heroGroupId);
+            var combineStarLevel = starLevel * HeroConst.HeroMaxStarStep + starStep;
+
+            if (oldCombineStarLevel != combineStarLevel)
+            {
+                Handler.SetTriggerData(EventTaskType.HeroStarStepLevelTo, heroGroupId, combineStarLevel);
+            }
+
+            var oldCombineStarLevelNew = Handler.GetTriggerData(EventTaskType.HeroStarStepLevelToForZero, heroGroupId);
+            var combineStarLevelNew = (starLevel - 1) * HeroConst.HeroMaxStarStep + starStep;
+
+            if (oldCombineStarLevelNew != combineStarLevelNew)
+            {
+                Handler.SetTriggerData(EventTaskType.HeroStarStepLevelToForZero, heroGroupId, combineStarLevelNew);
+            }
+        }
+
+        /// <summary>
+        /// 触发英雄升级
+        /// </summary>
+        /// <param name="heroCfgID"></param>
+        /// <param name="oldLevel"></param>
+        /// <param name="newLevel"></param>
+        public void TriggerHeroLevelUp(int heroCfgID, int oldLevel, int newLevel)
+        {
+            var heroGroupId = heroCfgID;
+
+            if (CHero.I(heroCfgID) is { HeroGroup: > 0 } heroCfg)
+            {
+                heroGroupId = heroCfg.HeroGroup;
+            }
+
+            var changeLevel = newLevel - oldLevel;
+            Handler.AddTriggerData(EventTaskType.HeroLevelUpTotalCount, changeLevel);
+            Handler.AddTriggerData(EventTaskType.HeroLevelUpTo, heroGroupId, changeLevel);
+
+            for (var i = oldLevel + 1; i <= newLevel; i++)
+            {
+                Handler.AddTriggerData(EventTaskType.HeroSpecifiedLevelTotalCount, i, 1);
+            }
+        }
+
+        /// <summary>
+        /// 触发英雄好感度升级
+        /// </summary>
+        /// <param name="heroCfgID"></param>
+        /// <param name="oldLevel"></param>
+        /// <param name="newLevel"></param>
+        public void TriggerHeroFavorLevelUp(int heroCfgID, int oldLevel, int newLevel)
+        {
+            var heroGroupId = heroCfgID;
+
+            if (CHero.I(heroCfgID) is { HeroGroup: > 0 } heroCfg)
+            {
+                heroGroupId = heroCfg.HeroGroup;
+            }
+
+            var changeLevel = newLevel - oldLevel;
+            Handler.AddTriggerData(EventTaskType.HeroFavorLevelUpTotalCount, changeLevel);
+            Handler.SetTriggerData(EventTaskType.HeroFavorLevelUpTo, heroGroupId, newLevel);
+        }
+
+        /// <summary>
+        /// 触发英雄送礼
+        /// </summary>
+        /// <param name="heroCfgID"></param>
+        /// <param name="giftItemID"></param>
+        /// <param name="num"></param>
+        public void TriggerHeroGiveGift(int heroCfgID, long giftItemID, int num)
+        {
+            Handler.AddTriggerData(EventTaskType.HeroGiftTotalCount, num);
+        }
+
+        /// <summary>
+        /// 英雄晋升次数
+        /// </summary>
+        /// <param name="heroCfgID"></param>
+        public void TriggerHeroPromotionTo(int heroCfgID)
+        {
+            if (CHero.I(heroCfgID) is { HeroGroup: > 0 } heroCfg)
+            {
+                Handler.SetTriggerData(EventTaskType.HeroPromotionTo, heroCfg.HeroGroup, heroCfg.HeroPromotion);
+            }
+        }
+
+        /// <summary>
+        /// 英雄晋升累积次数
+        /// </summary>
+        /// <param name="heroCfgID"></param>
+        /// <param name="count"></param>
+        public void TriggerHeroPromotionTotalCount(int heroCfgID, int count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.HeroPromotionTotalCount, count);
+        }
+
+        /// <summary>
+        /// 触发加入过联盟
+        /// </summary>
+        public void TriggerCreateOrJoinUnion()
+        {
+            Handler.AddTriggerData(EventTaskType.PlayerJoinUnion, 1);
+        }
+
+        /// <summary>
+        /// 触发招募士兵
+        /// </summary>
+        /// <param name="level"></param>
+        /// <param name="count"></param>
+        public void TriggerRecruitSoldier(int level, int count)
+        {
+            Handler.AddTriggerData(EventTaskType.SoldierRecruitTotalCount, count);
+            Handler.AddTriggerData(EventTaskType.SoldierRecruitLvTotalCount, level, count);
+            // 主线招募加速任务桥接（招募完成 / 晋升都走这里），见 GuideTaskMeta.RECRUIT_BRIDGE_TASKS
+            GetMeta<GuideTaskMeta>()?.OnSoldierRecruitedForBridge();
+        }
+
+        /// <summary>
+        /// 触发治疗水手
+        /// </summary>
+        /// <param name="count">本次治疗完成的水手总数</param>
+        public void TriggerHealSoldier(int count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.HealSoldierCount, count);
+            // 主线计数桥接，见 GuideTaskMeta.COUNTER_BRIDGE_TASKS
+            GetMeta<GuideTaskMeta>()?.OnCounterChangedForBridge();
+        }
+
+        /// <summary>
+        /// 触发招募士兵获取积分
+        /// </summary>
+        /// <param name="score"></param>
+        public void TriggerRecruitSoldierGetScore(int score)
+        {
+            if (score <= 0)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.SoldierRecruitScore, score);
+        }
+
+        /// <summary>
+        /// 英雄天赋觉醒（X3NEW-3173）：一次投递两种口径 —— 「指定英雄的已觉醒档数」与「累计觉醒次数」。<br/>
+        /// 前者供 PRD「指定英雄ID|觉醒次数」类任务（<c>ActvTask.Parameter1</c> 填 HeroGroup），
+        /// 后者供「英雄ID 留空取全英雄」的累计类任务。<br/>
+        /// 刻意不拆成两个方法（与 <see cref="TriggerHeroPromotionTo"/> / <see cref="TriggerHeroPromotionTotalCount"/> 的分法不同）：
+        /// 觉醒完成时这两条**必须同时**投递，合成一个入口可避免调用方只推其中一条 —— 那种漏推不报错，只会让活动进度静默停住。
+        /// </summary>
+        /// <param name="heroCfgID">刚完成觉醒的英雄 cfgID</param>
+        /// <param name="unlockedCount">该英雄当前已觉醒的档数（口径须与客户端 <c>GetHeroAwakenProgress</c> 的 unlocked 一致）</param>
+        public void TriggerHeroTalentAwaken(int heroCfgID, int unlockedCount)
+        {
+            if (CHero.I(heroCfgID) is { HeroGroup: > 0 } heroCfg)
+            {
+                Handler.SetTriggerData(EventTaskType.HeroTalentAwakenTo, heroCfg.HeroGroup, unlockedCount);
+            }
+
+            // 累计口径与英雄无关，即使上面取不到 heroCfg，这次觉醒也确实发生了，故不放进 if 里
+            Handler.AddTriggerData(EventTaskType.HeroTalentAwakenTotalCount, 1);
+        }
+
+        /// <summary>
+        /// 活动结束回收剩余道具的 reason 前缀：拼法与 ActivityMeta.RecycleActivityItem / KvkSupply 一致 = 「回收|活动配置ID」。
+        /// 带分隔符匹配，不会误命中邮件用的 ITEM_OP_ACTIVITY_CLOSE_ITEM_RECYCLE_REPLACE。
+        /// </summary>
+        private static readonly string ActivityCloseRecycleReasonPrefix =
+            SysOpReason.ITEM_OP_ACTIVITY_CLOSE_ITEM_RECYCLE + SysOpReason.REASON_SUB_ID_SEPARATOR;
+
+        /// <summary>是否为「活动结束回收剩余道具」扣除——这不是玩家主动消耗，不应计入道具消耗类任务/积分。</summary>
+        public static bool IsActivityCloseRecycleReason(string reason)
+        {
+            return reason != null && reason.StartsWith(ActivityCloseRecycleReasonPrefix, System.StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// 触发使用物品
+        /// </summary>
+        /// <param name="typeid"></param>
+        /// <param name="num"></param>
+        /// <param name="reason"></param>
+        public void TriggerUsedItem(int typeid, long num, string reason)
+        {
+            // 凭证换银元只是形态转换，银元最终消耗时才计分，否则同一份价值计两次
+            if (SysOpReason.isGmReason(reason) || reason == SysOpReason.ITEM_OP_STAR_ITEM_EXCHANGE_PIECE)
+            {
+                return;
+            }
+
+            // 活动结束回收剩余道具（reason = 回收|活动配置ID）一律不计 440 ItemUsedTypeTotalCount。
+            // 2026-11-10 先只排除了钓鱼 10072106（回收剩余鱼饵白送 BP 积分）；2026-11-18 本地实测挖孔 108502 结束回收 1901 把打捞铲，
+            // 被 106031「深渊加冕」跨服榜（1 铲 = 1 分）计成 1901 分。两者共用 TimeCycle 101109、同刻结束先后不定，线上剩铲会在最后一刻冲榜。
+            // 同类还有老虎机币 3791001 / 1501 / 1214 / 9201001 等被 ItemRecycle 回收且挂了 440 计分的道具，故按 reason 前缀统一排除。
+            if (IsActivityCloseRecycleReason(reason))
+            {
+                return;
+            }
+
+            var itemCfg = CItem.I(typeid);
+
+            if (itemCfg?.IsCount == true)
+            {
+                Handler.AddTriggerData(EventTaskType.ItemUsedTypeTotalCount, typeid, num);
+            }
+        }
+
+        /// <summary>
+        /// 触发完成情报任务
+        /// </summary>
+        /// <param name="taskId"></param>
+        /// <param name="ignoreTotalCount"></param>
+        public void TriggerFinishIntelligenceTask(int taskId, bool ignoreTotalCount = false)
+        {
+            if (!ignoreTotalCount)
+            {
+                Handler.AddTriggerData(EventTaskType.BattleFinishIntelligenceTotalCount, 1);
+            }
+
+            Handler.AddTriggerData(EventTaskType.BattleFinishIntelligenceCount, taskId, 1);
+        }
+
+
+        /// <summary>
+        /// 触发完成主线情报任务
+        /// </summary>
+        /// <param name="curCount"></param>
+        public void TriggerFinishPirateIntelligenceTask(int curCount)
+        {
+            var finishCount = Math.Max(curCount - 1, 0);
+
+            if (finishCount <= 0)
+            {
+                return;
+            }
+
+            Handler.SetTriggerData(EventTaskType.BattleFinishIntelligenceMainCount, finishCount);
+        }
+
+        /// <summary>
+        /// 触发玩家虚战力变化
+        /// </summary>
+        /// <param name="oldPowerCap"></param>
+        /// <param name="newPowerCap"></param>
+        public void TriggerPowerCapChanged(long oldPowerCap, long newPowerCap)
+        {
+            Handler.SetTriggerData(EventTaskType.PlayerTotalPower, newPowerCap);
+            var addValue = newPowerCap - oldPowerCap;
+
+            if (addValue > 0)
+            {
+                Handler.AddTriggerData(EventTaskType.PlayerPowerTotalAdd, addValue);
+            }
+        }
+
+        /// <summary>
+        /// 解锁士兵等级
+        /// </summary>
+        /// <param name="soldierType"></param>
+        /// <param name="level"></param>
+        public void TriggerSoldierUnlockLevel(int soldierType, int level)
+        {
+            var oldLevel = Handler.GetTriggerData(EventTaskType.SoldierUnlockLevel);
+
+            if (level > oldLevel)
+            {
+                Handler.SetTriggerData(EventTaskType.SoldierUnlockLevel, level);
+            }
+        }
+
+        /// <summary>
+        /// 触发点赞
+        /// </summary>
+        public void TriggerThumbsUp()
+        {
+            Handler.AddTriggerData(EventTaskType.ThumbsUpTodayTotalCount, 1);
+        }
+
+        /// <summary>
+        ///  被拜访并且领取了奖励
+        /// </summary>
+        public void TriggerGiftVisited()
+        {
+            Handler.AddTriggerData(EventTaskType.BeVisitedTotalCount, 1);
+        }
+
+        /// <summary>
+        /// 触发加速
+        /// <param name="speedUpType">加速类型</param>
+        /// <param name="timeInMS">加速时间, 单位毫秒</param>
+        /// </summary>
+        public void TriggerSpeedUp(int speedUpType, long timeInMS)
+        {
+            // 钓鱼任务按实际缩短毫秒计数；必须在旧分钟任务的取整与提前退出之前投递。
+            if (timeInMS > 0 && speedUpType is StorageConst.ITEM_SUBTYPE_SPEEDUP_BUILDING
+                or StorageConst.ITEM_SUBTYPE_SPEEDUP_RECRUIT
+                or StorageConst.ITEM_SUBTYPE_SPEEDUP_CURE
+                or StorageConst.ITEM_SUBTYPE_SPEEDUP_RESEARCH)
+            {
+                Handler.AddTriggerData(EventTaskType.FishingGameSpeedupMilliseconds, timeInMS);
+            }
+
+            var timeInMinutes = timeInMS / 60000;
+
+            if (timeInMinutes <= 0)
+            {
+                return;
+            }
+
+            switch (speedUpType)
+            {
+                case StorageConst.ITEM_SUBTYPE_SPEEDUP_BUILDING:
+                    Handler.AddTriggerData(EventTaskType.ItemBuildingUpgradeSpeedupTime, timeInMinutes);
+                    break;
+
+                case StorageConst.ITEM_SUBTYPE_SPEEDUP_RECRUIT:
+                    Handler.AddTriggerData(EventTaskType.ItemRecruitSoldierSpeedupTime, timeInMinutes);
+                    break;
+
+                case StorageConst.ITEM_SUBTYPE_SPEEDUP_CURE:
+                    Handler.AddTriggerData(EventTaskType.ItemTreatSoldierSpeedupTime, timeInMinutes);
+                    break;
+
+                case StorageConst.ITEM_SUBTYPE_SPEEDUP_RESEARCH:
+                    Handler.AddTriggerData(EventTaskType.ItemResearchSpeedupTime, timeInMinutes);
+                    break;
+                default:
+                    Logger.WarnFormat("TriggerSpeedUp: unknown speedUpType {0}", speedUpType);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// 触发完成钓鱼关卡
+        /// </summary>
+        /// <param name="level">关卡</param>
+        public void TriggerFishCompleteLevel(int level)
+        {
+            Handler.SetTriggerData(EventTaskType.FishLevelTo, level);
+        }
+
+        /// <summary>
+        /// 消耗英雄信物
+        /// </summary>
+        /// <param name="num">数量</param>
+        /// <param name="quality">品质</param>
+        public void TriggerHeroUsePiece(int num, int quality)
+        {
+            Handler.AddTriggerData(EventTaskType.TokenUsedQualityTotalCount, quality, num);
+        }
+
+        /// <summary>
+        /// 根据当前拥有的海妖数据同步「任意海妖等级 / 任意海妖技能等级」类任务进度（取全局最大值，仅向上更新）
+        /// </summary>
+        public void SyncMechaMilestoneTaskProgressFromOwnedMechas()
+        {
+            var mechaMeta = GetMeta<MechaMeta>();
+
+            if (mechaMeta == null)
+            {
+                return;
+            }
+
+            var maxLv = mechaMeta.GetMaxMechaLevelAcrossAll();
+            var oldLv = Handler.GetTriggerData(EventTaskType.MechaLevelUpTo);
+
+            if (maxLv > oldLv)
+            {
+                Handler.SetTriggerData(EventTaskType.MechaLevelUpTo, maxLv);
+            }
+
+            var maxSkillLv = mechaMeta.GetMaxMechaSkillLevelAcrossAll();
+            var oldSkillLv = Handler.GetTriggerData(EventTaskType.MechaSkillLevelUpTo);
+
+            if (maxSkillLv > oldSkillLv)
+            {
+                Handler.SetTriggerData(EventTaskType.MechaSkillLevelUpTo, maxSkillLv);
+            }
+
+            // 指定海妖指定技能达 N 级（参数化门槛，param1=机甲cfgID param2=技能skillID），仅向上更新
+            foreach (var mecha in mechaMeta.GetAllMechaData().Values)
+            {
+                foreach (var kv in mecha.skillLevels)
+                {
+                    var skillID = kv.Key;
+                    var skillLv = kv.Value;
+                    var oldByCfg = Handler.GetTriggerData(EventTaskType.MechaSkillLevelToByCfg, mecha.cfgID, skillID);
+                    if (skillLv > oldByCfg)
+                    {
+                        Handler.SetTriggerData(EventTaskType.MechaSkillLevelToByCfg, mecha.cfgID, skillID, skillLv);
+                    }
+                }
+
+                // 指定海妖进阶(T 级，界面显示为星级)达 N 星（param1=机甲cfgID），仅向上更新。
+                // 取真实 T（不传 debugTier），与升级门槛 / 徽章同口径；任一技能未解锁即 T0，T0 不写入。
+                var tier = MechaUtils.GetMechaTier(mecha.cfgID, mecha.skillLevels);
+                if (tier > Handler.GetTriggerData(EventTaskType.MechaTierToByCfg, mecha.cfgID))
+                {
+                    Handler.SetTriggerData(EventTaskType.MechaTierToByCfg, mecha.cfgID, tier);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 触发完成海妖寻踪某一轮（里程碑型，仅向上更新：轮 ID 递增，与 <see cref="TriggerFishCompleteLevel"/> 同构）
+        /// </summary>
+        /// <param name="roundID">已完成的寻踪轮 ID</param>
+        public void TriggerSirenTrackingRoundFinish(int roundID)
+        {
+            if (roundID <= 0)
+            {
+                return;
+            }
+
+            // 仅向上：轮完成是单调推进，但登录回灌 / 链式推进可能重复触发更小的轮 ID，避免把进度写退
+            if (roundID > Handler.GetTriggerData(EventTaskType.SirenTrackingRoundTo))
+            {
+                Handler.SetTriggerData(EventTaskType.SirenTrackingRoundTo, roundID);
+            }
+        }
+
+        /// <summary>
+        /// 海妖技能升级消耗碎片（按道具品阶 Tier 作为任务品质参数，与配置表 ParamCount=2 的 OneParameterKey 一致）
+        /// </summary>
+        public void TriggerMechaSkillItemUse(int itemCfgId, int num)
+        {
+            if (itemCfgId <= 0 || num <= 0)
+            {
+                return;
+            }
+
+            var itemCfg = CItem.I(itemCfgId);
+            var quality = itemCfg?.Tier ?? 0;
+
+            if (quality <= 0)
+            {
+                Logger.WarnFormat("TriggerMechaSkillItemUse: item {0} has no valid Tier for task quality", itemCfgId);
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.MechaSkillItemUse, quality, num);
+        }
+
+        /// <summary>
+        /// 集卡册赠送：每次成功捐卡同时累加「任意稀有度」和「指定稀有度（卡牌 Star 维度）」两个计数
+        /// </summary>
+        public void TriggerCardGalleryDonate(int cardCfgID, int num)
+        {
+            if (cardCfgID <= 0 || num <= 0)
+            {
+                return;
+            }
+
+            var cardCfg = CCardGallary.I(cardCfgID);
+            var star = cardCfg?.Star ?? 0;
+
+            if (star <= 0)
+            {
+                Logger.WarnFormat("TriggerCardGalleryDonate: card {0} has no valid Star for task quality", cardCfgID);
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.CardgallaryGiveNum, num);
+            Handler.AddTriggerData(EventTaskType.CardgallaryGiveStarNum, star, num);
+        }
+
+        /// <summary>
+        /// 集卡册设置心愿卡：每次成功设置许愿卡累加一次计数（对应 x2 PeventCardgallaryWishNum, Val=1）
+        /// </summary>
+        public void TriggerCardGallerySetWish()
+        {
+            Handler.AddTriggerData(EventTaskType.CardgallaryWishNum, 1);
+        }
+
+        /// <summary>
+        /// 使用海妖参与集结：地图在集结实际出发时对编队含海妖的部队下发 <see cref="MechaRallyMarchingTaskNtf"/>，由 TroopMeta 触发
+        /// </summary>
+        public void TriggerMechaRallyCount(int addCount = 1)
+        {
+            if (addCount <= 0)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.MechaRallyCount, addCount);
+        }
+
+        /// <summary>
+        /// 黑市售卖
+        /// </summary>
+        public void TriggerBlackMarketSellGroup()
+        {
+            Handler.AddTriggerData(EventTaskType.BlackMarcketSellTotalCount, 1);
+        }
+
+        /// <summary>
+        /// 黑市鉴定
+        /// </summary>
+        public void TriggerBlackMarketIdentify()
+        {
+            Handler.AddTriggerData(EventTaskType.BlackMarcketIdentifyTotalCount, 1);
+        }
+
+        /// <summary>
+        /// 黑市套装出售-指定数量
+        /// </summary>
+        /// <param name="suitId">套装ID</param>
+        /// <param name="suitNum">数量</param>
+        public void TriggerBlackMarketSuitEqual(int suitId, int suitNum)
+        {
+            Handler.AddTriggerData(EventTaskType.BlackMarcketSuitEqual, suitId, suitNum, 1);
+        }
+
+        /// <summary>
+        /// 黑市套装出售-大于等于指定数量
+        /// </summary>
+        /// <param name="suitId"></param>
+        /// <param name="suitNum"></param>
+        public void TriggerBlackMarketSuitGteaterEqual(int suitId, int suitNum)
+        {
+            for (var i = 1; i <= suitNum; i++)
+            {
+                Handler.AddTriggerData(EventTaskType.BlackMarcketSuitGteaterEqual, suitId, i, 1);
+            }
+        }
+
+        /// <summary>
+        /// 黑市星级出售-所有商品大于指定星级
+        /// </summary>
+        /// <param name="star"></param>
+        public void TriggerBlackMarketStarGteaterEqual(int star)
+        {
+            Handler.AddTriggerData(EventTaskType.BlackMarcketStarGteaterEqual, star, 1);
+        }
+
+        /// <summary>
+        /// 黑市售卖金额
+        /// </summary>
+        /// <param name="amount"></param>
+        public void TriggerBlackMarketSaleAmount(long amount)
+        {
+            Handler.AddTriggerData(EventTaskType.BlackMarcketSaleAmountReach, amount);
+
+            if (amount >= 100000)
+            {
+                Handler.AddTriggerData(EventTaskType.BlackMarcketSaleAmountOver100k, 1);
+            }
+
+            if (amount >= 60000)
+            {
+                Handler.AddTriggerData(EventTaskType.BlackMarcketSaleAmountOver60k, 1);
+            }
+
+            if (amount >= 20000)
+            {
+                Handler.AddTriggerData(EventTaskType.BlackMarcketSaleAmountOver20k, 1);
+            }
+        }
+
+        /// <summary>
+        /// 触发与玩家部队交战
+        /// </summary>
+        /// <param name="count">本次通知中发生的 PvP 战斗场次（通常为 1）</param>
+        public void TriggerBattleWithPlayerTroop(int count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.BattleWithAnyPlayerTroop, count);
+        }
+
+        /// <summary>
+        /// 击杀士兵
+        /// </summary>
+        public void TriggerKillSoldiers(Dictionary<int, int> killSoldiers)
+        {
+            foreach (var kv in killSoldiers)
+            {
+                var soldierID = kv.Key;
+                var cfg = CSoldier.I(soldierID);
+                var level = cfg?.Level ?? 1;
+                Handler.AddTriggerData(EventTaskType.BattleDefaultSoldierLvTotalCount, level, kv.Value);
+                Handler.AddTriggerData(EventTaskType.BattleDefaultSoldierotalCount, kv.Value);
+            }
+        }
+
+        /// <summary>
+        /// 触发竞技场挑战次数
+        /// </summary>
+        public void TriggerArenaChallengeCount(bool isWin)
+        {
+            Handler.AddTriggerData(EventTaskType.ArenaJoinBattleCount, 1);
+
+            if (isWin)
+            {
+                Handler.AddTriggerData(EventTaskType.ArenaJoinBattleWinCount, 1);
+            }
+        }
+
+        /// <summary>
+        /// 触发约会抽卡次数
+        /// </summary>
+        /// <param name="drawTimes"></param>
+        public void TriggerDateDrawTimes(int drawTimes)
+        {
+            Handler.AddTriggerData(EventTaskType.DateCardDrawCount, drawTimes);
+        }
+
+
+        /// <summary>
+        /// 触发公会捐献银币
+        /// </summary>
+        /// <param name="addCount"></param>
+        public void TriggerGuildDonateSliver(long addCount)
+        {
+            Handler.AddTriggerData(EventTaskType.GuildDonateCoinsTotalCount, addCount);
+        }
+
+        /// <summary>
+        /// 触发帮助公会盟友
+        /// </summary>
+        /// <param name="count">本次实际帮助的次数</param>
+        public void TriggerHelpGuildAlly(int count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.HelpGuilderAllyTimeCount, count);
+        }
+
+        /// <summary>
+        /// 触发获取充值积分
+        /// </summary>
+        /// <param name="priceCfgId"></param>
+        /// <param name="giftCfgId"></param>
+        public void TriggerRechargePointCount(string priceCfgId, int giftCfgId)
+        {
+            // 双倍券礼包（3740001~019）按普通礼包计 900/903/904/指定金额；节日累充 902 只认白名单，券包 ID 不在任何白名单里，天然不计。
+            if (string.IsNullOrEmpty(priceCfgId))
+            {
+                return;
+            }
+
+            var price = CPackPrice.I(priceCfgId);
+
+            if (price == null)
+            {
+                return;
+            }
+
+            var dollar = price.Dollar;
+
+            foreach (var pId in CPackPrice.Instance.IDs)
+            {
+                var pidStr = pId.ToString();
+                var cfg = CPackPrice.I(pidStr);
+
+                if (cfg.Dollar > dollar)
+                {
+                    break;
+                }
+
+                Handler.AddTriggerData(EventTaskType.RechargeSpecificAmountCount, pId, 1);
+            }
+
+            // 904 计的是购买次数，与是否给充值积分无关，放在 DoNotRechargePoints 提前返回之前
+            TriggerActvBoundPackBuyCount(giftCfgId);
+
+            if (CConstCfg.Instance.DoNotRechargePoints.Contains(giftCfgId))
+            {
+                return;
+            }
+
+            // 单笔落档（TaskType 903，单笔充值有礼 107701）：一笔只计入它够到的**最高**一档，低档不连带完成
+            // 放在 DoNotRechargePoints 之后：不给充值积分的礼包（新手礼包 10000/10001）跟累充一样不计任何档
+            var singleTierPriceId = GetRechargeSingleTierPriceId(dollar);
+
+            if (singleTierPriceId > 0)
+            {
+                Handler.AddTriggerData(EventTaskType.RechargeSingleTierCount, singleTierPriceId, 1);
+            }
+
+            Handler.AddTriggerData(EventTaskType.RechargePointCount, price.Points);
+
+            RechargePointWhitelistUtils.ForeachWhitelistContentId(giftCfgId, contentId =>
+            {
+                Handler.AddTriggerData(EventTaskType.ActvRechargePointCount, contentId, price.Points);
+            });
+        }
+
+        /// <summary>
+        /// TaskType 904：购买「被活动 ActivityBoundPacks 收录且配了 Allowance」的礼包，按活动 ContentID 计 1 次。
+        /// 用 Allowance>0 区分可折扣礼包与省省卡本身（卡不配 Allowance，不计数），见 AIDocs/Black-Friday-Saving-Card。
+        /// </summary>
+        private void TriggerActvBoundPackBuyCount(int giftCfgId)
+        {
+            if (giftCfgId <= 0 || CPack.I(giftCfgId) is not { Allowance: > 0 })
+            {
+                return;
+            }
+
+            if (!CActvOnline.Instance.ActivityBoundPackToActvIds.TryGetValue(giftCfgId, out var actvIds) || actvIds?.Vals == null)
+            {
+                return;
+            }
+
+            // 多个 ActvOnline 行共用 ContentID 且都收录同一礼包时只计一次，否则同一组任务会被重复加
+            using var _ = HashSetPool<int>.Get(out var contentIds);
+
+            foreach (var actvCfgId in actvIds.Vals)
+            {
+                var contentId = CActvOnline.I(actvCfgId)?.ContentID ?? 0;
+
+                if (contentId > 0 && contentIds.Add(contentId))
+                {
+                    Handler.AddTriggerData(EventTaskType.ActvBoundPackBuyCount, contentId, 1);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 单笔落档：档位 = 所有 TaskType 903 任务的 Parameter1（PackPrice ID），按美金价取不超过本笔的最高一档。
+        /// 按 Dollar 比较而不是按 ID 顺序遍历 —— PackPrice 116($49.99) 排在 115($99.99) 之后，按 ID 遍历会漏掉它。
+        /// </summary>
+        /// <returns>命中档位的 PackPrice ID；本笔低于最低档时返回 0</returns>
+        private static int GetRechargeSingleTierPriceId(int dollar)
+        {
+            var bestPriceId = 0;
+            var bestDollar = -1;
+
+            foreach (var taskCfg in CActvTask.Instance.Configs.Values)
+            {
+                if (taskCfg.TaskType != TaskType.RechargeSingleTierCount)
+                {
+                    continue;
+                }
+
+                var tierCfg = CPackPrice.I(taskCfg.Parameter1.ToString());
+
+                if (tierCfg == null || tierCfg.Dollar > dollar || tierCfg.Dollar <= bestDollar)
+                {
+                    continue;
+                }
+
+                bestDollar = tierCfg.Dollar;
+                bestPriceId = taskCfg.Parameter1;
+            }
+
+            return bestPriceId;
+        }
+
+        /// <summary>
+        /// 触发船只数量解锁
+        /// </summary>
+        /// <param name="count"></param>
+        public void TriggerWhichOrderShipUnlock(int count)
+        {
+            var oldCount = Handler.GetTriggerData(EventTaskType.WhichOrderShipUnlock);
+
+            if (count > oldCount)
+            {
+                Handler.SetTriggerData(EventTaskType.WhichOrderShipUnlock, count);
+            }
+        }
+
+
+        /// <summary>
+        /// 获得船只装备词条信息
+        /// </summary>
+        /// <param name="equipData"></param>
+        public void TriggerShipEquipTermRequest(ShipEquipData equipData)
+        {
+            var affixColorInfo = ShipUtils.GetShipEquipAffixColorInfo(equipData);
+
+            var start = ShipConst.SHIP_EQUIP_TERM_TYPE_1;
+
+            foreach (var kv in affixColorInfo)
+            {
+                var count = kv.Value;
+                var color = kv.Key;
+
+                for (var j = 1; j <= count; j++)
+                {
+                    for (var i = start; i <= color; i++)
+                    {
+                        Handler.AddTriggerData(EventTaskType.ShipEquipTermRequest, j, i, 1);
+                    }
+                }
+            }
+        }
+
+
+        /// <summary>
+        /// 触发船只装备安装
+        /// </summary>
+        /// <param name="count"></param>
+        public void TriggerShipEquipInstall(int count)
+        {
+            Handler.AddTriggerData(EventTaskType.ShipEquipInstall, count);
+        }
+
+
+        /// <summary>
+        /// 触发船只达到等级
+        /// </summary>
+        /// <param name="level"></param>
+        public void TriggerShipLevelReach(int level)
+        {
+            var oldLevel = Handler.GetTriggerData(EventTaskType.ShipLevelReach);
+
+            if (level > oldLevel)
+            {
+                Handler.SetTriggerData(EventTaskType.ShipLevelReach, level);
+            }
+
+            var count = ShipUtils.GetShipUnlockPartCount(Player, level);
+            var oldCount = Handler.GetTriggerData(EventTaskType.ShipEquipSlotUnlock);
+
+            if (count > oldCount)
+            {
+                Handler.SetTriggerData(EventTaskType.ShipEquipSlotUnlock, count);
+            }
+        }
+
+
+        /// <summary>
+        /// 触发船只装备套装激活
+        /// </summary>
+        /// <param name="activatedSuitIds"></param>
+        public void TriggerShipSuitActivate(HashSet<int> activatedSuitIds)
+        {
+            Handler.AddTriggerData(EventTaskType.ShipEquipSuitActivateTimes, activatedSuitIds.Count);
+
+            foreach (var suitTypeId in activatedSuitIds)
+            {
+                Handler.AddTriggerData(EventTaskType.ShipEquipSuitActivate, suitTypeId, 1);
+            }
+        }
+
+
+        /// <summary>
+        /// 触发黑市排名船只装备获取次数
+        /// </summary>
+        /// <param name="addCount"></param>
+        public void TriggerBlackMarketRankShipEquipGetTimes(int addCount)
+        {
+            Handler.AddTriggerData(EventTaskType.BlackMarketRankShipEquipGetTimes, addCount);
+        }
+
+        public void TriggerCompleteFriskThief(int addCount)
+        {
+            Handler.AddTriggerData(EventTaskType.ExpelThiefCounts, addCount);
+        }
+
+        #region Route
+
+        public void TriggerRouteLevelUp(int routeCfgId, int level, int addLevel)
+        {
+            Handler.SetTriggerData(EventTaskType.RouteFixedWinNum, routeCfgId, level);
+            var cfg = CRoute.I(routeCfgId);
+
+            if (cfg is { IsActvSpecial: false })
+            {
+                Handler.AddTriggerData(EventTaskType.RouteWinNum, addLevel);
+            }
+        }
+
+        #endregion
+
+        #region HeroSkill
+
+        /// <summary>
+        /// 触发英雄技能使用
+        /// </summary>
+        /// <param name="addCount"></param>
+        public void TriggerHeroSkillUse(int skillId)
+        {
+            var cfg = CHeroSkillInfo.I(skillId);
+
+            if (cfg.SkillUseNum)
+            {
+                Handler.AddTriggerData(EventTaskType.HeroSkillUseNum, skillId, 1);
+            }
+        }
+
+        #endregion
+
+
+        #region BuildingStar
+
+        /// <summary>
+        /// 建筑升星
+        /// </summary>
+        /// <param name="buildingId"></param>
+        /// <param name="star"></param>
+        public void TriggerBuildingStarTo(int buildingId, int star, int starStep)
+        {
+            Handler.AddTriggerData(EventTaskType.BuildingTotalStarCount, 1);
+            Handler.SetTriggerData(EventTaskType.BuildingStarTo, buildingId, star);
+
+            // 「升到 N 星的那一刻」：参数填 buildingId * 10 + N（建筑 ID 为 7 位，编码后 8 位不与原 key 重叠），只在刚到达新星级（阶段 0）时记 1。
+            // 已有星级不补推，老玩家下次升阶不会一次弹出多档节点礼包
+            if (star > 0 && starStep == 0)
+            {
+                Handler.SetTriggerData(EventTaskType.BuildingStarTo, buildingId * 10 + star, 1);
+            }
+        }
+
+        #endregion
+
+        #region Ship Equip
+
+        /// <summary>
+        /// 触发使用船只蓝图
+        /// </summary>
+        /// <param name="shipEquipCfgId"></param>
+        /// <param name="count"></param>
+        public void TriggerAddShipEquip(int shipEquipCfgId, int count)
+        {
+            var cfg = CShipEquip.I(shipEquipCfgId);
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.ShipEquipTierTypeRecipeOpen, cfg.EquipQuality, cfg.EquipType, count);
+            Handler.AddTriggerData(EventTaskType.ShipEquipTierRecipeOpen, cfg.EquipQuality, count);
+            Handler.AddTriggerData(EventTaskType.ShipEquipTypeRecipeOpen, cfg.EquipType, count);
+        }
+
+        /// <summary>
+        /// 触发合成船只装备
+        /// </summary>
+        /// <param name="composeEquipId"></param>
+        /// <param name="count"></param>
+        public void TriggerComposeShipEquip(int composeEquipId, int count)
+        {
+            var cfg = CShipEquip.I(composeEquipId);
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.ShipEquipTierTypeComposite, cfg.EquipQuality, cfg.EquipType, count);
+            Handler.AddTriggerData(EventTaskType.ShipEquipTierComposite, cfg.EquipQuality, count);
+            Handler.AddTriggerData(EventTaskType.ShipEquipTypeComposite, cfg.EquipType, count);
+        }
+
+        /// <summary>
+        /// 触发分解船只装备
+        /// </summary>
+        /// <param name="cfgId"></param>
+        /// <param name="count"></param>
+        public void TriggerDecomposeShipEquip(int cfgId, int count)
+        {
+            var cfg = CShipEquip.I(cfgId);
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.ShipEquipTierTypeBreakUp, cfg.EquipQuality, cfg.EquipType, count);
+            Handler.AddTriggerData(EventTaskType.ShipEquipTierBreakUp, cfg.EquipQuality, count);
+            Handler.AddTriggerData(EventTaskType.ShipEquipTypeBreakUp, cfg.EquipType, count);
+        }
+
+
+        /// <summary>
+        /// 损失多少耐久度
+        /// </summary>
+        /// <param name="loseDurability"></param>
+        public void TriggerLoseShipEquipDurability(long loseDurability)
+        {
+            Handler.AddTriggerData(EventTaskType.ShipEquipLossDurableTotalCount, loseDurability);
+        }
+
+
+        /// <summary>
+        /// 触发维修船只装备
+        /// </summary>
+        /// <param name="repairCount"></param>
+        public void TriggerRepairShipEquip(long repairCount)
+        {
+            Handler.AddTriggerData(EventTaskType.ShipEquipFixTotalTimes, repairCount);
+        }
+
+
+        /// <summary>
+        /// 触发升级船只装备
+        /// </summary>
+        /// <param name="cfgId"></param>
+        /// <param name="count"></param>
+        /// <param name="oldLevel"></param>
+        /// <param name="newLevel"></param>
+        public void TriggerUpgradeShipEquip(int cfgId, int count, int oldLevel, int newLevel)
+        {
+            var cfg = CShipEquip.I(cfgId);
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.ShipEquipTierTypeUpGrade, cfg.EquipQuality, cfg.EquipType, count);
+            Handler.AddTriggerData(EventTaskType.ShipEquipTierUpGrade, cfg.EquipQuality, count);
+            Handler.AddTriggerData(EventTaskType.ShipEquipTypeUpGrade, cfg.EquipType, count);
+
+            var changeLevel = newLevel - oldLevel;
+            Handler.AddTriggerData(EventTaskType.ShipEquipUpGradeTotalTimes, changeLevel);
+            // 主线计数桥接，见 GuideTaskMeta.COUNTER_BRIDGE_TASKS
+            GetMeta<GuideTaskMeta>()?.OnCounterChangedForBridge();
+
+            for (var i = oldLevel + 1; i <= newLevel; i++)
+            {
+                Handler.AddTriggerData(EventTaskType.ShipEquipUpGradeHighLevel, i, 1);
+            }
+        }
+
+        /// <summary>
+        /// 触发船只套装效果
+        /// </summary>
+        /// <param name="shipId"></param>
+        public void TriggerShipEquipSuitFight(int shipId)
+        {
+            var shipData = GetMeta<ShipMeta>().GetShipData(shipId);
+
+            if (shipData == null || shipData.ActivateSuitIds == null || shipData.ActivateSuitIds.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var cfgId in shipData.ActivateSuitIds)
+            {
+                Handler.AddTriggerData(EventTaskType.ShipEquipActivateSuitFight, cfgId, 1);
+            }
+        }
+
+        /// <summary>
+        /// 触发部队完成
+        /// </summary>
+        /// <param name="heroDatas"></param>
+        public void TriggerTroopHeroMarchFinished(IReadOnlyDictionary<long, MapHeroData> heroDatas)
+        {
+            if (heroDatas?.Count > 1)
+            {
+                var matched = TroopUtils.PredictMatchHeros(heroDatas, CommonConst.TROOP_MARCH_HERO_IDS, 2);
+
+                if (matched)
+                {
+                    Handler.AddTriggerData(EventTaskType.BellaAndAminaInSameBoatCount, 1);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 船只装备材料合成
+        /// </summary>
+        /// <param name="heroDatas"></param>
+        public void TriggerShipEquipMaterialCompose(int cfg, long count)
+        {
+            Handler.AddTriggerData(EventTaskType.ShipEquipMaterialCompositeTimes, count);
+            Handler.AddTriggerData(EventTaskType.ShipEquipMaterialComposite, cfg, count);
+        }
+
+        #endregion
+
+        #region Ship Assembly
+
+        /// <summary>
+        /// 船只部件升级
+        /// </summary>
+        public void TriggerShipPartsLevelUpTimes()
+        {
+            Handler.AddTriggerData(EventTaskType.ShipPartsLevelUpTimes, 1);
+        }
+
+        /// <summary>
+        /// 船只部件升星(不论成功或者失败)
+        /// </summary>
+        public void TriggerShipPartsStarUpTimes()
+        {
+            Handler.AddTriggerData(EventTaskType.ShipPartsStarUpTimes, 1);
+        }
+
+
+        /// <summary>
+        /// 成功完成船只部件升星
+        /// </summary>
+        public void TriggerShipPartsStar(int oldShipStarLevel, int shipStarLevel, int allStarLevel)
+        {
+            Handler.SetTriggerData(EventTaskType.ShipAllStars, allStarLevel);
+
+            for (var level = oldShipStarLevel + 1; level <= shipStarLevel; level++)
+            {
+                Handler.AddTriggerData(EventTaskType.ShipPartsStars, level, 1);
+            }
+
+            var oldMaxShipStarLevel = Handler.GetTriggerData(EventTaskType.ShipStars);
+
+            if (shipStarLevel > oldMaxShipStarLevel)
+            {
+                Handler.SetTriggerData(EventTaskType.ShipStars, shipStarLevel);
+            }
+        }
+
+        /// <summary>
+        /// 触发获取船只技能
+        /// </summary>
+        public void TriggerShipSkillGetNum()
+        {
+            Handler.AddTriggerData(EventTaskType.ShipSkillGetNum, 1);
+            Handler.AddTriggerData(EventTaskType.ShipSkillStrengthenLevel, 1, 1);
+        }
+
+        /// <summary>
+        /// 装备船只技能
+        /// </summary>
+        public void TriggerShipSkillFitOut()
+        {
+            Handler.AddTriggerData(EventTaskType.ShipSkillFitOut, 1);
+        }
+
+        /// <summary>
+        /// 使用船只技能碎片
+        /// </summary>
+        public void TriggerUseShipSkillItemPiece(int num)
+        {
+            Handler.AddTriggerData(EventTaskType.ShipSkillPiecesUse, num);
+        }
+
+
+        /// <summary>
+        /// 强化船只技能
+        /// </summary>
+        public void TriggerShipSkillStrengthenLevel(int skillCfgId, int oldLevel, int newLevel)
+        {
+            Handler.AddTriggerData(EventTaskType.ShipSkillStrengthenTimes, 1);
+
+            for (var level = oldLevel + 1; level <= newLevel; level++)
+            {
+                Handler.AddTriggerData(EventTaskType.ShipSkillStrengthenLevel, level, 1);
+            }
+        }
+
+        #endregion
+
+        #region HeroEquip
+
+        /// <summary>
+        /// 触发分解英雄装备
+        /// </summary>
+        /// <param name="count"></param>
+        public void TriggerDecomposeHeroEquip(int count)
+        {
+            Handler.AddTriggerData(EventTaskType.HeroEquipDecompose, count);
+        }
+
+        /// <summary>
+        /// 触发升级英雄装备
+        /// </summary>
+        /// <param name="cfgId"></param>
+        /// <param name="count"></param>
+        /// <param name="oldLevel"></param>
+        /// <param name="newLevel"></param>
+        public void TriggerUpgradeHeroEquip(int cfgId, int count, int oldLevel, int newLevel)
+        {
+            Handler.AddTriggerData(EventTaskType.HeroEquipUpgrade, count);
+
+            for (var i = newLevel; i > oldLevel; i--)
+            {
+                Handler.AddTriggerData(EventTaskType.HeroEquipUpgradeFiewEquips, i, 1);
+            }
+        }
+
+
+        /// <summary>
+        /// 船只装备材料合成
+        /// </summary>
+        /// <param name="heroDatas"></param>
+        public void TriggerHeroEquipEnchantment(int oldLevel, int newLevel)
+        {
+            Handler.AddTriggerData(EventTaskType.KVKHeroEquipEnchantmentTimes, 1);
+
+            for (var i = oldLevel + 1; i <= newLevel; i++)
+            {
+                Handler.AddTriggerData(EventTaskType.KVKHeroEquipEnchantmentTimesAndLevel, i, 1);
+            }
+        }
+
+        #endregion
+
+        #region Invade
+
+        /// <summary>
+        /// 触发入侵次数
+        /// </summary>
+        public void TriggerServerInvadeCount()
+        {
+            Handler.AddTriggerData(EventTaskType.ServerInvasionTimes, 1);
+
+            ResetServerInvasionPerTimeTotalScores();
+        }
+
+
+        /// <summary>
+        /// 触发服务器入侵成功
+        /// </summary>
+        public void TriggerInvadeServerWinner()
+        {
+            Handler.AddTriggerData(EventTaskType.ServerInvasionServerSuccess, 1);
+        }
+
+
+        public void ResetServerInvasionPerTimeTotalScores()
+        {
+            // 每次新入侵的时候，需要清空之前的积分
+            Handler.SetTriggerData(EventTaskType.ServerInvasionPerTimeTotalScores, 0);
+        }
+
+        /// <summary>
+        /// 统计入侵积分
+        /// </summary>
+        /// <param name="score"></param>
+        /// <param name="addScore"></param>
+        public void TriggerServerInvadeScore(long score, long addScore)
+        {
+            Handler.SetTriggerData(EventTaskType.ServerInvasionPerTimeTotalScores, score);
+            Handler.AddTriggerData(EventTaskType.ServerInvasionTotalScores, addScore);
+        }
+
+        #endregion
+
+        #region Kvk
+
+        /// <summary>
+        /// 触发KVK次数
+        /// </summary>
+        public void TriggerKvkCrossCount(int sceneId)
+        {
+            Handler.AddTriggerData(EventTaskType.ServerIntoMap, sceneId, 1);
+        }
+
+        /// <summary>
+        /// 增加KVK积分
+        /// </summary>
+        public void TriggerKvkScores(long oldScore, long playerScore, long oldLeaderScore, long leaderScore, long oldUnionLeaderScore, long unionLeaderScore)
+        {
+            Handler.AddTriggerData(EventTaskType.ServerKvkTotalPersonalScores, playerScore - oldScore);
+            Handler.AddTriggerData(EventTaskType.ServerKvkTotalLordScores, leaderScore - oldLeaderScore);
+            Handler.AddTriggerData(EventTaskType.ServerKvkTotalGuildScores, unionLeaderScore - oldUnionLeaderScore);
+        }
+
+        #endregion
+
+        #region Expd
+
+        public void TriggerKillExpdMonster(int level, bool isCrowd)
+        {
+            Handler.AddTriggerData(EventTaskType.KVKAttackEchoMonster, 1);
+            Handler.AddTriggerData(EventTaskType.KVKAttackEchoMonsterLevel, level, 1);
+
+            if (isCrowd)
+            {
+                Handler.AddTriggerData(EventTaskType.KVKPlayerAttackEchoMonsterGroup, 1);
+                Handler.AddTriggerData(EventTaskType.KVKPlayerAttackEchoMonsterGroupLevel, level, 1);
+            }
+        }
+
+        public void TriggerKvkStage(int stageId)
+        {
+            Handler.SetTriggerData(EventTaskType.KVKReasearchStageOpen, stageId);
+        }
+
+        public void TriggerResearchCompleted(int cfgId)
+        {
+            var researchInfo = CResearch.Instance.ResearchInfos.GetValueOrDefault(TechUtils.ParseId(cfgId).ResearchID);
+
+            if (researchInfo is { Type : TechGroupType.KVK })
+            {
+                Handler.AddTriggerData(EventTaskType.KVKReasearchCompleted, 1);
+                Handler.SetTriggerData(EventTaskType.KVKResearchFinish, cfgId, 1);
+            }
+            else
+            {
+                Handler.SetTriggerData(EventTaskType.ResearchFinish, cfgId, 1);
+                // 第 8 章 182 老包兼容桥接：指定科技完成 → 直接写满任务进度（见 GuideTaskMeta.RESEARCH_BRIDGE_TASKS）
+                GetMeta<GuideTaskMeta>()?.OnResearchCompletedForBridge(cfgId);
+            }
+        }
+
+        public void TriggerKVKPowerChanged(long score)
+        {
+            var oldScore = Handler.GetTriggerData(EventTaskType.KVKPowerAchieve);
+
+            if (score > oldScore)
+            {
+                Handler.SetTriggerData(EventTaskType.KVKPowerAchieve, score);
+            }
+        }
+
+        public void ClearKvkSeasonTriggerData()
+        {
+            foreach (var taskType in CTaskType.Instance.KvkSeasonClearPlayerTaskTypes)
+            {
+                Handler.RemoveTaskType(taskType);
+            }
+        }
+
+        #endregion
+
+        #region Transport
+
+        public void TriggerTransportPlunder(bool isWin, bool isRevenge = false)
+        {
+            if (isWin)
+            {
+                Handler.AddTriggerData(EventTaskType.TransportPlunderNum, 1);
+            }
+        }
+
+        public void TriggerTransportEscort(int quality)
+        {
+            Handler.AddTriggerData(EventTaskType.TransportEscortNum, 1);
+            Handler.AddTriggerData(EventTaskType.TransportEscortQualityNum, quality, 1);
+        }
+
+        #endregion
+
+        #region SoldierEquip
+
+        /// <summary>
+        /// 士兵装备升级
+        /// </summary>
+        /// <param name="equipType"></param>
+        /// <param name="soldierType"></param>
+        /// <param name="level"></param>
+        public void TriggerSoldierEquipLevelUp(int equipType, int soldierType, int level)
+        {
+            TriggerSoldierEquipPropertyUpdate(equipType, soldierType, level);
+            Handler.AddTriggerData(EventTaskType.SoldierEquipLevelCount, 1);
+            Handler.SetTriggerData(EventTaskType.SoldierEquipLevelTo, equipType, soldierType, level);
+
+            // 「任一兵种任一部位首次达到 N 级」：部位填 0、兵种位填 N，只在本次升级让全局最高等级首次到达 N 时记 1。
+            // 不写「最高等级 ≥ N」的状态：上线前已越过的节点不补推，否则老玩家下次升级会一次弹出多档
+            var reachCount = 0;
+            foreach (var equipLevel in GetMeta<SoldierEquipMeta>().EquipLevel.Values)
+            {
+                if (equipLevel >= level)
+                {
+                    reachCount++;
+                }
+            }
+
+            if (reachCount == 1)
+            {
+                Handler.SetTriggerData(EventTaskType.SoldierEquipLevelTo, 0, level, 1);
+            }
+        }
+
+        /// <summary>
+        /// 士兵装备升级
+        /// </summary>
+        /// <param name="equipType"></param>
+        /// <param name="soldierType"></param>
+        /// <param name="level"></param>
+        public void TriggerSoldierEquipPropertyUpdate(int equipType, int soldierType, int level)
+        {
+            var weaponEquipId = SoldierConst.GetSoldierEquipID(soldierType, equipType);
+            var soldierEquipCfgId = SoldierConst.GetSoldierEquipCfgID(weaponEquipId, level);
+            var cfg = CSoldierEquipLevel.I(soldierEquipCfgId);
+            Handler.SetTriggerData(equipType == SoldierConst.SoldierEquipType.WEAPON ? EventTaskType.SoldierEquipAtkProperty : EventTaskType.SoldierEquipDefProperty,
+                SoldierConst.GetSoldierEquipCfgID(weaponEquipId, 1), cfg.PropType[1]);
+        }
+
+
+        /// <summary>
+        ///  活动道具捐献
+        /// </summary>
+        public void TriggerActivityItemDonate(int itemId, long num)
+        {
+            Handler.AddTriggerData(EventTaskType.ItemDonateTotalCount, itemId, num);
+        }
+
+        // x2: monster.go:320 CastEvent(ShootGameDamage{Val=Dmg})
+        /// <summary>
+        /// 推币机跨服炮击造成伤害：月度异族任务累计伤害（Val=本次伤害）。
+        /// 无参任务：进度直接按伤害累加；活动隔离由 ActivityCoinPusherCondition 按 activityId 维护的 TaskManager 保证，
+        /// 不再用 activityCfgID 作 OneParameterKey 参数（CActvTask 推币机伤害任务 Parameter1 留空，与无参匹配对齐）。
+        /// </summary>
+        public void TriggerCoinPusherShootGameDamage(int dmg)
+        {
+            Handler.AddTriggerData(EventTaskType.CoinPusherShootGameDamage, dmg);
+        }
+
+        // x2: op_coin.go:165-169 CastEvent(PeventCoinPushCount, Val=1) —— 无参，仅累加 1。
+        /// <summary>
+        /// 推币机投币：每次投币累加 1 次。
+        /// </summary>
+        public void TriggerCoinPusherTossCount()
+        {
+            Handler.AddTriggerData(EventTaskType.CoinPusherTossCount, 1);
+        }
+
+        // x2: op_coin.go:237/297 + monster.go:303/333 CastEvent(PeventCoinPusherCount, Val=score) 4 处 paired 投递（对位 x2 EventCat 101426111 推币机-单服版-活动积分）。
+        /// <summary>
+        /// 推币机活动积分：每次积分变更按 delta 累加（与 x2 PeventCoinPusherCount 4 site 投递语义对齐）。
+        /// </summary>
+        public void TriggerCoinPusherCount(int delta)
+        {
+            Handler.AddTriggerData(EventTaskType.CoinPusherCount, delta);
+        }
+
+        /// <summary>
+        /// 挖孔(异星探索)图鉴收集：宝物首次收集时 +1，驱动 CActvTask 收集里程碑（EventTaskType.DigKeysCollectTreasureNum，NoParameterKey 纯计数）。
+        /// </summary>
+        public void TriggerDigKeysCollectTreasure()
+        {
+            Handler.AddTriggerData(EventTaskType.DigKeysCollectTreasureNum, 1);
+        }
+
+        /// <summary>
+        /// 拓荒者之城(马戏团寻宝)外圈抽奖消耗门票：按本次实际扣除的门票数累加，参数为活动配置ID(ActvOnline)。
+        /// 只在抽奖扣券处投递，不走道具消耗通用事件(ItemUsedTypeTotalCount)——避免活动结束 ItemRecycle
+        /// 回收剩余门票时被误记成抽奖次数。免费单抽不扣券，因此天然不计数。
+        /// </summary>
+        /// <param name="actvCfgID">寻宝活动的 ActvOnline 配置ID，任务侧用作 Parameter1 匹配键（同时是任务跳转参数）</param>
+        /// <param name="num">本次实际扣除的门票数</param>
+        public void TriggerPioneerCityTicketUsed(int actvCfgID, int num)
+        {
+            if (num <= 0)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.PioneerCityTicketUsedCount, actvCfgID, num);
+        }
+
+        #endregion
+
+        #region TradeHarbor
+
+        /// <summary>
+        /// 海上贸易港完成一次运输：在船坞【出港】瞬间累加，与 BI 的 TradeDepart 打点同一点位。
+        ///
+        /// 取出港而非返航/领奖，是因为出港是唯一真实扣货并固化航次快照的地方（常规锚点时间线与满载即发
+        /// 都汇聚到同一个函数），返航分两条路径、领奖还能被玩家无限期拖延，都会让"运输了几次"与玩家实际
+        /// 行为脱节。离线期间被 catch-up 补出港的航次同样计数，语义上等于"这些天的船确实发出去了"。
+        /// </summary>
+        /// <param name="count">本次新增的航次数，正常调用恒为 1</param>
+        public void TriggerTradeHarborVoyage(int count = 1)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            Handler.AddTriggerData(EventTaskType.TradeHarborVoyageCount, count);
+        }
+
+        #endregion
+    }
+}

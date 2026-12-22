@@ -11,3 +11,5 @@
 
 - 2026-08-10 柳柳零散资源规格核对时再次写成 `foreach {...} | Format-Table`，同样解析失败。
 - 后续固定模板：`$rows=@(); foreach(...) { $rows += [pscustomobject]@{...} }; $rows | Format-Table`，不再现场手写另一种形式。
+
+- 再犯 2026-09-01：筛选历史视频 task 时 foreach (...) {...} | Format-List 报 An empty pipe element is not allowed

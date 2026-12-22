@@ -1,0 +1,614 @@
+<!doctype html><meta charset=utf-8><title>需求草案.md</title><style>body{font-family:-apple-system,'Microsoft YaHei',sans-serif;max-width:960px;margin:24px auto;padding:0 16px;line-height:1.7;color:#1d1d1f}table{border-collapse:collapse;width:100%;margin:10px 0}th,td{border:1px solid #ddd;padding:6px 8px;vertical-align:top}th{background:#f3f4f6}code{background:#f3f4f6;padding:1px 4px;border-radius:3px}h1,h2,h3{line-height:1.3}</style><h1>X3 圣诞阶段3 · 皮肤系统「英雄换装版本」需求草案（按黑五黑金表现）· 2026-11-17</h1>
+<blockquote>
+<p>给用户拍板用。用户原话（11-17）：「英雄换装，可以按目前黑五至尊黑金的表现来」「还有换装方案的调研，开搞吧」。
+上线：阶段3 12-26，第3包 12-23 封包；美术 12 月批 DDL 11-30（<code>圣诞排期总览\圣诞开发规划_结合在途_20261117.md</code> 第3、10–13 行）。
+代码/配置口径：<code>origin/dev_festival</code> @ f1f8740d9e7（2026-11-17 12:56 UTC）。只读核查，没改仓库。
+表行号 = <code>gdconfig/tsv/&lt;表&gt;.tsv</code> 的文件行号；代码行号 = 该分支文件行号。查不到的写「未核」。</p>
+</blockquote>
+<hr />
+<h2>0. 结论（先看这段）</h2>
+<ol>
+<li><strong>「黑五至尊黑金」= 哈妮「拉拉队长（黑金）」103603</strong>，卖点是礼包里那段「手办换装」视频（原皮粉白 → 黑金），挂在「黑金至尊特惠礼包」AO 106153 / Pack 2081007，$49.99。它本质是<strong>一套独立的换色皮肤</strong>，不是部件换装；用户 10-31 当时明确定过「保留固定套装，不做组件拆装或通用染色系统」（<code>KB\产出-本地化与美术\X3\节日黑金皮肤礼包_20261031\00_选型与礼包表现.md</code> 第 21 行）。</li>
+<li>黑金这条链里<strong>真正专门做的只有美术和视频</strong>（换色立绘三件套、SBS、28 秒换装视频、礼包封面框），<strong>程序侧几乎全是通用能力</strong>：礼包界面 <code>UIBlackGoldSkinPack</code> 靠 <code>Pack.UIType=8</code> + 奖励主商品自动认皮肤，换一款皮只改配置。</li>
+<li>黑金有三个洞，圣诞版要补：<strong>俱乐部里穿黑金显示的是哈妮基础形象</strong>（没出 103603 的俱乐部视频，回退到 <code>RoleF1036_0_*</code>）；<strong>和原皮属性叠加</strong>（两款都有就是 2×5000 猎人攻击）；英雄界面里黑金和原皮是两张平级卡，<strong>看不出「同一套衣服换了配色」</strong>。</li>
+<li>推荐<strong>方案 B「同一皮肤多套装扮」</strong>：每套装扮仍是一行 HeroSkin（服务端换装协议不用改），新增一张只给客户端用的小表把装扮挂到原皮下面，英雄皮肤页加「装扮」切换 + 切换时播换装过场，俱乐部回退改成「装扮 → 原皮 → 基础形象」。程序约 6–8 人天，<strong>12-23 能赶，但前提是 11-20 前拍需求、11-30 美术交第一款的换装视频</strong>，而且跟打飞艇（30–44 人天）抢同一个程序人。保底退到方案 A（照抄黑金，程序 1–2 人天）。部件级局部换装（方案 C）赶不上。</li>
+</ol>
+<hr />
+<h2>一、黑五「至尊黑金」完整表现链</h2>
+<h3>1.1 先说清楚是哪款</h3>
+<table>
+<thead>
+<tr>
+<th>说法</th>
+<th>实际是</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>黑金至尊 / 黑五至尊黑金</td>
+<td><strong>哈妮「拉拉队长·哈妮（黑金）」HeroSkin 103603</strong>，永久解锁道具 5303603</td>
+<td><code>Hero__HeroSkin.tsv</code> 第 188 行；<code>Item__Item.tsv</code> 第 2696 行；AO 106153 名为「26黑五-黑金至尊特惠礼包直购位（哈妮黑金皮肤…全程卖）」<code>ActvOnline__ActvOnline.tsv</code> 第 918 行</td>
+</tr>
+<tr>
+<td>黑五<strong>至尊皮</strong>（另一款，常被一起叫「至尊」）</td>
+<td>星璃「魔法女神赫卡忒·星璃·至尊」104404，组件 5304411（高级皮肤）/5304412（头像框）/82046（头衔）</td>
+<td><code>Hero__HeroSkin.tsv</code> 第 128 行 <code>AdvanceCost=5304411\|5304412\|82046</code>；<code>Item__Item.tsv</code> 第 2480–2481 行</td>
+</tr>
+</tbody>
+</table>
+<p>下面主表是哈妮黑金；星璃至尊做对照（1.3），因为「至尊」那套俱乐部互动、CG、套装弹窗都在它身上，黑金没有。</p>
+<h3>1.2 哈妮黑金 103603：逐项表现与「专做 vs 通用」</h3>
+<table>
+<thead>
+<tr>
+<th>表现</th>
+<th>黑金实际做了什么</th>
+<th>专做 / 通用</th>
+<th>文件或表行</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>皮肤本体</td>
+<td>独立皮肤行 103603，Group=1036，属性照抄原皮 103602（PropType 220001 / 5000，Power 40000），无技能</td>
+<td><strong>配置专做</strong>（新行）；皮肤系统通用</td>
+<td><code>Hero__HeroSkin.tsv</code> 第 188 行 vs 第 163 行；决策见 <code>节日黑金皮肤礼包_20261031\_决策记录_皮肤接入.md</code> 第 4 行</td>
+</tr>
+<tr>
+<td>立绘</td>
+<td><code>DK_Role_F_36_Skin03</code>，原皮官方图做黑金换色效果稿（粉→香槟金、白→曜石黑），用户确认「金胸黑裙」主稿</td>
+<td><strong>美术专做</strong></td>
+<td><code>Hero__HeroSkin.tsv</code> 第 188 行 col6；<code>00_选型与礼包表现.md</code> 第 28、39 行</td>
+</tr>
+<tr>
+<td>头像</td>
+<td><code>DK_Img_C_H_36_Skin03</code></td>
+<td>美术专做</td>
+<td>同上 col5</td>
+</tr>
+<tr>
+<td>英雄卡</td>
+<td><code>DK_Role_C_36_Skin03</code>，按现役下巴基线 157 校正、无拉伸</td>
+<td>美术专做；<strong>校正方法与工具通用</strong>（<code>KB\方法论\tools\x3_herocard_head_align.py</code>）</td>
+<td><code>_决策记录_皮肤接入.md</code> 第 9 行；memory <code>reference_x3_herocard_head_baseline.md</code></td>
+</tr>
+<tr>
+<td>展示视频 SBS（英雄界面/获取/排行卡共用）</td>
+<td><code>DK_video_honey_skin03_entrance_sbs</code>，1216×1080、30fps、7.7s；<strong>11-16 才补</strong>（上线时先是静态立绘回退）</td>
+<td>美术专做；播放链通用 <code>UIHelper.ShowHeroSpine</code></td>
+<td><code>Hero__HeroSkin.tsv</code> 第 188 行 col20；<code>KB\产出-本地化与美术\X3\黑五皮肤展示SBS补出_20261116\_FINAL_可落库\_目录说明.md</code>；落库 commit 48e5d012359（!5635）；播放 <code>client/Assets/Scripts/UI/Tools/UIHelper.Hero.cs:745</code></td>
+</tr>
+<tr>
+<td>排行卡（排行榜前三 / 公会争霸台座）</td>
+<td>取景行 103603：Scale 1.283 / OffsetX -26.7 / OffsetY 179.5</td>
+<td>表行专做；<strong>能力通用</strong>（X3NEW-4042 新表，所有带视频皮肤都按流水线算参数填表）</td>
+<td><code>Hero__HeroSkinRankCard.tsv</code> 第 13 行；<code>UIHelper.Hero.cs:695</code> <code>ApplyRankCardVideoFraming</code>；<code>client/Assets/Scripts/UI/Rank/TopChartTemplate.cs:80-85</code>；memory <code>reference_x3_rankcard_video_framing.md</code></td>
+</tr>
+<tr>
+<td>典藏标签 / 卡框</td>
+<td>用的是「史诗」标签 title3 + bg3，<strong>没用现成的「黑金」标签 title7</strong>（用户定「不把品质史诗替换成染色」）</td>
+<td>通用（现成 7 种标签）</td>
+<td><code>Hero__HeroSkin.tsv</code> 第 188 行 col17–19；title7 黑金现役只有 103405 霍普金斯在用（第 114 行）；<code>_决策记录_皮肤接入.md</code> 第 4 行</td>
+</tr>
+<tr>
+<td>英雄界面背景</td>
+<td>没配（<code>DK_Background</code> 空，只有 6 款至尊配了）</td>
+<td>—</td>
+<td><code>Hero__HeroSkin.tsv</code> 第 188 行 col24 空</td>
+</tr>
+<tr>
+<td><strong>换装视频（核心卖点）</strong></td>
+<td><code>HoneyBlackGold_DressingAndCheer.mp4</code>，28 秒：真人手把原皮手办换成黑金 + 接一段拉拉队舞，9:16</td>
+<td><strong>美术专做</strong></td>
+<td><code>client/Assets/Res/Video/BlackGoldSkinPack/HoneyBlackGold_DressingAndCheer.mp4</code>；DK <code>DK_video_skin_pack_honey_blackgold</code>；<code>节日黑金皮肤礼包_20261031\_目录说明.md</code> 第 15 行</td>
+</tr>
+<tr>
+<td>礼包封面 / 框 / 视频底 / 证书图标</td>
+<td><code>HoneyBlackGold_Cover.png</code> / <code>_PopupFrame.png</code> / <code>_VideoBackdrop.png</code> / <code>_CertificateIcon.png</code></td>
+<td>美术专做</td>
+<td><code>client/Assets/Res/UI/Spirits/BlackGoldSkinPack/</code></td>
+</tr>
+<tr>
+<td>礼包界面（弹窗 + 节日页签）</td>
+<td><code>UIBlackGoldSkinPack</code>（弹窗/主城礼包页）与 <code>UIActvBlackGoldSkinPack</code>（节日页签，AO 的 UIOverride）共用一个 prefab；顺序=换装视频→额外加赠→价格倒计时</td>
+<td><strong>通用</strong>：只认 <code>Pack.UIType=8</code>、限购 1、Content&gt;0；皮肤从奖励主商品 <code>UseEffect=22</code> 反查，视频读 <code>Pack.RoleImg</code>、封面读 <code>Pack.MainBg</code>。换一款皮只改配置</td>
+<td><code>client/Assets/Scripts/UI/Package/UIBlackGoldSkinPack.cs:121</code>（UIType 校验）、<code>:143-153</code>（ResolveSkinID）、<code>:196-246</code>（视频/封面）、<code>:702</code>、<code>:711</code>；prefab <code>client/Assets/Res/UI/Prefab/Package/UIBlackGoldSkinPack.prefab</code>；生成工具 <code>client/Assets/GameMainLogicEditor/Tools/BlackGoldSkinPackBuilder.cs</code></td>
+</tr>
+<tr>
+<td>预览按钮</td>
+<td>点头像或视频 → <code>UIHelper.ShowHeroSkinPreview</code> → <code>UIHeroSkinPreview</code>（单款立绘/视频 + 技能 + 获取英雄按钮），<strong>不能在预览里切原皮/黑金对比</strong></td>
+<td>通用</td>
+<td><code>UIBlackGoldSkinPack.cs:367-372</code>；<code>UIHelper.Hero.cs:1119</code>；<code>client/Assets/Scripts/UI/Hero/UIHeroSkinPreview.cs</code></td>
+</tr>
+<tr>
+<td>获取表现</td>
+<td>获得后弹通用 <code>UIGetHeroShow</code>（播 SBS + 分享按钮）；<strong>没有至尊 CG</strong></td>
+<td>通用</td>
+<td><code>client/Assets/Scripts/UI/Role/UIGetHeroShow.cs:110-135</code>；CG 白名单里没有 103603 <code>client/Assets/Scripts/UI/Hero/HeroSkinCGPlayer.cs:51-59</code></td>
+</tr>
+<tr>
+<td>「换装」入口（穿上它）</td>
+<td>礼包里<strong>不加穿戴入口</strong>（用户定）；玩家去英雄详情 → 皮肤列表选中 → 穿戴。协议 <code>HeroChangeDressReq{heroID, dressCfgID}</code>，每个英雄身上只记<strong>一个</strong>皮肤 ID</td>
+<td>通用</td>
+<td><code>00_选型与礼包表现.md</code> 第 25 行；<code>client/Assets/Scripts/UI/Hero/UIHeroInfo.Skin.cs:761</code>；<code>client/Assets/Scripts/Entity/Player/Hero/HeroMeta.cs:838-863</code>；<code>client/Assets/TFWConfig/Protobuf/hero.proto:34</code>（<code>dressCfgID</code>）、<code>:290</code>；服务端 <code>server/GameServer.Hotfix/PlayerMeta/Hero/HeroMeta.Skin.cs:293</code></td>
+</tr>
+<tr>
+<td>换装后的海螺通讯</td>
+<td>玩家换新装后英雄主动来一句（每英雄每天 1 次）</td>
+<td>通用（自动生效）</td>
+<td><code>HeroMeta.Skin.cs</code>（服务端）:306-311；<code>client/Assets/TFWConfig/Protobuf/heroChat.proto:58</code></td>
+</tr>
+<tr>
+<td>俱乐部 idle / 触摸</td>
+<td><strong>没出 103603 的俱乐部视频</strong>。代码按「本皮 → 基础形象 <code>_0_</code>」回退，所以穿黑金进俱乐部看到的是<strong>哈妮基础形象</strong>，既不是黑金也不是粉色原皮。原皮 103602 有全套 9 支</td>
+<td>回退逻辑通用；<strong>这是黑金的缺口</strong></td>
+<td>视频目录 <code>client/Assets/Res/Video/HeroClubVideo/</code> 只有 <code>RoleF1036_0_*</code>、<code>_103601_*</code>、<code>_103602_*</code> 各 9 支；回退 <code>client/Assets/Scripts/UI/Club/UIHeroClub.Interact.cs:706</code>（视频）、<code>:772-783</code>（遮罩）、<code>:565-576</code>（互动配置行回退到 DressCfgID=0）</td>
+</tr>
+<tr>
+<td>俱乐部专属互动（共饮/耳语/亲昵、QTE）</td>
+<td>没有（<code>HeroClubInteract</code> 里 1036 只有 0 和 103601 两行）</td>
+<td>—</td>
+<td><code>HeroClubInteract__HeroClubInteract.tsv</code> 第 42、64 行</td>
+</tr>
+<tr>
+<td>特效</td>
+<td>皮肤本身没有专属特效；礼包里只有视频 + 静态框</td>
+<td>—</td>
+<td>未发现 103603 相关特效资源（按 <code>git ls-tree</code> 搜 honey/blackgold，只有上面礼包 4 张图和 1 支视频）</td>
+</tr>
+<tr>
+<td>获取路径</td>
+<td><strong>只有</strong> Pack 2081007（$49.99，Price=116，限购 1）→ Reward 826181：5303603 ×1 + 230014 鉴赏自选宝箱 ×1 + 230016 感恩鉴赏宝箱·橙 ×5 + 钻石 25000 + VIP 点数 250。AO 106153 ActvType 87，组 168（黑五狂欢），iGame 开关，全程卖（TimeCycle/HeadShowTime=6001）</td>
+<td>配置专做；ActvType 87「活动直购礼包位」通用</td>
+<td><code>Pack__Pack.tsv</code> 第 7100 行；<code>Reward__Reward.tsv</code> 第 44362–44366 行；<code>ActvOnline__ActvOnline.tsv</code> 第 918 行；Item.ObtainID=101919（<code>Item__Item.tsv</code> 第 2696 行）。5303603 全表只此一处投放</td>
+</tr>
+<tr>
+<td>黑金鉴赏证（权益 120）</td>
+<td>设计稿说随包送；<strong>现配 Pack.Privilege 列为空</strong>，代码注释写「用户 11-09：黑金鉴赏证改为抽卡宝箱放进加赠，权益 120 不再是必需项」</td>
+<td>—</td>
+<td><code>Pack__Pack.tsv</code> 第 7100 行 col48 空；<code>UIBlackGoldSkinPack.cs:128</code></td>
+</tr>
+<tr>
+<td>售卖数据</td>
+<td>—</td>
+<td>—</td>
+<td><strong>未核</strong>（11-16 起卖，本次没拉数仓）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>一句话</strong>：黑金 = 「一行新皮肤配置 + 一套换色美术 + 一段换装视频」塞进一个已经通用化的礼包壳里。程序那份 10-31 已经做成通用的了，下一款直接复用。</p>
+<h3>1.3 对照：黑五至尊星璃 104404 多出来的（黑金都没有）</h3>
+<table>
+<thead>
+<tr>
+<th>表现</th>
+<th>星璃至尊 104404</th>
+<th>专做 / 通用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>进阶链</td>
+<td><code>AdvanceFromSkinID=104403</code>，<code>AdvanceCost=5304411\|5304412\|82046</code>；英雄界面「传说/至尊」两档页签切换（<strong>只支持两档</strong>，档名写死在 prefab）</td>
+<td>能力通用：<code>UIHeroInfo.Skin.cs:481-536</code>、<code>HeroMeta.Skin.cs</code>（客户端）:119 <code>TryGetAdvancedHeroSkinID</code>；配置专做</td>
+</tr>
+<tr>
+<td>套装弹窗</td>
+<td><code>UIHeroSupremeSetPop</code> 显示三件组件集齐进度</td>
+<td>通用，按 <code>AdvanceCost</code> 自动带出：<code>client/Assets/Scripts/UI/Hero/UIHeroSupremeSetPop.cs:16-36</code></td>
+</tr>
+<tr>
+<td>获取 CG</td>
+<td>硬编码白名单 <code>{104404, "celeste_skin04"}</code></td>
+<td>半通用（白名单写死）：<code>HeroSkinCGPlayer.cs:51-59</code></td>
+</tr>
+<tr>
+<td>英雄界面背景 / 典藏标签 / 卡框</td>
+<td><code>DK_img_heros_card_skin_bg_celeste_104404</code> / <code>title_supreme_celeste</code> / <code>frame_celeste_104404</code></td>
+<td>美术专做</td>
+</tr>
+<tr>
+<td>俱乐部</td>
+<td>9 支基础视频 + 共饮/耳语/亲昵 3 支 + 亲昵 QTE 五语版 + QTE 音频</td>
+<td>美术专做；互动框架通用（<code>HeroClubInteract.tsv</code> 第 69 行 ID 63；<code>client/Assets/Res/Audio/HeroClubQte/104404/</code>）</td>
+</tr>
+<tr>
+<td>排行卡</td>
+<td>取景行 104404</td>
+<td><code>Hero__HeroSkinRankCard.tsv</code> 第 20 行</td>
+</tr>
+<tr>
+<td>获取路径</td>
+<td>5304411 只走老虎机世界榜 1–20 名</td>
+<td><code>Reward__Reward.tsv</code> 第 45289–45301 行（组 379501–379505）；<code>KB\产出-数值设计\X3_11月黑五节日\第3包_20261030\接手_20261105\03_老虎机整体数值_讨论稿.md</code> 第 118–126 行</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>二、现役英雄皮肤系统支持到什么程度</h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>现状</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>一个英雄能穿几套</td>
+<td><strong>一个</strong>。英雄数据只有一个 <code>dressCfgID</code>（一个 HeroSkin 行 ID），没有部件槽位</td>
+<td><code>hero.proto:34</code>；<code>HeroMeta.cs:838-863</code></td>
+</tr>
+<tr>
+<td>皮肤粒度</td>
+<td>整套。立绘 / Spine / 视频 / 英雄卡 / 头像都按皮肤行一套</td>
+<td><code>client/Assets/Res/Config/Proto/HeroSkin.proto</code>（CHeroSkinCfg 字段 5–30）</td>
+</tr>
+<tr>
+<td>展示优先级</td>
+<td>和谐视频 → Spine / 视频 → 静态立绘</td>
+<td><code>UIHelper.Hero.cs:745-775</code></td>
+</tr>
+<tr>
+<td>同一皮肤两种形态</td>
+<td>有，但只有「传说 → 至尊」两档进阶页签，靠 <code>AdvanceFromSkinID</code>；至尊行 <code>IsHide=1</code> 不进列表，选前置皮时切过去</td>
+<td><code>UIHeroInfo.Skin.cs:481-536</code>；<code>HeroMeta.Skin.cs</code>（客户端）:119-145</td>
+</tr>
+<tr>
+<td>皮肤属性</td>
+<td><strong>该英雄拥有的所有皮肤属性全部叠加</strong>（不只算穿着的那套）</td>
+<td><code>client/Assets/Scripts/CSSharedHotfix/Common/Utils/HeroUtils.Affix.cs:924-944</code></td>
+</tr>
+<tr>
+<td>俱乐部按皮肤出视频</td>
+<td>有，命名 <code>RoleF{英雄}_{皮肤}_{动作}_sbs.mp4</code>，缺哪支就退基础形象 <code>_0_</code> 那支</td>
+<td><code>UIHeroClub.Interact.cs:686-716</code></td>
+</tr>
+<tr>
+<td>俱乐部背景跟皮肤挂钩</td>
+<td>有，<code>HeroClubBg.UnlockType=1</code> = 拥有指定皮肤解锁</td>
+<td><code>HeroClubBg__HeroClubBg.tsv</code> 第 4–6 行表头说明</td>
+</tr>
+<tr>
+<td>列表可见条件</td>
+<td><code>ShowReq</code> 表达式（没拥有时按条件显示）</td>
+<td><code>HeroMeta.Skin.cs</code>（客户端）:53-72</td>
+</tr>
+<tr>
+<td>换皮礼包壳</td>
+<td><code>UIBlackGoldSkinPack</code> 已通用（见 1.2）</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>HeroSkin 加列</td>
+<td>☠ <strong>不能往 HeroSkin 表尾加列</strong>：会把服务端的 AffixInfos 字段号往后挤，老服务端读新表丢属性。只给客户端用的数据要另建小表</td>
+<td>memory <code>reference_x3_rankcard_video_framing.md</code>；<code>HeroSkin.proto</code> 里 <code>AffixInfos = 31</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>「换装」比「换皮」多出来的是什么</strong>：现在的「换皮」是换一整套、每套平级、彼此没关系。「换装」多出来的是 ①<strong>几套衣服属于同一个皮肤</strong>（原版 / 黑金 / 圣诞配色），界面上要看得出是一家；②<strong>换的那一下要有过程</strong>（黑金那段「手办换装」）；③可选的<strong>局部换</strong>（只换上衣/配饰）。①② 是界面和配置关系，③ 是数据结构和美术管线的重做。</p>
+<hr />
+<h2>三、竞品和 P2 参考</h2>
+<table>
+<thead>
+<tr>
+<th>来源</th>
+<th>做法</th>
+<th>对我们的启发</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Last Z 圣诞</td>
+<td>英雄「时装」= 一个解锁道具 → 一个整套皮肤；同一节日不同服组换不同时装（劳拉的圣诞节 / 瑟琳娜的圣诞熊），同一解锁道具进两种货币渠道</td>
+<td>竞品英雄时装也是<strong>整套换</strong>，没看到部件换装</td>
+<td><code>KB\竞品节日限定知识库\LastZ\圣诞分服着装与两种礼券渠道.md</code> 第 5、15–21 行</td>
+</tr>
+<tr>
+<td>Last Human 万圣</td>
+<td>活动币商店：永久城装 12000 / 斯嘉丽时装 1000 / 框 500 币</td>
+<td>英雄时装放在城装下面一档当中段目标</td>
+<td><code>KB\竞品节日限定知识库\LastHuman\节日限定拆解.md</code> 第 32、50 行</td>
+</tr>
+<tr>
+<td>Top Heroes 圣诞</td>
+<td>「树人·圣诞」英雄皮肤，$2.99 / $9.99 两档礼包，重复获得分解成时装币</td>
+<td>低价入口卖节日英雄皮</td>
+<td><code>KB\竞品节日限定知识库\TopHeroes\节日限定拆解.md</code> 第 38–46 行</td>
+</tr>
+<tr>
+<td>State of Survival 周年</td>
+<td>7 件装扮组成套装，按激活件数返奖（城建外显，不是英雄）</td>
+<td>「部件集齐返奖」的结构可借，但它是城装</td>
+<td><code>KB\竞品节日限定知识库\StateOfSurvival\节日限定拆解.md</code> 第 28–36 行</td>
+</tr>
+<tr>
+<td>三国志战略版 春节</td>
+<td>7 种营造部件分别投放（城建）</td>
+<td>同上，部件化只在城建上见到</td>
+<td><code>KB\竞品节日限定知识库\夜班选案摘要_20261116.md</code> 第 21 行</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>KB 里<strong>没找到</strong> P2 英雄局部换装 / 配色的记录（只有主城套装、船体拼装）</td>
+<td>—</td>
+<td>搜 <code>KB</code> 与 memory「换装/时装/部件」无 P2 英雄条目；P2 主城套装见 memory <code>reference_p2_city_skin_assets.md</code>。<strong>未核</strong> P2 源码</td>
+</tr>
+</tbody>
+</table>
+<p>结论：竞品里能查到的<strong>英雄换装都是整套换</strong>；部件化只出现在城建外显。我们推荐的方案 B 也是整套换，只是把「同一款的几套配色」组织起来，并加上换装过程表现。</p>
+<hr />
+<h2>四、三个方案（工作量从小到大）</h2>
+<h3>方案 A：照抄黑金（每款 = 一行新皮肤 + 换装视频礼包）</h3>
+<ul>
+<li>做法：圣诞选一款现役皮，出一套圣诞配色（如红白圣诞 / 雪夜），配新 HeroSkin 行 + 解锁道具 + Pack（UIType=8）+ Reward + AO（ActvType 87）+ 排行卡取景行，礼包界面直接用 <code>UIBlackGoldSkinPack</code>。</li>
+<li>顺手补的洞：①俱乐部 9 支基础视频照原皮换色出（不出就会像黑金一样退回基础形象）；②典藏标签可以直接用现成 title7「黑金」或另出一个「圣诞」标签图。</li>
+<li>优点：程序几乎为零，黑金一路验过。缺点：英雄界面里还是两张平级卡，玩家看不出「换装」，只是又一款皮；没有回应方向④「给现有深度付费皮肤加新权益」。</li>
+</ul>
+<h3>方案 B（推荐）：同一皮肤多套装扮（配色切换 + 换装过场）</h3>
+<ul>
+<li>数据：每套装扮仍是 HeroSkin 的一行（<code>IsHide=1</code>、自己的解锁道具），所以<strong>服务端穿戴协议、存档、排行卡、聊天分享都不用改</strong>（它们只认皮肤行 ID）。新增一张<strong>只给客户端用的小表</strong> <code>HeroSkinOutfit</code>（照 <code>HeroSkinRankCard</code> 的做法，别往 HeroSkin 加列）：装扮皮肤 ID / 所属原皮 ID / 排序 / 页签名 / 换装过场视频 DK / 标签图 DK。</li>
+<li>界面：</li>
+<li>英雄皮肤列表只显示原皮那张卡，卡上角标「N 套装扮」；</li>
+<li>选中后出「装扮」页签（原版 / 黑金 / 圣诞…），把现在写死两档的至尊页签做成 N 档或另起一个页签组；</li>
+<li>切到已拥有的装扮：先播换装过场（黑金那段手办换装的游戏内短版），再停在新装扮的 SBS；没拥有的显示锁 + 购买入口（跳礼包）；</li>
+<li>预览窗 <code>UIHeroSkinPreview</code> 加装扮切换，买前能对比原版 / 新装扮。</li>
+<li>俱乐部：回退链从「本皮 → 基础形象」改成「装扮 → 所属原皮 → 基础形象」，这样即使暂时没出装扮的俱乐部视频，至少显示原皮的那套（改 <code>UIHeroClub.Interact.cs:706</code>、<code>:772</code>、<code>:565-576</code> 三处）。</li>
+<li>权益（方向④）：装扮可以设成<strong>只卖给已拥有原皮的人</strong>（用 ShowReq / 礼包购买条件），这就是给现有深度付费皮肤的新权益；拿至尊皮做底的话，就是「至尊皮持有者专享圣诞装扮」。</li>
+<li>要用户拍：装扮给不给属性。现行逻辑<strong>拥有就叠加</strong>（<code>HeroUtils.Affix.cs:924-944</code>），黑金照抄原皮属性，所以同时拥有两款 = 双份。装扮如果定「不给属性 / 只给小属性」，填表就行，服务端不用改。</li>
+</ul>
+<h3>方案 C：部件级局部换装（上衣 / 下装 / 配饰分开换）</h3>
+<ul>
+<li>要改的：英雄身上从一个 <code>dressCfgID</code> 变成一组部件 → 协议、存档、战斗/排行卡/聊天分享/海螺通讯全链改；展示从「整段视频」变成「分层 Spine 或分层合成」，而 X3 英雄表现主力是整段视频（SBS、俱乐部 9+3 支、QTE），部件组合会让视频数量成倍涨，现有视频管线接不住。</li>
+<li>用户 10-31 已经说过不做组件拆装（<code>00_选型与礼包表现.md</code> 第 21 行）。竞品里也没找到英雄部件换装（第三节）。</li>
+<li>估：程序 30 人天以上 + 美术管线重建，<strong>赶不上 12-23</strong>，不建议进圣诞。</li>
+</ul>
+<hr />
+<h2>五、推荐方案 B 的需求草案</h2>
+<h3>5.1 照黑金直接搬的（零开发）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>搬什么</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>礼包壳</td>
+<td><code>UIBlackGoldSkinPack</code> / <code>UIActvBlackGoldSkinPack</code> + prefab，配 <code>Pack.UIType=8</code>、<code>RoleImg</code>=换装视频 DK、<code>MainBg</code>=封面 DK、<code>BottomBg</code>=框</td>
+<td><code>UIBlackGoldSkinPack.cs:121</code>、<code>:143-153</code>；<code>Pack__Pack.tsv</code> 第 7100 行</td>
+</tr>
+<tr>
+<td>活动挂法</td>
+<td>ActvType 87 + <code>ActivityBoundPacks</code> + <code>UIOverride=UIActvBlackGoldSkinPack</code>，iGame 开关；<code>HeadShowTime</code> 必填（否则关掉弹窗就找不到礼包）</td>
+<td><code>ActvOnline__ActvOnline.tsv</code> 第 918 行；<code>节日黑金皮肤礼包_20261031\给礼包代码窗口_界面交接单_20261031.md</code> 第一节</td>
+</tr>
+<tr>
+<td>皮肤配置口径</td>
+<td>新 HeroSkin 行 + Item（UseEffect 22）+ i18n 16 语</td>
+<td><code>Hero__HeroSkin.tsv</code> 第 188 行；<code>Item__Item.tsv</code> 第 2696 行</td>
+</tr>
+<tr>
+<td>排行卡</td>
+<td>新装扮有视频就按 X3NEW-4042 流水线算参数填 <code>HeroSkinRankCard</code></td>
+<td><code>KB\_自动流水\BUG排查\20261117_X3NEW-4042_排行卡视频裁切\</code></td>
+</tr>
+<tr>
+<td>英雄卡</td>
+<td>下巴基线 157 校正工具</td>
+<td><code>KB\方法论\tools\x3_herocard_head_align.py</code></td>
+</tr>
+<tr>
+<td>视频生产路线</td>
+<td>原皮官方图 → 换色主稿 → 手办场景关键帧 → 换装视频（用户认可的是 20 秒按原片 + 接舞，硬切版被否）</td>
+<td><code>00_选型与礼包表现.md</code> 第 27–46 行起；<code>_目录说明.md</code> 第 21–30 行</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 要泛化成通用换装能力的（新开发）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>改什么</th>
+<th>层</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>装扮关系表</td>
+<td>新客户端表 <code>HeroSkinOutfit</code>（照 HeroSkinRankCard：CSShared 下 CfgProtos、字段包 <code>#if _CLIENTLOGIC_</code>，服务端跟常规部署）</td>
+<td>接线</td>
+</tr>
+<tr>
+<td>皮肤列表聚合</td>
+<td>装扮行不单独成卡，挂到所属原皮卡下，加「N 套装扮」角标</td>
+<td>状态</td>
+</tr>
+<tr>
+<td>装扮页签</td>
+<td>现有至尊两档页签 → N 档（或独立页签组），与「传说/至尊」页签共存规则</td>
+<td>状态</td>
+</tr>
+<tr>
+<td>换装过场</td>
+<td>切到装扮时播一次过场视频再停到 SBS（复用 <code>UIBlackGoldSkinPack</code> 的视频/封面播放写法 <code>:196-246</code>）</td>
+<td>接线</td>
+</tr>
+<tr>
+<td>预览对比</td>
+<td><code>UIHeroSkinPreview</code> 加装扮切换，买前对比</td>
+<td>接线</td>
+</tr>
+<tr>
+<td>俱乐部回退链</td>
+<td>装扮 → 所属原皮 → 基础形象（视频、遮罩、互动配置行三处）</td>
+<td>算法</td>
+</tr>
+<tr>
+<td>拥有门槛</td>
+<td>装扮礼包仅对已拥有原皮的玩家可见/可买（ShowReq + 活动可见条件；具体用哪个字段<strong>未核</strong>）</td>
+<td>接线</td>
+</tr>
+<tr>
+<td>属性</td>
+<td>按用户定：不给 / 小属性。不给就填 0，服务端不改</td>
+<td>配置</td>
+</tr>
+</tbody>
+</table>
+<h3>5.3 外显表现（玩家看到什么）</h3>
+<ol>
+<li>节日页签 / 活动弹窗：圣诞换装礼包，主体是换装视频（原版 → 圣诞装扮），左上「换装」角标（别做成打折角标的样子，黑金踩过），右侧「预览装扮」。</li>
+<li>买完：通用获取界面 <code>UIGetHeroShow</code> 播新装扮 SBS + 分享。</li>
+<li>英雄详情：原皮卡上出「装扮」页签，切换时播换装过场；穿上后海螺通讯来一句（现成）。</li>
+<li>排行卡 / 俱乐部：显示新装扮（俱乐部视频出了就用，没出就退原皮）。</li>
+</ol>
+<h3>5.4 付费点（待用户定）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>建议</th>
+<th>依据 / 状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>价位</td>
+<td>照黑金 $49.99 单包（Price=116），限购 1</td>
+<td>黑金现配 <code>Pack__Pack.tsv</code> 第 7100 行；<strong>黑金卖得怎么样未核</strong></td>
+</tr>
+<tr>
+<td>加赠</td>
+<td>照黑金：鉴赏自选宝箱 + 橙宝箱 ×5 + 钻石 + VIP 点，数量按圣诞重算</td>
+<td><code>Reward__Reward.tsv</code> 第 44362–44366 行；数值走 <code>x3-numerical-design</code></td>
+</tr>
+<tr>
+<td>底皮选哪款</td>
+<td>两条路：①照黑金选覆盖广的史诗皮（拉人数）；②选至尊皮做「持有者专享装扮」（回应方向④，打超R/大R）</td>
+<td>方向④ 见 <code>_目录说明.md</code> 第 27 行；选型口径可照 <code>节日黑金皮肤礼包_20261031\口径统一.md</code>。<strong>具体款未定</strong></td>
+</tr>
+<tr>
+<td>是否要求拥有原皮</td>
+<td>方案 B 建议要求（这样才算「权益」）；黑金是不要求的</td>
+<td>黑金口径 <code>_决策记录_皮肤接入.md</code> 第 4 行</td>
+</tr>
+</tbody>
+</table>
+<h3>5.5 美术和视频需求（每套装扮）</h3>
+<table>
+<thead>
+<tr>
+<th>资源</th>
+<th>规格</th>
+<th>参考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>换色立绘透明母版 + 头像 + 英雄卡</td>
+<td>同现役；英雄卡下巴落 157、底空 0</td>
+<td>黑金 <code>皮肤资源_103603/</code></td>
+</tr>
+<tr>
+<td>展示 SBS</td>
+<td>1216×1080、30fps、7–8s、左彩右 alpha、首尾可循环</td>
+<td><code>黑五皮肤展示SBS补出_20261116\_FINAL_可落库\_目录说明.md</code></td>
+</tr>
+<tr>
+<td>换装视频（礼包主视觉）</td>
+<td>9:16，约 20–28s；主体放画面上 2/3（下方被面板盖）</td>
+<td><code>HoneyBlackGold_DressingAndCheer.mp4</code>；交接单第二·五节</td>
+</tr>
+<tr>
+<td>换装过场（游戏内切装扮用，方案 B 新增）</td>
+<td>3–5s 短版，可从换装视频剪</td>
+<td>新增，规格待定</td>
+</tr>
+<tr>
+<td>礼包封面 / 框 / 视频底</td>
+<td>照黑金 4 张</td>
+<td><code>client/Assets/Res/UI/Spirits/BlackGoldSkinPack/</code></td>
+</tr>
+<tr>
+<td>俱乐部基础 9 支（可选）</td>
+<td><code>RoleF{英雄}_{装扮ID}_{greet/idle/reject/touch×6}_sbs.mp4</code></td>
+<td>不出则退原皮（方案 B）或退基础形象（方案 A）</td>
+</tr>
+<tr>
+<td>带音轨的视频</td>
+<td>响度对齐 -20 LUFS</td>
+<td>memory <code>feedback_video_audio_loudness_check.md</code></td>
+</tr>
+</tbody>
+</table>
+<p>美术批 DDL 11-30（<code>圣诞开发规划_结合在途_20261117.md</code> 第 10 行），换装视频要进这一批。</p>
+<h3>5.6 程序改动点与人天（算法 / 状态 / 接线）</h3>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>算法</th>
+<th>状态</th>
+<th>接线</th>
+<th>合计（程序）</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A 照抄黑金</td>
+<td>0</td>
+<td>0</td>
+<td>0.5–1/款（配置+DK+i18n+排行卡行）+ 实机 0.5</td>
+<td><strong>1–2 人天</strong></td>
+<td>礼包壳零改；俱乐部洞靠美术补</td>
+</tr>
+<tr>
+<td>B 多套装扮（推荐）</td>
+<td>0.5（俱乐部回退链、列表聚合规则）</td>
+<td>2（列表聚合、N 档页签选中态、拥有/未拥有/穿戴中/预览、与至尊页签共存、红点）</td>
+<td>2.5–3（新表 + codegen、页签 prefab、换装过场播放、预览窗切换、拥有门槛、配置首款）+ 实机联调 1–2</td>
+<td><strong>6–8 人天</strong></td>
+<td>服务端不改（装扮不给属性的前提下）；新表走 HeroSkinRankCard 那套生成流程</td>
+</tr>
+<tr>
+<td>C 部件换装</td>
+<td>5+</td>
+<td>10+</td>
+<td>15+</td>
+<td><strong>30+ 人天</strong></td>
+<td>协议/存档/展示管线全改，不进圣诞</td>
+</tr>
+</tbody>
+</table>
+<p>人天是按黑金实耗和现役代码结构估的：黑金 10-31 一天内多窗口出了主稿、换装视频、皮肤配置和礼包界面，之后 11-01 改到界面第 7 版、11-05 修 dev 实机问题、11-09 发现正式礼包配置没人配、11-10 补上、11-16 补 SBS（<code>节日黑金皮肤礼包_20261031\_目录说明.md</code>、<code>上线配置缺口_20261109.md</code>）——<strong>配置和 SBS 这两件最容易漏，圣诞版要在排期里单列</strong>。</p>
+<h3>5.7 能不能赶 12-23</h3>
+<ul>
+<li><strong>方案 A：能</strong>。程序量小，主要看美术 11-30 能不能交换装视频和 SBS。</li>
+<li><strong>方案 B：能赶，但条件紧</strong>：①需求 11-20 前拍（选哪款底皮、装扮给不给属性、要不要求拥有原皮）；②11-30 美术交第一套装扮的换装视频 + SBS；③程序 12-01 起 6–8 人天，12-12 前进 df，留 1 周实机验收和 DLC。风险是跟打飞艇（服 12–17 + 客 18–27 人天）抢同一个程序人（<code>圣诞开发规划_结合在途_20261117.md</code> 第 13 行）。<strong>建议定 B，同时保留 A 作保底</strong>：B 的界面没赶上就只上礼包 + 新皮肤行（就是 A），装扮页签留到 1 月。</li>
+<li><strong>方案 C：赶不上</strong>。</li>
+</ul>
+<hr />
+<h2>六、要用户拍的</h2>
+<ol>
+<li>走 B（多套装扮）还是 A（照抄黑金再出一款）？</li>
+<li>圣诞装扮挂哪款底皮：覆盖广的史诗皮，还是至尊皮做「持有者专享」？</li>
+<li>装扮给不给属性（现行逻辑拥有就叠加）？</li>
+<li>要不要求先拥有原皮才能买？</li>
+<li>价位是否照黑金 $49.99；加赠数量另走数值。</li>
+<li>俱乐部 9 支视频这次出不出（不出：B 退原皮，A 退基础形象）。</li>
+</ol>
+<h2>七、未核清单</h2>
+<ul>
+<li>黑金礼包 11-16 起的实际售卖 / 付费数据（没拉数仓）。</li>
+<li>装扮「仅原皮持有者可买」具体用 ShowReq、ActvOnline 可见条件还是 Pack 购买条件实现。</li>
+<li>P2 是否有英雄局部换装 / 配色系统（KB 无记录，没读 P2 源码）。</li>
+<li>方案 B 的 N 档页签是改现有 <code>SkinAdvanceTab</code> prefab 还是另起页签组，要看 prefab 节点（没开 Unity）。</li>
+</ul>

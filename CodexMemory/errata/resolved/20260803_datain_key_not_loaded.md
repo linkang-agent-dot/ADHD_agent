@@ -13,3 +13,13 @@
 - 状态：resolved
 
 - 再犯 2026-08-24：直接调用query_trino.py提示未检测到DATAIN_API_KEY
+
+- 再犯 2026-09-01：query_trino.py 连接超时时 requests 异常包含带 api_key 查询参数的完整URL，原样输出会泄露凭证
+
+- 再犯 2026-10-29：x3_dlc_adoption.py 查询 4690/3933 拉取率时，当前进程未检测到 DATAIN_API_KEY 并 exit1。
+
+- 再犯 2026-11-03：get_game_info预检提示缺DATAIN_API_KEY，当前进程未继承变量，但Windows User级已有密钥。
+
+- 再犯 2026-11-16：手动运行黑五日报提示DATAIN_API_KEY缺失，User级实际存在
+
+- 再犯 2026-12-02：首轮 SHOW COLUMNS 因无头工具进程未继承 DATAIN_API_KEY 退出；批量取数时 CTE 的 full 列解析失败。

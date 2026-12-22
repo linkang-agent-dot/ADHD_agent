@@ -8,3 +8,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-21：客户端ServerID=3080，但只检查GameServer进程并把配置热重载到3090；实际3080以dotnet GameServer.dll运行，监听26080。
+
+- 再犯 2026-09-01：首次执行 GameServer.Hotfix build -p:BuildProjectReferences=false 报缺少 GameServer obj ref DLL。

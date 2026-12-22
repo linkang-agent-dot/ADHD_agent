@@ -1,0 +1,1 @@
+SELECT app_version,json_extract_scalar(json_attrs,'$.res_version') res_version,count(*) boots,max(created_at) last_seen FROM iceberg.v1090.ods_pb_client_application_log WHERE partition_date='2026-11-23' AND created_at>=TIMESTAMP '2026-11-23 17:00:00' AND event_name='GameBoot_UpdateResManifestAfter' GROUP BY 1,2 ORDER BY boots DESC LIMIT 60

@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+using GameCommon.Activity;
+using UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+public class UIData{}
+public class UIRankData:UIData{public int RankType,ActivityType;public long RankID,ActivityID;}
+public class UIRankDataEx:UIRankData{}
+public class UIActvKingRoadRankData:UIData{public long ActivityID;public int CfgID,GroupID,ScopeFilter;}
+public class Cfg{public int ID=101042,MainRankID=2032,ActvType=86;}
+public class ActivityMeta{public Cfg GetActivityCfg(long id)=>new();private Dictionary<int,ActivityTriggerConditionBase> mTriggerConditions=new(){{86,new ActivityMarbleCondition()}}; __META_RANK__ }
+public class Player{public ActivityMeta Meta=new();public T GetMeta<T>()=>(T)(object)Meta;}
+public static class G{public static Player Player=new();}
+public static class WndMgr{public static UIRankData Last;public static Type LastUI;public static void Show(Type t,UIData data){LastUI=t;Last=(UIRankData)data;}}
+public static class UIHelper{ __SHOW_RANK__ }
+public class ActvRank{private int mRankType;private long mActivityId=1;private Action<int> mRankClicked;public void SelectAndClick(int rank){mRankType=rank;OnBtnBtnRankTrigger(new(),new());} __CLICK__ }
+public sealed class ActivityTriggerConditionAttribute:Attribute{public ActivityTriggerConditionAttribute(int x){}}
+namespace UnityEngine{public class GameObject{}}
+namespace UnityEngine.EventSystems{public class PointerEventData{}}
+namespace cspb{public class Dummy{}}
+namespace Play{public class Dummy{}}
+namespace GameCommon.Const{public static class ActivityConst{public const int TRIGGER_TYPE_MARBLE=86;}}
+namespace UI{public class UIWorldTrendRank{}public class UIActvKingRoadRank{}public class UIRank{}public class UIActvMarble{}public class UISubActivityData{}}
+namespace GameCommon.Cfg{
+ public class MarbleCfg{public int WelfareSlotRewardGroup,RingRewardGroup,SlotRewardGroup;}
+ public static class CActvMarble{public static MarbleCfg I(int id)=>new();}
+ public class RewardCfg{public int ItemID;}
+ public class ValsObj{public List<int> Vals=new();}
+ public class RewardRoot{public Dictionary<int,ValsObj> GroupIds=new();}
+ public static class CActvMarbleReward{public static RewardRoot Instance=new();public static RewardCfg I(int id)=>new();}
+}
+namespace GameCommon.Activity{
+ public abstract class ActivityTriggerConditionBase{
+ protected ActivityMeta Master=>G.Player.Meta;
+ public abstract IReadOnlyList<int> GetReward(long a,int b);public abstract bool CheckAllSubActivityFinished(long a);public abstract int GetTotalSubActivityCount(int a);public abstract Type GetActivityUIType();public abstract void GetSubActivityData(long a,ref List<UISubActivityData> b);public abstract IReadOnlyList<int> GetPreviewRewardIds(int a,out IReadOnlyList<int> b);
+ __BASE_UI_TYPE__
+ __BASE_RANK__
+ }
+}
+public static class Scenario{
+ public static object Run(){var results=new List<object>();foreach(var id in new[]{2032,2033}){new ActvRank().SelectAndClick(id);results.Add(new{clickedRank=id,openedRank=WndMgr.Last.RankType,ui=WndMgr.LastUI.Name});if(WndMgr.Last.RankType!=2032)throw new Exception("Expected current defect: both routes main2032");}return new{fixedRef="4cdbb11f1114365b904bd557a05d15209e4e597b",result="BUG_REPRODUCED_REAL_METHODS",scenarios=results,method_scope="real click, UIHelper routing, ActivityMeta dispatch, base rank routing and complete actual ActivityMarbleCondition compiled with client define; fake config/player/window plumbing only",production_equivalence_not_verified=true};}
+}

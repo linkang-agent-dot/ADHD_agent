@@ -200,5 +200,64 @@ A=SlotID, B=**RankID**, C=StartRank, D=EndRank, **E=RewardID**
 - **🎫护航令至尊档案(2026-06-18·策划案已落地+task-checker验收通过)**：简易BP 2档→3档(免费/进阶/至尊);现界面"免費/至尊"两列→现付费"至尊"($9.99)**降级改名"进阶"(2格→1格)**,**新增更贵"至尊"顶档(≈$19.99,2格)**,免费压窄;superset买至尊含进阶轨,纯加奖励轨不送等级不双倍,❌不要钻石升级。布局=免费(压)｜進度(偏左,在免费与进阶间)｜进阶(1格)｜至尊(2格)。**策划案GSheet=`1BP_qkISn-YfDDsYoBMQLD9-lLRQebYlz1rFjmOmpgLE`**(9页签,含「组件&节点改造」页);构建脚本+草稿+效果图脚本=`KB\产出-数值设计\X3_护航令至尊档\`(build_design.py/mock_3tier.py可复跑)。真实界面截图`Pictures\X3验收\BP新增档位\`(4张现状+节日BP模板)。**真实UI素材+节点改造已挖**:奖励板=九宫格sprite程序拼无整底图;战令专属素材`client\Assets\Res\UI\Spirits\Activity\ui_battlepass_*`(列头bg_1/2标签·point_1/2菱形·icon_lock)+大背景`ActivityImg_Download\img_battlepass_bg_1.png`(船海场景);加档=行模板复制Pack单元(x+197宽618,HorizontalLayoutGroup)→Super单元+Title复制标签,三列重分x。**效果图真正可拆组件源=真实asset非截图;reward板九宫格程序拼,像素级重建不划算**。**下一步=程序按案改client(prefab复制Pack→Super+脚本+proto)+server(抄BattlePassScore.cs位标志引擎)+配表(BattlePass.Pack管道化+BattlePassReward加SuperReward列)**。
 
 ## 关联
-- [[reference_x3_gdconfig_repo]] [[reference_x3_tsv_export_migration]] [[reference_x3_reward_table_rules]] [[feedback_x3_branch_check]] [[reference_x3_i18n_workflow]]
+- [[reference_x3_gdconfig_truth]] [[reference_x3_tsv_export_migration]] [[reference_x3_reward_table_rules]] [[feedback_x3_branch_check]] [[reference_x3_i18n_workflow]]
 - [[feedback_jira_bug_ticket_field_swap]] — BUG customfield 实际/预期可能被 QA 填反，看标题
+
+## ☠ 积分来源列表「某行任务名空白、只剩分值」= 该 task 缺 i18n 自动 key（2026-09-15 实证结案）
+
+**现象**：游戏内「積分來源」弹窗最后一行**任务名全空、只显示分值**（本例分值 2）。
+
+**根因链**：`ActvScoreTask` 的 `TaskDesc`(col2) 填的是中文，但真正显示走**自动 key**
+`TXT_ActvScoreTask_TaskDesc_{taskID}`。key 不在 `tsv/i18n/Text__Text.tsv` 里
+→ 客户端 `CheckAndConvertCfgTxtToEmpty` 返空串 → **名字空白、分值照显**（机制见 [[reference_x3_autotext_empty_debug]]）。
+⇒ **配置表里 TaskDesc 有字 ≠ 游戏里有字**，两者是两张表。
+
+**已固化成工具（别再现写脚本）**：
+```bash
+python C:/ADHD_agent/KB/方法论/tools/x3_autokey_i18n_audit.py --repo C:/x3/gdconfig --rules ActvScoreTask
+```
+内置 ActvScoreTask / ActvOnlineName / ActvOnlineDesc / Pack / Item 五类自动 key 规则，
+`--custom "表:ID列:key模板"` 可加新类。
+⚠️ 它报的是**待判定候选、不是 bug 数**（全仓跑一次 132 条，多数是策划有意留空的 ActvDesc、
+未上线占位 Pack）——逐条判「这 ID 在不在用」+「这字段界面上露不露脸」，两条都成立才补。
+
+原始体检逻辑（工具即由此固化，留作理解）：
+```python
+tasks=[r for r in csv.reader(open('ActvScore__ActvScoreTask.tsv',encoding='utf-8',newline=''),delimiter='	')
+       if r and r[0].strip().isdigit()]
+i18n=open('i18n/Text__Text.tsv',encoding='utf-8').read()
+miss=[r for r in tasks if 'TXT_ActvScoreTask_TaskDesc_%s'%r[0] not in i18n]
+```
+本次 166 个 task 只有 2 个缺：`2210`(score=2「每消耗1个庆典弹珠」)、`2211`(score=40「在周年寻宝中使用一张门票」)。
+
+### ★ 第三张引用 ActvScoreTask 的表：`ActvBpFund`（通行证基金）
+排查时**只扫 `ActvScore` / `ActvBattlePassScore` 会找不到引用方**，白忙一轮。
+实际引用 ActvScoreTask 的表至少三张，分隔符还不一样：
+
+| 表 | 列 | 分隔符 |
+|---|---|---|
+| `ActvScore__ActvScore.tsv` | col4 | `" | "`（**带空格**） |
+| `ActvBattlePassScore__BattlePassScore.tsv` | col4 | `"|"`（无空格） |
+| **`ActvBpFund__ActvBpFund.tsv`** | **col6** | `"|"`（无空格） |
+
+本例三期通行证基金 `820001/820002/820003`，任务串都是 `501|502|503|504|505|506|601|602|X`，
+第 9 项分别是 `2209`/`2210`/`2211`——**2209 有 key 显示正常，后两期缺 key 都会空白**
+（820003 当时还没人发现，属同因未爆发）。
+
+☠ **教训：找"谁引用了某 ID"别按猜测的表名逐张翻，直接全表全列按分隔符切开精确匹配**：
+```python
+for p in glob.glob('*.tsv'):
+  for r in csv.reader(...):
+    for c in r:
+      parts=[x.strip() for x in c.replace(' | ','|').split('|')]
+      if TARGET in parts and len(parts)>1: hit()
+```
+本次先用窄扫（只看 BattlePassScore col4）得出「全分支无人引用 2210」的**错误结论**，
+差点把真 bug 判成孤儿配置；改全表全列扫一次就命中 ActvBpFund。
+
+**补 key 的术语来源**（照抄现役，别自创）：道具名查 `TXT_Item_Name_{itemID}`、
+活动名查 `TXT_ActvOnline_ActvName_{AO}`、句式抄同结构的兄弟 task
+（「每消耗1个X」抄 `TaskDesc_2201`，「在X寻宝中使用一张门票」抄 `TaskDesc_2209`）。
+
+## ☠任务类型 440「累计使用 N 个道具」只认 Item.IsCount=1（2026-10-26 代码核）
+`StorageMeta.ReduceItemByID`(triggerTask 默认 true) → `TriggerMeta.TriggerUsedItem`：`CItem.IsCount==true` 才投 440（GM reason 不计）。Item 表 2400 行里只有 620 行填了 1（钻石 1002 等），**卡包 230000~230005 全空**。凡新做「开 X / 用 X 加分」的积分任务或 BP，新道具必须填 IsCount=1，否则静默不涨分、不报错。首次用于节日集卡册 BP（按开卡包档位推进）。

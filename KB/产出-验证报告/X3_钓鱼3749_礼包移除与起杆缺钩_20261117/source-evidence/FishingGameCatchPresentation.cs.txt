@@ -1,0 +1,161 @@
+using System.Threading;
+using cspb;
+using Cysharp.Threading.Tasks;
+using GameCommon.Cfg;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace UI
+{
+    /// <summary>只播放已结算 ACK 的鱼飞篓反馈，不消费鱼饵、不修改收藏、也不再次发奖。</summary>
+    internal static class FishingGameCatchPresentation
+    {
+        /// <summary>由 V7d 第 26 帧调用；world 与背景共用 720×1280 设计坐标，含 660ms 飞行及 440ms 落篓反馈。</summary>
+        internal static async UniTask PlayFlightAsync(RectTransform world, FishingGameReward reward,
+            CancellationToken token, RectTransform basket = null)
+        {
+            if (world == null || reward == null || reward.catches.Count == 0)
+            {
+                return;
+            }
+            var fishId = SpotlightFish(reward);
+            var fish = CActvFishingGameFish.I(fishId);
+            var item = fish == null ? null : CItem.I(fish.ItemID);
+            if (item == null)
+            {
+                return;
+            }
+            var flight = new GameObject("CaughtFishFlight", typeof(RectTransform), typeof(CanvasRenderer), typeof(TFWImage));
+            var image = flight.GetComponent<TFWImage>();
+            var rect = (RectTransform)flight.transform;
+            rect.SetParent(world, false);
+            flight.layer = world.gameObject.layer;
+            if (basket != null && basket.parent == world)
+            {
+                // 网页 catchLayer 在 sceneProps 下方，入篓末段由实体鱼篓遮挡。
+                rect.SetSiblingIndex(basket.GetSiblingIndex());
+            }
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+            rect.pivot = new Vector2(.5f, .5f);
+            var worldScale = Mathf.Min(world.rect.width / 720f, world.rect.height / 1280f);
+            rect.sizeDelta = new Vector2(130, 130) * worldScale;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            UIHelper.SetImageWithDisplayKey(image, item.DKIcon);
+            var basketScale = basket != null ? basket.localScale : Vector3.one;
+            TFWText feedback = null;
+            try
+            {
+                var start = new Vector2(503.333333f, 261.333333f);
+                var end = new Vector2(474, 924.742188f);
+                var rise = Mathf.Min(140, Mathf.Max(0, start.y - 185));
+                var up = rise + Mathf.Sqrt(rise * rise + rise * (end.y - start.y));
+                var control = new Vector2(start.x - 190, start.y - up);
+                var begin = Time.unscaledTime;
+                while (true)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var progress = Mathf.Clamp01((Time.unscaledTime - begin) / .66f);
+                    var inverse = 1 - progress;
+                    var point = inverse * inverse * start + 2 * inverse * progress * control + progress * progress * end;
+                    rect.anchoredPosition = ToWorld(world, point);
+                    rect.localEulerAngles = new Vector3(0, 0, -105 * progress);
+                    rect.localScale = Vector3.one * Mathf.Lerp(1, .42f, progress);
+                    var alpha = progress < .08f / .66f ? progress * .66f / .08f :
+                        progress < .65f ? 1 : Mathf.Lerp(1, .15f, (progress - .65f) / .35f);
+                    image.color = new Color(1, 1, 1, alpha);
+                    if (progress >= 1)
+                    {
+                        break;
+                    }
+                    await UniTask.Yield(PlayerLoopTiming.Update, token);
+                }
+                flight.SetActive(false);
+                var textTemplate = world.parent != null ? world.parent.GetComponentInChildren<TFWText>(true) : null;
+                if (textTemplate != null)
+                {
+                    feedback = Object.Instantiate(textTemplate, world, false);
+                    feedback.name = "CaughtFishCount";
+                    var fitter = feedback.GetComponent<ContentSizeFitter>();
+                    if (fitter != null)
+                    {
+                        fitter.enabled = false;
+                    }
+                    feedback.gameObject.SetActive(true);
+                    var count = 0;
+                    foreach (var caught in reward.catches)
+                    {
+                        count += caught.count;
+                    }
+                    feedback.text = $"+{count}";
+                    feedback.color = new Color32(255, 235, 137, 255);
+                    feedback.fontSize = 46;
+                    feedback.resizeTextForBestFit = true;
+                    feedback.resizeTextMinSize = 30;
+                    feedback.resizeTextMaxSize = 46;
+                    feedback.alignment = TextAnchor.MiddleCenter;
+                    feedback.raycastTarget = false;
+                    var textRect = feedback.rectTransform;
+                    textRect.anchorMin = textRect.anchorMax = textRect.pivot = new Vector2(.5f, .5f);
+                    textRect.localScale = Vector3.one * worldScale;
+                    textRect.sizeDelta = new Vector2(180, 65);
+                    textRect.anchoredPosition = ToWorld(world, end + new Vector2(0, -55));
+                }
+                begin = Time.unscaledTime;
+                while (Time.unscaledTime - begin < .44f)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var progress = (Time.unscaledTime - begin) / .44f;
+                    if (basket != null)
+                    {
+                        var bounce = Mathf.Sin(progress * Mathf.PI);
+                        basket.localScale = Vector3.Scale(basketScale, new Vector3(1 + .05f * bounce, 1 - .06f * bounce, 1));
+                    }
+                    if (feedback != null)
+                    {
+                        feedback.rectTransform.anchoredPosition = ToWorld(world, end + new Vector2(0, -55 - 25 * progress));
+                        feedback.color = new Color(1, .92f, .54f, 1 - progress);
+                    }
+                    await UniTask.Yield(PlayerLoopTiming.Update, token);
+                }
+            }
+            finally
+            {
+                if (basket != null)
+                {
+                    basket.localScale = basketScale;
+                }
+                if (feedback != null)
+                {
+                    Object.Destroy(feedback.gameObject);
+                }
+                Object.Destroy(flight);
+            }
+        }
+
+        /// <summary>批量收获主视觉取 ACK 中最高品质鱼，同品质保留服务端顺序。</summary>
+        internal static int SpotlightFish(FishingGameReward reward)
+        {
+            var fishId = 0;
+            var quality = -1;
+            foreach (var caught in reward.catches)
+            {
+                var candidate = CActvFishingGameFish.I(caught.fishId);
+                if (candidate == null || candidate.Quality <= quality)
+                {
+                    continue;
+                }
+                fishId = caught.fishId;
+                quality = candidate.Quality;
+            }
+            return fishId;
+        }
+
+        private static Vector2 ToWorld(RectTransform world, Vector2 design)
+        {
+            var scale = Mathf.Min(world.rect.width / 720f, world.rect.height / 1280f);
+            return new Vector2((design.x - 360) * scale, (640 - design.y) * scale);
+        }
+    }
+}

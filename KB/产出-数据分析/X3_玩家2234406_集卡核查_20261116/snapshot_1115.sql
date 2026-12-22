@@ -1,0 +1,1 @@
+SELECT asset_id,balance FROM iceberg.v1090.dl_active_user_asset_balance_d WHERE partition_date='2026-11-15' AND user_id='2234406' AND (asset_id LIKE 'Card_%' OR asset_id LIKE 'Item_230%') ORDER BY asset_id

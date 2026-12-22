@@ -1,0 +1,26 @@
+
+tableData = {
+	'CfgCount': 20,
+	'Configs': {
+		57021001:{'Id': 57021001, 'GroupID': 106801, 'MineID': 57011001, 'RefreshCntRatio': 2500},
+		57021002:{'Id': 57021002, 'GroupID': 106801, 'MineID': 57011002, 'RefreshCntRatio': 500},
+		57021003:{'Id': 57021003, 'GroupID': 106801, 'MineID': 57011003, 'RefreshCntRatio': 200},
+		57021004:{'Id': 57021004, 'GroupID': 106801, 'MineID': 57011004, 'RefreshCntRatio': 0},
+		57021005:{'Id': 57021005, 'GroupID': 106801, 'MineID': 57011005, 'RefreshCntRatio': 0},
+		57021011:{'Id': 57021011, 'GroupID': 106802, 'MineID': 57011001, 'RefreshCntRatio': 0},
+		57021012:{'Id': 57021012, 'GroupID': 106802, 'MineID': 57011002, 'RefreshCntRatio': 4300},
+		57021013:{'Id': 57021013, 'GroupID': 106802, 'MineID': 57011003, 'RefreshCntRatio': 1600},
+		57021014:{'Id': 57021014, 'GroupID': 106802, 'MineID': 57011004, 'RefreshCntRatio': 1050},
+		57021015:{'Id': 57021015, 'GroupID': 106802, 'MineID': 57011005, 'RefreshCntRatio': 550},
+		57021021:{'Id': 57021021, 'GroupID': 106803, 'MineID': 57011001, 'RefreshCntRatio': 5000},
+		57021022:{'Id': 57021022, 'GroupID': 106803, 'MineID': 57011002, 'RefreshCntRatio': 2000},
+		57021023:{'Id': 57021023, 'GroupID': 106803, 'MineID': 57011003, 'RefreshCntRatio': 0},
+		57021024:{'Id': 57021024, 'GroupID': 106803, 'MineID': 57011004, 'RefreshCntRatio': 500},
+		57021025:{'Id': 57021025, 'GroupID': 106803, 'MineID': 57011005, 'RefreshCntRatio': 0},
+		57021031:{'Id': 57021031, 'GroupID': 106804, 'MineID': 57011001, 'RefreshCntRatio': 5000},
+		57021032:{'Id': 57021032, 'GroupID': 106804, 'MineID': 57011002, 'RefreshCntRatio': 2000},
+		57021033:{'Id': 57021033, 'GroupID': 106804, 'MineID': 57011003, 'RefreshCntRatio': 0},
+		57021034:{'Id': 57021034, 'GroupID': 106804, 'MineID': 57011004, 'RefreshCntRatio': 500},
+		57021035:{'Id': 57021035, 'GroupID': 106804, 'MineID': 57011005, 'RefreshCntRatio': 0},
+	},
+}

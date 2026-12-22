@@ -11,3 +11,5 @@
 - 根因：10 月页另造了横向大舞台切换器；虽然 CSS 写了 `contain`，但视觉格式与 9 月评审页不一致，使竖版视频在横向区域里被错误阅读为半身展示。
 - 修复：废弃原 10 月页面结构，直接按 9 月骨架重写：双商品卡 `.skin video` 使用 `aspect-ratio:3/4 + object-fit:contain`；至尊三格 `.asset video` 使用 `height:620px + object-fit:contain`；互动继续走独立双格模块。
 - 验证：10 月页与 9 月页 5 条关键 CSS/结构规则完全匹配；4 个视频 data URI、3 个图片 data URI，外部 src/残留 token/旧舞台切换器均为 0。
+
+- 再犯 2026-11-10：给现有数值HTML追加模型时soup.body为None，渲染脚本中止且未写正式页

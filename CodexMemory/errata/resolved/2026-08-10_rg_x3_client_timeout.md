@@ -17,3 +17,5 @@
 - 再犯（由 2026-08-12_DebugUtils_project参数无法匹配Unity上报Assets路径.md 合并，2026-08-12）
 
 - 复核：LESSONS 已收录，计入再犯（2026-08-14 周蒸馏）
+
+- 再犯 2026-08-27：同一回合再次在 exec_command workdir 中写入未双写反斜杠的 C:\x3-project，触发 SyntaxError

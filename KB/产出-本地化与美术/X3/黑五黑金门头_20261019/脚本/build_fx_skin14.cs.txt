@@ -1,0 +1,61 @@
+// 生成 Fx_Furniture_Door_Skin14（门口金粉光点 + 围栏金球闪光×4 + 门口金色彩纸），模板取 Fx_Furniture_Door_Skin12 的 lizi(1)/xing，嵌进 Door_Skin14 预制体。
+var FX12 = "Assets/Res/Effect/Prefab/Furniture/Prefabs/Fx_Furniture_Door_Skin12.prefab";
+var OUT = "Assets/Res/Effect/Prefab/Furniture/Prefabs/Fx_Furniture_Door_Skin14.prefab";
+var MATDIR = "Assets/Res/Effect/Prefab/Furniture/Materials/";
+var DOOR = "Assets/Res/Furniture/Prefabs/Door/Skin14/Furniture_Door_Skin14.prefab";
+var src = (UnityEngine.GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>(FX12));
+UnityEditor.PrefabUtility.UnpackPrefabInstance(src, UnityEditor.PrefabUnpackMode.Completely, UnityEditor.InteractionMode.AutomatedAction);
+var lizi = src.GetComponentsInChildren<UnityEngine.Transform>(true).First(t => t.name == "lizi (1)").gameObject;
+var xing = src.GetComponentsInChildren<UnityEngine.Transform>(true).First(t => t.name == "xing").gameObject;
+var root = new UnityEngine.GameObject("Fx_Furniture_Door_Skin14"); root.layer = src.layer;
+var gold = new UnityEngine.Color(1f, 0.80f, 0.35f, 1f);
+System.Func<UnityEngine.GameObject, string, UnityEngine.Vector3, UnityEngine.Vector3, UnityEngine.ParticleSystem> clone = (tpl, name, pos, euler) => {
+  var g = UnityEngine.Object.Instantiate(tpl, root.transform); g.name = name; g.transform.localPosition = pos; g.transform.localEulerAngles = euler; g.transform.localScale = UnityEngine.Vector3.one;
+  foreach (UnityEngine.Transform c in g.transform.Cast<UnityEngine.Transform>().ToList()) UnityEngine.Object.DestroyImmediate(c.gameObject);
+  return g.GetComponent<UnityEngine.ParticleSystem>(); };
+// ① 门口金粉光点：地毯一带缓慢升起
+var mo = clone(lizi, "jinfen", new UnityEngine.Vector3(0f, 0.05f, -1.25f), new UnityEngine.Vector3(-90f, 0f, 0f));
+{ var m = mo.main; m.loop = true; m.prewarm = true; m.duration = 4f; m.startLifetime = new UnityEngine.ParticleSystem.MinMaxCurve(2.5f, 4f); m.startSpeed = new UnityEngine.ParticleSystem.MinMaxCurve(0.15f, 0.35f);
+  m.startSize = new UnityEngine.ParticleSystem.MinMaxCurve(0.25f, 0.5f); m.startColor = gold; m.maxParticles = 70; m.simulationSpace = UnityEngine.ParticleSystemSimulationSpace.Local; m.gravityModifier = 0f;
+  var e = mo.emission; e.rateOverTime = 16f; var sh = mo.shape; sh.enabled = true; sh.shapeType = UnityEngine.ParticleSystemShapeType.Box; sh.scale = new UnityEngine.Vector3(2.6f, 1.8f, 0.05f); sh.rotation = UnityEngine.Vector3.zero; sh.position = UnityEngine.Vector3.zero;
+  var col = mo.colorOverLifetime; col.enabled = true; var gr = new UnityEngine.Gradient();
+  gr.SetKeys(new[] { new UnityEngine.GradientColorKey(UnityEngine.Color.white, 0f), new UnityEngine.GradientColorKey(UnityEngine.Color.white, 1f) },
+             new[] { new UnityEngine.GradientAlphaKey(0f, 0f), new UnityEngine.GradientAlphaKey(1f, 0.25f), new UnityEngine.GradientAlphaKey(1f, 0.7f), new UnityEngine.GradientAlphaKey(0f, 1f) });
+  col.color = new UnityEngine.ParticleSystem.MinMaxGradient(gr);
+  var nz = mo.noise; nz.enabled = true; nz.strength = 0.15f; nz.frequency = 0.4f; }
+// ② 围栏金球闪光：四个金球轮流闪星芒
+var balls = new[] { new UnityEngine.Vector3(-1.7f, 0.88f, -1.3f), new UnityEngine.Vector3(-0.8f, 0.88f, -1.3f), new UnityEngine.Vector3(0.8f, 0.88f, -1.3f), new UnityEngine.Vector3(1.7f, 0.88f, -1.3f) };
+for (int i = 0; i < 4; i++) {
+  var xs = clone(xing, "xing_" + i, balls[i], UnityEngine.Vector3.zero);
+  var m = xs.main; m.loop = true; m.prewarm = false; m.duration = 2.4f; m.startDelay = i * 0.6f; m.startLifetime = 0.6f; m.startSize = new UnityEngine.ParticleSystem.MinMaxCurve(1.2f, 1.6f); m.maxParticles = 2; m.startSpeed = 0f;
+  m.simulationSpace = UnityEngine.ParticleSystemSimulationSpace.Local;
+  var e = xs.emission; e.rateOverTime = 0f; e.SetBursts(new[] { new UnityEngine.ParticleSystem.Burst(0f, 1) });
+  var sh = xs.shape; sh.enabled = true; sh.shapeType = UnityEngine.ParticleSystemShapeType.Sphere; sh.radius = 0.01f; sh.scale = UnityEngine.Vector3.one; }
+// ③ 门口金色彩纸：每 6 秒从门楣前方洒一阵
+var mat = new UnityEngine.Material(xing.GetComponent<UnityEngine.ParticleSystemRenderer>().sharedMaterial); mat.name = "Fx_Door_Skin14_Confetti";
+var tex = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>("Assets/Res/Effect/UI/Textures/Rectangle_Yellow.png");
+foreach (var p in new[] { "_MainTex", "_BaseMap" }) if (mat.HasProperty(p)) mat.SetTexture(p, tex);
+var mp = MATDIR + "Fx_Door_Skin14_Confetti.mat"; if (UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(mp) != null) { var ex = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(mp); ex.CopyPropertiesFromMaterial(mat); mat = ex; UnityEditor.EditorUtility.SetDirty(ex); } else UnityEditor.AssetDatabase.CreateAsset(mat, mp);
+var cf = clone(lizi, "caizhi", new UnityEngine.Vector3(0f, 3.2f, -1.5f), new UnityEngine.Vector3(90f, 0f, 0f));
+{ var m = cf.main; m.loop = true; m.prewarm = false; m.duration = 6f; m.startLifetime = new UnityEngine.ParticleSystem.MinMaxCurve(2.8f, 3.6f); m.startSpeed = new UnityEngine.ParticleSystem.MinMaxCurve(0.1f, 0.6f);
+  m.startSize = new UnityEngine.ParticleSystem.MinMaxCurve(0.2f, 0.32f); m.startRotation = new UnityEngine.ParticleSystem.MinMaxCurve(0f, 6.28f); m.gravityModifier = 0.06f; m.maxParticles = 60;
+  m.startColor = new UnityEngine.ParticleSystem.MinMaxGradient(new UnityEngine.Color(1f, 0.85f, 0.3f, 1f), new UnityEngine.Color(1f, 0.97f, 0.7f, 1f)); m.simulationSpace = UnityEngine.ParticleSystemSimulationSpace.Local;
+  var e = cf.emission; e.rateOverTime = 0f; e.SetBursts(new[] { new UnityEngine.ParticleSystem.Burst(0.5f, 40) });
+  var sh = cf.shape; sh.enabled = true; sh.shapeType = UnityEngine.ParticleSystemShapeType.Box; sh.scale = new UnityEngine.Vector3(3.2f, 1.2f, 0.05f); sh.rotation = UnityEngine.Vector3.zero;
+  var rot = cf.rotationOverLifetime; rot.enabled = true; rot.z = new UnityEngine.ParticleSystem.MinMaxCurve(-3f, 3f);
+  var nz = cf.noise; nz.enabled = true; nz.strength = 0.35f; nz.frequency = 0.8f;
+  var col = cf.colorOverLifetime; col.enabled = true; var gr = new UnityEngine.Gradient();
+  gr.SetKeys(new[] { new UnityEngine.GradientColorKey(UnityEngine.Color.white, 0f), new UnityEngine.GradientColorKey(UnityEngine.Color.white, 1f) },
+             new[] { new UnityEngine.GradientAlphaKey(1f, 0f), new UnityEngine.GradientAlphaKey(1f, 0.75f), new UnityEngine.GradientAlphaKey(0f, 1f) });
+  col.color = new UnityEngine.ParticleSystem.MinMaxGradient(gr);
+  cf.GetComponent<UnityEngine.ParticleSystemRenderer>().sharedMaterial = mat; }
+foreach (var t in root.GetComponentsInChildren<UnityEngine.Transform>(true)) t.gameObject.layer = src.layer;
+UnityEngine.Object.DestroyImmediate(src);
+var fxAsset = UnityEditor.PrefabUtility.SaveAsPrefabAsset(root, OUT); UnityEngine.Object.DestroyImmediate(root);
+// 嵌进门预制体
+var door = UnityEditor.PrefabUtility.LoadPrefabContents(DOOR);
+var old = door.transform.Find("Fx_Furniture_Door_Skin14"); if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+var inst = (UnityEngine.GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(fxAsset, door.transform); inst.transform.localPosition = UnityEngine.Vector3.zero;
+UnityEditor.PrefabUtility.SaveAsPrefabAsset(door, DOOR); UnityEditor.PrefabUtility.UnloadPrefabContents(door);
+var chk = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>(DOOR);
+return "fx ps=" + fxAsset.GetComponentsInChildren<UnityEngine.ParticleSystem>(true).Length + " door children=" + chk.transform.childCount + " shader=" + mat.shader.name;

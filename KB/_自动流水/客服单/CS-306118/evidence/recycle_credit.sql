@@ -1,0 +1,1 @@
+SELECT created_at, server_id, asset_id, change_type, change_count, balance, reason_id, reason_sub_id FROM v1090.ods_user_asset WHERE user_id='1022870' AND partition_date BETWEEN '2026-11-06' AND '2026-11-09' AND reason_id IN ('item_op_activity_close_item_recycle','item_op_activity_close_item_recycle_replace') ORDER BY created_at

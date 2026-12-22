@@ -1,0 +1,26 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace UI
+{
+    internal static class FishingGamePopupLayout
+    {
+        /// <summary>只穿过共同父级内的局部矩阵，兼容窗口入场动画的根缩放为零。</summary>
+        internal static void Place(RectTransform target, RectTransform panel, float x, float y)
+        {
+            if (target == null || panel == null) return;
+            var ancestors = new HashSet<Transform>();
+            for (var node = (Transform)panel; node != null; node = node.parent) ancestors.Add(node);
+            var common = target.parent;
+            while (common != null && !ancestors.Contains(common)) common = common.parent;
+            if (common == null) return;
+            var from = Matrix4x4.identity;
+            var to = Matrix4x4.identity;
+            for (var node = (Transform)panel; node != common; node = node.parent)
+                from = Matrix4x4.TRS(node.localPosition, node.localRotation, node.localScale) * from;
+            for (var node = target.parent; node != common; node = node.parent)
+                to = Matrix4x4.TRS(node.localPosition, node.localRotation, node.localScale) * to;
+            target.localPosition = to.inverse.MultiplyPoint3x4(from.MultiplyPoint3x4(new Vector3(x, y, 0)));
+        }
+    }
+}

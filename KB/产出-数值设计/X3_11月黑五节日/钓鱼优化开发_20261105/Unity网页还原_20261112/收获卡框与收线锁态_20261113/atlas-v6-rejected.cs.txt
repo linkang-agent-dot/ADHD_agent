@@ -1,0 +1,623 @@
+using System.Collections.Generic;
+using System.Linq;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameEvent;
+using Logic;
+using Red;
+using TFW;
+using TFW.Localization;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace UI
+{
+    public partial class UiFishingAtlas : UIBase<FishingGameUIData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            var close = GameObject.transform.Find("Content/PortraitClose");
+            if (close != null) UIHelper.AddListener(TFW.EventTriggerType.Click, close.gameObject, (_, _) => CloseSelf());
+            InitAtlasPages();
+            mCollectionFill = GameObject.transform.Find("Book/21201482/ProgressView/Group/ProgressFill/Fill").GetComponent<TFWImage>();
+            mCollectionFill.type = UnityEngine.UI.Image.Type.Filled;
+            mCollectionFill.fillMethod = UnityEngine.UI.Image.FillMethod.Horizontal;
+            mCollectionFill.fillOrigin = 0;
+            mCollectionScroll = GameObject.transform.Find("Book/21201482/ProgressView").GetComponent<ScrollRect>();
+            mWorldAvatar = FishingGameAvatar.Create(WidgetContainer, mWeightInfoWorldPlayerRoot.transform.Find("Head"));
+            for (var quality = 1; quality <= 4; ++quality)
+            {
+                var card = mFishCard.transform.Find("Quality" + quality);
+                mDetailCards.Add(quality, WidgetContainer.AddSingle<DetailCardWidget>(card.gameObject));
+            }
+            mMilestones = WidgetContainer.AddList<MilestoneWidget>(mProgressItem, mProgressItem.transform.parent);
+            mProgressItem.SetActive(false);
+            InitCollectionRewardsDialog();
+            var reward = GameObject.transform.Find("Book/PageRight/Card/Reward");
+            if (reward != null) UIHelper.AddListener(TFW.EventTriggerType.Click, reward.gameObject, (_, _) => ClaimFish());
+            ApplyAtlasTypography();
+            // The common blur captures the 3D world, replacing the live fishing
+            // scene behind this book. This page retains its own native dark mask.
+            var blur = GameObject.GetComponent<UIBlur>();
+            if (blur != null)
+            {
+                blur.DisableBlur();
+                blur.autoBlur = false;
+                blur.enabled = false;
+            }
+        }
+        protected override void OnShown()
+        {
+            base.OnShown();
+            var meta = G.Player.GetMeta<ActivityMeta>();
+            mFarm = Data.FarmId > 0 ? Data.FarmId : meta.GetFishingGameData(Data.ActivityId)?.farmId ?? meta.GetFishingGameConfig(Data.ActivityId).DefaultFarmID;
+            mSelected = Data.FishId;
+            mCollectionFocusFarm = 0;
+            mAtlasPage = -1;
+            mCollectionRewardsDialog.gameObject.SetActive(false);
+            mSelectionExplicit = mSelected > 0;
+            var farmIds = meta.GetFishingGameConfig(Data.ActivityId).GuideGroupIDs;
+            var farms = CActvFishingGameFarm.Instance.Configs.Values.Where(f => farmIds.Contains(f.ID)).OrderBy(f => f.ID).ToArray();
+            var tabs = mTabGroup.GetComponentsInChildren<TFWTab>(true);
+            for (var i = 0; i < tabs.Length; ++i)
+            {
+                tabs[i].gameObject.SetActive(i < farms.Length);
+                if (i >= farms.Length) continue;
+                tabs[i].TabTag = farms[i].ID.ToString();
+                foreach (var path in new[] { "Layout1/Txt", "Layout2/Txt" })
+                {
+                    var title = tabs[i].transform.Find(path)?.GetComponent<TFWText>();
+                    if (title != null) title.text = LocalizationMgr.Get(farms[i].Name);
+                }
+                tabs[i].SetIsOnWithoutNotify(farms[i].ID == mFarm);
+            }
+            RefreshAtlas();
+            UIHelper.PopErrCodeTips(meta.ReqFishingGameGetCollection(Data.ActivityId));
+        }
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.FishingGameCollectionChanged, RefreshAtlas, this);
+            EventMgr.I.RegisterEvent(TEventType.FishingGameCollectionRewardReceived, OnReward, this);
+        }
+        protected override void UnregisterEvent() { EventMgr.I.UnregisterEvent(this); base.UnregisterEvent(); }
+        private void RefreshAtlas()
+        {
+            var meta = G.Player.GetMeta<ActivityMeta>();
+            var snapshot = meta.GetFishingGameCollection();
+            var deepSea = mFarm == 21760002;
+            GameObject.transform.Find("AutoBg/Bg1")?.gameObject.SetActive(!deepSea);
+            GameObject.transform.Find("AutoBg/Bg2")?.gameObject.SetActive(deepSea);
+            // 新书页是静态美术；页签切换只更换海面，不重新盖上旧横版书底。
+            var hasAtlasArtwork = GameObject.transform.Find("Book/AtlasArt") != null;
+            foreach (var path in new[] { "Book/OutBookBg1", "Book/InBookBg1" })
+            {
+                GameObject.transform.Find(path)?.gameObject.SetActive(!hasAtlasArtwork && !deepSea);
+            }
+            foreach (var path in new[] { "Book/OutBookBg2", "Book/InBookBg2" })
+            {
+                GameObject.transform.Find(path)?.gameObject.SetActive(!hasAtlasArtwork && deepSea);
+            }
+            var fishes = CActvFishingGameFish.Instance.Configs.Values.Where(f => f.FarmID == mFarm).OrderBy(f => f.DisplayOrder).Select(f => f.ID).ToList();
+            if (!mSelectionExplicit && snapshot != null)
+            {
+                var discovered = fishes.FirstOrDefault(id => snapshot.selfMaxWeightByFish.ContainsKey(id));
+                if (discovered > 0)
+                {
+                    mSelected = discovered;
+                    mSelectionExplicit = true;
+                    mAtlasPage = -1;
+                }
+            }
+            if (!fishes.Contains(mSelected))
+                mSelected = fishes.FirstOrDefault(id => snapshot?.selfMaxWeightByFish.ContainsKey(id) == true);
+            if (mSelected == 0) mSelected = fishes.FirstOrDefault();
+            RefreshAtlasPage(fishes, id => snapshot?.selfMaxWeightByFish.ContainsKey(id) == true);
+            mCollectProgress.text = $"{meta.GetFishingGameActivatedCount(mFarm)}/{fishes.Count}";
+            var fish = CActvFishingGameFish.I(mSelected);
+            if (fish != null)
+            {
+                var caught = snapshot?.selfMaxWeightByFish.TryGetValue(mSelected, out _) == true;
+                mUnlockTxt.text = caught ? LocalizationMgr.Get(fish.Desc) : FishingGameText.Get("LC_EVENT_actv_fishing_guide_not_get_fish_desc");
+                var emptyRecord = FishingGameText.Get("LC_EVENT_actv_fishing_rank_empty");
+                mWeightInfoSelfWeightTxt.text = caught ? $"{snapshot.selfMaxWeightByFish[mSelected] / 1000d:F3} kg" : emptyRecord;
+                var world = snapshot != null && snapshot.worldFirstByFish.TryGetValue(mSelected, out var record) ? record : null;
+                mWeightInfoWorldWeightTxt.text = world == null ? emptyRecord : $"{world.weightGram / 1000d:F3} kg";
+                mWeightInfoWorldPlayerRoot.SetActive(world != null);
+                var worldNumber = mWeightInfoWorldWeightTxt.transform.parent as RectTransform;
+                if (hasAtlasArtwork && worldNumber != null)
+                {
+                    worldNumber.anchoredPosition = new Vector2(0, world == null ? -10 : -36);
+                }
+                var name = mWeightInfoWorldPlayerRoot.transform.Find("Name")?.GetComponent<TFWText>();
+                if (name != null) name.text = world == null ? "" : string.IsNullOrEmpty(world.allianceName)
+                    ? world.playerName : $"[{world.allianceName}]{world.playerName}";
+                if (world == null) mWorldAvatar.Hide(); else mWorldAvatar.Show(world.playerId);
+                foreach (var pair in mDetailCards)
+                {
+                    if (pair.Key != fish.Quality) { pair.Value.Hide(); continue; }
+                    pair.Value.Show();
+                    pair.Value.Bind(fish, caught);
+                }
+                var reward = GameObject.transform.Find("Book/PageRight/Card/Reward");
+                if (reward != null) reward.gameObject.SetActive(meta.CheckFishingGameFishReward(mSelected) == ErrCodeCommon.ErrCodeSuccess);
+            }
+            var milestones = CActvFishingGameMilestone.Instance.Configs.Values.Where(c => c.FarmID == mFarm).OrderBy(c => c.DisplayOrder).ToList();
+            while (mMilestones.Count < milestones.Count) mMilestones.Add();
+            for (var i = 0; i < mMilestones.Count; ++i)
+            {
+                if (i >= milestones.Count) { mMilestones[i].Hide(); continue; }
+                mMilestones[i].Show();
+                mMilestones[i].Bind(Data.ActivityId, milestones[i]);
+            }
+            while (mPreviewMilestones.Count < milestones.Count) mPreviewMilestones.Add();
+            for (var i = 0; i < mPreviewMilestones.Count; ++i)
+            {
+                if (i >= milestones.Count) { mPreviewMilestones[i].Hide(); continue; }
+                mPreviewMilestones[i].Show();
+                mPreviewMilestones[i].Bind(Data.ActivityId, milestones[i], OpenCollectionRewards);
+            }
+            RefreshCollectionProgress(meta.GetFishingGameActivatedCount(mFarm), fishes.Count, milestones);
+            RefreshCollectionRewardsDialog(meta.GetFishingGameActivatedCount(mFarm), fishes.Count);
+            foreach (var tab in mTabGroup.GetComponentsInChildren<TFWTab>(true))
+            {
+                if (!int.TryParse(tab.TabTag, out var farm)) continue;
+                var selected=farm==mFarm;
+                tab.SetIsOnWithoutNotify(selected);
+                foreach(var path in new[]{"BG1","Layout1"})tab.transform.Find(path)?.gameObject.SetActive(selected);
+                foreach(var path in new[]{"BG2","Layout2"})tab.transform.Find(path)?.gameObject.SetActive(!selected);
+                tab.gameObject.AddRedPoint(RedPointType.FishingGameReward, Data.ActivityId,
+                    (int)FishingGameRedPointKind.Farm, farm, RedPointMode.Point, true);
+            }
+            ApplyAtlasTypography();
+        }
+        private void Select(int id) { mSelected = id; mSelectionExplicit = true; RefreshAtlas(); }
+        private void OnReward(long id,List<EndowItemData> rewards)
+        {
+            if(id!=Data.ActivityId)return;
+            var reward = new FishingGameReward();reward.otherRewards.AddRange(rewards);
+            WndMgr.Show<UiFishingResult>(new FishingGameUIData{ActivityId=id,Reward=reward,CatchCount=0});
+        }
+        private void ClaimFish() => UIHelper.PopErrCodeTips(G.Player.GetMeta<ActivityMeta>().ReqFishingGameClaimFishReward(Data.ActivityId, mSelected));
+        private void OnBtnBackTrigger(GameObject go, PointerEventData data) => CloseSelf();
+        private void OnBtnInfoTrigger(GameObject go, PointerEventData data) => WndMgr.Show<UiFishingGuide>(new FishingGameUIData { ActivityId = Data.ActivityId });
+        private void OnWeightInfoIconTrigger(GameObject go, PointerEventData data) => WndMgr.Show<UiFishWeightRank>(new FishingGameUIData { ActivityId = Data.ActivityId, FishId = mSelected, Anchor = go.transform as RectTransform });
+        private void OnWeightInfoIconBtnTrigger(GameObject go, PointerEventData data) => OnWeightInfoIconTrigger(go, data);
+        private void OnTabGroupClick(TFWTab target, PointerEventData eventData)
+        {
+            if (!int.TryParse(target.TabTag, out mFarm)) return;
+            mSelected = 0; mSelectionExplicit = false; mAtlasPage = -1;
+            RefreshAtlas();
+        }
+        private UIPlayerAvatar mWorldAvatar;
+        private bool mSelectionExplicit;
+        private readonly Dictionary<int, DetailCardWidget> mDetailCards = new();
+        private sealed class DetailCardWidget : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                mName = GameObject.transform.Find("Layout/Name").GetComponent<TFWText>();
+                mQuality = GameObject.transform.Find("Layout/Txt").GetComponent<TFWText>();
+                mScore = GameObject.transform.Find("Score/Layout/Txt").GetComponent<TFWText>();
+                mScoreRoot = GameObject.transform.Find("Score").gameObject;
+                mUsesAtlasArtwork = GameObject.transform.Find("Layout/AtlasFishNameArt") != null;
+                mFish = GameObject.transform.Find("Item/FishImg").GetComponent<TFWImage>();
+                mUnknown = GameObject.transform.Find("Item/None").GetComponent<TFWImage>();
+            }
+            public void Bind(CActvFishingGameFishCfg cfg, bool caught)
+            {
+                mName.text = caught ? LocalizationMgr.Get(cfg.Name) : FishingGameText.Get("LC_EVENT_actv_fishing_guide_not_get_fish");
+                mQuality.text = LocalizationMgr.Get(cfg.Quality switch
+                {
+                    4 => "Text_Fish_Quality_Legend", 3 => "Text_Fish_Quality_Epic",
+                    2 => "Text_Fish_Quality_Rare", _ => "Text_Fish_Quality_Normal",
+                });
+                mQuality.color = FishingGameQualityArt.LabelColor(cfg.Quality);
+                mScoreRoot.SetActive(caught && !mUsesAtlasArtwork);
+                mScore.text = cfg.Point.ToString();
+                mFish.gameObject.SetActive(caught);
+                mFish.enabled = caught;
+                if (caught) UIHelper.SetImageWithDisplayKey(mFish, CItem.I(cfg.ItemID).DKIcon);
+                mUnknown.gameObject.SetActive(!caught);
+                mUnknown.enabled = !caught;
+            }
+            private TFWText mName, mQuality, mScore;
+            private TFWImage mFish, mUnknown;
+            private GameObject mScoreRoot;
+            private bool mUsesAtlasArtwork;
+        }
+        private UIWidgetList<MilestoneWidget> mMilestones;
+        private TFWImage mCollectionFill;
+        private ScrollRect mCollectionScroll;
+        private int mCollectionFocusFarm;
+        private int mMilestonePage = -1;
+        private int mFarm, mSelected;
+
+        // Eight native cards per page, as in native.js book(). Only the view is
+        // paged: discovery, red points, rewards and records remain server-backed.
+        private readonly List<AtlasCell> mAtlasCells = new();
+        private TFWText mAtlasPageLabel;
+        private int mAtlasPage, mAtlasPageCount = 1;
+        private UnityEngine.Font mAtlasFont;
+        private sealed class AtlasCell
+        {
+            public GameObject Root;
+            public FishingGameCardWidget Card;
+            public TFWText Name, Unknown;
+        }
+
+        private void InitAtlasPages()
+        {
+            if (LocalizationMgr.CurrentLanguage is not ("th" or "jp" or "kr"))
+                mAtlasFont = ResourceMgr.Load<UnityEngine.Font>(this, "Assets/Res/UI/Font/P2Burbank.ttf");
+            var template = mListView.transform.Find("Viewport/Content/GridItem/Card1");
+            var grid = new GameObject("ApprovedAtlasPages", typeof(RectTransform));
+            grid.layer = GameObject.layer;
+            grid.transform.SetParent(GameObject.transform, false);
+            for (var i = 0; i < 8; ++i)
+            {
+                var root = Object.Instantiate(template.gameObject, grid.transform, false);
+                root.name = "Fish" + i;
+                root.SetActive(true);
+                var fish = root.transform.Find("FishCard");
+                var cell = new AtlasCell
+                {
+                    Root = root,
+                    Card = WidgetContainer.AddSingle<FishingGameCardWidget>(fish.gameObject),
+                    Name = root.transform.Find("name").GetComponent<TFWText>(),
+                    Unknown = AtlasText("Unknown", fish, "?", 86, new Color32(170, 190, 235, 255)),
+                };
+                var outline = cell.Unknown.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color32(30, 40, 90, 255);
+                outline.effectDistance = new Vector2(4, -4);
+                mAtlasCells.Add(cell);
+            }
+            // Retain the original pool/template for binding inspection; it no longer
+            // competes with page-owned positions or creates off-page reward targets.
+            mListView.gameObject.SetActive(false);
+            var previous = AtlasText("PreviousPage", grid.transform, "‹", 38, new Color32(110, 76, 44, 255));
+            var next = AtlasText("NextPage", grid.transform, "›", 38, new Color32(110, 76, 44, 255));
+            mAtlasPageLabel = AtlasText("PageNumber", grid.transform, "", 36, new Color32(110, 76, 44, 255));
+            previous.raycastTarget = next.raycastTarget = true;
+            UIHelper.AddListener(TFW.EventTriggerType.Click, previous.gameObject, (_, _) => TurnAtlasPage(-1));
+            UIHelper.AddListener(TFW.EventTriggerType.Click, next.gameObject, (_, _) => TurnAtlasPage(1));
+            AtlasWeb(previous.rectTransform, new Rect(57, 1110, 40, 40));
+            AtlasWeb(next.rectTransform, new Rect(310, 1110, 40, 40));
+            AtlasWeb(mAtlasPageLabel.rectTransform, new Rect(125, 1110, 155, 40));
+        }
+
+        private void TurnAtlasPage(int direction)
+        {
+            mAtlasPage = (mAtlasPage + direction + mAtlasPageCount) % mAtlasPageCount;
+            RefreshAtlas();
+        }
+
+        private void RefreshAtlasPage(List<int> fishes, System.Func<int, bool> reveal)
+        {
+            mAtlasPageCount = Mathf.Max(1, Mathf.CeilToInt(fishes.Count / 8f));
+            if (mAtlasPage < 0) mAtlasPage = Mathf.Max(0, fishes.IndexOf(mSelected)) / 8;
+            mAtlasPage = Mathf.Clamp(mAtlasPage, 0, mAtlasPageCount - 1);
+            mAtlasPageLabel.text = $"{mAtlasPage + 1} / {mAtlasPageCount}";
+            for (var i = 0; i < mAtlasCells.Count; ++i)
+            {
+                var cell = mAtlasCells[i];
+                var index = mAtlasPage * 8 + i;
+                cell.Root.SetActive(index < fishes.Count);
+                if (index >= fishes.Count) { cell.Card.Hide(); continue; }
+                var id = fishes[index];
+                var caught = reveal(id);
+                cell.Card.Show();
+                cell.Card.Bind(id, caught, id == mSelected, Select, false, true);
+                cell.Name.text = caught ? LocalizationMgr.Get(CActvFishingGameFish.I(id).Name) : "？？？";
+                cell.Unknown.gameObject.SetActive(!caught);
+                cell.Root.transform.Find("FishCard/Item/None")?.gameObject.SetActive(false);
+                AtlasWeb((RectTransform)cell.Root.transform, new Rect(68 + (i % 2) * 140, 365.333333f + i / 2 * 130, 118, 130));
+                var frame = cell.Root.transform.Find("FishCard") as RectTransform;
+                AtlasLocal(frame, new Vector2(0, 21.5f), new Vector2(156, 152));
+                AtlasLocal(frame.Find("Item") as RectTransform, Vector2.zero, new Vector2(128, 128));
+                AtlasLocal(frame.Find("Item/FishImg") as RectTransform, Vector2.zero, new Vector2(128, 128));
+                AtlasLocal(frame.Find("Select") as RectTransform, new Vector2(0, -3), new Vector2(180, 174));
+                AtlasLocal(cell.Unknown.rectTransform, Vector2.zero, new Vector2(130, 140));
+                AtlasLocal(cell.Name.rectTransform, new Vector2(0, -74.5f), new Vector2(177, 42));
+                cell.Name.fontSize = 26;
+                cell.Name.resizeTextForBestFit = true;
+                cell.Name.resizeTextMinSize = 18;
+                cell.Name.resizeTextMaxSize = 26;
+                cell.Name.color = new Color32(92, 58, 30, 255);
+            }
+        }
+
+        private void ApplyAtlasTypography()
+        {
+            foreach (var text in GameObject.GetComponentsInChildren<TFWText>(true))
+            {
+                if (mAtlasFont != null) { text.font = mAtlasFont; text.fontStyle = FontStyle.Normal; }
+            }
+            // Keep the reward overview in the book; a click opens the large panel.
+            var progressTitle = GameObject.transform.Find("Book/21201482/Layout/Txt");
+            progressTitle?.gameObject.SetActive(false);
+            GameObject.transform.Find("Book/21201482/Layout/AtlasCollectionTitleArt")?.gameObject.SetActive(false);
+            var number = mCollectProgress.rectTransform;
+            AtlasWeb(number, new Rect(120, 963, 155, 40));
+            mCollectProgress.fontSize = 34;
+            mCollectProgress.resizeTextForBestFit = false;
+            mCollectProgress.color = new Color32(92, 58, 30, 255);
+            LayoutCollectionRewardsDialog();
+            ApplyAtlasRecordLayout();
+            mUnlockTxt.fontSize = 28;
+            mUnlockTxt.resizeTextForBestFit = false;
+            mUnlockTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            mUnlockTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            mUnlockTxt.color = new Color32(92, 58, 30, 255);
+        }
+
+        private void ApplyAtlasRecordLayout()
+        {
+            // The artwork has an inset border. Keep the weight above that inset,
+            // rather than at the old -55 position almost touching its outer edge.
+            var world = mWeightInfo.transform.Find("Bg2");
+            AtlasLocal(world.Find("GameObject") as RectTransform, new Vector2(0, 7), new Vector2(360, 48));
+            AtlasLocal(world.Find("GameObject/Head") as RectTransform, new Vector2(-150, 0), new Vector2(56, 56));
+            AtlasLocal(world.Find("GameObject/Name") as RectTransform, new Vector2(35, 0), new Vector2(265, 44));
+            AtlasLocal(mWeightInfoWorldWeightTxt.rectTransform, Vector2.zero, new Vector2(340, 44));
+            mWeightInfoWorldWeightTxt.resizeTextForBestFit = true;
+            mWeightInfoWorldWeightTxt.resizeTextMinSize = 22;
+            mWeightInfoWorldWeightTxt.resizeTextMaxSize = 30;
+            mWeightInfoWorldWeightTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            AtlasLocal(mWeightInfoSelfWeightTxt.rectTransform, new Vector2(0, -14), new Vector2(340, 56));
+            var outerRecord = mWeightInfo.GetComponent<Image>();
+            if (outerRecord != null) outerRecord.color = Color.clear;
+            foreach (var side in new[] { "Bg1", "Bg2" })
+            {
+                var root = mWeightInfo.transform.Find(side);
+                if (root == null) continue;
+                var legacy = root.GetComponent<Image>();
+                if (legacy != null) legacy.color = Color.clear;
+                root.Find("bg")?.gameObject.SetActive(false);
+                var numberBg = root.Find("Numbg")?.GetComponent<Image>();
+                if (numberBg != null) numberBg.color = Color.clear;
+            }
+        }
+
+        private RectTransform mCollectionRewardsDialog, mCollectionRewardsPanel;
+        private TFWText mCollectionRewardsProgress;
+        private ScrollRect mPreviewScroll;
+        private TFWImage mPreviewFill;
+        private UIWidgetList<MilestoneWidget> mPreviewMilestones;
+        private void OpenCollectionRewards()
+        {
+            mCollectionRewardsDialog.gameObject.SetActive(true);
+            mCollectionRewardsDialog.SetAsLastSibling();
+            mCollectionScroll.StopMovement();
+            mCollectionScroll.verticalNormalizedPosition = 1;
+        }
+
+        private void InitCollectionRewardsDialog()
+        {
+            var ink = new Color32(92, 58, 30, 255);
+            // Clone the existing overview before moving its full-size reward
+            // widgets. The book must not become an empty text-only entry.
+            var preview = Object.Instantiate(mCollectionScroll.gameObject, mCollectionScroll.transform.parent, false);
+            preview.name = "CollectionRewardsEntry";
+            mPreviewScroll = preview.GetComponent<ScrollRect>();
+            mPreviewFill = preview.transform.Find("Group/ProgressFill/Fill").GetComponent<TFWImage>();
+            var previewTemplate = mPreviewScroll.content.Find(mProgressItem.name).gameObject;
+            mPreviewMilestones = WidgetContainer.AddList<MilestoneWidget>(previewTemplate, mPreviewScroll.content);
+            previewTemplate.SetActive(false);
+            UIHelper.AddListener(TFW.EventTriggerType.Click, preview, (_, _) => OpenCollectionRewards());
+            mCollectionRewardsDialog = new GameObject("CollectionRewardsDialog", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            mCollectionRewardsDialog.SetParent(GameObject.transform, false);
+            mCollectionRewardsDialog.gameObject.layer = GameObject.layer;
+            mCollectionRewardsDialog.anchorMin = Vector2.zero;
+            mCollectionRewardsDialog.anchorMax = Vector2.one;
+            mCollectionRewardsDialog.sizeDelta = Vector2.zero;
+            mCollectionRewardsDialog.GetComponent<Image>().color = new Color(0, 0, 0, .75f);
+            UIHelper.AddListener(TFW.EventTriggerType.Click, mCollectionRewardsDialog.gameObject,
+                (_, _) => mCollectionRewardsDialog.gameObject.SetActive(false));
+            mCollectionRewardsPanel = new GameObject("Panel", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            mCollectionRewardsPanel.SetParent(mCollectionRewardsDialog, false);
+            mCollectionRewardsPanel.gameObject.layer = GameObject.layer;
+            var panel = mCollectionRewardsPanel.GetComponent<Image>();
+            panel.sprite = ResourceMgr.LoadSprite(this, "Assets/Res/UI/Spirits/CommonNew/img_cm_bg_tanchu.png");
+            panel.type = Image.Type.Sliced;
+            // Consume clicks inside the panel; only the backdrop/close returns.
+            UIHelper.AddListener(TFW.EventTriggerType.Click, panel.gameObject, (_, _) => { });
+            var title = AtlasText("Title", mCollectionRewardsPanel,
+                FishingGameText.Get("LC_EVENT_actv_fishing_guide") + " · " + FishingGameText.Get("LC_EVENT_rewards_view"), 44, ink);
+            AtlasLocal(title.rectTransform, new Vector2(0, 610), new Vector2(800, 80));
+            mCollectionRewardsProgress = AtlasText("Progress", mCollectionRewardsPanel, "", 36, ink);
+            AtlasLocal(mCollectionRewardsProgress.rectTransform, new Vector2(0, 520), new Vector2(800, 65));
+            var close = AtlasText("Close", mCollectionRewardsPanel, "×", 64, ink);
+            AtlasLocal(close.rectTransform, new Vector2(420, 610), new Vector2(90, 90));
+            close.raycastTarget = true;
+            UIHelper.AddListener(TFW.EventTriggerType.Click, close.gameObject, (_, _) => mCollectionRewardsDialog.gameObject.SetActive(false));
+            mCollectionScroll.transform.SetParent(mCollectionRewardsPanel, false);
+            mCollectionScroll.horizontal = false;
+            mCollectionScroll.vertical = true;
+            mCollectionScroll.movementType = ScrollRect.MovementType.Clamped;
+            var trackLayout = mCollectionScroll.content.GetComponent<HorizontalLayoutGroup>();
+            trackLayout.enabled = false;
+            // LayoutGroup disallows a second subclass even when the original
+            // horizontal group is disabled. This panel owns its two-column cells
+            // directly and therefore does not add a competing GridLayoutGroup.
+            var fitter = mCollectionScroll.content.GetComponent<ContentSizeFitter>();
+            if (fitter != null) fitter.enabled = false;
+            mCollectionScroll.content.anchorMin = mCollectionScroll.content.anchorMax = new Vector2(.5f, 1);
+            mCollectionScroll.content.pivot = new Vector2(.5f, 1);
+            mCollectionScroll.content.anchoredPosition = Vector2.zero;
+            mCollectionFill.transform.parent.gameObject.SetActive(false);
+            mCollectionRewardsDialog.gameObject.SetActive(false);
+        }
+
+        private void RefreshCollectionRewardsDialog(int count, int total)
+        {
+            mCollectionRewardsProgress.text = $"{count} / {total}";
+            LayoutCollectionRewardsDialog();
+        }
+
+        private void LayoutCollectionRewardsDialog()
+        {
+            if (mCollectionRewardsPanel == null) return;
+            var screen = (RectTransform)GameObject.transform;
+            AtlasLocal(mCollectionRewardsPanel, Vector2.zero, new Vector2(960, 1420));
+            mCollectionRewardsPanel.localScale = Vector3.one * Mathf.Min(screen.rect.width / 1080f, screen.rect.height / 1920f);
+            AtlasLocal(mCollectionScroll.transform as RectTransform, new Vector2(0, -60), new Vector2(840, 1060));
+            // This native ScrollRect uses itself as its viewport. Stretching that
+            // viewport would overwrite the panel-owned size/position above.
+            if (mCollectionScroll.viewport != mCollectionScroll.transform)
+            {
+                mCollectionScroll.viewport.anchorMin = Vector2.zero;
+                mCollectionScroll.viewport.anchorMax = Vector2.one;
+                mCollectionScroll.viewport.sizeDelta = Vector2.zero;
+                mCollectionScroll.viewport.anchoredPosition = Vector2.zero;
+            }
+            mCollectionScroll.content.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 840);
+            mCollectionScroll.content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.CeilToInt(mMilestones.Count / 2f) * 274 + 20);
+            for (var i = 0; i < mMilestones.Count; ++i)
+            {
+                var root = mMilestones[i].GameObject.transform as RectTransform;
+                AtlasLocal(root, new Vector2(i % 2 == 0 ? -210 : 210, -135 - i / 2 * 274), new Vector2(400, 250));
+                root.anchorMin = root.anchorMax = new Vector2(.5f, 1);
+                AtlasLocal(root.Find("Item") as RectTransform, new Vector2(0, 20), new Vector2(130, 130));
+                var itemView = root.Find("Item/sp_icon_item_nofx") as RectTransform;
+                if (itemView != null && itemView.rect.width > 0)
+                {
+                    itemView.anchorMin = itemView.anchorMax = itemView.pivot = new Vector2(.5f, .5f);
+                    itemView.anchoredPosition = Vector2.zero;
+                    itemView.localScale = Vector3.one * (130 / itemView.rect.width);
+                }
+                root.Find("Dot")?.gameObject.SetActive(false);
+                AtlasLocal(root.Find("Num") as RectTransform, new Vector2(0, -90), new Vector2(320, 58));
+                var countText = root.Find("Num").GetComponent<TFWText>();
+                countText.fontSize = 34;
+                countText.resizeTextForBestFit = false;
+                countText.color = new Color32(92, 58, 30, 255);
+            }
+            LayoutRebuilder.ForceRebuildLayoutImmediate(mCollectionScroll.content);
+        }
+
+        private static TFWText AtlasText(string name, Transform parent, string value, int size, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TFWText));
+            go.layer = parent.gameObject.layer;
+            go.transform.SetParent(parent, false);
+            var text = go.GetComponent<TFWText>();
+            text.font = Resources.GetBuiltinResource<UnityEngine.Font>("LegacyRuntime.ttf");
+            UIFontFallbackPatch.TryPatch(text);
+            text.text = value;
+            text.fontSize = size;
+            text.color = color;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.raycastTarget = false;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            return text;
+        }
+
+        private static void AtlasLocal(RectTransform rect, Vector2 position, Vector2 size)
+        {
+            if (rect == null) return;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            rect.localScale = Vector3.one;
+        }
+
+        private void AtlasWeb(RectTransform rect, Rect box)
+        {
+            if (rect == null) return;
+            var world = GameObject.transform as RectTransform;
+            var scale = Mathf.Min(world.rect.width / 720f, world.rect.height / 1280f);
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
+            rect.sizeDelta = box.size * 1.5f;
+            rect.localScale = Vector3.one * (scale / 1.5f);
+            rect.position = world.TransformPoint(new Vector3((box.center.x - 360) * scale, (640 - box.center.y) * scale, 0));
+        }
+
+        private void RefreshCollectionProgress(int count, int total, IReadOnlyList<CActvFishingGameMilestoneCfg> milestones)
+        {
+            if (mPreviewScroll == null || milestones.Count == 0)
+            {
+                mPreviewFill.fillAmount = total > 0 ? Mathf.Clamp01(count / (float)total) : 0;
+                return;
+            }
+            var content = mPreviewScroll.content;
+            var viewport = mPreviewScroll.viewport;
+            var layout = content.GetComponent<HorizontalLayoutGroup>();
+            var cellWidth = ((RectTransform)mPreviewMilestones[0].GameObject.transform).rect.width;
+            var width = layout.padding.horizontal + milestones.Count * cellWidth + (milestones.Count - 1) * layout.spacing;
+            content.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Max(viewport.rect.width, width));
+            LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            var last = RectTransformUtility.CalculateRelativeRectTransformBounds(content, mPreviewMilestones[milestones.Count - 1].GameObject.transform).center.x;
+            var bar = (RectTransform)mPreviewFill.transform.parent;
+            bar.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, last);
+            mPreviewFill.fillAmount = CollectionFill(count, total, milestones, last);
+            if (mCollectionFocusFarm == mFarm && mMilestonePage == mAtlasPage) return;
+            mCollectionFocusFarm = mFarm;
+            mMilestonePage = mAtlasPage;
+            // The web shifts the existing milestone strip by 220 source pixels per
+            // fish page. This scroll position never changes claim eligibility.
+            content.anchoredPosition = new Vector2(-Mathf.Min(mAtlasPage * 220,
+                Mathf.Max(0, content.rect.width - viewport.rect.width)), 0);
+            mPreviewScroll.velocity = Vector2.zero;
+        }
+
+        private float CollectionFill(int count, int total, IReadOnlyList<CActvFishingGameMilestoneCfg> milestones, float length)
+        {
+            if (total <= 0) return 0;
+            if (count >= total) return 1;
+            var previousCount = 0;
+            var previousPosition = 0f;
+            for (var i = 0; i < milestones.Count; ++i)
+            {
+                var required = milestones[i].RequiredUniqueFishCount;
+                var center = RectTransformUtility.CalculateRelativeRectTransformBounds(mPreviewScroll.content, mPreviewMilestones[i].GameObject.transform).center.x;
+                var position = length > 0 ? Mathf.Clamp01(center / length) : 0;
+                if (count <= required)
+                    return Mathf.Lerp(previousPosition, position, Mathf.InverseLerp(previousCount, required, count));
+                previousCount = required;
+                previousPosition = position;
+            }
+            return Mathf.Lerp(previousPosition, 1f, Mathf.InverseLerp(previousCount, total, count));
+        }
+        private sealed class MilestoneWidget : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                mCount = GameObject.transform.Find("Num").GetComponent<TFWText>();
+                mClaimed = GameObject.transform.Find("Item/Check").gameObject;
+                mEffect = GameObject.transform.Find("Item/Effect").gameObject;
+                mItem = FishingGameRewardWidget.FindItemView(GameObject);
+                // 原生奖励格独立接收点击，收集里程碑仍执行本页领取行为。
+                mItem.showTips = false;
+                mItem.onClick = _ => Claim();
+                UIHelper.AddListener(TFW.EventTriggerType.Click, GameObject, (_, _) => Claim());
+            }
+            public void Bind(long activityId, CActvFishingGameMilestoneCfg cfg, System.Action openDetails = null)
+            {
+                mActivityId = activityId; mCfg = cfg;
+                mOpenDetails = openDetails;
+                var meta = G.Player.GetMeta<ActivityMeta>();
+                mCount.text = cfg.RequiredUniqueFishCount.ToString();
+                var error = meta.CheckFishingGameMilestone(cfg.FarmID, cfg.ID);
+                mClaimed.SetActive(error == ErrCode.ErrCodeFishingGameRewardAlreadyClaimed);
+                mEffect.SetActive(error == ErrCodeCommon.ErrCodeSuccess);
+                if (mItem != null) mItem.Refresh(cfg.RewardID);
+            }
+            private void Claim()
+            {
+                if (mOpenDetails != null) { mOpenDetails(); return; }
+                UIHelper.PopErrCodeTips(G.Player.GetMeta<ActivityMeta>().ReqFishingGameClaimMilestoneReward(mActivityId, mCfg.FarmID, mCfg.ID));
+            }
+            private System.Action mOpenDetails;
+            private long mActivityId;
+            private CActvFishingGameMilestoneCfg mCfg;
+            private TFWText mCount;
+            private GameObject mClaimed, mEffect;
+            private ItemUnitView mItem;
+        }
+    }
+}

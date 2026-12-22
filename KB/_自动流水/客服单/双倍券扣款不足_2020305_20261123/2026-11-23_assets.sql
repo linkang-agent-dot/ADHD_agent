@@ -1,0 +1,1 @@
+SELECT user_id,server_id,created_at,asset_id,change_type,change_count,balance,reason_id,reason_sub_id,reason_status FROM v1090.ods_user_asset WHERE partition_date='2026-11-23' AND user_id='2020305' AND server_id='2240' AND (asset_id IN ('Item_1700','Item_3740000') OR reason_sub_id='3740001') ORDER BY created_at LIMIT 1000

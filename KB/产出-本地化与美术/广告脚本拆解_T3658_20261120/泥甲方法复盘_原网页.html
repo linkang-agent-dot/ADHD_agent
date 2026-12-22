@@ -1,0 +1,1755 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><script src="/index/comments/c.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>从 x2 老脚本到 X3 Facebook 花费第 1｜泥甲骑士方法复盘</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #14110d;
+  --card: #1f1a14;
+  --ink: #ece6da;
+  --mute: #aca090;
+  --rule: #41372c;
+  --gold: #e3b45a;
+  --plot: #a99d8e;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.56 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+h1, h2, h3, p, figure, ol, ul, dl, dd { margin: 0; }
+ol, ul { list-style: none; padding: 0; }
+h1, h2, h3 { line-height: 1.27; }
+h2 { font-size: clamp(26px, 3.1vw, 40px); font-weight: 760; letter-spacing: -.035em; }
+h3 { font-size: 19px; }
+em { font-style: normal; color: var(--gold); }
+small, .fine { color: var(--mute); font-size: 12px; }
+code { font-size: .94em; overflow-wrap: anywhere; }
+img, video, svg { display: block; max-width: 100%; }
+img, video { width: 100%; }
+a { color: inherit; text-underline-offset: .28em; }
+a:hover { color: var(--gold); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+.wrap { width: min(1080px, calc(100% - 32px)); margin-inline: auto; }
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; }
+.section-head { margin-bottom: 24px; }
+main > section { padding-top: 62px; margin-top: 62px; border-top: 1px solid var(--rule); }
+main > section:first-child { margin-top: 0; border-top: 0; }
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: #19140f;
+  border-bottom: 1px solid var(--rule);
+}
+.hero::before, .hero::after { content: ""; position: absolute; z-index: -1; inset: 0; }
+.hero::before {
+  background: url("media/hero.webp") 73% 39% / cover;
+  filter: blur(22px);
+  transform: scale(1.08);
+  opacity: .60;
+}
+.hero::after {
+  background: linear-gradient(90deg, #14110dfa 0%, #14110de8 34%, #14110d43 100%),
+    linear-gradient(0deg, #14110d 4%, #14110d00 66%);
+}
+.topline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 22px 0;
+  border-bottom: 1px solid #d3bf9c36;
+  font-size: 12px;
+  color: #c7bca9;
+}
+.topline nav { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.topline a { text-decoration: none; }
+.hero-grid {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 272px);
+  grid-template-areas: "copy film" "stats film";
+  grid-template-rows: 1fr auto;
+  gap: 24px 48px;
+  padding: 38px 0 51px;
+}
+.hero-copy { grid-area: copy; align-self: end; }
+.hero-copy h1 {
+  font-size: clamp(38px, 3.85vw, 49px);
+  letter-spacing: -.05em;
+  font-weight: 800;
+  line-height: 1.13;
+  margin-bottom: 22px;
+}
+.hero-copy p { color: #cfc4b5; line-height: 1.7; }
+.hero-copy strong { color: var(--ink); font-size: 18px; }
+.hero-film { grid-area: film; width: 100%; }
+video { aspect-ratio: 9/16; background: #100e0b; object-fit: contain; border-radius: 12px; }
+.hero-film video {
+  border: 1px solid #b69051;
+  box-shadow: 0 16px 56px #0d0b08ba;
+}
+.hero-film figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #ddd0bb;
+  padding-top: 9px;
+}
+.hero-film figcaption span { color: var(--mute); }
+.hero-stats { grid-area: stats; align-self: start; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.kpi {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 12px 11px;
+  background: #211a13b5;
+  border-top: 1px solid #e3b45a6a;
+  border-radius: 0 0 10px 10px;
+}
+.kpi b { font-size: clamp(25px, 3vw, 37px); color: var(--gold); line-height: 1; letter-spacing: -.045em; }
+.kpi span { font-size: 13px; font-weight: 680; }
+.kpi small { line-height: 1.35; }
+.hero-stats .fine { margin-top: 12px; }
+
+.comparison-stage {
+  padding: 24px;
+  background: radial-gradient(ellipse at top, #3b2c1d, #1f1a14 75%);
+}
+.video-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 230px)); justify-content: center; gap: 32px; }
+.compare-film { min-width: 0; }
+.compare-film figcaption { display: grid; gap: 4px; margin-bottom: 10px; }
+.compare-film.is-featured small { color: var(--gold); }
+.compare-film video { border: 1px solid #d1bf9b38; }
+.compare-film.is-featured video { border-color: #b69051; }
+.play-controls { text-align: center; margin-top: 20px; }
+.play-controls button {
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: #372d23;
+  border: 1px solid #76634a;
+  border-radius: 8px;
+  min-height: 45px;
+  padding: 8px 22px;
+  cursor: pointer;
+}
+.play-controls button:hover { background: #4b3b2b; }
+.play-controls button span { font-size: 13px; margin-right: 4px; }
+#play-status { color: var(--mute); font-size: 13px; }
+#play-status:not(:empty) { margin-top: 8px; }
+.storyboard { margin-top: 20px; display: grid; gap: 8px; }
+.storyboard li {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 132px 132px minmax(180px, 1.9fr);
+  align-items: center;
+  gap: 18px;
+  padding: 14px 22px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: #1b1712;
+}
+.storyboard .beat-featured { border-left-color: #b69051; }
+.beat-featured h3 { color: var(--gold); }
+.beat-number { display: none; }
+.storyboard figure { position: relative; min-width: 0; }
+.storyboard img { aspect-ratio: 9/16; object-fit: cover; border-radius: 8px; background: #15110d; }
+.storyboard figcaption {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #100d0be8;
+  color: var(--ink);
+  font-size: 11px;
+}
+.storyboard p { max-width: 28em; color: #cfc4b6; font-size: 15px; }
+.takeaway {
+  margin-top: 18px;
+  padding: 19px 22px;
+  border-left: 2px solid #867054;
+  border-radius: 0 10px 10px 0;
+  background: #231d16;
+}
+.takeaway p + p { margin-top: 6px; }
+
+.evidence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.evidence-card { padding: 22px; }
+.evidence-read { font-size: clamp(31px, 4.3vw, 49px); font-weight: 760; line-height: 1.12; letter-spacing: -.04em; }
+.evidence-card h3 { margin-top: 11px; }
+.evidence-card p { margin-top: 6px; color: #cfc4b6; font-size: 14px; }
+.evidence-card small { display: block; margin-top: 13px; overflow-wrap: anywhere; }
+.plot-card { padding: 19px 22px; }
+.plot-card h3, .spend h3 { margin-bottom: 10px; }
+.dot-chart { --name-width: 220px; --value-width: 150px; }
+.plot-axis, .plot-row {
+  display: grid;
+  grid-template-columns: var(--name-width) minmax(0, 1fr) var(--value-width);
+  align-items: center;
+  gap: 12px;
+}
+.plot-axis { min-height: 29px; padding: 0 9px; color: var(--mute); font-size: 12px; }
+.plot-row {
+  min-height: 31px;
+  padding: 2px 9px;
+  border-top: 1px solid #41372c70;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.plot-name { display: flex; align-items: center; gap: 9px; min-width: 0; font-weight: 640; }
+.plot-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plot-thumb { width: 48px; height: 58px; object-fit: cover; object-position: center 17%; border-radius: 5px; }
+.row-note { display: inline-block; margin-left: 7px; color: var(--mute); font-size: 11px; }
+.plot-row.is-featured { background: #43311f85; border-color: #ae844a8c; color: var(--gold); --plot: var(--gold); }
+.plot-row.is-comparison { color: #c1b4a3; --plot: #908476; }
+.family .plot-row { min-height: 72px; }
+.extensions .plot-row { min-height: 38px; }
+.gridline { stroke: #4c4031; stroke-width: 1; }
+.reference { stroke: #bbad99; stroke-width: 1; stroke-dasharray: 3 3; }
+.whisker { stroke: var(--plot); stroke-width: 1.5; }
+.estimate { fill: var(--plot); stroke: var(--card); stroke-width: .7; }
+svg text { font-size: 12px; fill: var(--mute); font-variant-numeric: tabular-nums; }
+.rank-rules { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.rank-rules span { color: #d9cebf; }
+.rank-excluded { margin-top: 4px; }
+.rank-mobile { display: none; }
+.rank-more { border-top: 1px solid var(--rule); margin-top: 3px; }
+.rank-more summary { cursor: pointer; padding: 8px 4px; font-size: 13px; color: var(--ink); }
+
+.route { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 29%); gap: 14px; align-items: start; }
+.steps { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+.steps::before { content: ""; position: absolute; top: 45px; left: 6%; right: 6%; height: 1px; background: #85735b; }
+.steps > li { display: flex; flex-direction: column; align-items: center; position: relative; min-width: 0; }
+.steps h3 {
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+  height: 34px;
+  margin-bottom: 1px;
+}
+.step-node {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  height: 21px;
+  width: 21px;
+  border-radius: 50%;
+  border: 1px solid #85735b;
+  background: var(--bg);
+  color: #dcd0bf;
+  font-size: 11px;
+}
+.steps time { color: var(--mute); font-size: 12px; line-height: 1.4; margin: 6px 0 9px; }
+.step-card {
+  flex: 1;
+  width: 100%;
+  font-size: 12px;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.step-card dt { font-size: 11px; color: var(--mute); }
+.step-card dd + dt { margin-top: 7px; }
+.step-badge {
+  display: inline-block;
+  font-size: 11px;
+  color: #e3d8c8;
+  background: #3c3227;
+  border-radius: 4px;
+  padding: 1px 4px;
+  margin-bottom: 6px;
+}
+.last-step h3, .last-step time { color: var(--gold); }
+.last-step .step-node { background: var(--gold); border-color: var(--gold); color: #20170d; }
+.last-step .step-card { border-color: #9c7844; }
+.spend { padding: 15px 10px 8px; }
+.spend h3 { margin-inline: 8px; }
+.spend text { text-anchor: middle; }
+.spend .bar { fill: #8b7e6d; }
+.spend .bar.partial { fill: url(#partial-spend); stroke: #ca9e56; stroke-dasharray: 3 2; }
+.spend .bar-value { font-size: 16px; font-weight: 760; fill: var(--ink); }
+.spend .bar-value.partial { fill: var(--gold); }
+.spend .bar-day { fill: var(--ink); font-size: 13px; }
+.spend .bar-meta { font-size: 11px; }
+.spend .bar-rank { font-size: 12px; }
+
+.hook-takeaway { border-left-color: var(--gold); }
+.hook-takeaway h3 { font-size: clamp(23px, 2.6vw, 31px); margin-bottom: 10px; }
+.hook-takeaway ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; counter-reset: hooks; }
+.hook-takeaway li { counter-increment: hooks; font-size: 16px; }
+.hook-takeaway li::before { content: counter(hooks); color: var(--gold); font-size: 12px; margin-right: 9px; }
+.extensions-card { margin-top: 18px; }
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+  margin: 16px 0 12px;
+}
+.gallery figure { position: relative; }
+.gallery img { height: 180px; object-fit: cover; object-position: center 13%; border-radius: 9px; background: #17130e; }
+.gallery figcaption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(0deg, #100d0be8, #100d0b00);
+  border-radius: 0 0 9px 9px;
+  padding: 30px 10px 8px;
+  font-size: 13px;
+}
+.insights, .pitfalls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.insight { min-width: 0; display: flex; flex-direction: column; padding: 16px; }
+.phase { color: #c2b4a0; font-size: 12px; margin-bottom: 8px; }
+.insight h3, .pitfalls h3 { font-size: 17px; }
+.insight p, .pitfalls p { font-size: 14px; color: #c9beaf; margin: 7px 0; }
+.insight small { display: block; margin-top: auto; padding-top: 5px; overflow-wrap: anywhere; }
+.checklist {
+  padding: 29px;
+  background: linear-gradient(140deg, #30251a, #211b14 75%);
+  border-color: #7b6445;
+}
+.checklist ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
+.checklist li { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 11px; padding: 10px 0; border-top: 1px solid #66533c; }
+.check-num {
+  color: #e5d8c4;
+  background: #3e3225;
+  border: 1px solid #6d583e;
+  border-radius: 50%;
+  width: 30px;
+  line-height: 28px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 680;
+}
+.loop-note { margin-top: 16px; padding-top: 13px; border-top: 1px solid #66533c; color: #d2c5b3; font-size: 14px; }
+.pitfalls li { padding: 15px; }
+.pitfalls p { margin-bottom: 0; }
+.pitfalls p::before { content: "→"; margin-right: .4em; color: var(--mute); }
+.followups { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 15px; }
+.followups li { position: relative; padding: 12px 7px 0 0; border-top: 1px solid #7b6b58; }
+.followups li::before { content: ""; position: absolute; top: -4px; left: 0; width: 7px; height: 7px; border-radius: 50%; background: #b8a690; }
+.followups time { color: #cbbda9; font-size: 13px; }
+.followups h3 { margin: 7px 0; font-size: 16px; }
+.followups p { font-size: 13px; color: var(--mute); }
+.footer { margin-top: 54px; border-top: 1px solid var(--rule); padding: 19px 0 32px; font-size: 12px; color: var(--mute); }
+.footer p + p { margin-top: 3px; }
+.footer a { color: #d7c8b0; }
+.footer ul { display: flex; flex-wrap: wrap; gap: 4px 15px; margin-top: 10px; }
+
+@media (max-width: 980px) {
+  .route { grid-template-columns: 1fr; }
+  .spend { width: min(100%, 470px); justify-self: end; }
+}
+@media (min-width: 900px) {
+  .storyboard { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .storyboard li {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+  }
+  .storyboard .beat-featured { border-color: var(--rule); }
+  .storyboard .beat-reveal { border-color: var(--gold); }
+  .storyboard h3 { display: flex; align-items: baseline; gap: 7px; font-size: 17px; }
+  .beat-number { display: inline; color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .storyboard p { font-size: 14px; }
+
+  .rank-card { padding-block: 9px; }
+  .rank-card h3 { margin-bottom: 4px; }
+  .rank-desktop .plot-axis { min-height: 19px; }
+  .rank-desktop .plot-axis svg { height: 19px; }
+  .rank-desktop .plot-row { min-height: 17.25px; padding-block: 0; font-size: 12px; line-height: 1.2; }
+  .rank-desktop .marks { height: 16px; }
+  .rank-desktop .marks > * { transform: translateY(-4px); }
+  .rank-rules { margin-top: 5px; }
+  .rank-excluded { margin-top: 2px; }
+
+  .route { grid-template-columns: 1fr; gap: 16px; }
+  .steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .steps::before { display: none; }
+  .steps > li {
+    display: grid;
+    grid-template-columns: 23px minmax(0, 1fr);
+    grid-template-rows: min-content min-content 1fr;
+    align-items: start;
+    gap: 7px 8px;
+    padding: 14px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--card);
+  }
+  .steps .last-step { border-color: #9c7844; }
+  .steps .step-node { grid-column: 1; grid-row: 1; }
+  .steps time { grid-column: 2; grid-row: 1; align-self: center; margin: 0; }
+  .steps h3 {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-items: start;
+    height: auto;
+    margin: 0;
+    font-size: 17px;
+    text-align: left;
+  }
+  .step-card {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 13px;
+  }
+  .step-card dt { font-size: 12px; }
+  .route .spend { width: 100%; }
+}
+@media (max-width: 780px) {
+  .hero-grid { grid-template-columns: 1fr; grid-template-areas: "copy" "film" "stats"; grid-template-rows: auto; gap: 19px; }
+  .hero-film { width: min(100%, 250px); justify-self: center; }
+  .hero-copy h1 { font-size: clamp(30px, 6vw, 44px); }
+  .insights, .pitfalls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  h2 { letter-spacing: -.025em; }
+  main > section { padding-top: 38px; margin-top: 41px; }
+  .section-head { margin-bottom: 15px; }
+  .topline { align-items: start; flex-direction: column; gap: 8px; padding: 13px 0; }
+  .topline nav { gap: 6px 15px; }
+  .hero-grid { padding: 24px 0 28px; }
+  .hero-copy h1 { font-size: 28px; letter-spacing: -.055em; text-wrap: balance; margin-bottom: 13px; }
+  .hero-copy p { font-size: 14px; }
+  .hero-copy strong { font-size: 16px; }
+  .hero-film { width: min(100%, 218px); }
+  .kpis { grid-template-columns: 1fr; gap: 6px; }
+  .kpi { grid-template-columns: 78px minmax(0, 1fr); gap: 0 8px; padding: 8px; }
+  .kpi b { grid-row: span 2; align-self: center; font-size: 27px; }
+  .comparison-stage { padding: 13px; }
+  .video-pair { grid-template-columns: minmax(0, 220px); justify-content: center; gap: 19px; }
+  .storyboard { margin-top: 12px; }
+  .storyboard li { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 11px; gap: 7px; }
+  .storyboard h3, .storyboard p { grid-column: 1 / -1; }
+  .storyboard h3 { font-size: 16px; }
+  .storyboard p { font-size: 14px; }
+  .takeaway { padding: 13px; font-size: 14px; }
+  .evidence-grid { grid-template-columns: 1fr; gap: 8px; }
+  .evidence-card { padding: 14px; }
+  .evidence-card h3 { font-size: 17px; }
+  .plot-card { padding: 12px 10px; }
+  .plot-card h3 { font-size: 17px; }
+  .plot-axis, .plot-row { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 4px; gap: 0 7px; }
+  .plot-axis svg, .plot-row .marks { grid-row: 2; grid-column: 1 / -1; }
+  .plot-row { padding-top: 5px; min-height: 43px; font-size: 12px; }
+  .plot-name { gap: 5px; }
+  .plot-value { font-size: 12px; }
+  .row-note { display: block; margin-left: 0; }
+  .family .plot-row { min-height: 63px; }
+  .plot-thumb { width: 31px; height: 36px; }
+  .rank-desktop { display: none; }
+  .rank-mobile { display: block; }
+  .rank-rules { gap: 5px 9px; }
+  .steps { grid-template-columns: 1fr; gap: 8px; }
+  .steps::before { top: 16px; bottom: 16px; left: 12px; right: auto; width: 1px; height: auto; }
+  .steps > li {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    gap: 3px 8px;
+    padding-bottom: 6px;
+  }
+  .steps h3 { grid-column: 2; grid-row: 1; place-items: center start; margin: 0; height: 27px; font-size: 15px; text-align: left; }
+  .steps .step-node { grid-column: 1; grid-row: 1; justify-self: center; }
+  .steps time { grid-column: 3; grid-row: 1; margin: 0; }
+  .step-card { grid-column: 2 / -1; padding: 9px 11px; font-size: 13px; }
+  .step-card dl { display: grid; grid-template-columns: 7em minmax(0, 1fr); column-gap: 8px; }
+  .step-card dt { font-size: 12px; }
+  .step-card dd + dt { margin-top: 0; }
+  .spend { justify-self: stretch; }
+  .gallery { grid-template-columns: 1fr; gap: 6px; }
+  .gallery img { height: 160px; }
+  .hook-takeaway ol, .insights, .checklist ol, .pitfalls, .followups { grid-template-columns: 1fr; }
+  .hook-takeaway li { font-size: 14px; }
+  .insights, .pitfalls { gap: 7px; }
+  .insight, .pitfalls li { padding: 12px; }
+  .checklist { padding: 15px; }
+  .checklist li { font-size: 14px; }
+  .followups { gap: 7px; }
+  .followups li { padding: 8px 0 8px 11px; border-top: 0; border-left: 1px solid #7b6b58; }
+  .followups li::before { top: 13px; left: -4px; }
+  .followups h3 { margin: 3px 0; }
+  .footer ul { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="topline">
+      <p>X3 素材测试闭环 · 方法复盘 · 2026-11-19</p>
+      <nav aria-label="本页导航"><a href="#remake">原片对照</a><a href="#evidence">选片依据</a><a href="#route">测试全程</a><a href="#checklist">照着做</a></nav>
+    </div>
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <h1>一条 x2 老脚本，5 天进入 VO auto<br><em>X3 Facebook 花费第 1</em></h1>
+        <p><strong>泥甲骑士x女骑士（M1228）</strong><br>从 x2 历史数据挑脚本，再按 x3 原生翻拍。这套流程可以用在下一条素材上。</p>
+      </div>
+      <figure class="hero-film">
+        <video controls playsinline muted preload="none" aria-label="泥甲骑士x女骑士成片" src="media/x3-remake.mp4" poster="media/x3-beat-3.webp">浏览器无法播放此视频。</video>
+        <figcaption>X3 原生翻拍 <span>M1228 · 40.5 秒</span></figcaption>
+      </figure>
+      <div class="hero-stats">
+        <div class="kpis"><div class="kpi"><b>×2.59</b><span>Web 吸量指数</span><small>11/16 · 同批第一</small></div><div class="kpi"><b>5 天</b><span>出片到 VO 放量</span><small>11/13 → 11/18</small></div><div class="kpi"><b>第 1</b><span>X3 Facebook 花费排名</span><small>11/19 · 完整日</small></div><div class="kpi"><b>48.5%</b><span>X3 Facebook 花费占比</span><small>11/19 · 完整日</small></div></div>
+        <p class="fine">截至 11/19 的读数覆盖完整投放日。11/20 为盘中读数。放量批次的次留和后续付费仍待成熟。</p>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section id="remake" aria-labelledby="remake-title">
+    <header class="section-head"><h2 id="remake-title">从 x2 原片到 x3 翻拍</h2></header>
+    <div class="comparison-stage card">
+      <div class="video-pair">
+        <figure class="compare-film">
+          <figcaption><small>X2 原片</small><h3>油漆没干</h3></figcaption>
+          <video id="compare-original" controls playsinline muted preload="none" aria-label="油漆没干原片" src="media/x2-original.mp4" poster="media/x2-beat-0.webp">浏览器无法播放此视频。</video>
+        </figure>
+        <figure class="compare-film is-featured">
+          <figcaption><small>X3 翻拍</small><h3>泥甲骑士x女骑士</h3></figcaption>
+          <video id="compare-remake" controls playsinline muted preload="none" aria-label="泥甲骑士x女骑士翻拍" src="media/x3-remake.mp4" poster="media/x3-beat-3.webp">浏览器无法播放此视频。</video>
+        </figure>
+      </div>
+      <div class="play-controls"><button type="button" id="sync-play"><span aria-hidden="true">▶</span> 同时播放</button><p id="play-status" role="status"></p></div>
+    </div>
+    <ol class="storyboard" aria-label="五拍对照"><li class="beat-featured"><h3><span class="beat-number" aria-hidden="true">01</span>真假钩子</h3><figure><img src="media/x2-beat-0.webp" alt="x2 真假钩子" loading="lazy"><figcaption>X2 原片</figcaption></figure><figure><img src="media/x3-beat-0.webp" alt="x3 真假钩子" loading="lazy"><figcaption>X3 翻拍</figcaption></figure><p>金剑一抹就掉漆。</p></li><li><h3><span class="beat-number" aria-hidden="true">02</span>捡漏</h3><figure><img src="media/x2-beat-1.webp" alt="x2 捡漏" loading="lazy"><figcaption>X2 原片</figcaption></figure><figure><img src="media/x3-beat-1.webp" alt="x3 捡漏" loading="lazy"><figcaption>X3 翻拍</figcaption></figure><p>破口袋和三枚铜板买来的碎石里，都藏着金子。</p></li><li><h3><span class="beat-number" aria-hidden="true">03</span>兑现</h3><figure><img src="media/x2-beat-2.webp" alt="x2 兑现" loading="lazy"><figcaption>X2 原片</figcaption></figure><figure><img src="media/x3-beat-2.webp" alt="x3 兑现" loading="lazy"><figcaption>X3 翻拍</figcaption></figure><p>敲开碎石露出金吊坠，地精倒出一箱金币。</p></li><li><h3><span class="beat-number" aria-hidden="true">04</span>泥人求宿</h3><figure><img src="media/x2-beat-3.webp" alt="x2 泥人求宿" loading="lazy"><figcaption>X2 原片</figcaption></figure><figure><img src="media/x3-beat-3.webp" alt="x3 泥人求宿" loading="lazy"><figcaption>X3 翻拍</figcaption></figure><p>x2 扫出高级英雄、选雇用。x3 鉴定镜看到银光，仍赶走她。</p></li><li class="beat-featured beat-reveal"><h3><span class="beat-number" aria-hidden="true">05</span>身份揭示</h3><figure><img src="media/x2-beat-4.webp" alt="x2 身份揭示" loading="lazy"><figcaption>X2 原片</figcaption></figure><figure><img src="media/x3-beat-4.webp" alt="x3 身份揭示" loading="lazy"><figcaption>X3 翻拍</figcaption></figure><p>x2 冲洗露出女神（选对）。x3 雨冲出王室骑士，她走进对面客栈（选错 → 失败）。</p></li></ol>
+    <div class="takeaway">
+      <p>结构 1:1 照搬，人物和世界换成 x3。卡通 3D 改为写实 CG。</p>
+      <p>剧情只改了结局，从「选对」变成「选错 → 失败」。每条片都要有一个选错拍。</p>
+    </div>
+  </section>
+
+  <section id="evidence" aria-labelledby="evidence-title">
+    <header class="section-head"><h2 id="evidence-title">为什么选它？先看人，再挑片</h2></header>
+    <div class="evidence-grid"><article class="card evidence-card"><div class="evidence-read">14.1% vs 13.6%</div><h3>同一批人，X2 / X3 当天付费率接近</h3><p>差异主要来自人群。用 x2 素材把这类人引进 x3。</p><small><a href="https://demo.tap4fun.com/x2-x3-crossover_3e6439c7/" target="_blank" rel="noopener">X2 对 X3 同人对照报告 ↗</a></small></article><article class="card evidence-card"><div class="evidence-read">25.8% vs 7%</div><h3>藏宝图x龙娘原生重做后次留 25.8%</h3><p>x2 原片直搬次留 7%。复用结构，按 x3 原生重拍。</p><small><a href="https://demo.tap4fun.com/x2-x3-crossover_3e6439c7/" target="_blank" rel="noopener">X2 对 X3 同人对照报告 · 藏宝图重制 ↗</a></small></article></div>
+    <figure class="card plot-card rank-card">
+      <h3>35 个 x2 脚本，只有 3 个过线</h3>
+      
+      <div class="chart dot-chart rank rank-desktop">
+        <div class="plot-axis">
+          <span>当天付费率指数</span>
+          <svg width="100%" height="23" aria-hidden="true">
+            <line class="reference" x1="49.5495%" x2="49.5495%" y1="17" y2="23"/>
+            <text x="49.5495%" y="13" text-anchor="middle">1 同批平均</text>
+          </svg>
+        </div>
+        <div role="list" aria-label="当天付费率指数">
+          <div class="plot-row is-featured" role="listitem">
+            <div class="plot-name"><span>油漆没干<span class="row-note">入选</span></span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="51.5559%" x2="94.3696%" y1="12" y2="12"/>
+              <line class="whisker" x1="51.5559%" x2="51.5559%" y1="8" y2="16"/>
+              <line class="whisker" x1="94.3696%" x2="94.3696%" y1="8" y2="16"/>
+              <circle class="estimate" cx="72.9627%" cy="12" r="4.6"/>
+            </svg>
+            <div class="plot-value">1.26 [1.02, 1.50]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>地摊儿货<span class="row-note">入选</span></span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="51.7661%" x2="93.7284%" y1="12" y2="12"/>
+              <line class="whisker" x1="51.7661%" x2="51.7661%" y1="8" y2="16"/>
+              <line class="whisker" x1="93.7284%" x2="93.7284%" y1="8" y2="16"/>
+              <circle class="estimate" cx="72.7472%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.26 [1.02, 1.49]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>都是套路<span class="row-note">入选</span></span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="49.6526%" x2="90.8807%" y1="12" y2="12"/>
+              <line class="whisker" x1="49.6526%" x2="49.6526%" y1="8" y2="16"/>
+              <line class="whisker" x1="90.8807%" x2="90.8807%" y1="8" y2="16"/>
+              <circle class="estimate" cx="70.2666%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.23 [1.00, 1.46]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>好人好报画风改</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="42.5341%" x2="96.4501%" y1="12" y2="12"/>
+              <line class="whisker" x1="42.5341%" x2="42.5341%" y1="8" y2="16"/>
+              <line class="whisker" x1="96.4501%" x2="96.4501%" y1="8" y2="16"/>
+              <circle class="estimate" cx="69.4921%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.22 [0.92, 1.52]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>砍价捡漏</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="46.8531%" x2="85.5340%" y1="12" y2="12"/>
+              <line class="whisker" x1="46.8531%" x2="46.8531%" y1="8" y2="16"/>
+              <line class="whisker" x1="85.5340%" x2="85.5340%" y1="8" y2="16"/>
+              <circle class="estimate" cx="66.1936%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.18 [0.97, 1.40]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>球形地图60S</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="39.6581%" x2="91.7076%" y1="12" y2="12"/>
+              <line class="whisker" x1="39.6581%" x2="39.6581%" y1="8" y2="16"/>
+              <line class="whisker" x1="91.7076%" x2="91.7076%" y1="8" y2="16"/>
+              <circle class="estimate" cx="65.6828%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.18 [0.89, 1.47]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>海港捡漏</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="35.8384%" x2="95.2443%" y1="12" y2="12"/>
+              <line class="whisker" x1="35.8384%" x2="35.8384%" y1="8" y2="16"/>
+              <line class="whisker" x1="95.2443%" x2="95.2443%" y1="8" y2="16"/>
+              <circle class="estimate" cx="65.5413%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.18 [0.85, 1.51]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>钩金经营</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="38.4323%" x2="91.9365%" y1="12" y2="12"/>
+              <line class="whisker" x1="38.4323%" x2="38.4323%" y1="8" y2="16"/>
+              <line class="whisker" x1="91.9365%" x2="91.9365%" y1="8" y2="16"/>
+              <circle class="estimate" cx="65.1844%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.17 [0.88, 1.47]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>兵器传说</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="43.7761%" x2="86.2225%" y1="12" y2="12"/>
+              <line class="whisker" x1="43.7761%" x2="43.7761%" y1="8" y2="16"/>
+              <line class="whisker" x1="86.2225%" x2="86.2225%" y1="8" y2="16"/>
+              <circle class="estimate" cx="64.9993%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.17 [0.94, 1.41]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>砸店重开</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="39.7559%" x2="87.1433%" y1="12" y2="12"/>
+              <line class="whisker" x1="39.7559%" x2="39.7559%" y1="8" y2="16"/>
+              <line class="whisker" x1="87.1433%" x2="87.1433%" y1="8" y2="16"/>
+              <circle class="estimate" cx="63.4496%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.15 [0.89, 1.42]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏集市换道具</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="36.6221%" x2="87.2268%" y1="12" y2="12"/>
+              <line class="whisker" x1="36.6221%" x2="36.6221%" y1="8" y2="16"/>
+              <line class="whisker" x1="87.2268%" x2="87.2268%" y1="8" y2="16"/>
+              <circle class="estimate" cx="61.9244%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.14 [0.86, 1.42]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>涂金造假换角</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="35.3377%" x2="80.9208%" y1="12" y2="12"/>
+              <line class="whisker" x1="35.3377%" x2="35.3377%" y1="8" y2="16"/>
+              <line class="whisker" x1="80.9208%" x2="80.9208%" y1="8" y2="16"/>
+              <circle class="estimate" cx="58.1292%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.10 [0.84, 1.35]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>售卖盲盒</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="39.3125%" x2="76.4345%" y1="12" y2="12"/>
+              <line class="whisker" x1="39.3125%" x2="39.3125%" y1="8" y2="16"/>
+              <line class="whisker" x1="76.4345%" x2="76.4345%" y1="8" y2="16"/>
+              <circle class="estimate" cx="57.8735%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.09 [0.89, 1.30]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏高手</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="45.2564%" x2="65.8699%" y1="12" y2="12"/>
+              <line class="whisker" x1="45.2564%" x2="45.2564%" y1="8" y2="16"/>
+              <line class="whisker" x1="65.8699%" x2="65.8699%" y1="8" y2="16"/>
+              <circle class="estimate" cx="55.5631%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.07 [0.95, 1.18]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>招聘扩张</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="25.8387%" x2="78.2130%" y1="12" y2="12"/>
+              <line class="whisker" x1="25.8387%" x2="25.8387%" y1="8" y2="16"/>
+              <line class="whisker" x1="78.2130%" x2="78.2130%" y1="8" y2="16"/>
+              <circle class="estimate" cx="52.0258%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.03 [0.74, 1.32]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>地精招聘</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="27.8844%" x2="75.3095%" y1="12" y2="12"/>
+              <line class="whisker" x1="27.8844%" x2="27.8844%" y1="8" y2="16"/>
+              <line class="whisker" x1="75.3095%" x2="75.3095%" y1="8" y2="16"/>
+              <circle class="estimate" cx="51.5969%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.02 [0.76, 1.29]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>大起大落120S</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="34.5061%" x2="63.4487%" y1="12" y2="12"/>
+              <line class="whisker" x1="34.5061%" x2="34.5061%" y1="8" y2="16"/>
+              <line class="whisker" x1="63.4487%" x2="63.4487%" y1="8" y2="16"/>
+              <circle class="estimate" cx="48.9774%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.99 [0.83, 1.15]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏集市<span class="row-note">x2 花费第一 · 未过线</span></span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="43.1277%" x2="51.7131%" y1="12" y2="12"/>
+              <line class="whisker" x1="43.1277%" x2="43.1277%" y1="8" y2="16"/>
+              <line class="whisker" x1="51.7131%" x2="51.7131%" y1="8" y2="16"/>
+              <circle class="estimate" cx="47.4204%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.98 [0.93, 1.02]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>斧泥蛋战</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="41.5748%" x2="52.7654%" y1="12" y2="12"/>
+              <line class="whisker" x1="41.5748%" x2="41.5748%" y1="8" y2="16"/>
+              <line class="whisker" x1="52.7654%" x2="52.7654%" y1="8" y2="16"/>
+              <circle class="estimate" cx="47.1701%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.97 [0.91, 1.04]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>真假博弈120S</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="28.9617%" x2="63.7219%" y1="12" y2="12"/>
+              <line class="whisker" x1="28.9617%" x2="28.9617%" y1="8" y2="16"/>
+              <line class="whisker" x1="63.7219%" x2="63.7219%" y1="8" y2="16"/>
+              <circle class="estimate" cx="46.3418%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.77, 1.16]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏竞拍</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="25.6724%" x2="66.5689%" y1="12" y2="12"/>
+              <line class="whisker" x1="25.6724%" x2="25.6724%" y1="8" y2="16"/>
+              <line class="whisker" x1="66.5689%" x2="66.5689%" y1="8" y2="16"/>
+              <circle class="estimate" cx="46.1206%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.73, 1.19]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>神器锻造</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="21.3769%" x2="70.2309%" y1="12" y2="12"/>
+              <line class="whisker" x1="21.3769%" x2="21.3769%" y1="8" y2="16"/>
+              <line class="whisker" x1="70.2309%" x2="70.2309%" y1="8" y2="16"/>
+              <circle class="estimate" cx="45.8039%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.69, 1.23]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>AI农民卖宝</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="18.9973%" x2="72.4709%" y1="12" y2="12"/>
+              <line class="whisker" x1="18.9973%" x2="18.9973%" y1="8" y2="16"/>
+              <line class="whisker" x1="72.4709%" x2="72.4709%" y1="8" y2="16"/>
+              <circle class="estimate" cx="45.7341%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.66, 1.25]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>连续捡漏120S</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="25.4169%" x2="65.7742%" y1="12" y2="12"/>
+              <line class="whisker" x1="25.4169%" x2="25.4169%" y1="8" y2="16"/>
+              <line class="whisker" x1="65.7742%" x2="65.7742%" y1="8" y2="16"/>
+              <circle class="estimate" cx="45.5955%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.73, 1.18]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>好人好报</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="33.0737%" x2="58.0997%" y1="12" y2="12"/>
+              <line class="whisker" x1="33.0737%" x2="33.0737%" y1="8" y2="16"/>
+              <line class="whisker" x1="58.0997%" x2="58.0997%" y1="8" y2="16"/>
+              <circle class="estimate" cx="45.5867%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.82, 1.09]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>涂金造假轻度</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="29.1221%" x2="55.8799%" y1="12" y2="12"/>
+              <line class="whisker" x1="29.1221%" x2="29.1221%" y1="8" y2="16"/>
+              <line class="whisker" x1="55.8799%" x2="55.8799%" y1="8" y2="16"/>
+              <circle class="estimate" cx="42.5010%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.92 [0.77, 1.07]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>访宝集市60s</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="33.6602%" x2="50.4973%" y1="12" y2="12"/>
+              <line class="whisker" x1="33.6602%" x2="33.6602%" y1="8" y2="16"/>
+              <line class="whisker" x1="50.4973%" x2="50.4973%" y1="8" y2="16"/>
+              <circle class="estimate" cx="42.0787%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.92 [0.82, 1.01]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>找茬收获</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="26.8467%" x2="54.3179%" y1="12" y2="12"/>
+              <line class="whisker" x1="26.8467%" x2="26.8467%" y1="8" y2="16"/>
+              <line class="whisker" x1="54.3179%" x2="54.3179%" y1="8" y2="16"/>
+              <circle class="estimate" cx="40.5823%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.90 [0.75, 1.05]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>卖我破剑换文案</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="15.7870%" x2="61.5748%" y1="12" y2="12"/>
+              <line class="whisker" x1="15.7870%" x2="15.7870%" y1="8" y2="16"/>
+              <line class="whisker" x1="61.5748%" x2="61.5748%" y1="8" y2="16"/>
+              <circle class="estimate" cx="38.6809%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.88 [0.63, 1.13]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏集市简化版</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="18.0136%" x2="56.0156%" y1="12" y2="12"/>
+              <line class="whisker" x1="18.0136%" x2="18.0136%" y1="8" y2="16"/>
+              <line class="whisker" x1="56.0156%" x2="56.0156%" y1="8" y2="16"/>
+              <circle class="estimate" cx="37.0146%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.86 [0.65, 1.07]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>开门武器店</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="3.6876%" x2="51.7435%" y1="12" y2="12"/>
+              <line class="whisker" x1="3.6876%" x2="3.6876%" y1="8" y2="16"/>
+              <line class="whisker" x1="51.7435%" x2="51.7435%" y1="8" y2="16"/>
+              <circle class="estimate" cx="27.7155%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.76 [0.49, 1.02]</div>
+          </div></div>
+        
+      </div>
+      
+      <div class="chart dot-chart rank rank-mobile">
+        <div class="plot-axis">
+          <span>当天付费率指数</span>
+          <svg width="100%" height="23" aria-hidden="true">
+            <line class="reference" x1="49.5495%" x2="49.5495%" y1="17" y2="23"/>
+            <text x="49.5495%" y="13" text-anchor="middle">1 同批平均</text>
+          </svg>
+        </div>
+        <div role="list" aria-label="当天付费率指数">
+          <div class="plot-row is-featured" role="listitem">
+            <div class="plot-name"><span>油漆没干<span class="row-note">入选</span></span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="51.5559%" x2="94.3696%" y1="12" y2="12"/>
+              <line class="whisker" x1="51.5559%" x2="51.5559%" y1="8" y2="16"/>
+              <line class="whisker" x1="94.3696%" x2="94.3696%" y1="8" y2="16"/>
+              <circle class="estimate" cx="72.9627%" cy="12" r="4.6"/>
+            </svg>
+            <div class="plot-value">1.26 [1.02, 1.50]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>地摊儿货<span class="row-note">入选</span></span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="51.7661%" x2="93.7284%" y1="12" y2="12"/>
+              <line class="whisker" x1="51.7661%" x2="51.7661%" y1="8" y2="16"/>
+              <line class="whisker" x1="93.7284%" x2="93.7284%" y1="8" y2="16"/>
+              <circle class="estimate" cx="72.7472%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.26 [1.02, 1.49]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>都是套路<span class="row-note">入选</span></span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="49.6526%" x2="90.8807%" y1="12" y2="12"/>
+              <line class="whisker" x1="49.6526%" x2="49.6526%" y1="8" y2="16"/>
+              <line class="whisker" x1="90.8807%" x2="90.8807%" y1="8" y2="16"/>
+              <circle class="estimate" cx="70.2666%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.23 [1.00, 1.46]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>好人好报画风改</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="42.5341%" x2="96.4501%" y1="12" y2="12"/>
+              <line class="whisker" x1="42.5341%" x2="42.5341%" y1="8" y2="16"/>
+              <line class="whisker" x1="96.4501%" x2="96.4501%" y1="8" y2="16"/>
+              <circle class="estimate" cx="69.4921%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.22 [0.92, 1.52]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>砍价捡漏</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="46.8531%" x2="85.5340%" y1="12" y2="12"/>
+              <line class="whisker" x1="46.8531%" x2="46.8531%" y1="8" y2="16"/>
+              <line class="whisker" x1="85.5340%" x2="85.5340%" y1="8" y2="16"/>
+              <circle class="estimate" cx="66.1936%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.18 [0.97, 1.40]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>球形地图60S</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="39.6581%" x2="91.7076%" y1="12" y2="12"/>
+              <line class="whisker" x1="39.6581%" x2="39.6581%" y1="8" y2="16"/>
+              <line class="whisker" x1="91.7076%" x2="91.7076%" y1="8" y2="16"/>
+              <circle class="estimate" cx="65.6828%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.18 [0.89, 1.47]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏集市<span class="row-note">x2 花费第一 · 未过线</span></span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="43.1277%" x2="51.7131%" y1="12" y2="12"/>
+              <line class="whisker" x1="43.1277%" x2="43.1277%" y1="8" y2="16"/>
+              <line class="whisker" x1="51.7131%" x2="51.7131%" y1="8" y2="16"/>
+              <circle class="estimate" cx="47.4204%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.98 [0.93, 1.02]</div>
+          </div></div>
+        
+          <details class="rank-more">
+            <summary>展开其余 24 个</summary>
+            <div role="list" aria-label="其余脚本">
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>海港捡漏</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="35.8384%" x2="95.2443%" y1="12" y2="12"/>
+              <line class="whisker" x1="35.8384%" x2="35.8384%" y1="8" y2="16"/>
+              <line class="whisker" x1="95.2443%" x2="95.2443%" y1="8" y2="16"/>
+              <circle class="estimate" cx="65.5413%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.18 [0.85, 1.51]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>钩金经营</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="38.4323%" x2="91.9365%" y1="12" y2="12"/>
+              <line class="whisker" x1="38.4323%" x2="38.4323%" y1="8" y2="16"/>
+              <line class="whisker" x1="91.9365%" x2="91.9365%" y1="8" y2="16"/>
+              <circle class="estimate" cx="65.1844%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.17 [0.88, 1.47]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>兵器传说</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="43.7761%" x2="86.2225%" y1="12" y2="12"/>
+              <line class="whisker" x1="43.7761%" x2="43.7761%" y1="8" y2="16"/>
+              <line class="whisker" x1="86.2225%" x2="86.2225%" y1="8" y2="16"/>
+              <circle class="estimate" cx="64.9993%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.17 [0.94, 1.41]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>砸店重开</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="39.7559%" x2="87.1433%" y1="12" y2="12"/>
+              <line class="whisker" x1="39.7559%" x2="39.7559%" y1="8" y2="16"/>
+              <line class="whisker" x1="87.1433%" x2="87.1433%" y1="8" y2="16"/>
+              <circle class="estimate" cx="63.4496%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.15 [0.89, 1.42]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏集市换道具</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="36.6221%" x2="87.2268%" y1="12" y2="12"/>
+              <line class="whisker" x1="36.6221%" x2="36.6221%" y1="8" y2="16"/>
+              <line class="whisker" x1="87.2268%" x2="87.2268%" y1="8" y2="16"/>
+              <circle class="estimate" cx="61.9244%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.14 [0.86, 1.42]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>涂金造假换角</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="35.3377%" x2="80.9208%" y1="12" y2="12"/>
+              <line class="whisker" x1="35.3377%" x2="35.3377%" y1="8" y2="16"/>
+              <line class="whisker" x1="80.9208%" x2="80.9208%" y1="8" y2="16"/>
+              <circle class="estimate" cx="58.1292%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.10 [0.84, 1.35]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>售卖盲盒</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="39.3125%" x2="76.4345%" y1="12" y2="12"/>
+              <line class="whisker" x1="39.3125%" x2="39.3125%" y1="8" y2="16"/>
+              <line class="whisker" x1="76.4345%" x2="76.4345%" y1="8" y2="16"/>
+              <circle class="estimate" cx="57.8735%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.09 [0.89, 1.30]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏高手</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="45.2564%" x2="65.8699%" y1="12" y2="12"/>
+              <line class="whisker" x1="45.2564%" x2="45.2564%" y1="8" y2="16"/>
+              <line class="whisker" x1="65.8699%" x2="65.8699%" y1="8" y2="16"/>
+              <circle class="estimate" cx="55.5631%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.07 [0.95, 1.18]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>招聘扩张</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="25.8387%" x2="78.2130%" y1="12" y2="12"/>
+              <line class="whisker" x1="25.8387%" x2="25.8387%" y1="8" y2="16"/>
+              <line class="whisker" x1="78.2130%" x2="78.2130%" y1="8" y2="16"/>
+              <circle class="estimate" cx="52.0258%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.03 [0.74, 1.32]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>地精招聘</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="27.8844%" x2="75.3095%" y1="12" y2="12"/>
+              <line class="whisker" x1="27.8844%" x2="27.8844%" y1="8" y2="16"/>
+              <line class="whisker" x1="75.3095%" x2="75.3095%" y1="8" y2="16"/>
+              <circle class="estimate" cx="51.5969%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">1.02 [0.76, 1.29]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>大起大落120S</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="34.5061%" x2="63.4487%" y1="12" y2="12"/>
+              <line class="whisker" x1="34.5061%" x2="34.5061%" y1="8" y2="16"/>
+              <line class="whisker" x1="63.4487%" x2="63.4487%" y1="8" y2="16"/>
+              <circle class="estimate" cx="48.9774%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.99 [0.83, 1.15]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>斧泥蛋战</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="41.5748%" x2="52.7654%" y1="12" y2="12"/>
+              <line class="whisker" x1="41.5748%" x2="41.5748%" y1="8" y2="16"/>
+              <line class="whisker" x1="52.7654%" x2="52.7654%" y1="8" y2="16"/>
+              <circle class="estimate" cx="47.1701%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.97 [0.91, 1.04]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>真假博弈120S</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="28.9617%" x2="63.7219%" y1="12" y2="12"/>
+              <line class="whisker" x1="28.9617%" x2="28.9617%" y1="8" y2="16"/>
+              <line class="whisker" x1="63.7219%" x2="63.7219%" y1="8" y2="16"/>
+              <circle class="estimate" cx="46.3418%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.77, 1.16]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏竞拍</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="25.6724%" x2="66.5689%" y1="12" y2="12"/>
+              <line class="whisker" x1="25.6724%" x2="25.6724%" y1="8" y2="16"/>
+              <line class="whisker" x1="66.5689%" x2="66.5689%" y1="8" y2="16"/>
+              <circle class="estimate" cx="46.1206%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.73, 1.19]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>神器锻造</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="21.3769%" x2="70.2309%" y1="12" y2="12"/>
+              <line class="whisker" x1="21.3769%" x2="21.3769%" y1="8" y2="16"/>
+              <line class="whisker" x1="70.2309%" x2="70.2309%" y1="8" y2="16"/>
+              <circle class="estimate" cx="45.8039%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.69, 1.23]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>AI农民卖宝</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="18.9973%" x2="72.4709%" y1="12" y2="12"/>
+              <line class="whisker" x1="18.9973%" x2="18.9973%" y1="8" y2="16"/>
+              <line class="whisker" x1="72.4709%" x2="72.4709%" y1="8" y2="16"/>
+              <circle class="estimate" cx="45.7341%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.66, 1.25]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>连续捡漏120S</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="25.4169%" x2="65.7742%" y1="12" y2="12"/>
+              <line class="whisker" x1="25.4169%" x2="25.4169%" y1="8" y2="16"/>
+              <line class="whisker" x1="65.7742%" x2="65.7742%" y1="8" y2="16"/>
+              <circle class="estimate" cx="45.5955%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.73, 1.18]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>好人好报</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="33.0737%" x2="58.0997%" y1="12" y2="12"/>
+              <line class="whisker" x1="33.0737%" x2="33.0737%" y1="8" y2="16"/>
+              <line class="whisker" x1="58.0997%" x2="58.0997%" y1="8" y2="16"/>
+              <circle class="estimate" cx="45.5867%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.96 [0.82, 1.09]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>涂金造假轻度</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="29.1221%" x2="55.8799%" y1="12" y2="12"/>
+              <line class="whisker" x1="29.1221%" x2="29.1221%" y1="8" y2="16"/>
+              <line class="whisker" x1="55.8799%" x2="55.8799%" y1="8" y2="16"/>
+              <circle class="estimate" cx="42.5010%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.92 [0.77, 1.07]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>访宝集市60s</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="33.6602%" x2="50.4973%" y1="12" y2="12"/>
+              <line class="whisker" x1="33.6602%" x2="33.6602%" y1="8" y2="16"/>
+              <line class="whisker" x1="50.4973%" x2="50.4973%" y1="8" y2="16"/>
+              <circle class="estimate" cx="42.0787%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.92 [0.82, 1.01]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>找茬收获</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="26.8467%" x2="54.3179%" y1="12" y2="12"/>
+              <line class="whisker" x1="26.8467%" x2="26.8467%" y1="8" y2="16"/>
+              <line class="whisker" x1="54.3179%" x2="54.3179%" y1="8" y2="16"/>
+              <circle class="estimate" cx="40.5823%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.90 [0.75, 1.05]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>卖我破剑换文案</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="15.7870%" x2="61.5748%" y1="12" y2="12"/>
+              <line class="whisker" x1="15.7870%" x2="15.7870%" y1="8" y2="16"/>
+              <line class="whisker" x1="61.5748%" x2="61.5748%" y1="8" y2="16"/>
+              <circle class="estimate" cx="38.6809%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.88 [0.63, 1.13]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>捡漏集市简化版</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="18.0136%" x2="56.0156%" y1="12" y2="12"/>
+              <line class="whisker" x1="18.0136%" x2="18.0136%" y1="8" y2="16"/>
+              <line class="whisker" x1="56.0156%" x2="56.0156%" y1="8" y2="16"/>
+              <circle class="estimate" cx="37.0146%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.86 [0.65, 1.07]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>开门武器店</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="49.5495%" x2="49.5495%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="3.6876%" x2="51.7435%" y1="12" y2="12"/>
+              <line class="whisker" x1="3.6876%" x2="3.6876%" y1="8" y2="16"/>
+              <line class="whisker" x1="51.7435%" x2="51.7435%" y1="8" y2="16"/>
+              <circle class="estimate" cx="27.7155%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">0.76 [0.49, 1.02]</div>
+          </div></div>
+          </details>
+      </div>
+      
+      <figcaption class="fine">
+        <p class="rank-rules">先定标准，再看结果。<span>注册 ≥300</span><span>当天付费率指数下沿 &gt;1 或点估计 ≥1.2</span><span>次留指数 ≥0.95</span></p>
+        <p class="rank-excluded">金项链、藏宝图、生命之水、存钱取钱已搬到 x3，不参与排序</p>
+      </figcaption>
+    </figure>
+  </section>
+
+  <section id="route" aria-labelledby="route-title">
+    <header class="section-head"><h2 id="route-title"><em>5 天</em>走完 8 关</h2></header>
+    <div class="route">
+      <ol class="steps">
+          <li>
+            <h3>找脚本</h3>
+            <span class="step-node" aria-hidden="true">1</span>
+            <time>11/13</time>
+            <div class="step-card">
+              
+              <dl>
+                <dt>关口</dt><dd>预先写定入选标准</dd>
+                <dt>这条片的读数</dt><dd>油漆没干 1.26 [1.02, 1.50]</dd>
+              </dl>
+            </div>
+          </li>
+          <li>
+            <h3>原生翻拍</h3>
+            <span class="step-node" aria-hidden="true">2</span>
+            <time>11/13</time>
+            <div class="step-card">
+              
+              <dl>
+                <dt>关口</dt><dd>选错拍 + 失败结局、进度条、每段 ≤8 秒</dd>
+                <dt>这条片的读数</dt><dd>5 段 + 尾板，40.5 秒</dd>
+              </dl>
+            </div>
+          </li>
+          <li>
+            <h3>质检</h3>
+            <span class="step-node" aria-hidden="true">3</span>
+            <time>11/13</time>
+            <div class="step-card">
+              
+              <dl>
+                <dt>关口</dt><dd>逐 0.1 秒抽帧，人看完才算可投</dd>
+                <dt>这条片的读数</dt><dd>返工 1 次，泥浆提前消失</dd>
+              </dl>
+            </div>
+          </li>
+          <li>
+            <h3>上传工会</h3>
+            <span class="step-node" aria-hidden="true">4</span>
+            <time>11/13</time>
+            <div class="step-card">
+              <span class="step-badge">人工拍板</span>
+              <dl>
+                <dt>关口</dt><dd>人工确认后说「传」</dd>
+                <dt>这条片的读数</dt><dd>M1228，每天 17:00 自动送 web</dd>
+              </dl>
+            </div>
+          </li>
+          <li>
+            <h3>web 测试</h3>
+            <span class="step-node" aria-hidden="true">5</span>
+            <time>11/16</time>
+            <div class="step-card">
+              
+              <dl>
+                <dt>关口</dt><dd>男 ≥60%、35+ 男 ≥55%、CTR 指数 &gt;1</dd>
+                <dt>这条片的读数</dt><dd>×2.59，男 97%，35+ 男 70%</dd>
+              </dl>
+            </div>
+          </li>
+          <li>
+            <h3>推 FB</h3>
+            <span class="step-node" aria-hidden="true">6</span>
+            <time>11/16</time>
+            <div class="step-card">
+              <span class="step-badge">人工拍板</span>
+              <dl>
+                <dt>关口</dt><dd>人工看确认表后回「推」</dd>
+                <dt>这条片的读数</dt><dd>进 X3AI 素材文件夹</dd>
+              </dl>
+            </div>
+          </li>
+          <li>
+            <h3>VO 测试组</h3>
+            <span class="step-node" aria-hidden="true">7</span>
+            <time>11/17</time>
+            <div class="step-card">
+              <span class="step-badge">平台自动挑</span>
+              <dl>
+                <dt>关口</dt><dd>平台按早期付费信号挑</dd>
+                <dt>这条片的读数</dt><dd>当天 $8，第二天被挑出</dd>
+              </dl>
+            </div>
+          </li>
+          <li class="last-step">
+            <h3>VO auto 放量</h3>
+            <span class="step-node" aria-hidden="true">8</span>
+            <time>11/18</time>
+            <div class="step-card">
+              
+              <dl>
+                <dt>关口</dt><dd>—</dd>
+                <dt>这条片的读数</dt><dd>第一条走完全程的自制片</dd>
+              </dl>
+            </div>
+          </li></ol>
+      
+      <figure class="card spend chart">
+        <h3>Facebook 每日花费</h3>
+        <svg width="100%" height="280" role="img" aria-label="泥甲骑士的 Facebook 日花费、X3 素材排名和注册数，斜纹为盘中值">
+          <defs>
+            <pattern id="partial-spend" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+              <rect width="7" height="7" fill="#3d2e1c"/>
+              <path d="M0 0V7" stroke="#e3b45a" stroke-width="2"/>
+            </pattern>
+          </defs>
+          <line class="gridline" x1="0" x2="100%" y1="208" y2="208"/>
+          
+          <rect class="bar" x="4%" y="207.87" width="17%" height="0.13" rx="2"/>
+          <text class="bar-value" x="12.5%" y="180.87">$8</text>
+          <text class="bar-meta bar-rank" x="12.5%" y="200.87">第 44</text>
+          <text class="bar-day" x="12.5%" y="232">11/17</text>
+          <text class="bar-meta" x="12.5%" y="250">0 注册</text>
+          
+          <rect class="bar" x="29%" y="199.47" width="17%" height="8.53" rx="2"/>
+          <text class="bar-value" x="37.5%" y="172.47">$527</text>
+          <text class="bar-meta bar-rank" x="37.5%" y="192.47">第 6</text>
+          <text class="bar-day" x="37.5%" y="232">11/18</text>
+          <text class="bar-meta" x="37.5%" y="250">31 注册</text>
+          
+          <rect class="bar" x="54%" y="80.00" width="17%" height="128.00" rx="2"/>
+          <text class="bar-value" x="62.5%" y="53.00">$7,900</text>
+          <text class="bar-meta bar-rank" x="62.5%" y="73.00">第 1</text>
+          <text class="bar-day" x="62.5%" y="232">11/19</text>
+          <text class="bar-meta" x="62.5%" y="250">406 注册</text>
+          
+          <rect class="bar partial" x="79%" y="113.80" width="17%" height="94.20" rx="2"/>
+          <text class="bar-value partial" x="87.5%" y="86.80">$5,814</text>
+          <text class="bar-meta bar-rank" x="87.5%" y="106.80">第 1</text>
+          <text class="bar-day" x="87.5%" y="232">11/20</text>
+          <text class="bar-meta" x="87.5%" y="250">327 注册</text>
+          <text class="bar-meta" x="87.5%" y="268">盘中</text>
+        </svg>
+      </figure>
+    </div>
+  </section>
+
+  <section id="two-beats" aria-labelledby="two-beats-title">
+    <header class="section-head"><h2 id="two-beats-title">三条同时拍，只有一条跑出来</h2></header>
+    <figure class="card plot-card"><h3>同一天、同一方法翻拍的三条</h3>
+      <div class="chart dot-chart family">
+        <div class="plot-axis">
+          <span>web 批内吸量指数</span>
+          <svg width="100%" height="23" aria-hidden="true">
+            <line class="reference" x1="26.2295%" x2="26.2295%" y1="17" y2="23"/>
+            <text x="26.2295%" y="13" text-anchor="middle">1 同批平均</text>
+          </svg>
+        </div>
+        <div role="list" aria-label="web 批内吸量指数">
+          <div class="plot-row is-featured" role="listitem">
+            <div class="plot-name"><img class="plot-thumb" src="media/x3-beat-3.webp" alt="" loading="lazy"><span>泥甲骑士x女骑士</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="26.2295%" x2="26.2295%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="63.2787%" x2="96.7213%" y1="12" y2="12"/>
+              <line class="whisker" x1="63.2787%" x2="63.2787%" y1="8" y2="16"/>
+              <line class="whisker" x1="96.7213%" x2="96.7213%" y1="8" y2="16"/>
+              <circle class="estimate" cx="78.3607%" cy="12" r="4.6"/>
+            </svg>
+            <div class="plot-value">×2.59 [2.13, 3.15]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><img class="plot-thumb" src="media/market.webp" alt="" loading="lazy"><span>集市砸宝x龙娘</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="26.2295%" x2="26.2295%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="13.7705%" x2="53.4426%" y1="12" y2="12"/>
+              <line class="whisker" x1="13.7705%" x2="13.7705%" y1="8" y2="16"/>
+              <line class="whisker" x1="53.4426%" x2="53.4426%" y1="8" y2="16"/>
+              <circle class="estimate" cx="28.1967%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">×1.06 [0.62, 1.83]</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><img class="plot-thumb" src="media/counterfeit.webp" alt="" loading="lazy"><span>地摊假货x兽耳娘</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="26.2295%" x2="26.2295%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="2.9508%" x2="40.0000%" y1="12" y2="12"/>
+              <line class="whisker" x1="2.9508%" x2="2.9508%" y1="8" y2="16"/>
+              <line class="whisker" x1="40.0000%" x2="40.0000%" y1="8" y2="16"/>
+              <circle class="estimate" cx="14.4262%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">×0.64 [0.29, 1.42]</div>
+          </div>
+          <div class="plot-row is-comparison" role="listitem">
+            <div class="plot-name"><span>「当铺鉴定」口袋<span class="row-note">51 条合计</span></span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="26.2295%" x2="26.2295%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="24.2623%" x2="29.5082%" y1="12" y2="12"/>
+              <line class="whisker" x1="24.2623%" x2="24.2623%" y1="8" y2="16"/>
+              <line class="whisker" x1="29.5082%" x2="29.5082%" y1="8" y2="16"/>
+              <circle class="estimate" cx="26.8852%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">×1.02 [0.94, 1.10]</div>
+          </div></div>
+        
+      </div></figure>
+    <div class="takeaway hook-takeaway">
+      <h3>泥甲可能赢在这两拍</h3>
+      <ol><li>一抹就掉漆的真假钩子</li><li>玩家看走眼，错过女主的身份揭示</li></ol>
+    </div>
+    <figure class="card plot-card extensions-card">
+      <h3>拆拍扩展，已经开始验证</h3>
+      
+      <div class="chart dot-chart extensions">
+        <div class="plot-axis">
+          <span>web 批内吸量指数</span>
+          <svg width="100%" height="23" aria-hidden="true">
+            <line class="reference" x1="16.6667%" x2="16.6667%" y1="17" y2="23"/>
+            <text x="16.6667%" y="13" text-anchor="middle">1 同批平均</text>
+          </svg>
+        </div>
+        <div role="list" aria-label="web 批内吸量指数">
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>「走眼」3 条</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="16.6667%" x2="16.6667%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="35.0000%" x2="90.8333%" y1="12" y2="12"/>
+              <line class="whisker" x1="35.0000%" x2="35.0000%" y1="8" y2="16"/>
+              <line class="whisker" x1="90.8333%" x2="90.8333%" y1="8" y2="16"/>
+              <circle class="estimate" cx="60.0000%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">×1.52 [1.22, 1.89]</div>
+          </div>
+          <div class="plot-row is-comparison" role="listitem">
+            <div class="plot-name"><span>其中微服女客</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="16.6667%" x2="16.6667%" y1="0" y2="24"/>
+              
+              <circle class="estimate" cx="85.8333%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">×1.83</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>X3 身份揭示 15 条</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="16.6667%" x2="16.6667%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="45.8333%" x2="74.1667%" y1="12" y2="12"/>
+              <line class="whisker" x1="45.8333%" x2="45.8333%" y1="8" y2="16"/>
+              <line class="whisker" x1="74.1667%" x2="74.1667%" y1="8" y2="16"/>
+              <circle class="estimate" cx="59.1667%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">×1.51 [1.35, 1.69]</div>
+          </div>
+          <div class="plot-row is-comparison" role="listitem">
+            <div class="plot-name"><span>X3 其他 138 条</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="16.6667%" x2="16.6667%" y1="0" y2="24"/>
+              
+              <circle class="estimate" cx="18.3333%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">×1.02</div>
+          </div>
+          <div class="plot-row" role="listitem">
+            <div class="plot-name"><span>X16 身份揭示 12 条</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="16.6667%" x2="16.6667%" y1="0" y2="24"/>
+              
+              <line class="whisker" x1="55.0000%" x2="86.6667%" y1="12" y2="12"/>
+              <line class="whisker" x1="55.0000%" x2="55.0000%" y1="8" y2="16"/>
+              <line class="whisker" x1="86.6667%" x2="86.6667%" y1="8" y2="16"/>
+              <circle class="estimate" cx="70.0000%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">×1.64 [1.46, 1.84]</div>
+          </div>
+          <div class="plot-row is-comparison" role="listitem">
+            <div class="plot-name"><span>X16 其他</span></div>
+            <svg class="marks" width="100%" height="24" aria-hidden="true">
+              <line class="gridline" x1="0" x2="100%" y1="12" y2="12"/>
+              <line class="reference" x1="16.6667%" x2="16.6667%" y1="0" y2="24"/>
+              
+              <circle class="estimate" cx="20.8333%" cy="12" r="3.6"/>
+            </svg>
+            <div class="plot-value">×1.05</div>
+          </div></div>
+        
+      </div>
+      <div class="gallery"><figure><img src="media/noble.webp" alt="微服女客" loading="lazy"><figcaption>微服女客</figcaption></figure><figure><img src="media/cloak.webp" alt="灰烬斗篷里的龙娘" loading="lazy"><figcaption>灰烬斗篷</figcaption></figure><figure><img src="media/sailor.webp" alt="腥衣船客" loading="lazy"><figcaption>腥衣船客</figcaption></figure></div>
+      <figcaption class="fine">现有结果来自事后关键词归类。约 11/21，事先设计的 18 条身份反转片进 web 正式检验。</figcaption>
+    </figure>
+  </section>
+
+  <section id="insights" aria-labelledby="insights-title">
+    <header class="section-head"><h2 id="insights-title">背后的 11 条认知</h2></header>
+    <div class="insights"><article class="card insight"><div class="phase">大方向</div><h3>素材会耗尽</h3><p>次月回收 ×0.83。X3 有 75% 花费在上线不到 2 个月的片上。</p><small><a href="https://demo.tap4fun.com/x3-cliplib-lite_4427a467/" target="_blank" rel="noopener">x3 素材片段库 · 内容地图 ↗</a></small></article><article class="card insight"><div class="phase">选方向</div><h3>当天付费差在人群</h3><p>同一批人 X2 / X3 当天付费率为 14.1% 和 13.6%。</p><small><a href="https://demo.tap4fun.com/x2-x3-crossover_3e6439c7/" target="_blank" rel="noopener">X2 对 X3 同人对照报告 ↗</a></small></article><article class="card insight"><div class="phase">选做法</div><h3>原生重做才留得住</h3><p>原生版次留 25.8%，原片直搬 7%。</p><small><a href="https://demo.tap4fun.com/x2-x3-crossover_3e6439c7/" target="_blank" rel="noopener">X2 对 X3 同人对照报告 · 藏宝图重制 ↗</a></small></article><article class="card insight"><div class="phase">选脚本</div><h3>先定标准，再看结果</h3><p>35 个脚本里按事先标准挑了 3 个。</p><small><a href="https://demo.tap4fun.com/x2-x3-crossover_3e6439c7/remake/" target="_blank" rel="noopener">x2 脚本翻拍 x3 预览 ↗</a></small></article><article class="card insight"><div class="phase">写分镜</div><h3>按原片镜头换角色和世界</h3><p>跨项目片段库记录了原片每个镜头。</p><small><a href="https://demo.tap4fun.com/x3-cliplib-lite_4427a467/" target="_blank" rel="noopener">x3 素材片段库 ↗</a></small></article><article class="card insight"><div class="phase">写分镜</div><h3>每条都要选错拍和失败结局</h3><p>默认带进度条，按钮只放在抉择拍。</p><small><a href="https://demo.tap4fun.com/x3-films-preview_7c41e2a9/testboard/" target="_blank" rel="noopener">素材测试看板 ↗</a></small></article><article class="card insight"><div class="phase">质检</div><h3>开头半秒会换人</h3><p>关键帧要带女主参考。逐 0.1 秒抽帧，人看完再报可投。</p><small><a href="https://demo.tap4fun.com/x2-x3-crossover_3e6439c7/remake/" target="_blank" rel="noopener">x2 脚本翻拍 x3 预览 ↗</a></small></article><article class="card insight"><div class="phase">web 读数</div><h3>吸量跟同批比</h3><p>批内 IPM 指数消掉批次预算差别。</p><small><a href="https://demo.tap4fun.com/showcase_e0dcba6e/" target="_blank" rel="noopener">UA 素材展示柜 ↗</a></small></article><article class="card insight"><div class="phase">进投放门槛</div><h3>35+ 男 ≥55% 才拿得到量</h3><p>泥甲的 35+ 男占比是 70%。</p><small><a href="https://demo.tap4fun.com/creative-hub_9d24fa39/" target="_blank" rel="noopener">多项目素材作战台 ↗</a></small></article><article class="card insight"><div class="phase">进哪个组</div><h3>新片先进测试组</h3><p>大池里新片 3 天只分到 13%。</p><small><a href="https://demo.tap4fun.com/creative-hub_9d24fa39/" target="_blank" rel="noopener">多项目素材作战台 ↗</a></small></article><article class="card insight"><div class="phase">推送</div><h3>web 过线当天推 FB</h3><p>资产库 → pub → BM。平台约一天内自动建组。</p><small><a href="https://demo.tap4fun.com/creative-hub_9d24fa39/" target="_blank" rel="noopener">多项目素材作战台 ↗</a></small></article></div>
+  </section>
+
+  <section class="checklist card" id="checklist" aria-labelledby="checklist-title">
+    <header class="section-head"><h2 id="checklist-title">照着做</h2></header>
+    <ol><li><span class="check-num" aria-hidden="true">1</span><span>先查人群，再找素材。</span></li><li><span class="check-num" aria-hidden="true">2</span><span>去别的项目找已验证的脚本，先定筛选标准。</span></li><li><span class="check-num" aria-hidden="true">3</span><span>复用结构，按本项目原生重拍。</span></li><li><span class="check-num" aria-hidden="true">4</span><span>加选错拍、失败结局和进度条。每段 ≤8 秒。</span></li><li><span class="check-num" aria-hidden="true">5</span><span>出片后逐帧看过抽检图，再确认可投。</span></li><li><span class="check-num" aria-hidden="true">6</span><span>同一家族一次做几条。三条中一条是常态。</span></li><li><span class="check-num" aria-hidden="true">7</span><span>用 web 批内指数读吸量，先过人群门槛。</span></li><li><span class="check-num" aria-hidden="true">8</span><span>新片进测试组（≤10 条），让平台挑。</span></li><li><span class="check-num" aria-hidden="true">9</span><span>找出赢在哪一拍，用它写新故事。</span></li><li><span class="check-num" aria-hidden="true">10</span><span>人只拍板 3 次：定方向、传工会、推 FB。</span></li></ol>
+    <p class="loop-note">这条路每天 08:30 自动跑，到「推 FB 确认表」时等人拍板。进度看 <a href="https://demo.tap4fun.com/creative-hub_9d24fa39/" target="_blank" rel="noopener">多项目素材作战台 ↗</a></p>
+  </section>
+
+  <section id="pitfalls" aria-labelledby="pitfalls-title">
+    <header class="section-head"><h2 id="pitfalls-title">踩过的坑</h2></header>
+    <ul class="pitfalls"><li class="card"><h3>泥浆没淋雨就消失</h3><p>提示词写明「镜外全程是泥」。</p></li><li class="card"><h3>开头半秒换了人</h3><p>有女主的段，关键帧提示词必须带 she / her。</p></li><li class="card"><h3>站位像拍卖，踩内容底线</h3><p>女主坐在自己的摊位后。</p></li><li class="card"><h3>手写分镜漏了片尾，盲审判缺落款</h3><p>默认加上在投尾板。</p></li><li class="card"><h3>投放名对不上片名</h3><p>先按素材名关键词找，再用片段库逐帧核对。</p></li><li class="card"><h3>新片差点直接进 auto 大池</h3><p>新片先进测试组。</p></li></ul>
+  </section>
+
+  <section id="followups" aria-labelledby="followup-title">
+    <header class="section-head"><h2 id="followup-title">后续复核</h2></header>
+    <ol class="followups"><li><time>11/20 已复核</time><h3>「走眼」原批 3 条合计 ×1.52</h3><p>加入新测第 4 条后合计 ×1.42［1.17，1.73］。</p></li><li><time>11/21 前后</time><h3>复核身份反转对照</h3><p>18 条已在 b101 有花费，11/20 上午仍在积累样本。</p></li><li><time>11/24</time><h3>读 AIBM 这批 10 条</h3><p>按口袋汇总，泥甲单独读。</p></li><li><time>11/27</time><h3>复看泥甲的早期质量</h3><p>当天付费率、次留、D3 留存。</p></li><li><time>12/15</time><h3>能否稳定带来好用户？</h3><p>看 D7 / D14 留存及付费者存留。</p></li></ol>
+  </section>
+</main>
+<footer class="wrap footer">
+  <p>投放数据提取于 2026-11-20 13:08（北京时间）。花费占比为该片花费除以 X3 当日 Facebook 总花费。注册为 DataIn 角色口径 DNU。</p>
+  <p>来源为 DataIn、UA 素材展示柜及制作人工会。</p>
+  <ul aria-label="相关页面">
+    <li><a href="https://demo.tap4fun.com/x2-x3-crossover_3e6439c7/" target="_blank" rel="noopener">X2 对 X3 同人对照报告 ↗</a></li>
+    <li><a href="https://demo.tap4fun.com/x2-x3-crossover_3e6439c7/remake/" target="_blank" rel="noopener">x2 脚本翻拍 x3 预览 ↗</a></li>
+    <li><a href="https://demo.tap4fun.com/showcase_e0dcba6e/" target="_blank" rel="noopener">UA 素材展示柜 ↗</a></li>
+    <li><a href="https://demo.tap4fun.com/x3-films-preview_7c41e2a9/testboard/" target="_blank" rel="noopener">素材测试看板 ↗</a></li>
+    <li><a href="https://demo.tap4fun.com/x3-cliplib-lite_4427a467/" target="_blank" rel="noopener">x3 素材片段库 ↗</a></li>
+    <li><a href="https://demo.tap4fun.com/creative-hub_9d24fa39/" target="_blank" rel="noopener">多项目素材作战台 ↗</a></li>
+  </ul>
+</footer>
+<script>
+const pair = [
+  document.getElementById("compare-original"),
+  document.getElementById("compare-remake"),
+];
+const status = document.getElementById("play-status");
+document.getElementById("sync-play").addEventListener("click", async () => {
+  status.textContent = "";
+  try {
+    pair.forEach(video => {
+      video.pause();
+      video.currentTime = 0;
+    });
+    await Promise.all(pair.map(video => video.play()));
+  } catch {
+    pair.forEach(video => video.pause());
+    status.textContent = "请用播放器上的播放键分别重试。";
+  }
+});
+</script>
+<script>
+(function(){try{
+  var p=location.pathname;
+  if(p==="/my/"||p==="/my"||p.indexOf("/my-demos_")===0){return;}
+  fetch("/demo-auth/verify",{credentials:"include"})
+    .then(function(r){return r.json();})
+    .then(function(i){
+      if(i&&i.loggedIn){
+        fetch("/index/track-visit",{method:"POST",credentials:"include",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({path:p})}).catch(function(){});
+      }
+    }).catch(function(){});
+}catch(e){}})();
+</script><script>(function(){try{fetch("/demo-auth/verify",{credentials:"include"}).then(function(r){return r.json()}).then(function(i){if(i&&i.loggedIn){fetch("/index/track-visit",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:location.pathname})}).catch(function(){})}}).catch(function(){})}catch(e){}})()</script></body>
+</html>

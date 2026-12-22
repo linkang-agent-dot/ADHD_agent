@@ -1,0 +1,20 @@
+"""Apply visual rejection without editing frozen submissions or counting replacement candidates as new skins."""
+import copy,json,hashlib
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+R=Path(__file__).resolve().parent.parent;A=R/'美术资产/交付暂存/A主城_20261119/SS_01a1f316';read=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+def write(p,v):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(v,ensure_ascii=False,indent=2),encoding='utf-8')
+ids=['29201178','29201189','29201190','29201052'];root=read(A/'manifest.json');closed=set(read(A/'最终口径_0921.json')['completed_ids']);assert not set(ids)&closed;at=datetime.now().astimezone().isoformat();byid={r['id']:r for r in root['records']};old={sid:copy.deepcopy(byid[sid]) for sid in ids if sid in byid};assert len(old)==3
+for sid in old:byid[sid].update(qualified=False,self_visual_review='rejected_body_too_small',leader_verdict='退回重取景',ready_for_gallery=False,leader_rejection_time='2026-11-20 09:32',leader_rejection_received_at=at,rejected_media_combined_SHA256=old[sid].get('combined_media_sha256'),visual_note='Current native/GIF contact also confirms body too small. New camera excerpt must be reviewed; canvas dimensions and zero edges are insufficient.')
+root.update(at=at,records=list(byid.values()),own_unapproved_self_verified_count=23,own_unapproved_remaining_count=130,own_assigned_self_verified_count=23,own_assigned_leader_pending_count=23);write(A/'manifest.json',root)
+pointer=read(A/'当前剩余.json');snapshot=read(Path(pointer['manifest']));records={r['id']:copy.deepcopy(r) for r in snapshot['records']}
+for sid in old:
+ records[sid]={'id':sid,'blocker':'leader_rejected_body_too_small_retake','reason':'Leader09:32 rejects small body; current GIF contact also too small. Existing full details retained, preparing original-speed separate6s cover.','prior_self_reviewed_record':old[sid],'qualified':False,'ready_for_gallery':False,'new_A_B_C':[0,0,0]}
+assert len(records)==130;N=A/'当前剩余_0932退回';assert not N.exists();N.mkdir()
+for rec in records.values():write(N/'逐款JSON'/(rec['id']+'.json'),rec)
+snapshot.update(at=at,self_verified_count=23,own_leader_pending_count=23,remaining_count=130,ids=sorted(records),records=[records[sid] for sid in sorted(records)],counts=dict(Counter(r['blocker'] for r in records.values())));write(N/'manifest.json',snapshot);write(A/'当前剩余.json',{'at':at,'manifest':str(N/'manifest.json'),'sha256':sha(N/'manifest.json'),'remaining':130,'global_completed_count':30,'own_unapproved_count':153,'own_pending_review':23,'counts':snapshot['counts']})
+pending=[r for r in byid.values() if r['id'] in set(read(A/'最终口径_0921.json')['own_ids']) and r.get('qualified')];assert len(pending)==23;write(A/'待审索引_0932退回后23款/manifest.json',{'at':at,'ids':[r['id'] for r in pending],'records':pending,'leader_pending_count':23,'ready_for_gallery':False,'new_A_B_C':[0,0,0],'prior26_index_is_historical':True})
+write(A/'退回重取景4_0932_回执.json',{'at':at,'ids':ids,'rejected_existing_current_versions':old,'closed30_unchanged':True,'existing_short_retake_plan':str(A/'退回重取景4_0932_计划.json'),'native_job':'20261120-052203-f770d1','native_group':'RET4','new_A_B_C':[0,0,0],'original_reports_and_media_modified':False,'further_work':'Verify separate6s original-speed camera excerpts, retain full original details, do not label6s full cycle. If still small remain held; then continue unapproved front157.'})
+statefile=R/'美术资产/交付暂存/DW_20261119/01a1f316_夜班/夜班状态.json';state=read(statefile);state.update(checkpoint_at=at,phase='09:32退回四根重取景；已批30关闭不重报。本窗153=23既有自验待批+130未过。RET4四根6s原速近景job052203-f770d1已提交fresh VOG-L29，完整详情保留，结果未验，新增0。',SS_own_assigned_self_verified_ids=[r['id'] for r in pending],SS_own_leader_pending_count=23,SS_retake4_native_job='20261120-052203-f770d1');assert len(state['qualified_events'])==250;write(statefile,state)
+print(json.dumps({'rejected4':ids,'current_self_reviewed_pending':23,'remaining':130,'approved_closed':30,'retake_job':'20261120-052203-f770d1','production_events_unchanged':250},ensure_ascii=False))

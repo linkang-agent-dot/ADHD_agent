@@ -7,3 +7,5 @@
 - 状态：open
 
 - 再犯 2026-08-13：ExportTable.py 遍历 temp_dev/python_pb 时对目录 __pycache__ 组装 C__pycache__ 并序列化失败。
+
+- 再犯 2026-11-05：删除前安全断言停止；命中的pwsh命令行是本轮here-string检查脚本自身，包含候选路径字面量。未执行删除。

@@ -1,0 +1,6 @@
+import json
+from pathlib import Path
+R=Path(__file__).resolve().parent.parent;A=R/'美术资产';E=A/'网页验收_LW后半明确8_20261120'
+d=json.loads((A/'网页验收_LW第二批7_20261119/inspection.json').read_text(encoding='utf-8'))
+d['nodes'].append({'path':'#gallery/.card/.body/quality-warning','parent_chain':['html','body','#gallery','.card','.body'],'layout_owner':'Existing card body, existing warning class; add paragraph only when original preview carries explicit quality_warning.','layout':{'warning':'主体偏小·待重取景','details':'existing image label/description and details-only full cycle','media_root':'unchanged logical D/media, actual C backing, preserved D backups'},'binding_review':'Only the seven explicitly approved featured-cover IDs plus16184 (16189 overlaps the7) are attached while48/56 IDs await clarification. Preserve exact middle6s cover bytes/start times, fullTimeline GIF/native-frame MP4, immutable source snapshots and leader named warnings. New8 sourcekind supports approved original Timeline interval, not full independent particle LCM or actual client recording.'})
+(E/'inspection.json').write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding='utf-8');p=E/'gui-evidence.json';g=json.loads(p.read_text(encoding='utf-8'));g['inspection']=str(E/'inspection.json');p.write_text(json.dumps(g,ensure_ascii=False,indent=2),encoding='utf-8')

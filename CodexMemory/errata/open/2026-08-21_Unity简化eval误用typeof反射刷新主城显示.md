@@ -9,3 +9,5 @@
 - 再犯 2026-08-24：client.py eval 对 UnityEditor.EditorApplication.isPlaying = true 返回无法识别字符等号
 
 - 再犯 2026-08-27：用client.py eval执行UnityEditor.EditorApplication.isPlaying = true返回FormatException无法识别等号
+
+- 再犯 2026-08-31：用 client.py eval 判断 GameObject.Find(...) != null 时，表达式解析器在 ! 字符处 FormatException。

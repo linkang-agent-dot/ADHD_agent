@@ -14,3 +14,7 @@
 - 再犯 2026-08-20：rg 在 gdconfig worktree 下查询 Assets 路径时报系统找不到路径
 
 - 再犯 2026-08-27：定向rg误用client/Assets/Scripts/UI/Role路径导致文件不存在
+
+- 再犯 2026-11-12：在新稀疏worktree读AIDocs/common-rules/localization.md报路径不存在
+
+- 再犯 2026-11-13：按client-ui-common-rules提供的AIDocs/common-rules/popup.md路径读取失败

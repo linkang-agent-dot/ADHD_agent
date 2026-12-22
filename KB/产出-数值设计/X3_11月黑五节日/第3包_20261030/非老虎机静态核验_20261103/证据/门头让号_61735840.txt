@@ -1,0 +1,84 @@
+commit 61735840f50331fc44777e3e5b6572f4da745754 (from 8939f66f8f2e2e1176dd921bd0a96c402d5119c8)
+Merge: 8939f66f8f2 ffa29b5f797
+Author: linkang@nibirutech.com <linkang@nibirutech.com>
+Date:   Wed Oct 21 17:55:13 2026 +0800
+
+    X3NEW-11月整合：合入 dev_festival_11 最新（ffa29b5f797），解 !4027 冲突
+    
+    SRC=origin/dev_festival_11  TGT=merge/nov-integration-1020（MR !4027 → dev_festival_11，已含黑五集合/黑五门头 !3964/10月回合/万圣光效）
+    
+    ## tsv 冲突（8 表 200 项）
+    - 判法：冲突项我方值 == 10-20 回合并入的 dev_festival（fe357fa4de8）⇒ df 自身演进，取 df11。Text 96 项、cell 18 项、Reward 双改 39 组全部属此类。
+    - 真撞号（黑五后建让号，四支+本分支查空号）：
+      - ActvBattlePassScore 2274（df11=猜酒杯通行证）→ 黑五大富翁通行证 P1 改 2278，ActvOnline 102268 引用同步
+      - ItemObtain 100591（df11=觉醒皮肤礼包-凌霜）→ 黑五钥匙锚点快捷购买改 100594，Item 1242 ObtainID 同步
+    - 钓鱼榜 2088/2096 + RankRewardSlotCfg：df11 已自行完整让号（1009523~29 / 1009558~64），取 df11；整合分支 10-20 的半截让号作废（1006262~68 随 df11 删除）
+    - Text TXT_Item_Desc_240024 三行打包行整体取 df11
+    
+    ## 客户端
+    - 黑五门头 Skin14 → Skin15：df11 已有美术 shangyuxiao「11月节日皮肤上传」的另一套 Skin14 门头（用户定放钓鱼活动投），黑五「黑金名品大厦」29 个文件挪 Skin15（.meta 保 GUID，prefab/mat 内名同步），Display/Path_FurnitureSkin + FurnitureSkin 1001015 引用改 Skin15
+    - DisplayKey 7 个注册表三方并集（x3_dk_asset_union_merge.py）：追加我方 74 条；纪念卡 97/100 卡面路径随 df11 挪到 Assets/Res/UI/Spirits/MemorialCardUpgrade
+    - AtlasItmeIcons.spriteatlas：df11 已拆成 _P0~_P5 单页图集并删除旧图集，按 df11 删除（新图标不要求登记）
+    - PostProcessData.py：取 df11 + 黑五每日礼包 103015 加入 SKIP_TIMECYCLE_CHECK_ACTIVITY_IDS
+    - Tests.csproj：取 df11 新增块；ProtoGen/*.bytes、AllTableDataMd5.txt、VersionControl.cs 取 df11（CI 重导）
+    
+    ## 审计
+    - L1 lossaudit：3 处均核实非丢失——ActvGuildRegattaTask 84 键 / ActvScoreGroup 2 键为 df 10-20 之后有意删除（远航赛数值定版、星际争霸积分档删 100/600）；Reward 143 组差异全部为「我方=10-20 df、结果=df11」
+    - Reward：全表 col0 无重复、无断号组、引号奇偶一致
+    - 本地 ExportTable（X3_CLIENT_ROOT=本 worktree client）exit 0，三签名齐
+
+diff --git a/gdconfig/tsv/FurnitureSkin__FurnitureSkin.tsv b/gdconfig/tsv/FurnitureSkin__FurnitureSkin.tsv
+index 6c6a3e2db0f..1b13dda4d4e 100644
+--- a/gdconfig/tsv/FurnitureSkin__FurnitureSkin.tsv
++++ b/gdconfig/tsv/FurnitureSkin__FurnitureSkin.tsv
+@@ -27,3 +27,3 @@ ID	Name	Type	Icon	Level	Prestige	CurrencyID	CurrencyValue	DoorDisplaykey	PillarD
+ 1001013	2周年典藏	3	DK_icon_jiaju_anniv2_3	6	10000			DK_Furniture_Door_Skin12	DK_Furniture_Column_Skin12	DK_Furniture_Wall_Skin12			1	1516	2周年庆典活动获取	6	508	211142	220000,500	220000	所有水手攻击 <color=#82b03d>{0}</color>
+-1001015	黑金名品大厦	3	DK_icon_jiaju_bf26_3	6	10000			DK_Furniture_Door_Skin14	DK_Furniture_Column_Skin14	DK_Furniture_Wall_Skin14			1	1519	黑五活动获取	6	510	211173	220000,500	220000	所有水手攻击 <color=#82b03d>{0}</color>
++1001015	黑金名品大厦	3	DK_icon_jiaju_bf26_3	6	10000			DK_Furniture_Door_Skin15	DK_Furniture_Column_Skin15	DK_Furniture_Wall_Skin15			1	1519	黑五活动获取	6	510	211173	220000,500	220000	所有水手攻击 <color=#82b03d>{0}</color>
+ 1001014	南瓜糖果屋	3	DK_icon_jiaju_hw26_3	6	10000			DK_Furniture_Door_Skin13	DK_Furniture_Column_Skin13	DK_Furniture_Wall_Skin13			1	1518	万圣活动获取	6	509	211172	220000,500	220000	所有水手攻击 <color=#82b03d>{0}</color>
+
+commit 61735840f50331fc44777e3e5b6572f4da745754 (from ffa29b5f797f2c4eeeb738da1fcf716030ba4198)
+Merge: 8939f66f8f2 ffa29b5f797
+Author: linkang@nibirutech.com <linkang@nibirutech.com>
+Date:   Wed Oct 21 17:55:13 2026 +0800
+
+    X3NEW-11月整合：合入 dev_festival_11 最新（ffa29b5f797），解 !4027 冲突
+    
+    SRC=origin/dev_festival_11  TGT=merge/nov-integration-1020（MR !4027 → dev_festival_11，已含黑五集合/黑五门头 !3964/10月回合/万圣光效）
+    
+    ## tsv 冲突（8 表 200 项）
+    - 判法：冲突项我方值 == 10-20 回合并入的 dev_festival（fe357fa4de8）⇒ df 自身演进，取 df11。Text 96 项、cell 18 项、Reward 双改 39 组全部属此类。
+    - 真撞号（黑五后建让号，四支+本分支查空号）：
+      - ActvBattlePassScore 2274（df11=猜酒杯通行证）→ 黑五大富翁通行证 P1 改 2278，ActvOnline 102268 引用同步
+      - ItemObtain 100591（df11=觉醒皮肤礼包-凌霜）→ 黑五钥匙锚点快捷购买改 100594，Item 1242 ObtainID 同步
+    - 钓鱼榜 2088/2096 + RankRewardSlotCfg：df11 已自行完整让号（1009523~29 / 1009558~64），取 df11；整合分支 10-20 的半截让号作废（1006262~68 随 df11 删除）
+    - Text TXT_Item_Desc_240024 三行打包行整体取 df11
+    
+    ## 客户端
+    - 黑五门头 Skin14 → Skin15：df11 已有美术 shangyuxiao「11月节日皮肤上传」的另一套 Skin14 门头（用户定放钓鱼活动投），黑五「黑金名品大厦」29 个文件挪 Skin15（.meta 保 GUID，prefab/mat 内名同步），Display/Path_FurnitureSkin + FurnitureSkin 1001015 引用改 Skin15
+    - DisplayKey 7 个注册表三方并集（x3_dk_asset_union_merge.py）：追加我方 74 条；纪念卡 97/100 卡面路径随 df11 挪到 Assets/Res/UI/Spirits/MemorialCardUpgrade
+    - AtlasItmeIcons.spriteatlas：df11 已拆成 _P0~_P5 单页图集并删除旧图集，按 df11 删除（新图标不要求登记）
+    - PostProcessData.py：取 df11 + 黑五每日礼包 103015 加入 SKIP_TIMECYCLE_CHECK_ACTIVITY_IDS
+    - Tests.csproj：取 df11 新增块；ProtoGen/*.bytes、AllTableDataMd5.txt、VersionControl.cs 取 df11（CI 重导）
+    
+    ## 审计
+    - L1 lossaudit：3 处均核实非丢失——ActvGuildRegattaTask 84 键 / ActvScoreGroup 2 键为 df 10-20 之后有意删除（远航赛数值定版、星际争霸积分档删 100/600）；Reward 143 组差异全部为「我方=10-20 df、结果=df11」
+    - Reward：全表 col0 无重复、无断号组、引号奇偶一致
+    - 本地 ExportTable（X3_CLIENT_ROOT=本 worktree client）exit 0，三签名齐
+
+diff --git a/gdconfig/tsv/FurnitureSkin__FurnitureSkin.tsv b/gdconfig/tsv/FurnitureSkin__FurnitureSkin.tsv
+index c803bd43092..1b13dda4d4e 100644
+--- a/gdconfig/tsv/FurnitureSkin__FurnitureSkin.tsv
++++ b/gdconfig/tsv/FurnitureSkin__FurnitureSkin.tsv
+@@ -27,2 +27,3 @@ ID	Name	Type	Icon	Level	Prestige	CurrencyID	CurrencyValue	DoorDisplaykey	PillarD
+ 1001013	2周年典藏	3	DK_icon_jiaju_anniv2_3	6	10000			DK_Furniture_Door_Skin12	DK_Furniture_Column_Skin12	DK_Furniture_Wall_Skin12			1	1516	2周年庆典活动获取	6	508	211142	220000,500	220000	所有水手攻击 <color=#82b03d>{0}</color>
++1001015	黑金名品大厦	3	DK_icon_jiaju_bf26_3	6	10000			DK_Furniture_Door_Skin15	DK_Furniture_Column_Skin15	DK_Furniture_Wall_Skin15			1	1519	黑五活动获取	6	510	211173	220000,500	220000	所有水手攻击 <color=#82b03d>{0}</color>
+ 1001014	南瓜糖果屋	3	DK_icon_jiaju_hw26_3	6	10000			DK_Furniture_Door_Skin13	DK_Furniture_Column_Skin13	DK_Furniture_Wall_Skin13			1	1518	万圣活动获取	6	509	211172	220000,500	220000	所有水手攻击 <color=#82b03d>{0}</color>
+@@ -46,2 +47,3 @@ ID	Name	Type	Icon	Level	Prestige	CurrencyID	CurrencyValue	DoorDisplaykey	PillarD
+ 2001018	2周年典藏	1	DK_icon_jiaju_anniv2_1	6	10000						DK_FurnitureFloor_12	1|1	1	1516	2周年庆典活动获取	6	508	211142	220000,100	220000	所有水手攻击 <color=#82b03d>{0}</color>
++2001020	黑金名品大厦	1	DK_icon_jiaju_bf26_1	6	10000						DK_FurnitureFloor_14	1|1	1	1519	黑五活动获取	6	510	211173	220000,100	220000	所有水手攻击 <color=#82b03d>{0}</color>
+ 2001019	南瓜糖果屋	1	DK_icon_jiaju_hw26_1	6	10000						DK_FurnitureFloor_13	1|1	1	1518	万圣活动获取	6	509	211172	220000,100	220000	所有水手攻击 <color=#82b03d>{0}</color>
+@@ -61,2 +63,3 @@ ID	Name	Type	Icon	Level	Prestige	CurrencyID	CurrencyValue	DoorDisplaykey	PillarD
+ 3001014	2周年典藏	2	DK_icon_jiaju_anniv2_2	6	10000						DK_Wallpaper_12		1	1516	2周年庆典活动获取	6	508	211142	220000,100	220000	所有水手攻击 <color=#82b03d>{0}</color>
++3001016	黑金名品大厦	2	DK_icon_jiaju_bf26_2	6	10000						DK_Wallpaper_14		1	1519	黑五活动获取	6	510	211173	220000,100	220000	所有水手攻击 <color=#82b03d>{0}</color>
+ 3001015	南瓜糖果屋	2	DK_icon_jiaju_hw26_2	6	10000						DK_Wallpaper_13		1	1518	万圣活动获取	6	509	211172	220000,100	220000	所有水手攻击 <color=#82b03d>{0}</color>

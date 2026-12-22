@@ -1,0 +1,1 @@
+SELECT created_at_str,server_id,user_id,activity_id,activity_type,attribute1,session_id FROM v1090.ods_user_activity WHERE partition_date='2026-10-31' AND user_id='2077865' AND created_at>=TIMESTAMP '2026-10-31 08:20:00' AND created_at<TIMESTAMP '2026-10-31 12:40:00' AND activity_type='17' ORDER BY created_at LIMIT 200

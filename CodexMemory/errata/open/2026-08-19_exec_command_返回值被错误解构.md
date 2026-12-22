@@ -5,3 +5,5 @@
 - 根因：没有坚持使用单变量接收并原样 text 输出的固定模板。
 - 处理：后续统一 const result = await tools.exec_command(...); text(result)，不再解构或 spread。
 - 状态：已修正
+
+- 再犯 2026-11-16：仅返回 exec_command.output，yield 后 session_id 未被保留，随后下载产物尚未出现

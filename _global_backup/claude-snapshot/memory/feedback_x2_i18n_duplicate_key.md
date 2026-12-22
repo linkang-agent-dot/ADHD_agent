@@ -36,3 +36,28 @@ X2 的 1011 i18n 表（SheetID `1YGVYGjiDxJ2Rx3MEUv4o-xIEzLuG6NL5wW06bisZSyg`，
   - 反面教训：我先 grep 客户端只看到 GangRise/GangSport 等模块读 `TaskDesc` 就断言"显示读 task_desc"——那是**别的活动模板**；不同 ui_template 用不同 UI 模块、读不同列。**结论性判断前要么找到该 template 对应的确切模块，要么直接信用户的游戏内观察**，别拿部分 grep 当全量。
   - task_desc 仍要照样填对(它也是引用同一批 key，i18n 回填覆盖了)，两列都填最稳。
 - **⚠️ 改 GSheet + 导表 push ≠ 游戏生效（2026-06-04 漏这步被用户"游戏内没成功"打回）**：X2 的 i18n(`fo/i18n/*.tsv`)随配置走 CDN 下发，push 到 config 分支只是改了配置仓源，测试服不会自动拿到。完整链路第三段 = **kadmin 导配置热更**：`x2-kadmin` skill `workflow_execute.py --keyword hot_reload_config --server_id <服> --env <dev/beta> --config_branch <你push的分支>` → 然后**客户端重新登录**重拉 i18n 才显示。热更前先 `find.py -e <env> -q <server>` 确认该服当前部署的**配置分支 == 你 push 的分支**，否则白跑。报"改完本地化"别停在 push，必须问环境+服务器 ID 把热更也跑了(或明确告知用户这步要他自己跑)才算闭环。
+
+---
+
+## ★ X3 也一样：i18n 首列可以是 `A|B|C` 打包多 key 共享一条译文（2026-08-26 又踩一次）
+
+`tsv/i18n/Text__Text.tsv` 的首列**不是单个 key**，可以是 `KeyA|KeyB|KeyC` —— 多个 key 共用同一行十六语译文。
+
+### 后果：自己写扫描器只比首列全串 ⇒ 大批假"缺失"
+2026-08-26 我扫 `ActvGroup` 的入口名字，报出「20 组缺 `TXT_ActvGroup_MainEntranceName_*`」，
+逐个去查才发现**一个都不缺** —— 它们全被打包在多 key 行里，例如
+`TXT_ActvGroup_MainEntranceName_146|TXT_ActvPuzzle_PuzzleName_1832`。
+
+⇒ **建索引必须先按 `|` 拆开**：
+```python
+K = {}
+for l in open(...):
+    f = l.split('\t')
+    for k in f[0].split('|'):          # ★ 必须拆
+        K.setdefault(k.strip(), f)
+```
+（`KB\方法论\tools\x3_merge_lossaudit.py` 早就特判了这一点，我写一次性脚本时又忘了 —— 别再重造。）
+
+### 另：全表重复 key 是历史常态，不是事故
+拆 `|` 后统计，全表有 **5000+ 个重复 key**（同一 key 出现在多行）。运行时取首条。
+⇒ 看到"重复 key"先别当问题报，除非是**本次新增**造成的。

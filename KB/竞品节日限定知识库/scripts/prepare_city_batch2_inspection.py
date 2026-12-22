@@ -1,0 +1,7 @@
+import json
+from pathlib import Path
+R=Path(__file__).resolve().parent.parent;A=R/'美术资产';C=Path(r'D:\gamelab_cache\skin_catalog_8games_20261117');E=A/'网页验收_LW第二批7_20261119'
+d=json.loads((A/'网页验收_LW6与LZ轻量11_20261119/inspection.json').read_text(encoding='utf-8'))
+d['references'] += [str(A/'LW6与LastZ轻量11_交付与接管_20261119.md'),str(A/'交付暂存/A主城_20261119/LastWar_第二批10配置7外观/manifest.json')]
+d['nodes'].append({'path':'#detail-body/[data-cover-excerpt]','parent_chain':['body','#detail','#detail-body'],'layout_owner':'Existing responsive contained preview and warning paragraph.','layout':{'cover':'native original-speed 6s excerpts or full2.67s display','full':'detail-only11.13/24/21.33/10/2.67/16.67/11s intervals','mobile':390},'binding_review':'10 source configurations share7 exact world roots.10011 was approved23:25 but not previously on web; count actual new covers, not approvals. Preserve SimpleAnimation.Default and original auxiliary controller; 15001/2 retain9999s emission, never claim full9999s phase return. Use dynamic duration/interval wording instead of hardcoded pumpkin10s. Archive immutable original manifest before any overlay write.'})
+(E/'inspection.json').write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding='utf-8');p=E/'gui-evidence.json';g=json.loads(p.read_text(encoding='utf-8'));g['inspection']=str(E/'inspection.json');p.write_text(json.dumps(g,ensure_ascii=False,indent=2),encoding='utf-8')

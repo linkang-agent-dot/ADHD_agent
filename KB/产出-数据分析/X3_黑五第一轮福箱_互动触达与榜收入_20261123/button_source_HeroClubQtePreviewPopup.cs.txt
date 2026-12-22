@@ -1,0 +1,668 @@
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using GameCommon.Cfg;
+using Render;
+using TFW;
+using TFW.Localization;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using Utils;
+
+namespace UI
+{
+    /// <summary>
+    /// 互动预览小窗：在宿主界面（福箱）上叠一个小窗，播某款皮肤「亲昵」层的 QTE 成片，
+    /// 玩家可以真点前面的 QTE，播到时间轴 <c>preview.stopAtQte</c> 指定的那个 QTE 就停住，盖上「后续内容需解锁获取」。
+    /// <para>
+    /// 用户原话（11-12）：「先放到福箱里面做一个演示，就是点击互动预览后播到第一个QTE，然后要标明后续需要解锁获取」；
+    /// 停点后改成停在第 2 个（玩家先点一次 ①，约 9.5 秒停在 ② 前）。效果图：
+    /// <c>KB\产出-数值设计\X3_11月黑五节日\互动QTE_20261106\效果图_互动预览_20261110\B_互动预览小窗.png</c>。
+    /// </para>
+    /// <para>
+    /// <b>整窗全部运行时搭建，不改 prefab、不新增图</b>：图全用现役的（至尊套装弹窗的标题条 / 关闭钮、俱乐部锁、通用按钮），
+    /// 边框用该皮的俱乐部互动边框（<c>HeroSkin.DK_InteractBackground</c>）。节点树：
+    /// <code>
+    /// HeroClubQtePreview                 铺满宿主，半透明黑遮罩（挡住福箱点击）
+    ///   Window                           1000×1600（与俱乐部 CG 层同一套比例），整体按 WINDOW_SCALE 缩小
+    ///     Bg                             纯黑底
+    ///     VideoRoot                      VideoRoot.prefab 实例，按皮肤边框内缩（HeroClubInteractFrameInset，与俱乐部一致）
+    ///     Frame                          互动边框，铺满、不吃点击
+    ///     QteLayer                       HeroClubQteView 自己建（提示 / 字幕 / 触摸层）
+    ///     Lock                           停点后出现：压暗 + 锁 + 两行文案 + 「去开福箱」
+    ///     TitleBar / BtnClose            在框外上方
+    /// </code>
+    /// 尺寸都在 Window 的本地坐标里写，整窗一起缩放 —— QTE 提示 / 字幕沿用俱乐部的样式参数（<see cref="HeroClubQteStyle"/>），
+    /// 在小窗里和俱乐部里看起来比例一致。
+    /// </para>
+    /// <para>
+    /// 判定、定格、停点都在 <see cref="HeroClubQtePlayer"/>（预览模式）；资源约定在 <see cref="HeroClubQteLoader"/>。
+    /// 本类只管搭窗、起播、每帧推进、停点后亮解锁面板、关窗清场（停声音、还 BGM、销毁节点）。
+    /// </para>
+    /// </summary>
+    public sealed class HeroClubQtePreviewPopup
+    {
+        private const string NODE_ROOT = "HeroClubQtePreview";
+        private const string VIDEO_ROOT_PREFAB = "Assets/Res/Video/Prefab/VideoRoot.prefab";
+
+        // ---- 现役图（不新增美术）----
+        private const string SPRITE_TITLE = "Assets/Res/UI/Spirits/HeroSupremeSet/img_hero_supremeset_title.png";
+        private const string SPRITE_CLOSE = "Assets/Res/UI/Spirits/HeroSupremeSet/img_hero_supremeset_close.png";
+        private const string SPRITE_LOCK = "Assets/Res/UI/Spirits/Club/img_club_interact_lock.png";
+        private const string SPRITE_GO_BUTTON = "Assets/Res/UI/Spirits/CommonNew/img_cm_anniu3_geen.png";
+
+        // ---- 文案 ----
+        private const string TXT_TITLE = "TXT_HeroClubQte_Preview_Title";
+        private const string TXT_LOCKED = "TXT_HeroClubQte_Preview_Locked";
+        private const string TXT_LOCKED_DESC = "TXT_HeroClubQte_Preview_LockedDesc";
+        private const string TXT_GO = "TXT_HeroClubQte_Preview_Go";
+
+        // ---- 尺寸（Window 本地坐标）----
+
+        /// <summary>小窗本地尺寸 = 俱乐部互动边框 / 成片的美术规格 1000×1600。</summary>
+        private static readonly Vector2 WINDOW_SIZE = new Vector2(1000f, 1600f);
+
+        /// <summary>小窗缩放：效果图 B 的占屏宽 58%（0.626），用户 11-12 看实机后要求等比放大 30% ⇒ 0.814（约占屏宽 75%）。</summary>
+        private const float WINDOW_SCALE = 0.814f;
+
+        /// <summary>整窗中心相对屏幕中心往下挪一点，给框外上方的标题条留位置。</summary>
+        private const float WINDOW_OFFSET_Y = -40f;
+
+        private static readonly Color MASK_COLOR = new Color(0f, 0f, 0f, 0.78f);
+        private static readonly Color LOCK_DIM_COLOR = new Color(0f, 0f, 0f, 0.62f);
+        private static readonly Color TITLE_FALLBACK_COLOR = new Color32(0x3A, 0x26, 0x12, 0xF0);
+        private static readonly Color TITLE_TEXT_COLOR = new Color32(0xFF, 0xE8, 0xB0, 0xFF);
+        private static readonly Color LOCK_TEXT_COLOR = new Color32(0xFF, 0xEC, 0xF2, 0xFF);
+        private static readonly Color LOCK_DESC_COLOR = new Color32(0xE8, 0xC8, 0x8C, 0xFF);
+        private static readonly Color GO_TEXT_COLOR = Color.white;
+        private static readonly Color TEXT_OUTLINE = new Color32(0x20, 0x0C, 0x06, 0xFF);
+
+        private static readonly Vector2 TITLE_SIZE = new Vector2(738f, 132f);
+        private const float TITLE_GAP = 16f;
+
+        /// <summary>
+        /// 边框花饰外沿透明的皮肤（见 <see cref="HeroClubInteractFrameInset"/>，艾琳娜原图上下各空约 45~50px）：
+        /// 标题条底边压到花饰顶上，不然会和边框隔开一截、浮在福箱界面上（11-12 实机）。
+        /// </summary>
+        private const float TITLE_FRAME_OVERLAP = 44f;
+        private const float CLOSE_SIZE = 100f;
+
+        private const int TITLE_FONT = 48;
+        private const int TITLE_FONT_MIN = 32;
+        private const int LOCKED_FONT = 60;
+        private const int LOCKED_FONT_MIN = 40;
+        private const int DESC_FONT = 40;
+        private const int DESC_FONT_MIN = 28;
+        private const int GO_FONT = 46;
+        private const int GO_FONT_MIN = 30;
+
+        /// <summary>解锁面板：锁 / 主文案 / 说明 / 按钮的纵向位置（相对 Window 中心）。</summary>
+        private const float LOCK_ICON_Y = 170f;
+        private const float LOCK_ICON_SIZE = 150f;
+        private const float LOCKED_TEXT_Y = 30f;
+        private const float DESC_TEXT_Y = -60f;
+        private const float GO_BUTTON_Y = -220f;
+        private static readonly Vector2 GO_BUTTON_SIZE = new Vector2(420f, 130f);
+        private const float LOCK_TEXT_WIDTH = 820f;
+        private const float LOCK_FADE_SECONDS = 0.25f;
+
+        /// <summary>停点提示亮多久再弹解锁面板（用户 11-12：「褪下长裙等 3s 后再弹」；期间点屏幕立刻弹）。</summary>
+        private const float LOCK_DELAY_SECONDS = 3f;
+
+        private float mHoldElapsed;
+
+        private readonly int mSkinCfgID;
+        private readonly TFWText mTextTemplate;
+        private readonly Action mOnGo;
+        private readonly string mGoTextKey;
+        private readonly CancellationTokenSource mCts = new();
+
+        private GameObject mRoot;
+        private RectTransform mWindow;
+        private GameObject mVideoRoot;
+        private GameObject mLock;
+        private CanvasGroup mLockGroup;
+
+        private HeroClubQteView mView;
+        private HeroClubQteAudio mAudio;
+        private HeroClubQtePlayer mPlayer;
+        private BgmPauseHandle mBgmPause;
+        private bool mTickRegistered;
+        private bool mLockShown;
+        private bool mClosed;
+
+        /// <summary>当前是否开着（宿主关界面时据此清场）。</summary>
+        public bool IsOpen => !mClosed;
+
+        /// <summary>关窗时回调（含点 ×、点「去开福箱」、宿主主动关）。</summary>
+        public event Action Closed;
+
+        private HeroClubQtePreviewPopup(int skinCfgID, TFWText textTemplate, Action onGo, string goTextKey)
+        {
+            mSkinCfgID = skinCfgID;
+            mTextTemplate = textTemplate;
+            mOnGo = onGo;
+            mGoTextKey = string.IsNullOrEmpty(goTextKey) ? TXT_GO : goTextKey;
+        }
+
+        /// <summary>
+        /// 打开。皮肤没配「亲昵」层时间轴返回 null（调用方应已用 <see cref="HasPreview"/> 控制入口显隐）。
+        /// </summary>
+        /// <param name="host">挂载的父节点，一般是宿主界面根节点；小窗铺满它并排在最后。</param>
+        /// <param name="textTemplate">文字样式源（复制使用，不改原节点）。</param>
+        /// <param name="onGo">点「去开福箱」：小窗先关，再回调。</param>
+        /// <param name="goTextKey">停点后那颗按钮的文案 key；不传 = 「去开福箱」（福箱用）。其它宿主（老虎机）传自己的。</param>
+        public static HeroClubQtePreviewPopup Open(Transform host, int skinCfgID, TFWText textTemplate, Action onGo,
+            string goTextKey = null)
+        {
+            var heroCfgID = HeroClubQteLoader.FindBaseHeroBySkin(skinCfgID);
+
+            if (host == null || !HeroClubQteLoader.Exists(heroCfgID, skinCfgID, HeroClubQteLoader.LAYER_INTIMATE))
+            {
+                return null;
+            }
+
+            var popup = new HeroClubQtePreviewPopup(skinCfgID, textTemplate, onGo, goTextKey);
+            popup.Build(host);
+            popup.StartAsync(HeroClubQteLoader.JsonPath(heroCfgID, skinCfgID, HeroClubQteLoader.LAYER_INTIMATE)).Forget();
+            return popup;
+        }
+
+        /// <summary>该皮肤是否有可预览的「亲昵」层 QTE 时间轴（入口显隐判据）。</summary>
+        public static bool HasPreview(int skinCfgID)
+        {
+            return HeroClubQteLoader.Exists(HeroClubQteLoader.FindBaseHeroBySkin(skinCfgID), skinCfgID,
+                HeroClubQteLoader.LAYER_INTIMATE);
+        }
+
+        /// <summary>关窗清场：停判定、停声音（立刻停）、停成片、还 BGM、销毁节点。可重复调用。</summary>
+        public void Close()
+        {
+            if (mClosed)
+            {
+                return;
+            }
+
+            mClosed = true;
+            mCts.Cancel();
+            mCts.Dispose();
+
+            mPlayer?.Stop(false);
+            mPlayer = null;
+
+            mAudio?.Dispose();
+            mAudio = null;
+
+            mView?.Dispose();
+            mView = null;
+
+            if (mTickRegistered)
+            {
+                mTickRegistered = false;
+                FrameUpdateRegistry.UnregisterUpdate(this);
+            }
+
+            if (mBgmPause.IsValid)
+            {
+                GameAudio.ResumeBgm(mBgmPause);
+                mBgmPause = default;
+            }
+
+            if (mVideoRoot != null)
+            {
+                RVideoPlayer.HideEmbedVideo(mVideoRoot);
+            }
+
+            if (mRoot != null)
+            {
+                UnityEngine.Object.Destroy(mRoot);
+                mRoot = null;
+            }
+
+            Closed?.Invoke();
+        }
+
+        #region 起播
+
+        private async UniTaskVoid StartAsync(string jsonPath)
+        {
+            var token = mCts.Token;
+            var timeline = await HeroClubQteLoader.LoadTimelineAsync(jsonPath, mRoot);
+
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (timeline == null)
+            {
+                // 时间轴坏了：没有可预览的内容，直接亮解锁面板，窗口照常可关
+                ShowLock();
+                return;
+            }
+
+            var videoPath = HeroClubQteLoader.VideoPath(timeline);
+            var prepared = await HeroClubQteLoader.EnsureVideoLocalAsync(videoPath);
+
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            mVideoRoot = await LoadVideoRootAsync(token);
+
+            if (token.IsCancellationRequested || mVideoRoot == null || !prepared)
+            {
+                ShowLockIfOpen(token);
+                return;
+            }
+
+            RVideoPlayer.PlayEmbedVideo(mVideoRoot, new VideoPlayerData
+            {
+                m_UrlPath = videoPath,
+                m_IsLoop = false,
+                m_ForcePlay = true,
+                m_NeedRelease = true,
+                m_IsTransparentVideo = HeroClubQteLoader.IsTransparent(timeline),
+                m_PauseBgm = false,
+                // 正常会停在预览停点，播不到结尾；时间轴停点超出范围等情况播完了也亮解锁面板
+                m_PlayEndCallback = _ => OnVideoEnd(),
+            });
+
+            mView = new HeroClubQteView(mWindow, mVideoRoot.transform as RectTransform, mTextTemplate, mRoot)
+            {
+                VideoAspect = timeline.aspect,
+                SpeakerHeroCfgID = HeroClubQteLoader.FindBaseHeroBySkin(mSkinCfgID),
+            };
+            mView.PointerDown += p => mPlayer?.PointerDown(p);
+            mView.PointerMove += p => mPlayer?.PointerMove(p);
+            mView.PointerUp += p => mPlayer?.PointerUp(p);
+
+            // 解锁面板必须盖在 QTE 层之上
+            mLock.transform.SetAsLastSibling();
+
+            mAudio = new HeroClubQteAudio(mRoot, HeroClubQteLoader.SkinDir(mSkinCfgID));
+            mPlayer = new HeroClubQtePlayer(timeline, new HeroClubQteLoader.EmbedVideoControl(mVideoRoot), mView, mAudio,
+                previewMode: true);
+
+            if (timeline.bgm != null && !string.IsNullOrEmpty(timeline.bgm.clip))
+            {
+                mBgmPause = GameAudio.PauseBgm();
+            }
+
+            mPlayer.Start();
+            mTickRegistered = true;
+            FrameUpdateRegistry.RegisterUpdate(this, Tick);
+        }
+
+        private async UniTask<GameObject> LoadVideoRootAsync(CancellationToken token)
+        {
+            // LoadGameObjectAsync 返回克隆实例（底层 asset 已绑到该克隆），随小窗一起销毁释放
+            var go = await ResourceMgr.LoadGameObjectAsync(VIDEO_ROOT_PREFAB);
+
+            if (go == null)
+            {
+                D.I?.Error($"[HeroClubQtePreview] video root prefab missing: {VIDEO_ROOT_PREFAB}");
+                return null;
+            }
+
+            if (token.IsCancellationRequested || mWindow == null)
+            {
+                UnityEngine.Object.Destroy(go);
+                return null;
+            }
+
+            go.name = "VideoRoot";
+            var rect = go.transform as RectTransform;
+            rect.SetParent(mWindow, false);
+            rect.localScale = Vector3.one;
+            // 排在黑底之上、边框之下：边框画在视频上面盖住花饰外沿
+            rect.SetSiblingIndex(1);
+            HeroClubInteractFrameInset.Apply(rect, HeroClubInteractFrameInset.Get(mSkinCfgID));
+            go.SetActive(true);
+            return go;
+        }
+
+        private void Tick(float _)
+        {
+            // 真实帧时长：定格等待、字幕倒计时、音量渐变都不该受 timeScale 影响
+            var deltaTime = Time.unscaledDeltaTime;
+            mPlayer?.Tick(deltaTime);
+            mAudio?.Tick(deltaTime);
+
+            if (mLockShown || mPlayer == null || mPlayer.CurrentState != HeroClubQtePlayer.State.PreviewHold)
+            {
+                return;
+            }
+
+            // 停在停点那个 QTE（褪下长裙）后，提示先亮 LOCK_DELAY_SECONDS 再盖解锁面板，让玩家看清下一步是什么；
+            // 等待期间玩家点了屏幕（想继续互动）就立刻弹（用户 11-12）
+            mHoldElapsed += deltaTime;
+
+            if (mHoldElapsed >= LOCK_DELAY_SECONDS || PressedThisFrame())
+            {
+                ShowLock();
+            }
+        }
+
+        private static bool PressedThisFrame()
+        {
+            if (Input.GetMouseButtonDown(0))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < Input.touchCount; i++)
+            {
+                if (Input.GetTouch(i).phase == TouchPhase.Began)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void OnVideoEnd()
+        {
+            if (mClosed)
+            {
+                return;
+            }
+
+            // 成片播完：配乐淡出，画面停在末帧，亮解锁面板
+            mPlayer?.Stop(true);
+            ShowLock();
+        }
+
+        private void ShowLockIfOpen(CancellationToken token)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                ShowLock();
+            }
+        }
+
+        private void ShowLock()
+        {
+            if (mLockShown || mLock == null)
+            {
+                return;
+            }
+
+            mLockShown = true;
+            mLock.transform.SetAsLastSibling();
+            mLock.SetActive(true);
+            mLockGroup.alpha = 0f;
+            FadeInLockAsync(mCts.Token).Forget();
+        }
+
+        private async UniTaskVoid FadeInLockAsync(CancellationToken token)
+        {
+            var elapsed = 0f;
+
+            while (elapsed < LOCK_FADE_SECONDS)
+            {
+                await UniTask.NextFrame(token);
+
+                if (mLockGroup == null)
+                {
+                    return;
+                }
+
+                elapsed += Time.unscaledDeltaTime;
+                mLockGroup.alpha = Mathf.Clamp01(elapsed / LOCK_FADE_SECONDS);
+            }
+
+            if (mLockGroup != null)
+            {
+                mLockGroup.alpha = 1f;
+            }
+        }
+
+        #endregion
+
+        #region 搭窗
+
+        private void Build(Transform host)
+        {
+            var old = host.Find(NODE_ROOT);
+
+            if (old != null)
+            {
+                UnityEngine.Object.Destroy(old.gameObject);
+            }
+
+            var root = NewRect(NODE_ROOT, host);
+            Stretch(root);
+            root.SetAsLastSibling();
+            mRoot = root.gameObject;
+
+            // 遮罩：挡住福箱的点击；点遮罩不关窗（只认 × 和「去开福箱」，免得玩家误触把演示关掉）
+            var mask = mRoot.AddComponent<Image>();
+            mask.color = MASK_COLOR;
+            mask.raycastTarget = true;
+
+            mWindow = NewRect("Window", root);
+            mWindow.anchorMin = mWindow.anchorMax = new Vector2(0.5f, 0.5f);
+            mWindow.pivot = new Vector2(0.5f, 0.5f);
+            mWindow.sizeDelta = WINDOW_SIZE;
+            mWindow.anchoredPosition = new Vector2(0f, WINDOW_OFFSET_Y);
+            mWindow.localScale = Vector3.one * WINDOW_SCALE;
+
+            // 黑底只垫在视频可见区（边框内），花饰外沿透明的边框不会从外面露出一圈黑边
+            var bg = NewRect("Bg", mWindow);
+            HeroClubInteractFrameInset.Apply(bg, HeroClubInteractFrameInset.Get(mSkinCfgID));
+            var bgImage = bg.gameObject.AddComponent<Image>();
+            bgImage.color = Color.black;
+            bgImage.raycastTarget = true;
+
+            BuildFrame();
+            BuildLock();
+            BuildTitle();
+        }
+
+        private void BuildFrame()
+        {
+            var frame = NewRect("Frame", mWindow);
+            Stretch(frame);
+            var image = frame.gameObject.AddComponent<TFWImage>();
+            image.raycastTarget = false;
+            image.enabled = false;
+
+            var dk = CHeroSkin.I(mSkinCfgID)?.DKInteractBackground;
+
+            if (string.IsNullOrEmpty(dk))
+            {
+                return;
+            }
+
+            LoadFrameAsync(image, dk, mCts.Token).Forget();
+        }
+
+        private async UniTaskVoid LoadFrameAsync(Image image, string displayKey, CancellationToken token)
+        {
+            var path = displayKey.ToDisplayKeyAssetPath();
+            var sprite = await UIHelper.LoadOnDemandSpriteAsync(path, token);
+            if (sprite == null || token.IsCancellationRequested || mRoot == null || image == null)
+            {
+                return;
+            }
+
+            ResourceMgr.BindAsset(mRoot, path);
+            image.sprite = sprite;
+            image.enabled = true;
+        }
+
+        private void BuildLock()
+        {
+            var lockRect = NewRect("Lock", mWindow);
+            // 压暗只盖视频可见区（边框内），不盖边框花饰
+            HeroClubInteractFrameInset.Apply(lockRect, HeroClubInteractFrameInset.Get(mSkinCfgID));
+            mLock = lockRect.gameObject;
+            mLockGroup = mLock.AddComponent<CanvasGroup>();
+
+            var dim = mLock.AddComponent<Image>();
+            dim.color = LOCK_DIM_COLOR;
+            // 停点后吃掉框内的点击：提示还亮着但已不可操作
+            dim.raycastTarget = true;
+
+            CreateSprite(lockRect, "Icon", SPRITE_LOCK, new Vector2(LOCK_ICON_SIZE, LOCK_ICON_SIZE),
+                new Vector2(0f, LOCK_ICON_Y));
+
+            CreateLabel(lockRect, "Txt", TXT_LOCKED, LOCKED_FONT, LOCKED_FONT_MIN, LOCK_TEXT_COLOR,
+                new Vector2(LOCK_TEXT_WIDTH, 90f), new Vector2(0f, LOCKED_TEXT_Y));
+            CreateLabel(lockRect, "Desc", TXT_LOCKED_DESC, DESC_FONT, DESC_FONT_MIN, LOCK_DESC_COLOR,
+                new Vector2(LOCK_TEXT_WIDTH, 70f), new Vector2(0f, DESC_TEXT_Y));
+
+            var go = CreateSprite(lockRect, "BtnGo", SPRITE_GO_BUTTON, GO_BUTTON_SIZE, new Vector2(0f, GO_BUTTON_Y));
+            go.raycastTarget = true;
+            go.type = Image.Type.Sliced;
+            CreateLabel(go.rectTransform, "Txt", mGoTextKey, GO_FONT, GO_FONT_MIN, GO_TEXT_COLOR,
+                GO_BUTTON_SIZE - new Vector2(40f, 10f), Vector2.zero);
+            UIHelper.AddListener(TFW.EventTriggerType.Click, go.gameObject, OnBtnGo, true);
+
+            mLock.SetActive(false);
+        }
+
+        private void BuildTitle()
+        {
+            // 标题条和 × 在框外上方，不压画面；边框外沿透明时往下贴到花饰顶上
+            var titleY = HeroClubInteractFrameInset.Has(mSkinCfgID) ? -TITLE_FRAME_OVERLAP : TITLE_GAP;
+            var title = CreateSprite(mWindow, "TitleBar", SPRITE_TITLE, TITLE_SIZE, Vector2.zero, TITLE_FALLBACK_COLOR);
+            var titleRect = title.rectTransform;
+            titleRect.anchorMin = titleRect.anchorMax = new Vector2(0.5f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 0f);
+            titleRect.anchoredPosition = new Vector2(0f, titleY);
+            CreateLabel(titleRect, "Txt", TXT_TITLE, TITLE_FONT, TITLE_FONT_MIN, TITLE_TEXT_COLOR,
+                TITLE_SIZE - new Vector2(140f, 20f), Vector2.zero);
+
+            var close = CreateSprite(mWindow, "BtnClose", SPRITE_CLOSE, new Vector2(CLOSE_SIZE, CLOSE_SIZE), Vector2.zero);
+            close.raycastTarget = true;
+            var closeRect = close.rectTransform;
+            closeRect.anchorMin = closeRect.anchorMax = new Vector2(0.5f, 1f);
+            closeRect.pivot = new Vector2(0f, 0.5f);
+            closeRect.anchoredPosition = new Vector2(TITLE_SIZE.x / 2f + 10f, titleY + TITLE_SIZE.y / 2f);
+            UIHelper.AddListener(TFW.EventTriggerType.Click, close.gameObject, OnBtnClose, true);
+        }
+
+        private void OnBtnClose(GameObject go, PointerEventData data)
+        {
+            Close();
+        }
+
+        private void OnBtnGo(GameObject go, PointerEventData data)
+        {
+            // 「去开福箱」= 关掉小窗回到福箱（福箱界面本身就是开箱的地方）
+            Close();
+            mOnGo?.Invoke();
+        }
+
+        #endregion
+
+        #region 小工具
+
+        private static RectTransform NewRect(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            go.layer = parent.gameObject.layer;
+            return rect;
+        }
+
+        private static void Stretch(RectTransform rect)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+        }
+
+        /// <summary>建一个居中摆放的图片节点并异步贴现役图；图到位前隐藏，取不到图时有 fallback 色就显示纯色块。</summary>
+        private Image CreateSprite(Transform parent, string name, string spritePath, Vector2 size, Vector2 position,
+            Color? fallbackColor = null)
+        {
+            var rect = NewRect(name, parent);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = size;
+            rect.anchoredPosition = position;
+            var image = rect.gameObject.AddComponent<Image>();
+            image.raycastTarget = false;
+            image.enabled = false;
+            LoadSpriteAsync(image, spritePath, fallbackColor).Forget();
+            return image;
+        }
+
+        private async UniTaskVoid LoadSpriteAsync(Image image, string path, Color? fallbackColor)
+        {
+            var sprite = await ResourceMgr.LoadSpriteAsync(image, path, mCts.Token);
+
+            if (image == null || mClosed)
+            {
+                return;
+            }
+
+            if (sprite == null || sprite == ResourceMgr.DefaultSprite)
+            {
+                D.I?.Warn($"[HeroClubQtePreview] sprite missing: {path}");
+
+                if (fallbackColor.HasValue)
+                {
+                    image.sprite = null;
+                    image.color = fallbackColor.Value;
+                    image.enabled = true;
+                }
+
+                return;
+            }
+
+            if (mRoot != null)
+            {
+                ResourceMgr.BindAsset(mRoot, path);
+            }
+
+            image.sprite = sprite;
+            image.enabled = true;
+        }
+
+        /// <summary>复制样式源文字节点（游戏字体 + 描边），写本地化文案并单行缩字。</summary>
+        private void CreateLabel(Transform parent, string name, string textKey, int fontSize, int minSize, Color color,
+            Vector2 size, Vector2 position)
+        {
+            if (mTextTemplate == null)
+            {
+                return;
+            }
+
+            var text = UnityEngine.Object.Instantiate(mTextTemplate, parent, false);
+            text.name = name;
+            text.gameObject.SetActive(true);
+            text.raycastTarget = false;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.color = color;
+
+            var rect = text.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = size;
+            rect.anchoredPosition = position;
+
+            if (text.TryGetComponent<Outline>(out var outline))
+            {
+                outline.enabled = true;
+                outline.effectColor = TEXT_OUTLINE;
+            }
+
+            text.text = LocalizationMgr.Get(textKey);
+            UIHelper.FitTextSingleLine(text, fontSize, minSize);
+        }
+
+        #endregion
+    }
+}

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: reference
   originSessionId: 0983952e-b377-4cae-9fb7-7c576f1bdcb6
-  modified: 2026-07-22T10:39:24.480Z
+  modified: 2026-08-07T08:08:31.744Z
 ---
 
 # 数据分析方法论手册（跨游戏通用·冷启动接管）
@@ -63,10 +63,13 @@ metadata:
 - **付费率用付费玩家基底不用活跃**✓✓✓(老服免费流失带歪,实测17.8%→49.2%假象);转化率漏斗分母=到达该阈值的窗口付费玩家。
 - **R级固定档**✓✓✓:超R≥$1000/大R $200-999/中R $50-199/小R $1-49/非R=0(P2/X3口径,X2略有中大R细分)。**R级快照取节日开始前一天**(避免用活动期内数据造成因果倒置)。每档带付费率/ARPU/ARPPU/占比四件套。
 - **服数不同只比率不比绝对值**✓✓✓。绝对值(流水/人数)跨不同服数不可比。
+- 🔴 **但"只比率"不够——服段不同时比率本身也会被构成效应带歪,跨期对比必须补做一次「限回共同服段」的稳健性检验**✓✓✓。两期部署服数不同时,先算各自实际服段(答"这次实际赚到多少"),再把新期限回与旧期完全相同的服段白名单重算一遍(答"这套设计比上期好还是差"),**两个数都报、并写清各自回答什么问题**;方向通常不变,幅度可能翻天。实测 2026-08-07 X3马戏vs深海首周:马戏87服 vs 深海59服 → 节日付费玩家ARPU **−10%**;马戏限回共同59服 → **−0.2% 打平**,9.4% 全是新增28个更年轻服的稀释,不是设计变差。**只看前者会把"打平"误判成"退步"并去改没坏的模块。** 案例见 `KB\产出-数据分析\X3_马戏节_vs_深海节_D0-D2\_目录说明.md`。
+- **对照期本身可能被污染,选基线前先查那段时间有没有别的活动在跑**✓✓✓。同上案:深海节的"上线前7日基线"正好是世界杯D0-D6,基线被抬高→算出的"相对基线拉升"=−8.6%纯属噪音,该指标对深海侧永久作废;且深海首周全程与世界杯并行→"总流水/综合ARPU"两期根本不可比,只能退到**节日白名单口径**下结论。**判据:圈基线窗口后,拿该窗口去核一遍活动排期甘特,有并行节日就换窗口或降级该指标。**
 - **模块按名字语义归类,不靠id段**✓✓✓(BP/GACHA/七日/掉落复用旧id,dim_iap名字常是旧节日的;只剔真·往期残留=名字含别的节日/年份)。
 - **口径必须显式声明**:单服vs全服、含日常vs仅节日礼包、活跃分母定义,都写进报告 ✓✓。
 - **合服:配置服数≠活跃出单服数**✓✓(按id聚合流水不丢=钱记在存活服;按服数算单服指标要活跃出单服)。
 - **货币口径**✓✓:Trino iap_price(USD)主口径;Datain pay_price≈USD×2、代币actual_charge=USD×100;跨口径只比方向不比绝对值。X3收入公式=usd/TOKEN取actual_charge否则pay_price(⚠️TOKEN的actual_charge是代币单位×100会爆)。
+> ⚠️ 2026-09-23 已作废：「Datain pay_price≈USD×2」与「X3收入公式=usd/TOKEN取actual_charge」两句都是旧口径——`pay_price` 就是美元标价（同文件下方 L121），收入一律 `SUM(pay_price)`（同文件 08-24「收入公式统一」已判旧公式作废）；裁定依据=本文下方 08-24 段 + workflow_data_analysis_must_check；详见 skill `x3-data-regression` SKILL.md 第 8 节
 - **达成率=实际人均产出/设计目标**,用来区分"设计问题"还是"活跃度问题"✓✓。
 - **异常值处理**✓✓✓:大R集中付费的服单独标注或排除出聚合(否则翻转结论);样本n<15标"波动大";±1单能改变结论的模块必须标波动性。
 - **服体分层**✓✓:单服收入看中位数不看均值(被大服拉高);大服(万级DAU)与小服(<500)参与率不可比,分组列。
@@ -113,7 +116,10 @@ Hero一句话结论 → 3-4个KPI卡 → 三归因章节(总收入/付费率/ARP
 - **X3**:Trino `v1090` — ods_user_order(付费,user_id非uid/server_id都VARCHAR)/ods_user_asset(资产,asset_id前缀Item_)/ods_user_login(活跃)/ods_user_activity(activity_step判BP等级)/dim_open_server(服龄)/dim_iap(名称价格)。
 - **X2**:Trino `v1089` — ods/dl_user_order/ods_user_asset+dim_asset(change_type=1获取2消耗)/ods_user_daily/ods_user_battle(2 PVE/3 GVE)/ods_user_event(counter,json_extract_scalar)/ods_user_activity。
 - **P2**:Datain `v1041`(国际版hive.v1041) — ods_user_order+dim.iap(无activity_id,子活动收入靠SKU反查=估算)/ods_user_asset(reason_id过滤)/ods_user_task(阶梯留存)+ods_user_activity/activity_result双表交叉/da_user_rlevel_pay_ratio(R级)。
-- 收入公式统一:`SUM(CASE WHEN currency_type IN ('usd','TOKEN') THEN actual_charge ELSE pay_price END)`,pay_status=1。
+- 🔴 **收入公式统一 = `SUM(pay_price)` + `pay_status=1`,三游戏一律如此**(2026-08-24 P2 实测纠正)。
+  - **旧写法 `CASE WHEN currency_type IN ('usd','TOKEN') THEN actual_charge ELSE pay_price END` 是错的,已作废**:`actual_charge` 是**本地货币原值**——P2/X3 的 `TOKEN` 单 `actual_charge = pay_price×100`,`RUB` 单是卢布原值。把 TOKEN 走 actual_charge 会把该单放大 100 倍。
+  - 实证(P2 机甲gacha锤子包,26-02+26-05两窗):TOKEN 2008单 pay_price $85.9k / actual_charge 8,589,992;RUB 151单 $4.4k / 322,956。用旧公式该批 $145k → $8.65M(虚增 59 倍)。
+  - `pay_price` 是美元标价,才是跨币种可加口径。同 [[workflow_data_analysis_must_check]]。
 
 ---
 
@@ -131,6 +137,11 @@ Hero一句话结论 → 3-4个KPI卡 → 三归因章节(总收入/付费率/ARP
 11. **DAU大跌别直接归因缺口**→先看付费盘动没动(DAU−29%但付费盘−3%,流失的是非付费/轻度)。
 12. **组队/前置门槛会让整条产出链归零**:凡带组队/行军前置/累充阈值的渠道,先查门槛是否卡死目标人群。
 13. **shop_order≠VIP商店**(X2:城市NPC订单系统,与shop_order_vip独立)。
+14. **判「某模块改没改版/结构长什么样」别翻配置文档,用消耗日志的 `change_count` 反推**(2026-08-24 P2 机甲gacha案立):按 `change_count`(单次消耗的代币数)分组,直接得到各层/各档的真实成本阶梯与人数漏斗;配置文档里写的「旧值」经常是**更早一期**的配置而非它实际替换掉的那一版(该案文档写旧梯 1/2/5/8/12/16,线上末期实为 1/2/4/6/10/18)。**日志是唯一真源,文档只作参考**。
+15. **`reason_id` 突变 = 版本/实现切换的分界线,可当版本标签用**(同案:旧版 `without_gacha` → 新版 `beach_gacha_2023`)。配合铁律14的成本阶梯双证,能在完全不看配置仓的情况下把「改版发生在哪一期」钉死。
+16. 🔴 **跨版本/跨活动比漏斗,横轴必须是玩家侧同质的量(累计付费额、终点产出),禁用设计侧结构量(层号、关卡号、档位序号)**(2026-08-24 P2 机甲gacha案立,推翻过一次结论):结构一变层号轴就不可比——该案两版清完L1分别要$5.5和$33,按层号看新版"L1→L2只剩46%"像是门槛劝退,换成钱轴后前段转化两版完全一致,"劝退"根本不存在,建议方向从"砍L1格子"翻转成"查触达"。**最硬的轴是终点产出**(有没有拿到大奖),其次是累计付费额;两条轴给出同一个数才敢下结论。
+17. **找终点奖/关键道具的 reason 别猜,先把该道具的全部出入口列出来**:`SELECT reason_id, change_type, count(DISTINCT user_id) FROM <asset表> WHERE asset_id='<道具>' GROUP BY 1,2`。同案新版皮肤走 `beach_gacha_2023_jackpot` 而非抽奖主 reason `beach_gacha_2023`,按主 reason 过滤会得出"新版没发过大奖"的错误结论。
+18. **代币类玩法算 ROI/单价必须按人实算 `$/代币`,别用名义单价**:同案名义 $5.50/tok,实际旧版 $5.95、新版 $5.29(−11%)——档位给量、随机档期望、玩家选档结构都会让实付价偏离名义价,且不同版本偏离方向可能相反。配套:`avg(spend/tok)` 按人算,不是 `sum(spend)/sum(tok)`。
 
 ---
 

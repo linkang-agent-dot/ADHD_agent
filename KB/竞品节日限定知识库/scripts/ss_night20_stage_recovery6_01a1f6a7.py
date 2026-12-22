@@ -1,0 +1,4 @@
+"""Reuse the exact recovery encoder for six newly recovered roots, never re-encode the first nine."""
+from pathlib import Path
+p=Path(__file__).with_name('ss_night20_stage_recovery_encode_01a1f6a7.py');s=p.read_text(encoding='utf-8');old="D=E/'导出输入/ss_recovered_native9'";assert s.count(old)==1;s=s.replace(old,"D=E/'导出输入/ss_recovered_native6'");old="for sid,p in reg['parts'].items():";assert s.count(old)==1;s=s.replace(old,"already=set(read(E/'recovery_encode_job.json')['ids'])\nfor sid,p in reg['parts'].items():\n if sid in already:continue");exec(compile(s,str(p),'exec'))
+p=Path(__file__).with_name('ss_night20_submit_recovery_encode_01a1f6a7.py');s=p.read_text(encoding='utf-8');s=s.replace('ss_recovered_native9','ss_recovered_native6').replace('recovery_encode_job.json','recovery_encode6_job.json').replace('recovered9-encode','recovered6-encode');exec(compile(s,str(p),'exec'))

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X3 圣诞排期与进度</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--sub:#667085;--line:#e4e7ec;--ok:#12b76a;--doing:#2e90fa;--risk:#f04438;--todo:#98a2b3;--unk:#f79009;--hl:#fef3f2}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111318;--card:#1a1d24;--ink:#e6e8ec;--sub:#98a2b3;--line:#2b303b;--hl:#3a1f1d}}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,"Microsoft YaHei",sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 10px}
+.sub{color:var(--sub);font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card b.big{font-size:22px}.card.hot{border-color:var(--risk);background:var(--hl)}
+.pill{display:inline-block;border-radius:99px;padding:1px 8px;font-size:12px;color:#fff;white-space:nowrap}
+.ok{background:var(--ok)}.doing{background:var(--doing)}.risk{background:var(--risk)}.todo{background:var(--todo)}.unk{background:var(--unk)}
+.legend span{margin-right:10px}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--sub);font-weight:600;background:var(--bg)}
+.scroll{overflow-x:auto}
+.gantt td.cell{padding:0;width:26px;min-width:26px;border-left:1px solid var(--line);position:relative}
+.gantt th.d{padding:4px 0;text-align:center;font-size:11px;width:26px;min-width:26px}
+.gantt th.d.we{color:var(--risk)}.gantt th.d.today{background:var(--doing);color:#fff}
+.bar{position:absolute;left:0;right:0;top:7px;bottom:7px}
+.bar.s{border-top-left-radius:5px;border-bottom-left-radius:5px;margin-left:2px}.bar.e{border-top-right-radius:5px;border-bottom-right-radius:5px;margin-right:2px}
+.gantt td.name{min-width:230px;max-width:300px}.gantt td.note{min-width:320px;font-size:12.5px;color:var(--sub)}
+.grp td{background:var(--bg);font-weight:700;font-size:13px}
+ol li{margin:4px 0}
+a{color:var(--doing)}
+</style>
+</head>
+<body><div class="wrap">
+<h1>X3 圣诞节 · 排期与当前进度</h1>
+<div class="sub">排期按 <b>v1.13（11-19 定）</b>；进度为 <b>2026-12-01 15:30</b> 更新（第1包已合）：GitLab MR、KB 案子目录、窗口状态。力总 / 张力负责的项不在我们的 MR 里，标「未核」。<br>
+真源：排期生成器 <code>圣诞排期总览\gen_christmas_schedule.py</code> · 唯一入口 <code>X3_12月圣诞节\_目录说明.md</code></div>
+
+<div class="cards" id="pk"></div>
+
+<h2>⚠️ 风险（按紧急度）</h2>
+<table><tr><th style="width:30px">#</th><th>风险</th><th>依据</th></tr><tbody id="risk"></tbody></table>
+
+<h2>甘特图 · 12-08 ~ 01-07（颜色 = 当前进度）</h2>
+<div class="legend sub"><span><span class="pill ok">已完成/已合</span></span><span><span class="pill doing">进行中</span></span><span><span class="pill risk">有风险</span></span><span><span class="pill todo">未开工/只有方案</span></span><span><span class="pill unk">未核（他人负责）</span></span></div>
+<div class="scroll" style="margin-top:8px"><table class="gantt" id="g"></table></div>
+
+<h2>在跑的窗口</h2>
+<table><tr><th>窗口</th><th>在做</th><th>状态</th></tr><tbody id="win"></tbody></table>
+
+<h2>在途 MR</h2>
+<table><tr><th>MR</th><th>内容</th><th>目标分支</th><th>状态</th><th>下一步</th></tr><tbody id="mr"></tbody></table>
+
+<h2>卡在你这边的</h2>
+<ol id="ask"></ol>
+</div>
+<script>
+const D0=new Date(2026,11,8), TODAY=new Date(2026,11,1);
+const N=31;
+const PK=[
+ ["第1包","2026-12-02","12-08 起","阶段1 + 全程项", "!6135 / !6136 仍是 Draft 且有冲突；纪念卡表现优化未见开发"],
+ ["第2包","2026-12-09","12-16 / 12-17","阶段2 + 异族一期","异族一期在定怎么开发（讨论窗 linkang-0d）"],
+ ["第3包","2026-12-16","12-23 / 12-24","阶段3 + 普通P3","打飞艇只有方案稿（服 12–17 + 客 18–27 人天）"],
+ ["第4包","2026-12-23","12-31 / 01-01","W4 + 异族二期","贬值转盘未核；异族二期未开工"],
+];
+// [名称, 负责, 封包, 起, 止, 状态, 说明]
+const G=[
+ ["阶段1 · 12-08 ~ 12-15"],
+ ["圣诞开箱·福箱 + 福箱通行证","我","第1包",0,7,"ok","已合 df !6450（12-01 15:3x，替代 !6135），美术已换圣诞版"],
+ ["最佳酒馆（7 天）","我","第1包",0,6,"ok","已合 df !6450（12-01 15:3x，替代 !6135），美术已换圣诞版"],
+ ["许愿池","我","第1包",0,7,"ok","已合 df !6450（12-01 15:3x，替代 !6135），美术已换圣诞版"],
+ ["猜酒杯 · 圣诞包装","力总","第1包",0,7,"unk","力总负责，进度未核；优化赶不上就先上包装版"],
+ ["小额随机转盘（投养成 + $24.99）","我","第1包",0,7,"risk","客户端 R18 终版实机录屏已过（11-27）；!6136 Draft 有冲突、数值待定；$24.99 SKU/iOS 提审未核（没过就隐藏这一档）"],
+ ["阶段2 · 12-16 ~ 12-22"],
+ ["挖孔 · 海妖圣诞皮 + 海妖纪念卡","我","第2包",8,12,"todo","配置换皮，未见 MR / 开发记录"],
+ ["主城特效二期 / 船只套装 / 主城皮投放","我","第2包",8,14,"todo","功能已有，只投放；未见 MR"],
+ ["战车抽奖（不放回）+ 行军皮","力总","第2包",8,14,"unk","力总负责，未核"],
+ ["掉落合成","力总","第2包",8,14,"unk","力总负责，未核"],
+ ["省省卡（黑五复用）","力总","第2包",8,14,"unk","力总负责，未核"],
+ ["阶段3 · 12-23 ~ 12-31"],
+ ["打飞艇 + 新纪念卡 + 私密皮肤第二个","我","第3包",15,23,"risk","只有 11-17 摸底和 NIKKE 视角大改方案，未见开发分支；工作量 服 12–17 + 客 18–27 人天，距封包 15 天"],
+ ["英雄皮肤换装（圣诞双至尊）","我","第3包",15,23,"doing","染色 !6292、双至尊 !6417/!6422/!6424 已合 df；4 项运行期修复 !6440（Draft）正在实机复验录屏"],
+ ["圣诞寻宝 + 主城特效 / 高级主城皮","力总","第3包",15,23,"unk","力总负责，未核"],
+ ["W4 · 01-01 ~ 01-07"],
+ ["贬值转盘","张力","第4包",24,30,"unk","张力负责，未核；起止待定"],
+ ["大富翁轮换"],
+ ["普通大富翁 P1 + 通行证 + 集卡册","林康","第1包",2,8,"ok","已合 df !6450（12-01 15:3x，替代 !6135），美术已换圣诞版"],
+ ["异族·一期（16 格 + 战斗）","林康","第2包",9,15,"doing","还差：配置接入（ActvOnline）、Prefab/DK、实机、!6206 去冲突；开发怎么拆由讨论窗 linkang-0d 跟你定"],
+ ["普通大富翁 P3","林康","第3包",16,22,"todo","复用，未见 MR"],
+ ["异族·二期（换配置 + 包装）","林康","第4包",23,30,"todo","未开工"],
+ ["贯穿 / 短窗"],
+ ["纪念卡表现优化（更高一级 + 飞出视频）","我","第1包",0,23,"risk","排在第1包，但只有 11-17 方案稿和 11-24 球星卡化稿，未见开发"],
+ ["全程累充 + 私密皮肤第一个","我","第1包",0,30,"ok","已合 df !6450（12-01 15:3x，替代 !6135），美术已换圣诞版"],
+ ["预购连锁（普通主城皮）","我","第1包",0,23,"ok","已合 df !6450（12-01 15:3x，替代 !6135），美术已换圣诞版"],
+ ["签到 · 圣诞版（倒数日历）","林康","第1包",0,17,"ok","已合 df !6450（12-01 15:3x，替代 !6135），美术已换圣诞版"],
+ ["每日礼包 / 签到 2 期","我","第1包",0,23,"ok","已合 df !6450（12-01 15:3x，替代 !6135），美术已换圣诞版"],
+ ["限时抢购 ×3","我","随包",4,5,"todo","12-12~13 / 12-24~25 / 12-30~31"],
+ ["OAP 网页累充返利（圣诞 + 跨年）","林康","第1包（热更）",0,30,"unk","照黑五新 Key 行 + Guard=2；未查到圣诞配置记录；goldus3 后台需你启用"],
+ ["圣诞收藏册 1081003（黑五册换皮）","我","—",null,null,"doing","美术已落库；本地提交 062e9192e7d 未推；!6427 已合，可补册表两列 + 礼包上架"],
+];
+const pkDays=d=>Math.round((new Date(d)-TODAY)/864e5);
+document.getElementById('pk').innerHTML=PK.map(([n,d,up,c,w])=>{const k=pkDays(d);return `<div class="card ${k<=1?'hot':''}"><div class="sub">${n} · 封包 ${d.slice(5)}（还有 <b>${k}</b> 天）</div><b class="big">${up}</b> 上线<div class="sub">${c}</div><div style="margin-top:6px;font-size:13px">⚠ ${w}</div></div>`}).join('');
+const RISK=[
+ ["<b>第1包</b>：复用配置已合 !6450；小额转盘 !6136 仍 Draft 有冲突；预购主城皮待选款、私密累充新赛米拉私密皮待做","12-01 15:30"],
+ ["<b>纪念卡表现优化</b>排在第1包，但 KB 只有方案稿，没看到开发分支或 MR","KB 纪念卡表现优化_20261117 / 球星卡化_20261118"],
+ ["<b>打飞艇</b>（第3包 12-16）未见开发：服 12–17 + 客 18–27 人天，只剩 15 天","打飞艇大改_NIKKE视角_20261117"],
+ ["<b>$24.99 新价位</b>需要运营建 SKU + iOS 提审，状态未核","圣诞入口 11-19 条"],
+ ["<b>力总 / 张力</b>负责的 6 项（猜酒杯、战车、掉落合成、省省卡、圣诞寻宝、贬值转盘）没有进度来源","df 近两周 MR 里没有这几项"],
+];
+document.getElementById('risk').innerHTML=RISK.map((r,i)=>`<tr><td>${i+1}</td><td>${r[0]}</td><td class="sub">${r[1]}</td></tr>`).join('');
+let h='<tr><th>项目</th><th>负责</th><th>封包</th>';
+for(let i=0;i<N;i++){const d=new Date(D0);d.setDate(d.getDate()+i);const we=d.getDay()===0||d.getDay()===6;h+=`<th class="d ${we?'we':''}" title="${d.getMonth()+1}-${d.getDate()}">${d.getDate()}</th>`}
+h+='<th>进度说明</th></tr>';
+for(const r of G){
+ if(r.length===1){h+=`<tr class="grp"><td colspan="${N+4}">${r[0]}</td></tr>`;continue}
+ const [n,o,p,s,e,st,note]=r;
+ h+=`<tr><td class="name">${n}</td><td>${o}</td><td style="white-space:nowrap">${p}</td>`;
+ for(let i=0;i<N;i++){let b='';if(s!==null&&i>=s&&i<=e)b=`<div class="bar ${st} ${i===s?'s':''} ${i===e?'e':''}"></div>`;h+=`<td class="cell">${b}</td>`}
+ h+=`<td class="note"><span class="pill ${st}">${{ok:'已完成',doing:'进行中',risk:'有风险',todo:'未开工',unk:'未核'}[st]}</span> ${note}</td></tr>`;
+}
+document.getElementById('g').innerHTML=h;
+const WIN=[
+ ["Codex 01a22f5d","圣诞双至尊第 2 轮实机复验录屏（!6440 四项修复）；共享 Unity 10:08 已放行给它","🟢 在跑"],
+ ["Claude linkang-cb","钓鱼前期版追加","🟢 忙"],
+ ["Codex 01a22e3e","异族大富翁 Stage 2B 实机接入","⚪ 已关；卡在共享 Unity 桥接预检"],
+ ["Claude linkang-3a（本窗口）","leader：盯审查、合 MR、排 Unity、汇报","🟢 已挂 AI 审查 + Codex 回报监控"],
+];
+document.getElementById('win').innerHTML=WIN.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+const MR=[
+ ["!6135","圣诞第1包复用配置（12-02 封包）","df","<span class='pill risk'>Draft · 冲突</span>","重建 / 去 Draft → 审查 → 合"],
+ ["!6136","圣诞小额随机转盘","df","<span class='pill risk'>Draft · 冲突</span>","数值定稿 + 重建"],
+ ["!6206","异族大富翁 16 格战斗","df","<span class='pill risk'>Draft · 冲突</span>","AI 报持久化 Retry 持锁问题；配置未接"],
+ ["!6440","圣诞双至尊 4 项运行期修复","df","<span class='pill doing'>Draft · 录屏中</span>","录屏过 → 去 Draft → 新一轮审查（上轮报视频体积 ×5.7，已压到 20MB）"],
+ ["!6239","折扣券领券页隐藏可用券修复","df","<span class='pill ok'>审查 OK</span>","等你定合不合"],
+ ["!6407 / !6408","钓鱼前期版","dev / master","<span class='pill ok'>审查 OK</span>","无权限，找 zhangli"],
+ ["!6331 / !6338","海盗船长俱乐部视频 / 尼罗成就礼包","dev","<span class='pill ok'>审查 OK</span>","无权限，找 zhangli"],
+];
+document.getElementById('mr').innerHTML=MR.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+const ASK=[
+ "第1包明天封包：!6135 / !6136 由谁收尾（重建去冲突、去 Draft）？小额转盘数值是否定稿？",
+ "纪念卡表现优化原排第1包，实际未开发：推迟到第2包，还是本期不做？",
+ "打飞艇（第3包 12-16）还没开工：要不要现在派窗口，还是调期？",
+ "力总 / 张力 6 项的进度要不要我去问（或你给个来源）？",
+ "!6407 / !6408 / !6331 / !6338 找 zhangli 合；!6239 合不合；df 已合这批的部署 + DLC 谁做；!6439 顺带关前期服尼罗大富翁是否认可。",
+];
+document.getElementById('ask').innerHTML=ASK.map(a=>`<li>${a}</li>`).join('');
+</script>
+</body></html>

@@ -1,0 +1,27 @@
+
+tableData = {
+	'CfgCount': 21,
+	'Configs': {
+		100803:{'ID': 100803, 'Scale': 0.667, 'OffsetX': 24.8, 'OffsetY': 524.3},
+		101705:{'ID': 101705, 'Scale': 1.211, 'OffsetX': -34.4, 'OffsetY': 142.3},
+		102503:{'ID': 102503, 'Scale': 1.399, 'OffsetX': -79.7, 'OffsetY': 70.2},
+		103504:{'ID': 103504, 'Scale': 1.322, 'OffsetX': 13.9, 'OffsetY': 8.6},
+		103590:{'ID': 103590, 'Scale': 1.724, 'OffsetX': -17.9, 'OffsetY': -20.5},
+		103602:{'ID': 103602, 'Scale': 1.306, 'OffsetX': -26.0, 'OffsetY': 166.2},
+		103603:{'ID': 103603, 'Scale': 1.283, 'OffsetX': -26.7, 'OffsetY': 179.5},
+		104001:{'ID': 104001, 'Scale': 0.998, 'OffsetX': -168.6, 'OffsetY': 167.9},
+		104004:{'ID': 104004, 'Scale': 1.211, 'OffsetX': 34.6, 'OffsetY': 74.4},
+		104103:{'ID': 104103, 'Scale': 1.355, 'OffsetX': -95.2, 'OffsetY': 206.3},
+		104302:{'ID': 104302, 'Scale': 1.275, 'OffsetX': -10.8, 'OffsetY': 4.8},
+		104402:{'ID': 104402, 'Scale': 0.557, 'OffsetX': -12.6, 'OffsetY': 570.1},
+		104403:{'ID': 104403, 'Scale': 1.671, 'OffsetX': -136.4, 'OffsetY': 406.4},
+		104404:{'ID': 104404, 'Scale': 1.585, 'OffsetX': -79.7, 'OffsetY': -213.6},
+		104503:{'ID': 104503, 'Scale': 1.562, 'OffsetX': 77.2, 'OffsetY': -191.8},
+		104702:{'ID': 104702, 'Scale': 1.39, 'OffsetX': -2.5, 'OffsetY': -3.9},
+		104703:{'ID': 104703, 'Scale': 1.184, 'OffsetX': 14.7, 'OffsetY': 0.6},
+		105101:{'ID': 105101, 'Scale': 1.268, 'OffsetX': 62.7, 'OffsetY': 15.5},
+		105203:{'ID': 105203, 'Scale': 1.165, 'OffsetX': -109.5, 'OffsetY': 299.6},
+		105503:{'ID': 105503, 'Scale': 1.218, 'OffsetX': -165.3, 'OffsetY': 302.4},
+		105803:{'ID': 105803, 'Scale': 1.497, 'OffsetX': -133.5, 'OffsetY': 130.7},
+	},
+}

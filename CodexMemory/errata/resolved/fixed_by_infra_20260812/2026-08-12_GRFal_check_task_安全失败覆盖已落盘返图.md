@@ -11,3 +11,7 @@
 - 再犯 2026-08-12：仅用Test-Path探测GRFal脚本路径时因命令文本含后端签名被PreToolUse拦截
 
 - 归档 2026-08-12：已由基建修复（grfal_rescue+§9.4），详见 CodexMemory\FIXLOG.md
+
+- 再犯 2026-08-28：规格修正任务未调用后端，worker仅凭前一轮gpt返回720x1280就断言再次生成必挂；但同后端历史任务20260827-202028-f0f6已实证返回1360x2048。
+
+- 再犯 2026-11-09：media-worker按现有grfal_rescue.py任务ID抢救，旧/api/async/status返回410 Gone。

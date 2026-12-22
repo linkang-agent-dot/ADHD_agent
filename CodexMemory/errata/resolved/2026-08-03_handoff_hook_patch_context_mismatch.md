@@ -11,3 +11,5 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 同族归并 feedback_apply_patch_context_discipline.md:多文件拆小补丁
 - 状态：resolved
+
+- 再犯 2026-11-12：Claude真实复审用六竿switches证据发现reel从0.05递增到2.51秒续播，咬钩结尾却是reel第0帧，第二竿开始跳变。

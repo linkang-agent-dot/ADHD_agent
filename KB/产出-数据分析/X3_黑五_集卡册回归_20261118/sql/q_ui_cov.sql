@@ -1,0 +1,1 @@
+SELECT partition_date d, count(DISTINCT user_id) u_any FROM v1090.ods_pb_user_event WHERE partition_date BETWEEN '2026-11-13' AND '2026-11-19' AND event_name='ui_win' AND created_at<TIMESTAMP '2026-11-19 08:00:00' GROUP BY 1 ORDER BY 1

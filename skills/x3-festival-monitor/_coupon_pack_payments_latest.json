@@ -1,0 +1,400 @@
+{
+  "generated_at": "2026-12-22T23:36:45",
+  "d0_ts": "2026-12-14 08:00:00",
+  "cutoff_ts": "2026-12-22 22:59:50",
+  "scope": [
+    {
+      "iap_id": "3740001",
+      "original_pack_id": "19220",
+      "family": "治疗",
+      "price_usd": 1.99
+    },
+    {
+      "iap_id": "3740002",
+      "original_pack_id": "19221",
+      "family": "治疗",
+      "price_usd": 9.99
+    },
+    {
+      "iap_id": "3740003",
+      "original_pack_id": "2810042",
+      "family": "加速",
+      "price_usd": 4.99
+    },
+    {
+      "iap_id": "3740004",
+      "original_pack_id": "2810043",
+      "family": "加速",
+      "price_usd": 9.99
+    },
+    {
+      "iap_id": "3740005",
+      "original_pack_id": "2810045",
+      "family": "加速",
+      "price_usd": 19.99
+    },
+    {
+      "iap_id": "3740006",
+      "original_pack_id": "2810002",
+      "family": "传奇信物",
+      "price_usd": 9.99
+    },
+    {
+      "iap_id": "3740007",
+      "original_pack_id": "2810006",
+      "family": "传奇信物",
+      "price_usd": 19.99
+    },
+    {
+      "iap_id": "3740008",
+      "original_pack_id": "2810016",
+      "family": "英雄美酒",
+      "price_usd": 4.99
+    },
+    {
+      "iap_id": "3740009",
+      "original_pack_id": "2810077",
+      "family": "冒险阅历",
+      "price_usd": 4.99
+    },
+    {
+      "iap_id": "3740010",
+      "original_pack_id": "2810025",
+      "family": "船材",
+      "price_usd": 4.99
+    },
+    {
+      "iap_id": "3740011",
+      "original_pack_id": "2810030",
+      "family": "船只养成",
+      "price_usd": 19.99
+    },
+    {
+      "iap_id": "3740012",
+      "original_pack_id": "2810037",
+      "family": "海妖",
+      "price_usd": 4.99
+    },
+    {
+      "iap_id": "3740013",
+      "original_pack_id": "2810040",
+      "family": "海妖",
+      "price_usd": 19.99
+    },
+    {
+      "iap_id": "3740014",
+      "original_pack_id": "11600",
+      "family": "异国美酒",
+      "price_usd": 19.99
+    },
+    {
+      "iap_id": "3740015",
+      "original_pack_id": "11601",
+      "family": "异国美酒",
+      "price_usd": 59.99
+    },
+    {
+      "iap_id": "3740016",
+      "original_pack_id": "11602",
+      "family": "异国美酒",
+      "price_usd": 99.99
+    },
+    {
+      "iap_id": "3740017",
+      "original_pack_id": "2014007",
+      "family": "地牢",
+      "price_usd": 1.99
+    },
+    {
+      "iap_id": "3740018",
+      "original_pack_id": "2014006",
+      "family": "地牢",
+      "price_usd": 1.99
+    },
+    {
+      "iap_id": "3740019",
+      "original_pack_id": "2014008",
+      "family": "地牢",
+      "price_usd": 4.99
+    }
+  ],
+  "sql": "WITH x AS (\n      SELECT o.iap_id, upper(o.currency_type) currency_type, o.user_id, o.created_at,\n             date_format(o.created_at - INTERVAL '8' HOUR, '%Y-%m-%d') ud, (CASE WHEN o.currency_type = 'usd' THEN o.actual_charge ELSE o.pay_price END) revenue\n      FROM v1090.ods_user_order o\n      WHERE o.pay_status=1 AND o.partition_date BETWEEN '2026-12-14' AND '2026-12-22'\n        AND o.created_at >= TIMESTAMP '2026-12-14 08:00:00' AND o.created_at < TIMESTAMP '2026-12-22 22:59:50'\n        AND o.iap_id IN ('3740001','3740002','3740003','3740004','3740005','3740006','3740007','3740008','3740009','3740010','3740011','3740012','3740013','3740014','3740015','3740016','3740017','3740018','3740019') AND TRY_CAST(o.server_id AS INTEGER) IN (1170,1270,1310,1350,1390,1420,1440,1460,1510,1530,1560,1590,1610,1620,1640,1660,1710,1760,1810,1860,1900,1910,1930,1960,1980,2000,2050,2060,2100,2110,2140,2190,2200,2240,2280,2290,2320,2360,2370,2400,2430,2440,2470,2480,2510,2520,2550,2560,2590,2600,2650,2660,2680,2700,2730,2740,2750,2760,2770,2780,2790,2800,2810,2820,2830,2840,2850,2860,2870,2880,2890,2900,2910,2920,2930,2940,2950,2960,2970,2980,2990,3000,3010,3020,3030,3040,3050,3060,3070,3080,3090,3100))\n      SELECT CASE WHEN grouping(iap_id)=0 THEN 'pack' WHEN grouping(currency_type)=0 THEN 'currency'\n                  WHEN grouping(ud)=0 THEN 'day' ELSE 'total' END kind,\n             iap_id, currency_type, ud, count(*) orders, count(distinct user_id) buyers,\n             round(sum(revenue),2) revenue, min(created_at) first_at, max(created_at) last_at\n      FROM x GROUP BY GROUPING SETS ((iap_id),(currency_type),(ud),())",
+  "rows": [
+    {
+      "kind": "pack",
+      "iap_id": "3740004",
+      "currency_type": null,
+      "ud": null,
+      "orders": 8,
+      "buyers": 8,
+      "revenue": 79.92,
+      "first_at": "2026-12-21 09:40:33.953",
+      "last_at": "2026-12-22 22:52:56.954"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740018",
+      "currency_type": null,
+      "ud": null,
+      "orders": 81,
+      "buyers": 81,
+      "revenue": 161.19,
+      "first_at": "2026-12-21 08:11:40.939",
+      "last_at": "2026-12-22 21:17:31.949"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740012",
+      "currency_type": null,
+      "ud": null,
+      "orders": 3,
+      "buyers": 3,
+      "revenue": 14.97,
+      "first_at": "2026-12-21 11:28:27.681",
+      "last_at": "2026-12-21 23:11:15.214"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740001",
+      "currency_type": null,
+      "ud": null,
+      "orders": 174,
+      "buyers": 174,
+      "revenue": 346.26,
+      "first_at": "2026-12-21 08:07:36.109",
+      "last_at": "2026-12-22 22:55:20.190"
+    },
+    {
+      "kind": "currency",
+      "iap_id": null,
+      "currency_type": "USD",
+      "ud": null,
+      "orders": 310,
+      "buyers": 196,
+      "revenue": 1766.9,
+      "first_at": "2026-12-21 08:11:18.350",
+      "last_at": "2026-12-22 22:53:22.558"
+    },
+    {
+      "kind": "currency",
+      "iap_id": null,
+      "currency_type": "RUB",
+      "ud": null,
+      "orders": 118,
+      "buyers": 86,
+      "revenue": 531.82,
+      "first_at": "2026-12-21 08:15:21.408",
+      "last_at": "2026-12-22 22:55:20.190"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740005",
+      "currency_type": null,
+      "ud": null,
+      "orders": 11,
+      "buyers": 11,
+      "revenue": 219.89,
+      "first_at": "2026-12-21 08:16:51.004",
+      "last_at": "2026-12-22 16:15:28.016"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740008",
+      "currency_type": null,
+      "ud": null,
+      "orders": 16,
+      "buyers": 16,
+      "revenue": 79.84,
+      "first_at": "2026-12-21 11:14:20.387",
+      "last_at": "2026-12-22 20:53:21.295"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740014",
+      "currency_type": null,
+      "ud": null,
+      "orders": 24,
+      "buyers": 24,
+      "revenue": 479.76,
+      "first_at": "2026-12-21 08:22:21.281",
+      "last_at": "2026-12-22 22:29:10.176"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740010",
+      "currency_type": null,
+      "ud": null,
+      "orders": 10,
+      "buyers": 10,
+      "revenue": 49.9,
+      "first_at": "2026-12-21 13:30:41.790",
+      "last_at": "2026-12-22 18:20:19.165"
+    },
+    {
+      "kind": "currency",
+      "iap_id": null,
+      "currency_type": "TOKEN",
+      "ud": null,
+      "orders": 228,
+      "buyers": 150,
+      "revenue": 1225.72,
+      "first_at": "2026-12-21 08:05:50.443",
+      "last_at": "2026-12-22 22:29:10.176"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740017",
+      "currency_type": null,
+      "ud": null,
+      "orders": 123,
+      "buyers": 123,
+      "revenue": 244.77,
+      "first_at": "2026-12-21 08:05:50.443",
+      "last_at": "2026-12-22 21:47:47.763"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740013",
+      "currency_type": null,
+      "ud": null,
+      "orders": 2,
+      "buyers": 2,
+      "revenue": 39.98,
+      "first_at": "2026-12-21 11:37:47.517",
+      "last_at": "2026-12-22 15:29:32.555"
+    },
+    {
+      "kind": "day",
+      "iap_id": null,
+      "currency_type": null,
+      "ud": "2026-12-22",
+      "orders": 225,
+      "buyers": 176,
+      "revenue": 1294.75,
+      "first_at": "2026-12-22 08:00:35.674",
+      "last_at": "2026-12-22 22:55:20.190"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740007",
+      "currency_type": null,
+      "ud": null,
+      "orders": 16,
+      "buyers": 16,
+      "revenue": 319.84,
+      "first_at": "2026-12-21 10:21:14.486",
+      "last_at": "2026-12-22 21:15:42.503"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740011",
+      "currency_type": null,
+      "ud": null,
+      "orders": 8,
+      "buyers": 8,
+      "revenue": 159.92,
+      "first_at": "2026-12-21 08:16:26.262",
+      "last_at": "2026-12-22 20:15:23.061"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740003",
+      "currency_type": null,
+      "ud": null,
+      "orders": 33,
+      "buyers": 33,
+      "revenue": 164.67,
+      "first_at": "2026-12-21 09:20:02.205",
+      "last_at": "2026-12-22 22:52:58.576"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740019",
+      "currency_type": null,
+      "ud": null,
+      "orders": 66,
+      "buyers": 66,
+      "revenue": 329.34,
+      "first_at": "2026-12-21 08:11:18.350",
+      "last_at": "2026-12-22 22:25:15.664"
+    },
+    {
+      "kind": "day",
+      "iap_id": null,
+      "currency_type": null,
+      "ud": "2026-12-21",
+      "orders": 431,
+      "buyers": 310,
+      "revenue": 2229.69,
+      "first_at": "2026-12-21 08:05:50.443",
+      "last_at": "2026-12-22 07:58:47.429"
+    },
+    {
+      "kind": "total",
+      "iap_id": null,
+      "currency_type": null,
+      "ud": null,
+      "orders": 656,
+      "buyers": 429,
+      "revenue": 3524.44,
+      "first_at": "2026-12-21 08:05:50.443",
+      "last_at": "2026-12-22 22:55:20.190"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740002",
+      "currency_type": null,
+      "ud": null,
+      "orders": 41,
+      "buyers": 41,
+      "revenue": 409.59,
+      "first_at": "2026-12-21 08:15:38.608",
+      "last_at": "2026-12-22 22:53:22.558"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740009",
+      "currency_type": null,
+      "ud": null,
+      "orders": 13,
+      "buyers": 13,
+      "revenue": 64.87,
+      "first_at": "2026-12-21 10:16:35.277",
+      "last_at": "2026-12-22 22:07:31.296"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740016",
+      "currency_type": null,
+      "ud": null,
+      "orders": 1,
+      "buyers": 1,
+      "revenue": 99.99,
+      "first_at": "2026-12-22 03:12:13.064",
+      "last_at": "2026-12-22 03:12:13.064"
+    },
+    {
+      "kind": "pack",
+      "iap_id": "3740006",
+      "currency_type": null,
+      "ud": null,
+      "orders": 26,
+      "buyers": 26,
+      "revenue": 259.74,
+      "first_at": "2026-12-21 08:19:32.970",
+      "last_at": "2026-12-22 19:44:29.935"
+    }
+  ],
+  "total": {
+    "kind": "total",
+    "iap_id": null,
+    "currency_type": null,
+    "ud": null,
+    "orders": 656,
+    "buyers": 429,
+    "revenue": 3524.44,
+    "first_at": "2026-12-21 08:05:50.443",
+    "last_at": "2026-12-22 22:55:20.190"
+  },
+  "accounting": "included_once_in_festival_total"
+}

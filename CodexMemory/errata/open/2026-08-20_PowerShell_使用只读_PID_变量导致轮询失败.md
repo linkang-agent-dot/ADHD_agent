@@ -7,3 +7,7 @@
 - 状态：已修正
 
 - 再犯 2026-08-21：给 overwrite variable PID。
+
+- 再犯 2026-09-01：foreach 校验 MR 时赋值 $pid 报 Cannot overwrite variable PID，随后沿用系统进程号 233952 请求项目导致 404
+
+- 再犯 2026-09-01：Pack映射脚本报Cannot overwrite variable PID，PackRows为0

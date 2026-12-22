@@ -1,0 +1,61 @@
+// 编辑模式 PreviewScene 离屏渲染 Homeland prefab（不进 Play、不写资产）。sg 模式：内存里换贴图/挂点/雪花，素材从 WT 读字节。
+// SPEC: mode|out|pitch|islandPng|ripplePng|flakePng|haloX,haloY|LglowX,LglowY|RglowX,RglowY|LsparkX,LsparkY|RsparkX,RsparkY|simSeconds
+var sp = @"__SPEC__".Split('|');
+string mode = sp[0], outPath = sp[1];
+float pitch = float.Parse(sp[2]);
+var log = "";
+UnityEngine.Texture2D LoadTex(string p) { var t = new UnityEngine.Texture2D(2, 2, UnityEngine.TextureFormat.RGBA32, false); UnityEngine.ImageConversion.LoadImage(t, System.IO.File.ReadAllBytes(p)); t.wrapMode = UnityEngine.TextureWrapMode.Clamp; return t; }
+UnityEngine.Vector3 V(string s) { var a = s.Split(','); return new UnityEngine.Vector3(float.Parse(a[0]), float.Parse(a[1]), float.Parse(a[2])); }
+var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/Res/Unit/WorldMap/Homeland/Homeland_thanksgiving.prefab");
+var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+var inst = (UnityEngine.GameObject)UnityEngine.Object.Instantiate(prefab);
+UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(inst, scene);
+var camGo = new UnityEngine.GameObject("PreviewCam");
+UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(camGo, scene);
+var rt = new UnityEngine.RenderTexture(900, 900, 24, UnityEngine.RenderTextureFormat.ARGB32);
+try {
+  UnityEngine.Transform child = null;
+  foreach (var tr in inst.GetComponentsInChildren<UnityEngine.Transform>(true)) if (tr.name == "GameObject") child = tr;
+  if (mode == "sg") {
+    var island = LoadTex(sp[3]); var ripple = LoadTex(sp[4]); var flake = LoadTex(sp[5]);
+    var halo = V(sp[6]); var lg = V(sp[7]); var rg = V(sp[8]); var ls = V(sp[9]); var rs = V(sp[10]);
+    foreach (var tr in inst.GetComponentsInChildren<UnityEngine.Transform>(true)) {
+      var mr = tr.GetComponent<UnityEngine.MeshRenderer>();
+      if (mr != null && tr.name == "Homeland_thanksgiving") { var m = new UnityEngine.Material(mr.sharedMaterial); m.mainTexture = island; mr.sharedMaterial = m; log += "island;"; }
+      if (mr != null && tr.name == "Homeland_thanksgiving_shadow") { var m = new UnityEngine.Material(mr.sharedMaterial); m.mainTexture = ripple; mr.sharedMaterial = m; log += "shadow;"; }
+      var p = tr.localPosition;
+      if (tr.name == "StatueHalo") tr.localPosition = halo;
+      if (tr.name == "BrazierGlow") { tr.localPosition = p.x < -1 ? lg : rg; }
+      if (tr.name == "BrazierSparks") { tr.localPosition = p.x < -1 ? ls : rs; }
+      if (tr.name == "FallingLeaves") {
+        var ps = tr.GetComponent<UnityEngine.ParticleSystem>(); var pr = tr.GetComponent<UnityEngine.ParticleSystemRenderer>();
+        var m = new UnityEngine.Material(pr.sharedMaterial); m.mainTexture = flake; if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new UnityEngine.Color(0.5f, 0.5f, 0.5f, 0.5f)); pr.sharedMaterial = m;
+        var main = ps.main; main.startColor = new UnityEngine.ParticleSystem.MinMaxGradient(new UnityEngine.Color(0.82f, 0.9f, 1f, 0.9f), UnityEngine.Color.white);
+        var tsa = ps.textureSheetAnimation; tsa.enabled = true; tsa.numTilesX = 2; tsa.numTilesY = 2; tsa.frameOverTime = new UnityEngine.ParticleSystem.MinMaxCurve(0f, 0.9999f);
+        log += "snow;";
+      }
+    }
+  }
+  var unlit = UnityEngine.Shader.Find("Unlit/Transparent");
+  foreach (var tr in inst.GetComponentsInChildren<UnityEngine.Transform>(true)) {
+    var mr2 = tr.GetComponent<UnityEngine.MeshRenderer>();
+    if (mr2 != null && unlit != null && tr.name.StartsWith("Homeland_thanksgiving")) { var m2 = new UnityEngine.Material(unlit); m2.mainTexture = mr2.sharedMaterial.mainTexture; mr2.sharedMaterial = m2; mr2.sortingOrder = tr.name.EndsWith("_shadow") ? -1 : 0; }
+  }
+  float sim = float.Parse(sp[11]);
+  foreach (var ps in inst.GetComponentsInChildren<UnityEngine.ParticleSystem>(true)) { ps.useAutoRandomSeed = false; ps.randomSeed = 12345; ps.Simulate(sim, true, true, true); }
+  var cam = camGo.AddComponent<UnityEngine.Camera>();
+  cam.scene = scene; cam.orthographic = true; cam.orthographicSize = 3.3f; cam.clearFlags = UnityEngine.CameraClearFlags.SolidColor;
+  cam.backgroundColor = new UnityEngine.Color(0.16f, 0.36f, 0.52f, 1f); cam.nearClipPlane = 0.01f; cam.farClipPlane = 100f; cam.cullingMask = ~0;
+  var center = child.TransformPoint(new UnityEngine.Vector3(0f, 1.2f, 0f));
+  var rot = child.rotation * UnityEngine.Quaternion.Euler(pitch, 0f, 0f);
+  camGo.transform.rotation = rot;
+  camGo.transform.position = center - (rot * UnityEngine.Vector3.forward) * 30f;
+  cam.targetTexture = rt; cam.Render();
+  UnityEngine.RenderTexture.active = rt; var tex = new UnityEngine.Texture2D(900, 900, UnityEngine.TextureFormat.RGBA32, false); tex.ReadPixels(new UnityEngine.Rect(0, 0, 900, 900), 0, 0); tex.Apply(); UnityEngine.RenderTexture.active = null;
+  System.IO.File.WriteAllBytes(outPath, UnityEngine.ImageConversion.EncodeToPNG(tex));
+  cam.targetTexture = null;
+} finally {
+  UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(inst); UnityEngine.Object.DestroyImmediate(camGo);
+  UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+}
+return "ok " + mode + " pitch=" + pitch + " " + log;

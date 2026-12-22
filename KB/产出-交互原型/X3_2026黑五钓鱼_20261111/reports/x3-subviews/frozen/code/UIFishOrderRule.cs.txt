@@ -1,0 +1,78 @@
+using System.Collections.Generic;
+using System.Linq;
+using GameCommon.Cfg;
+using Logic;
+using Newtonsoft.Json;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace UI
+{
+    public partial class UIFishOrderRule : UIBase<FishingGameUIData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            for (var i = 1; i <= 3; ++i)
+            {
+                var root = mGoContent.transform.Find($"Item{i}");
+                if (root != null) mRows.Add(WidgetContainer.AddSingle<RuleRow>(root.gameObject));
+            }
+        }
+        protected override void OnShown()
+        {
+            base.OnShown();
+            var quality = G.Player.GetMeta<ActivityMeta>().GetFishingGameData(Data.ActivityId)?.orderQuality ?? 1;
+            var rules = CActvFishingGameOrderRule.Instance.Configs.Values.Where(r => r.RuleKind == "REWARD_POOL" && r.OrderQuality == quality && r.MatchCount >= 1).OrderBy(r => r.MatchCount).ToArray();
+            for (var i = 0; i < mRows.Count; ++i)
+            {
+                if (i >= rules.Length) { mRows[i].Hide(); continue; }
+                mRows[i].Show(); mRows[i].Bind(rules[i]);
+            }
+        }
+        private void OnEventTriggerListenerBtnCloseTrigger(GameObject go, PointerEventData data) => CloseSelf();
+        private sealed class Outcome { public int itemID, count, weight; }
+        private sealed class RuleRow : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                var root = GameObject.transform.Find("ItemGroup");
+                mRewards = WidgetContainer.AddList<ProbabilityItem>(root.GetChild(0).gameObject, root);
+                root.GetChild(0).gameObject.SetActive(false);
+                mAmount = GameObject.transform.Find("CoinInfo/num").GetComponent<TFWText>();
+            }
+            public void Bind(CActvFishingGameOrderRuleCfg rule)
+            {
+                var values = JsonConvert.DeserializeObject<List<Outcome>>(rule.RewardOutcomeJson);
+                if (values == null || values.Count == 0) { Hide(); return; }
+                var total = values.Sum(v => (long)v.weight);
+                mAmount.text = values.Min(v => v.count) == values.Max(v => v.count) ? values[0].count.ToString() : $"{values.Min(v => v.count)}-{values.Max(v => v.count)}";
+                while (mRewards.Count < values.Count) mRewards.Add();
+                for (var i = 0; i < mRewards.Count; ++i)
+                {
+                    if (i >= values.Count) { mRewards[i].Hide(); continue; }
+                    mRewards[i].Show(); mRewards[i].Bind(values[i], total);
+                }
+            }
+            private TFWText mAmount;
+            private UIWidgetList<ProbabilityItem> mRewards;
+        }
+        private sealed class ProbabilityItem : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                mItem = FishingGameRewardWidget.FindItemView(GameObject);
+                mChance = GameObject.transform.Find("num").GetComponent<TFWText>();
+            }
+            public void Bind(Outcome outcome, long total)
+            {
+                mItem.Refresh(outcome.itemID, outcome.count);
+                mChance.text = total > 0 ? $"{outcome.weight * 100d / total:0.##}%" : "0%";
+            }
+            private ItemUnitView mItem;
+            private TFWText mChance;
+        }
+        private readonly List<RuleRow> mRows = new();
+    }
+}

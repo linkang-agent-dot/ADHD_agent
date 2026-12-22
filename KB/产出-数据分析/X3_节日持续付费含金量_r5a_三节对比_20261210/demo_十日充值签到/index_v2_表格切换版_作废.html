@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X3 十日充值签到 demo v2（X3 原生样式）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#16171c;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px;flex-wrap:wrap}
+.phone{width:450px;height:820px;border-radius:6px;overflow:hidden;position:relative;box-shadow:0 16px 50px #000a;display:flex;flex-direction:column;background:linear-gradient(#6b4529,#4a2f1b)}
+.top{height:46px;background:linear-gradient(#7a5233,#4d321e);border-bottom:2px solid #2c1c10;display:flex;align-items:center;justify-content:space-between;padding:0 12px}
+.top b{font-size:20px;color:#fff3d6;text-shadow:0 2px 0 #2a170a}
+.cur{display:flex;align-items:center;gap:4px;background:#2b1a0e;border-radius:12px;padding:2px 4px 2px 8px;font-size:12px}
+.cur i{font-style:normal;background:#e9b93c;color:#4a2a0a;border-radius:3px;width:18px;text-align:center;font-weight:bold}
+.banner{position:relative;margin:8px 10px 0;height:262px;border:3px solid #a57a45;border-radius:4px;background:url(img/stage.png) center/cover;overflow:hidden;flex:none}
+.banner::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 78% 45%,#ffd36b40,transparent 50%);pointer-events:none}
+.prize{position:absolute;right:14px;top:10px;width:148px;height:222px;border-radius:3px;box-shadow:0 0 18px #ffcf6baa;background:url(img/prize.png) center/cover;z-index:1;cursor:pointer}
+.prize .lb{position:absolute;left:-6px;right:-6px;bottom:-4px;text-align:center;background:linear-gradient(90deg,transparent,#3d1d5ccc 15%,#3d1d5ccc 85%,transparent);color:#ffe39a;font-size:12px;padding:3px 0;font-weight:bold}
+.tag{position:absolute;right:122px;top:6px;z-index:2;background:#d8382a;color:#fff;font-size:11px;font-weight:bold;padding:2px 8px;border-radius:10px;box-shadow:0 2px 0 #7a160c}
+.btitle{position:absolute;left:14px;top:22px;width:250px;z-index:2}
+.btitle h2{font-family:Georgia,"Times New Roman",serif;font-size:30px;line-height:1.1;color:#ffe9b0;text-shadow:0 2px 0 #6b3d0f,0 0 10px #000}
+.btitle p{font-size:12px;color:#fff;margin-top:8px;line-height:1.5;text-shadow:0 1px 2px #000}
+.btitle p em{font-style:normal;color:#5fe36a;font-weight:bold}
+.bprog{position:absolute;left:14px;top:150px;z-index:2;display:flex;align-items:center;gap:8px}
+.bprog .num{font-size:26px;font-weight:bold;color:#ffd36b;text-shadow:0 2px 0 #3a1d00}
+.bprog .num small{font-size:14px;color:#fff}
+.bprog span{font-size:11px;color:#eee;text-shadow:0 1px 2px #000;line-height:1.4}
+.timer{position:absolute;left:12px;bottom:10px;z-index:2;font-size:12px;color:#ffd36b;font-weight:bold;text-shadow:0 1px 2px #000}
+.panel{margin:8px 10px 0;flex:1;background:linear-gradient(#f3e3c0,#e7d0a2);border:3px solid #a57a45;border-radius:6px;padding:8px 10px;color:#4a2e14;display:flex;flex-direction:column}
+.rule{font-size:11px;text-align:center;color:#6b4a28;line-height:1.5;margin-bottom:8px}
+.days{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;margin-bottom:8px}
+.dt{height:40px;border-radius:4px;background:linear-gradient(#8a6136,#6b4526);border:2px solid #4a2e14;color:#fbe7c0;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative;font-size:12px;font-weight:bold}
+.dt small{font-size:9px;font-weight:normal;opacity:.85}
+.dt.done{background:linear-gradient(#5aa35a,#3b7a3b)}
+.dt.claim::before{content:"";position:absolute;right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:#e63a2a;border:1px solid #fff}
+.dt.ms{border-color:#e9a53c}
+.dt.final{background:linear-gradient(#7d4fc4,#4b2a8a)}
+.dt.final.done{background:linear-gradient(#b07ae8,#7d4fc4)}
+.dt.sel{outline:2px solid #ffd84a;outline-offset:1px;transform:translateY(-2px)}
+.detail{background:linear-gradient(#7a5233,#5c3b20);border-radius:5px;border:2px solid #4a2e14;overflow:hidden}
+.detail .hd{display:flex;justify-content:space-between;align-items:center;padding:5px 10px;color:#fff3d6;font-weight:bold;font-size:14px;background:#4a2e14}
+.detail .hd small{font-size:11px;font-weight:normal;padding:1px 8px;border-radius:8px;background:#0004}
+.detail.final{background:linear-gradient(90deg,#5b33a8,#7d4fc4)}
+.detail.final .hd{background:#3d1f78}
+.items{display:flex;gap:8px;padding:10px;min-height:86px;align-items:center}
+.slot{width:62px;height:62px;border-radius:5px;background:#3a2412;border:2px solid #c9a15a;position:relative;flex:none}
+.slot img{width:100%;height:100%;border-radius:3px;display:block}
+.slot.got::after{content:"✔";position:absolute;inset:0;background:#0008;color:#6fe36f;font-size:30px;display:flex;align-items:center;justify-content:center}
+.items .fname{color:#fff;font-size:16px;font-weight:bold;margin-left:4px;line-height:1.3}
+.items .fname small{display:block;font-size:11px;color:#ffe39a;font-weight:normal}
+.prog{margin-top:10px;font-size:12px}
+.prog .row{display:flex;justify-content:space-between;margin-bottom:3px}
+.prog .row b{color:#b5421f}
+.bar{height:14px;border-radius:7px;background:#5c3b20;border:1px solid #3a2412;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(#ffd96b,#e39a24);transition:width .4s}
+.prog .note{font-size:10.5px;color:#7a5a36;margin-top:3px}
+.btn{margin:auto auto 2px;width:170px;height:42px;border-radius:7px;border:2px solid #2f6b1f;background:linear-gradient(#8fd45a,#4c9a2e);color:#fff;font-size:18px;font-weight:bold;text-shadow:0 1px 0 #24521a;cursor:pointer;box-shadow:0 3px 0 #24521a}
+.btn.claim{background:linear-gradient(#ffd45a,#e3962a);border-color:#8a5512;text-shadow:0 1px 0 #6b3d0f;box-shadow:0 3px 0 #6b3d0f}
+.tabs{height:78px;display:flex;align-items:flex-end;gap:4px;padding:0 6px 4px;flex:none}
+.tabs div{flex:1;height:60px;border-radius:6px 6px 3px 3px;background:linear-gradient(#7a5233,#4d321e);border:2px solid #2c1c10;font-size:10px;color:#fbe7c0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;text-align:center;line-height:1.15}
+.tabs div.on{background:linear-gradient(#e9b93c,#a5701f);color:#fff;height:68px}
+.toast{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);background:#000d;border:2px solid #c9a15a;color:#ffe39a;padding:12px 18px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;text-align:center;width:78%;z-index:9;line-height:1.6}
+.toast.show{opacity:1}
+.mask{position:absolute;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:8;flex-direction:column;gap:10px;cursor:pointer}
+.mask img{width:300px;border:3px solid #c9a15a}
+.mask span{color:#ffe39a;font-size:13px}
+.side{width:440px;display:flex;flex-direction:column;gap:12px}
+.box{background:#262932;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.7}
+.box h3{font-size:14px;color:#ffd36b;margin-bottom:6px}
+.ctrl button{margin:3px 4px 3px 0;padding:5px 10px;border-radius:7px;border:1px solid #555;background:#333845;color:#eee;cursor:pointer;font-size:12px}
+.log{max-height:170px;overflow:auto;font-size:12px;color:#bbb;background:#1c1e25;border-radius:8px;padding:8px;font-family:Consolas,monospace;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+td,th{border-bottom:1px solid #3a3d48;padding:4px 6px;text-align:left}
+th{color:#aaa;font-weight:normal}
+.hl{color:#ffd36b}.dim{color:#888;font-size:12px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="top"><b>挚礼节</b><div class="cur">20,012,898 <i>+</i></div></div>
+  <div class="banner">
+    <div class="btitle">
+      <h2>挚礼十日签到</h2>
+      <p>活动期间累计 10 天充值达标，即可获得<br>私密皮肤-<em>星下私宴·赛米拉</em>！</p>
+    </div>
+    <div class="bprog"><div class="num" id="litN">0<small>/10</small></div><span>已达成天数<br>每天充值满 $50 达成 1 天</span></div>
+    <div class="timer">◷ <span id="timer">13D 23:59:59</span></div>
+    <div class="tag">终极大奖</div>
+    <div class="prize" onclick="preview()"><div class="lb">私密皮肤 · 点击预览</div></div>
+  </div>
+  <div class="panel">
+    <div class="rule">每天充值满 $50 达成 1 天，未满的金额保留到次日继续累计。<br>累计达成 10 天领取私密皮肤（不要求连续）。</div>
+    <div class="days" id="days"></div>
+    <div class="detail" id="detail"></div>
+    <div class="prog">
+      <div class="row"><span>当前充值进度</span><span><b id="bk">$0.00</b> / $50</span></div>
+      <div class="bar"><i id="bar" style="width:0"></i></div>
+      <div class="note" id="note">未满 $50 的金额会一直保留，不会清零</div>
+    </div>
+    <button class="btn" id="btn" onclick="act()">前往</button>
+  </div>
+  <div class="tabs"><div>节日<br>拼图</div><div class="on">挚礼<br>签到</div><div>节日<br>礼包</div><div>节日<br>酒馆</div><div>珍宝<br>集市</div></div>
+  <div class="toast" id="toast"></div>
+  <div class="mask" id="mask" onclick="this.style.display='none'"><img src="img/prize.png"><span>私密皮肤「星下私宴·赛米拉」· 点击任意处关闭</span></div>
+</div>
+
+<div class="side">
+  <div class="box ctrl">
+    <h3>演示操作（模拟玩家去节日礼包购买，游戏内没有这几个按钮）</h3>
+    <button onclick="pay(4.99)">买 $4.99</button><button onclick="pay(19.99)">买 $19.99</button><button onclick="pay(49.99)">买 $49.99</button>
+    <button onclick="nextDay()">⏭ 下一天</button><button onclick="reset()">↺ 重置</button>
+    <div class="log" id="log"></div>
+  </div>
+  <div class="box">
+    <h3>v2 改动（12-10 用户意见）</h3>
+    ① 样式照 X3 原生签到页（马戏节 / 周年 / 世界杯 Check-In）：木框顶栏、横幅、羊皮纸面板、绿按钮、底部节日页签。道具图标、舞台底图、大奖原画都从 X3 验收截图里抠的，均为占位。<br>
+    ② 横幅<span class="hl">直接露出终极大奖</span>，不做剪影。<br>
+    ③ 每日奖励改成 <span class="hl">1~10 天页签切换</span>，一次只看一天。第 3/6/9 天里程碑描金边，第 10 天用紫色，和原生 Day 7 大奖条一致。<br>
+    ④ 面板只留一个<span class="hl">「前往」</span>按钮，跳转到本期配置的节日礼包；有可领奖励时变成「领取」。
+  </div>
+  <div class="box">
+    <h3>黑五回放（10 天 × $50，白名单 1,756 付费人）</h3>
+    <table><tr><th>规则</th><th>10 天达成</th></tr>
+    <tr><td>旧：总累充 $800</td><td>90</td></tr>
+    <tr><td>单日 ≥$50</td><td>24</td></tr>
+    <tr><td class="hl">跨天累计·点亮清 0（现规则）</td><td class="hl">42</td></tr>
+    <tr><td>跨天累计·溢出结转次日</td><td>80</td></tr></table>
+    <div class="dim" style="margin-top:4px">来源 route_sim2_output.txt</div>
+  </div>
+</div>
+
+<script>
+const N=10,DAYS=14,GATE=50;
+const R=[['diamond2','compass2'],['star','key'],['orb','vcoin','ticket'],['diamond2','compass'],['star','key'],
+ ['orb','vcoin','ticket'],['diamond2','compass2'],['star','compass'],['orb','vcoin','ticket'],['skin_head','diamond2','orb']];
+const MS=new Set([2,5,8]);
+let S,sel=0;
+function reset(){S={day:1,bucket:0,lit:0,litToday:false,claimed:new Set()};sel=0;document.getElementById('log').innerHTML='';log('活动开始');render()}
+function log(t){const l=document.getElementById('log');l.innerHTML=`<div>D${S.day} · ${t}</div>`+l.innerHTML}
+function toast(t){const e=document.getElementById('toast');e.innerHTML=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1500)}
+function preview(){document.getElementById('mask').style.display='flex'}
+function pay(a){
+  if(S.day>DAYS)return;
+  if(S.litToday||S.lit>=N){log(`购买 $${a}（今日已达成，不计入）`);toast('今日已达成<br><small>明天继续累计</small>');return}
+  S.bucket+=a;
+  if(S.bucket>=GATE){S.lit++;S.litToday=true;S.bucket=0;sel=S.lit-1;log(`购买 $${a} → 达成第 ${S.lit} 天`);toast(S.lit==N?'🎉 累计 10 天达成！<br>私密皮肤可领取':`达成第 ${S.lit} 天！`)}
+  else log(`购买 $${a} → 进度 $${S.bucket.toFixed(2)}/$50`);
+  render();
+}
+function nextDay(){if(S.day>=DAYS){S.day=DAYS+1;log('活动结束');render();return}S.day++;S.litToday=false;log(S.bucket>0?`新的一天，保留 $${S.bucket.toFixed(2)}`:'新的一天');render()}
+function firstClaim(){for(let k=0;k<S.lit;k++)if(!S.claimed.has(k))return k;return -1}
+function act(){
+  const k=firstClaim();
+  if(k>=0){S.claimed.add(k);sel=k;toast(k==9?'获得私密皮肤「星下私宴·赛米拉」！':`领取第 ${k+1} 天奖励`);log(`领取第 ${k+1} 天`);render()}
+  else{toast('跳转 → 节日礼包');log('点击前往 → 节日礼包')}
+}
+function render(){
+  document.getElementById('litN').innerHTML=`${S.lit}<small>/10</small>`;
+  document.getElementById('timer').textContent=S.day>DAYS?'已结束':`${DAYS-S.day}D 23:59:59`;
+  document.getElementById('days').innerHTML=Array.from({length:N},(_,k)=>{
+    const done=k<S.lit,cl=done&&!S.claimed.has(k);
+    return `<div class="dt ${done?'done':''} ${cl?'claim':''} ${MS.has(k)?'ms':''} ${k==9?'final':''} ${k==sel?'sel':''}" onclick="sel=${k};render()">${k==9?'★':k+1}<small>${done?'✔':k==9?'大奖':'天'}</small></div>`}).join('');
+  const done=sel<S.lit,got=S.claimed.has(sel),d=document.getElementById('detail');
+  d.className='detail'+(sel==9?' final':'');
+  const st=got?'已领取':done?'可领取':(sel==S.lit?'进行中':'未达成');
+  d.innerHTML=`<div class="hd">${sel==9?'第 10 天 · 终极大奖':`第 ${sel+1} 天奖励`}${MS.has(sel)?' · 里程碑':''}<small>${st}</small></div>
+   <div class="items">${R[sel].map(n=>`<div class="slot ${got?'got':''}"><img src="img/${n}.png"></div>`).join('')}${sel==9?'<div class="fname">私密皮肤<small>星下私宴·赛米拉 + 资源</small></div>':''}</div>`;
+  document.getElementById('bar').style.width=(S.litToday?100:S.bucket/GATE*100)+'%';
+  document.getElementById('bk').textContent=S.litToday?'今日已达成':`$${S.bucket.toFixed(2)}`;
+  document.getElementById('note').textContent=S.litToday?'今日已达成，明天继续累计':S.bucket>0?`已累计 $${S.bucket.toFixed(2)}，未满部分会保留到明天`:'未满 $50 的金额会一直保留，不会清零';
+  const b=document.getElementById('btn'),c=firstClaim()>=0;b.textContent=c?'领取':'前往';b.className='btn'+(c?' claim':'');
+}
+reset();
+</script>
+</body>
+</html>

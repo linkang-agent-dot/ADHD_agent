@@ -86,3 +86,14 @@ GSheet「X3 英雄皮肤 · 新皮肤视频化方案」：`15Iacryl-uRDzaFUsErqv
 
 ## 首个落地消费方(2026-06-11)
 世界杯「足球宝贝·爱莉希雅」皮肤已定全部走视频(制作人拍板),世界杯案v0.23已对齐本方案(2D套件+DKVideo,主稿当原画,AI五步产链)——**本案客户端改造成为世界杯皮肤上线的前置依赖**,优先级提升;待确认事项需尽快跟程序拍板。见 project_x3_worldcup_activity。
+
+## 女仆俱乐部互动视频（区别于上面的展示视频）缺件体检法（2026-10-09）
+- 路径 `client/Assets/Res/Video/HeroClubVideo/RoleF{英雄}_{皮肤id|原皮=0}_{动作}_sbs.mp4`，标准 9 支：greet/idle/reject/touch_{head,hand,body}_{high,low}；遮罩 `Res/UI/Spirits/Club/images/mask/RoleF{英雄}_{皮肤}_mask.png`。
+- 体检工具=`KB/方法论/tools/x3_heroclub_video_audit.py`（git ls-tree 按前缀分组 × Hero__HeroSkin.tsv 全行对照）。
+- 代码兜底：`UIHeroClub.Interact.cs ResolveClubVideoPath` 缺哪支就逐支退回原皮同名视频；☠但 `UIHeroClubPlayingCard.BuildIdleVideoPath` 和遮罩 `BuildMaskPath` **没兜底**。
+- 10-09 结果：100901/103303/102502/102702/104602/104902/105002 共 7 款皮肤视频+遮罩全未进库；101402/104302/104303 只有 greet/idle 且也无遮罩；美术交付页里 103303 缺 摸身高/初 2 支。
+- 10-09 补琥珀 100901：首帧+遮罩已出（直接用官方透明立绘合成，不生图），产物=`KB/产出-本地化与美术/X3/俱乐部互动视频补件/琥珀_100901/`（有_清单.md）；视频 9 支待出。现役视频规格=SBS 1620×1080/24fps/4s，遮罩=896×1200 调色板 P 图（0黑/1红头/2绿身/3蓝手）。
+- ☠俱乐部视频首帧=该皮肤 FullLength 立绘原样（10-09 抽 100902/103301 视频第0帧与 Role_F_*_SkinNN 并排比对确认）。10-09 用户质疑琥珀「资源图没搞对」，查证 Role_F_9_Skin01 四分支同一 LFS oid、=马戏节定稿A_closed；→已解：游戏英雄界面播的是 col20 展示视频（敞开外套 B_open），不是 col6 立绘；第二轮按 B_open 重出，A 版移入 `_作废_`。☠**选俱乐部首帧源图先看 HeroSkin col20 有没有展示视频，有就以视频造型为准**。工具=`KB/方法论/tools/x3_heroclub_firstframe_mask.py`。
+- 10-09 琥珀 9 支互动视频出完=`琥珀_100901/SBS_落库/`（✅10-09 已直推 dev_festival `d3cd3fea3e4`，9视频+遮罩+meta 共20文件）。☠经验：①seedance 首尾帧双锁同首帧，9 支一次并发派，7/9 一次过；跑题的是「摸头高级/摸手初级」——prompt 要写死『只动头/只动手、外套保持敞开、帽子不摘』②抠像用本地 ffmpeg chromakey（工具 x3_heroclub_sbs_finalize.py）比 GRFal chroma 快且干净 ③SBS 进仓必须 30fps（policy sbs_min_fps=30，compress_video 自动升），现役 24fps 是旧件。
+- ☠资源直推节日分支的三个坑（10-09 琥珀实测）：①稀疏 worktree 必须带上 `/scripts/ /client/scripts/ /.claude/skills/displaykey/ /client/.claude/skills/ui-prefab-headless/ /.githooks/`，否则 pre-commit 找不到检查脚本直接拒 ②commit 时**不能**设 GIT_LFS_SKIP_SMUDGE=1，否则视频检查读到 LFS 指针报 moov atom not found ③LFS 上传慢，push 期间分支常被别人推进 → fetch+rebase+重推循环。.meta 用同目录 100902 的同名件换新 guid 生成。
+- 10-09 推完后复查仍缺（全缺+无遮罩）：玛琳娜103303、武道晋升5款(102502/102702/104602/104902/105002)、**万圣4款新皮(102203/102204/104202/104203，当天新进 HeroSkin)**；柳柳101402/凌霜104302/104303 缺 reject+6摸。

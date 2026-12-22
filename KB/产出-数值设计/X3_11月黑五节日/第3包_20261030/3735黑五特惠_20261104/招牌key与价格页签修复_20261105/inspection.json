@@ -1,0 +1,81 @@
+{
+ "task": "3735 黑金商店：招牌露 key 修复 + 黑金风格下隐藏底部重复价格页签",
+ "exported_from": "主仓 dev_festival 01f37379e9e 实机 Play 运行时读 UICombinationPack 私有字段（mShopSign/mShopSignValue/mShopPlateTexts/mSelectedTierPackID）+ 截图 D:/X3Rec3735_20261105/probe/pack.png",
+ "existing_case": "现役 PackWidget(UICombinationPack.PackWidget.cs:56-59) 整串赋 Pack.Tag key 给 TFWText 自动翻译；ShopScene 拼「+」后 key 失效",
+ "references": [
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Scripts/UI/Recharge/UICombinationPack.PackWidget.cs",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Scripts/UI/Recharge/UICombinationPack.TierSwitch.cs",
+  "D:/X3Rec3735_20261105/probe/pack.png",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Scripts/UI/Actv/UIActvCardBookFestivalEntry.cs",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Scripts/UI/Date/UIDateHub.cs"
+ ],
+ "targets": [
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Scripts/UI/Recharge/UICombinationPack.ShopScene.cs",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Scripts/UI/Actv/UIActvMainPanel.cs",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Scripts/UI/Tools/UIHelper.Activity.cs",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Scripts/UI/Recharge/UICombinationPack.cs",
+  "C:/x3p-wt-3735-tagfix-df-20261105/gdconfig/tsv/i18n/Text__Text.tsv",
+  "C:/x3p-wt-3735-tagfix-df-20261105/gdconfig/tsv/ActvOnline__ActvOnline.tsv",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Res/UI/Spirits/ActivityImg_Download/img_Activity_bf_special_shop_bg.png",
+  "C:/x3p-wt-3735-tagfix-df-20261105/gdconfig/tsv/Pack__Pack.tsv",
+  "C:/x3p-wt-3735-tagfix-df-20261105/gdconfig/tsv/Reward__Reward.tsv",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Scripts/Config/DisplayKeyConfig.cs",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Res/Config/DisplayKey/Path_Activity.asset",
+  "C:/x3p-wt-3735-tagfix-df-20261105/client/Assets/Editor/Config/DisplayKey/Display_Activity.asset"
+ ],
+ "nodes": [
+  {
+   "path": "UICombinationPack/ShopRoot/Scene/Sign/Value(运行时)",
+   "parent_chain": [
+    "UICombinationPack",
+    "ShopRoot",
+    "Scene",
+    "Sign"
+   ],
+   "layout_owner": "ShopScene.Place 按 1080x1920 设计稿绝对坐标，画布高度等比缩放",
+   "layout": {
+    "fontSize": "64→24 FitTextSingleLine",
+    "color": "ShopGold"
+   },
+   "binding_review": "ShopScene.cs:116-123 mShopSignValue.text = \"+\"+tag（tag=Pack.Tag=TXT_Pack_Tag_37350xx key）→ 实机显示「+TXT_Pack_Tag_3735004」；改为 LocalizationMgr.Get(tag) 后再补「+」，期望「+3903%」"
+  },
+  {
+   "path": "UICombinationPack/.../PriceTierTabs(运行时, TierSwitch.EnsurePriceTabs)",
+   "parent_chain": [
+    "UICombinationPack",
+    "(mBtnBuyAll.parent)"
+   ],
+   "layout_owner": "复制 mBtnBuyAll 的锚点/位置，3 个按钮横排",
+   "layout": {
+    "anchor": "同 BtnBuyAll",
+    "size": "donor.width x 100"
+   },
+   "binding_review": "TierSwitch.cs:27-35 RefreshSwitchableTiers 每次刷新 SetActive(true)；UICombinationPack.cs:156-158 先 RefreshSwitchableTiers 再 RefreshShopScene ⇒ 在 RefreshShopScene 风格分支里 SetActive(false)；非黑金风格不进该分支，保持原样"
+  },
+  {
+   "path": "UIActvMainPanel/(mParent)/UICombinationPack(作为页签子界面)",
+   "parent_chain": [
+    "UIActvMainPanel",
+    "mParent(子界面容器，面板提供顶部资源栏 mTopResourceActiveConfig + 上下边框 mImageTop/mImageBottom + 底部页签 mTabGroupControllerContent)"
+   ],
+   "layout_owner": "UIActvMainPanel.ShowSub(uiType, mParent, data) 把子界面挂到 mParent；子界面根 RectTransform 由 WndMgr 拉满父容器",
+   "layout": {
+    "tab_entry": "ActvOnline.UIOverride=UICombinationPack ⇒ ActivityMeta.GetActivityUIType 走 ResolveUIOverrideType；CheckActivityShowInMainPanel 因有 UI 类型而放行",
+    "sub_data": "UICombinationPack 是 UIBase<UICombinationPackData>，面板默认传 UIActivityData 会被 IDataHolder 拒（同 UIDateHub 先例 AI-40325）⇒ 面板对 UICombinationPack 改传 UICombinationPackData{activityID, hostedInActivityPanel=true}",
+    "scene_fit": "ShopScene.FitShopScene 按 GameObject 自身 rect 高度等比缩放 ⇒ 嵌入后自动缩到上下栏之间"
+   },
+   "binding_review": "用户 11-06「类似活动的上下栏位没有加上去」：现役活动页由 UIActvMainPanel 提供顶部资源栏和底部组页签（UIActvMainPanel.cs:161-215 OnClickActivityTab/ShowSub/TopResource）；嵌入时隐藏 UICombinationPack 自带关闭（mGoBtnClose，返回交给面板）；HUD 入口 UIHelper.OpenChainPack 对 UIOverride=UICombinationPack 且有 GroupId 的活动改走 OpenActivityPanel 选中该页签。登录日弹（UIHelper.Pay Push<UICombinationPack>）保持独立窗口，等小弹窗方案"
+  }
+ ],
+ "success_conditions": [
+  "招牌显示「额外 +3903%」等真实百分比（第2/3期三档各不同）",
+  "黑金风格下底部绿色价格页签不显示；三格展示龛切档照常",
+  "pl/ru 下招牌数字与档位牌单行放得下"
+ ],
+ "affected_views": [
+  "3735 商店场景-第2期",
+  "3735 商店场景-第3期",
+  "3735 商店场景-pl/ru",
+  "黑五狂欢面板-3735页签"
+ ]
+}

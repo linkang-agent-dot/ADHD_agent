@@ -21,3 +21,17 @@
 - 再犯 2026-08-27：recompile 返回 hasErrors，但日志首个失败是源文件时间戳在 Csc 期间变化，随后 Tundra 自动二轮成功
 
 - 再犯 2026-08-27：MCP ping恢复且isPlaying=true，但截图脚本读到PlayerID=0，过早开始礼包路由。
+
+- 再犯 2026-08-27：client.py recompile 返回 success=true、hasErrors=false，但 Editor.log 随后明确报 C# 编译错误，Play Mode 被拒绝进入。
+
+- 再犯 2026-08-31：新增测试桥放在 Assets/Editor 后，client.py recompile 返回 success=true/hasErrors=false，但 Editor.log 真实有 CS0246，Play Mode 被拦。
+
+- 再犯 2026-11-13：600秒就绪等待超时但Editor.log贴图导入持续前进
+
+- 再犯 2026-11-20：release-editor HTTP调用超时，后续native回读compiling=true/hold=null
+
+- 再犯 2026-11-20：D新冷工程脚本编译通过，Build入口Wrong isolated project退出1，未生成APK。
+
+- 再犯 2026-11-26：R15还原时DebugMCP recompile返回hasErrors并短暂断桥，但Editor日志无本轮新CS错误；域重载完成后实载2680、原d71 MVID且failed=false。
+
+- 再犯 2026-12-10：Tundra 52.58 秒完成且无 C# 错误，但 Coplay 6401 的就绪轮询超时，旧编译摘要未更新。

@@ -1,0 +1,6 @@
+请真实Claude只读复核正式无鱼拉线V7d与干净录屏，不运行/写文件/操作Unity桌面。根C:/ADHD_agent/KB/产出-交互原型/X3_2026黑五钓鱼_20261111。
+leader14:40：替换NoFishPrefix12占位为c6 AminaSternCatchV7d.mp4（1080×1920/24fps/35帧约1.458s/静音，原片无鱼，尾4帧内置回待机0溶解，ended后不加溶解）。UI起飞=第26帧0起算即26/24≈1.08333s，位置必须新量。已知0.83–1.25s竿梢越顶先接受。默认交干净录屏、说明版仅内部；结算静态稿依然不能接流程。
+请读revision-v2/motion-approved.json/motion-slots.json、native.js的flyToBasket/playRodLift，以及reports/catch-v7d/source-contact.jpg、frame26.png、frame26-measured.png、clean-preview.png、clean-handoff-contact.jpg、results.json、static-proposal-preserved.json。
+量点为原片可见线头末端/末端水滴约(755,392)，720×1280中心(503.333,261.333)。请独立核是否对应图像，不能机械沿用旧水花基点520440。UI图鉴鱼只生一张实际ID，不在视频里加鱼。高起点的弧线rise=min(140,max(0,start.y-185))，防止固定上拱140把130px鱼图撞顶栏；三竿rAF采样实际鱼bbox top均≥60。
+正常2+传说1实录45项检查passed，runtime blob逐字节等于c6原件。入口150ms，callback在26帧，baked exit传0无需重复淡出。录屏仅捕获上下真实游戏UI，GM和同步点只在捕获上下文隐藏；内部同步版在setup后开始截连续段，没有剪开三竿。输出720×1280无右侧说明、无GM、无同步点，日志timing重映射到干净版。
+静态14:00提案早已完成reports/reward-static-v1/compare.png，本次5项静态artifact SHA保持不变，未把静态UI接入主流程。检查P0/P1：源片/点/帧、UI双鱼、起点/弧线/篮口、串竿/二竿起点、无重复溶解、干净版协议与记录对应，简短结论和P2即可。不要把已接受的源片竿梢瑕疵判阻塞；不要声称自己运行或看了MP4。

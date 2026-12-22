@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>家园 Demo 方案</title>
+<style>
+:root { --bg:#f6f2ec; --card:#fffdf9; --ink:#2b2622; --sub:#776d64; --line:#e4dbcf; --acc:#a9502a; --ok:#3f7a4a; --warn:#b07a12; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#1d1a17; --card:#26221e; --ink:#eee6dc; --sub:#a99d90; --line:#3a332c; --acc:#e08a5c; --ok:#7fbf8a; --warn:#e0b04a; } }
+:root[data-theme="dark"] { --bg:#1d1a17; --card:#26221e; --ink:#eee6dc; --sub:#a99d90; --line:#3a332c; --acc:#e08a5c; --ok:#7fbf8a; --warn:#e0b04a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.65 "Microsoft YaHei", system-ui, sans-serif; }
+main { max-width:980px; margin:0 auto; padding:28px 16px 60px; }
+h1 { font-size:24px; margin:0 0 4px; }
+.sub { color:var(--sub); font-size:13px; }
+h2 { font-size:18px; margin:30px 0 10px; color:var(--acc); }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 18px; margin:10px 0; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; }
+table { width:100%; border-collapse:collapse; font-size:14px; }
+th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { color:var(--sub); font-weight:600; white-space:nowrap; }
+.tag { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; border:1px solid currentColor; margin-right:4px; }
+.ok { color:var(--ok); } .warn { color:var(--warn); } .acc { color:var(--acc); }
+.q { border-left:3px solid var(--warn); padding-left:10px; margin:8px 0; }
+code { font-size:12.5px; background:rgba(127,127,127,.12); padding:1px 4px; border-radius:3px; }
+ul { margin:6px 0; padding-left:20px; }
+</style>
+</head>
+<body>
+<main>
+<h1>家园 Demo 方案草稿</h1>
+<div class="sub">2026-10-22 · 依据：现有系统摸底（代码/配置 @ dev_festival c79226cc481）+ 少前2 / 终末地调研 · 待拍板项标黄</div>
+
+<h2>一句话</h2>
+<div class="card">目标是激活家具付费：<b>英雄住进一个纯人物+家具的酒馆</b>，玩家每天来摸她（好感），家具摆得越好看「舒适度」越高 → 给一点属性、来的英雄更多；套装一键换整景、可被拜访。现有系统大半能复用，<b>真正要新做的是：舒适度、整景模板、拜访奖励</b>。</div>
+
+<h2>人物：4 个基础动作</h2>
+<div class="card">
+<table>
+<tr><th>动作</th><th>状态</th><th>说明</th></tr>
+<tr><td>走动</td><td><span class="tag ok">已调好</span></td><td>标准走路 + 左右手/肩对称，调参台「走路」</td></tr>
+<tr><td>坐下</td><td><span class="tag ok">已调好</span></td><td>调参台「坐下」，坐下/起身各一段过渡动作；项目里暂无可用坐姿参考</td></tr>
+<tr><td>被摸反应</td><td><span class="tag ok">已定</span></td><td>定 D「合手开心」（A 开心被否：不自然），首尾接回待机</td></tr>
+<tr><td>睡觉</td><td><span class="tag ok">已定</span></td><td>正常平躺；完整流程 = 走到床边 → 躺下 → 睡 → 起身</td></tr>
+<tr><td>动作衔接</td><td><span class="tag ok">已定</span></td><td>照项目现有做法：动作间 0.25 秒淡入淡出 + 坐下/起身/躺下/起床单独过渡动作 + 位置平移，不硬切</td></tr>
+</table>
+</div>
+
+<h2>家园 4 个功能</h2>
+<div class="grid">
+<div class="card">
+<h3 class="acc">① 舒适度 → 属性增益</h3>
+<b>现状</b>：家园里没有舒适度类数值（「繁荣度」已被回忆系统占用，别重名）。
+<br><b>建议口径 A（推荐）</b>：已<b>摆出</b>家具的「人气」值求和（<code>EnergyCap</code> 列，114 件有值，2~150）。和战力无关；代码里有现成的「按摆出件数判档」逻辑没被调用，可直接用。
+<br><b>口径 B</b>：直接用家园声望。零开发，但声望=战力，等于「战力再生战力」，不建议。
+<br><b>给什么</b>（借少前2）：
+<ul><li>舒适度到档 → 同屏英雄上限 4→6（主收益，看得见）</li>
+<li>小额属性加成（照套装挂一个数值来源 + 一张档位表）</li>
+<li>英雄主题 × 家具主题对上 → 额外加成（拉动配套家具）</li></ul>
+<div class="q">待拍板：属性给哪类（战斗 / 经营）、档位几档、上限多少。</div>
+</div>
+
+<div class="card">
+<h3 class="acc">② 基础版酒馆场景</h3>
+<b>现状</b>：拜访和自家共用同一个 Home 场景，已能显示家具、房间皮、地板、坐在家具上的英雄。
+<br><b>做法</b>：复制这个场景，去掉店铺经营内容（柜台流程、顾客、产出），只留房间皮 + 家具 + 入住英雄（新 AI 3D 人物）。
+<br><b>可借</b>：「点名叫她过来」（最多 3 人）；特定家具解锁英雄专属动作（坐沙发 / 睡床）。
+<div class="q">Unity demo 代码已写好（主工程 _QHomeDemo，不进 git），等 Unity 空出来生成场景、试玩。</div>
+</div>
+
+<div class="card">
+<h3 class="acc">③ 套装一键换景 + 拜访</h3>
+<b>现状</b>：没有一键整景。房间皮只能单类刷满全屋；家具没有批量摆放协议；套装表只有效果图、没有坐标。<code>FurnitureDefault</code> 表的坐标格式可借来做整景模板。
+<br><b>做法</b>：每个套装配一份「整景模板」（房间皮 + 家具坐标），一键套用 / 一键还原；玩家自己的布置也能存成方案。
+<br><b>拜访</b>（借终末地）：去别人家主客都拿小奖励 + 访客记录；布置可分享到联盟（借少前2 布置码）。
+<div class="q">待拍板：没集齐的套装能不能一键预览（看完引导去买）。</div>
+</div>
+
+<div class="card">
+<h3 class="acc">④ 全部增益汇总</h3>
+<b>现状</b>：已有汇总面板 <code>UIResearchOverall</code>（装潢商店打开，按形象/家具/扩建/套装四组）和 <code>UIAttributeAll</code>（装潢图鉴打开）。
+<br><b>做法</b>：在这个面板上加「舒适度」一组 + 「昨日家园报告」（借终末地看板）。
+<br><span class="warn">⚠ 读代码发现：客户端对同款家具每件都累加、服务端只算一次，面板上人气等数值可能偏大（现网问题，未实机验证）。</span>
+</div>
+</div>
+
+<h2>顺带发现的两个坑</h2>
+<div class="card">
+<ul>
+<li><b>套装加成删店后会失效</b>：真正生效的 21 组套装，档位给的全是经营属性（制作速度、人气）。纯人物+家具场景里这些加成没意义 → 套装加成要不要换成舒适度/属性，需要一起定。</li>
+<li><b>摸头已有每天 3 次</b>（每英雄，三个部位共用，好感 +5/+15），没有冷却。之前定的「4 小时冷却」只需加冷却。</li>
+</ul>
+</div>
+
+<h2>不建议学</h2>
+<div class="card"><ul><li>家园服装/内容绑抽卡（少前2 被骂）</li><li>心情掉了要排班的经营负担（终末地）</li><li>多货币 + 「先打扫才能用」的解锁层</li></ul></div>
+
+<h2>来源</h2>
+<div class="card sub">现有系统摸底：<code>家园demo_现有系统摸底_20261022.md</code> · 竞品：<code>家园调研_少前2与终末地_20261022.md</code> · 决策：<code>_决策记录.md</code>（同目录）</div>
+</main>
+</body>
+</html>

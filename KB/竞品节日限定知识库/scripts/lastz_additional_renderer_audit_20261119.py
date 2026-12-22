@@ -1,0 +1,11 @@
+"""Original non-mesh visual/extra-animation gaps; separate from particles/trails, no media changes."""
+from lastz_native_cpu_prepare_20261119 import OUT,NATIVE,read,write
+inventory=read(NATIVE/'inventory.json');cpu=read(OUT/'cpu_delivery_manifest.json');rows=[]
+for row in cpu['records']:
+    s=read(row['source_json']);native=next(r for r in inventory['records'] if r['id']==s['id']);zeros=[t['path'] for t in native['transforms'] if all(abs(t['data']['m_LocalScale'][a])<1e-8 for a in 'xyz')];renders=[];animations=[]
+    for c in native['components']:
+        path=c['path'];t=c['data'];active=c['active_in_hierarchy'] and not any(path==z or path.startswith(z+'/') for z in zeros)
+        if c['type'] in ['SpriteRenderer','LineRenderer']:renders.append({'id':str(c['id']),'path':path,'type':c['type'],'active_initial_hierarchy':active,'renderer_enabled':t.get('m_Enabled'),'sprite':t.get('m_Sprite'),'materials':t.get('m_Materials'),'source_alpha':t.get('m_Color',{}).get('a'),'restored':False})
+        if c['type'] in ['Animator','Animation','PlayableDirector'] and path!=s['source_actor_path']:animations.append({'id':str(c['id']),'path':path,'type':c['type'],'active_initial_hierarchy':active,'enabled':t.get('m_Enabled'),'avatar':t.get('m_Avatar'),'controller':t.get('m_Controller'),'default_clip':t.get('m_Animation'),'source_play_automatically':t.get('m_PlayAutomatically'),'restored':False})
+    rows.append({'model':s['model'],'id':s['id'],'additional_non_mesh_renderers':renders,'initial_active_enabled_non_mesh_renderers_pending':sum(r['active_initial_hierarchy'] and bool(r['renderer_enabled']) for r in renders),'extra_animators_or_animations':animations,'source_initial_PS_pending':s['source_visibility']['source_initial_emitting_renderer_enabled_PS_count'],'source_trails_enabled_pending':s['source_visibility']['source_initial_enabled_trail_count'],'scope':'Original initial state only;non-mesh renderers/extra Animator are not counted as PS and not replaced by new geometry. Runtime host toggles remain unverified.'})
+write(OUT/'additional_renderer_gaps.json',{'rows':rows,'candidate_media_or_frozen_files_modified':False});print([(r['id'],r['initial_active_enabled_non_mesh_renderers_pending'],len(r['extra_animators_or_animations'])) for r in rows])

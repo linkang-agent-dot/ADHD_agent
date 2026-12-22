@@ -1,0 +1,1 @@
+SELECT split_part(asset_id,'_',1) kind,count(*) n,approx_distinct(user_id) users,max(partition_date) latest FROM iceberg.v1090.dl_active_user_asset_balance_d WHERE partition_date BETWEEN '2026-11-17' AND '2026-11-18' GROUP BY 1 ORDER BY n DESC LIMIT 25

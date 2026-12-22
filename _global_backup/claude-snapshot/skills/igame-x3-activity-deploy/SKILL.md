@@ -124,14 +124,56 @@ Claude 会：
 - iGame X3 host: prod=`webgw-cn.tap4fun.com` / dev=`ms-inner-gateway-dev.tap4fun.com`
 - payload 顶层是数组、时间用 UTC、servers 二维字符串
 - gameId=1090, regionId=201, token 约 10 天过期
-- **生产 X3 免审批直接生效** → submit 前必须 dry-run 看一遍
+- **审批与否取决于提交账号权限**：龚亮 token 免审批直接生效（06-29 实证）；**林康(1957) 提交的单停在 status=2 待审核，需他人放行**（07-31 批=邹翰翎审的，2.5h 后过；08-06 两单同样卡 2）→ 用林康号提单后**必须提醒找审批人**，别当免审批。submit 前必须 dry-run 看一遍
+- **活动单 status 码**（getActivityDetail/操作流水实证）：17=提交动作 · **2=待审核** · **4=已审核待生效** · **5=上线中** · 7=生效中 · 8=下线申请待审批 · **14=部署失败**（审批过了但下发游戏服挂了，≠卡审核）· **19=已撤回**（recall 后）
+- **status=14 部署失败怎么处理**：`python query-activity.py <id>` 看逐服 `deploy/deployMsg`；全服齐挂同码=共性问题、零星几服挂=那几个服的问题。**先原样重提一次**（09-16 实证：14792 全 96 服 failed/1017011 → 原样重提 14824 全 success）。查重时 14 不算活跃单。
 
 ## 文件清单
 
 - `submit-cross-server.js` — 主脚本（单文件无依赖，140 行）
+- `query-activity.py` — 查单/诊断（状态码 + 逐服部署结果 + 失败 deployMsg）
 - `README.md` — 完整指南（部署/字段/坑/排错）
 - `examples/0629-prod-batch17.json` — 17 条原始样例
 - `examples/0629-aggregated.json` — 8 条聚合后样例
 - `examples/single-server-template.json` — 单服 3 类样例
 
 详细字段说明、踩坑记录、排错表见 `README.md`。
+
+## ☠ 复刻上一期/上一轮时，只认 iGame 实际单（2026-09-24）
+提单清单 ≠ 实际开的单（周年庆第一轮 W3 清单里有酒馆但实际没开，又多开了 100601，大富翁也是提前一天开的）。复刻前先把上一期的 iGame 单按 cfg 聚合出来，**剔掉 `status=19` 撤回和 `status=9` 已下线的**（第一轮 W3 的寻宝累充 14848 就是开出去后 09-21 被下线的，我照抄进第二轮被用户打回），拿剩下的当 PLAN。
+撤回待审单（X3）＝`POST https://webgw-cn.tap4fun.com/ark/activity/recall/{id}`，body `{}`，一次一个 id（`/ark/activity/operation/recall` 是 404）。
+多批次提单的模板脚本＝`deploy_anniv_w4_r2w3w4_20260924.py`（带 `--batch` 和 `--only`，内置绑定子活动黑名单、死服闸、查重闸）。
+
+## ☠ 合服 × 活动单（2026-10-20 万圣之约双实例）
+- 死服闸读 Server 表一律 **origin/master**（合服批次先落 master，df 会晚几天；10-19 第七批就是 df 没有导致漏检）。四个脚本已改。
+- **每批合服执行前**跑 `python C:/ADHD_agent/KB/方法论/tools/x3_merge_ticket_audit.py --since "<合服UTC时刻>"`：命中的单（合服后才开始、源服+目标服同单）会让迁入玩家看到两个一样的活动 ⇒ 合服前把源服从单里剔掉。已开始的单只能逐服删源服实例，删前查 ActvType 的 OnRemoveActivity 是否回收共享道具。详见 memory `reference_x3_server_merge_shield`。
+
+## ☠ 节日多批次提单坑（2026-10-23 万圣第二周实证）
+- **后续批次别复用上一批写死的服列表**：节日中途会合服（万圣 10-19 合掉 20 服，W1 的 S102 里就有 20 个死服）。每批都按 x3-project `origin/master:gdconfig/tsv/Server__Server.tsv` 第 3 列 MergeTo 实时剔，范本=`deploy_halloween_w2_20261023.py`（S114 → S94）。
+- **iGame `status` 码不刷新，别拿它判断上没上线**：预购 15239 放行 4 天后仍显示 2 待审核，其实早在跑。判上线看数仓 `ods_user_activity` 实例或 `query-activity.py` 的逐服部署结果。
+- **配置改动在不在线上包**：用 `KB/方法论/tools/x3_dlc_has_fix.py --fix <提交>` 对最新 DLC 判；只合进 master 不等于客户端已经拿到。
+- **判「某批服上的活动下没下线」**：iGame endTime 已过 + 数仓 `v1090.ods_user_activity` 按 `json_extract_scalar(attribute1,'$.activityCfgID')` 分组看 `max(created_at_str)`（北京时间，列名不是 event_time），最后记录停在 endTime 且 `etl_time` 已晚于它 = 确实停了（10-23 周年 R2 十二服 9 单实证：全停在 07:59:59）。
+- **「随宿主」只认 `ActvOnline__ActvGroupSchedule.tsv` 的行，不认名字/备注**：猜酒杯通行证 109302 名字写「绑定109301」，表里没有绑定行 ⇒ 要单独提单（10-23 草稿差点漏）。每批提单前把活动组（col38）里 IsOn=1 的 AO 全拉出来，逐个标「随宿主 X / 单提」。
+
+## 部署前两道人工检查（用户 10-23 定）
+1. **查已存在的节日单**：提单前拉 iGame 活动列表，把该节日所有 cfg 的在途/待审/上线单（status 2/4/5/7/9）列出来逐张核对，防之前提错的单误上线；可疑的先报用户。
+2. **合服重筛**：服列表除 Server 表 MergeTo 判活外，再用用户提供的合服列表交叉一遍（没给就先要）。
+- 第 2 条的「合服列表」＝iGame 提单页服务器下拉框，接口 `_common/global_game_info/getServers`（`GET /ark/game_info/brief_maps`）：`node C:/x3-project/.agents/skills/igame-skill/scripts/igame-query.js --game x3 read "_common/global_game_info/getServers" '{}'`。☠ 不是 `serverMgr/serverList/getServerList`（导量表，只有 1980 以后的服）。
+- 一条命令跑完两道检查：`python igame_festival_precheck.py --keyword <节日名> [--servers <本次服,逗号分隔>] [--all]`（只读）。
+  - ⚠️ 它按**单名关键词**筛（11-12 黑五跑出 0 张）：历史单名没写该关键词就会漏，「0 张」要再按本次 cfg 列表查一遍才算数。
+
+## ☠ 改已提单窗口前先分清「待审」还是「已下发」（2026-10-26 万圣第三周实证）
+- status=2 待审：`/ark/activity/recall/{id}` 有效 → 19，原样或改窗口重提即可（15321~15330 → 15331~15339）。
+- status=4 且 `query-activity.py` 显示逐服 `部署结果 success`：**已下发到游戏服**，recall 返回 success 但状态不变、实例还在；要改只能 cancel（要审批），用户 10-26 定**不走取消**。
+- 撤回/重提前先跟用户说清楚影响哪几张、哪些动不了；用户改主意时，已撤回的按原窗口重提（这些都还没下发，零线上影响）。
+
+## ☠ 带预告期的活动：用户说的「开始时间」= 比赛开始，iGame 开始要提前（2026-10-28 远航赛实证）
+- 公会远航赛（cfg 109401 / ActvType 93）：iGame 开始后有 `ActvGuildRegatta.PreviewMinutes`(60) 分钟预告期，到点 Center 才分组、任务板才开。用户说「周四 UTC0 开始」= 比赛 UTC0 开 ⇒ **iGame startTime = UTC0 − 60min**。10-28 我按字面填了 00:00（15385），被用户抓到后撤回重提 15386（23:00）。
+- 提单前对每个 cfg 查一遍主表有没有 Preview/预告类列；有就把「iGame 开始 / 比赛开始」两个时间都写进 dry-run 汇报让用户确认。
+- 同 cfg 连续两期：下一期提前量会和上一期尾巴重叠 ⇒ Center 拒部署（同 cfg + 时间重叠 + 服交集）；两期之间至少隔「提前量」那么久。
+- 展示期 `endShowTime` 填 0 即可：服务端按 ActvOnline 有 RankID 且 NoShowRank 空 ⇒ 自动 `endTime + ConstCfg.ActvEndShowTime(24h)`，iGame 字段不生效。
+
+## 黑五第一周范本（2026-11-12，单号 15456~15465 除 15461）
+- 脚本 `deploy_blackfriday_w1_20261113.py`：由万圣 W1 脚本改出，9 单 × 93 服。服口径＝Server 表 OpenTime ≤ D0−35 天 + MergeTo 空 + ∩ getServers 下拉框，再剔 9998（iOS 提审服，下拉框里有、Server 表备注「ios提审服」）和不在下拉框的测试服 100/102/400/410。
+- ac/rk 照上节日同类 AO：福箱/酒馆 1/1（ActvOnline.CrossServerRank=1），许愿池 1/0，其余 0/0。
+- 「随宿主自动带开的子活动有新档、线上 DLC 没有」怎么判拦不拦：看老客户端渲染是否判空（ActvType 39 的 TaskItem 全 `?.`，只是多一行空奖励）+ 奖励道具 DLC 里有没有；道具客户端不认才算事故（103911 的 180200 是，103912 的 1243 不是）。记录见 KB `X3_11月黑五节日/第一周×今日合入_审查_20261112/iGame第一周提单_dryrun_20261112.md`。

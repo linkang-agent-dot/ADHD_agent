@@ -1,0 +1,28 @@
+
+tableData = {
+	'CfgCount': 22,
+	'Configs': {
+		101:{'ID': 101, 'Group': 1, 'Sort': 1, 'TaskType': 321, 'Count': 1, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823021},
+		102:{'ID': 102, 'Group': 1, 'Sort': 2, 'TaskType': 451, 'Count': 20, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823022},
+		103:{'ID': 103, 'Group': 1, 'Sort': 3, 'TaskType': 420, 'Count': 1000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823023},
+		104:{'ID': 104, 'Group': 1, 'Sort': 4, 'TaskType': 420, 'Count': 2000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823023},
+		105:{'ID': 105, 'Group': 1, 'Sort': 5, 'TaskType': 420, 'Count': 3000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823024},
+		201:{'ID': 201, 'Group': 2, 'Sort': 6, 'TaskType': 332, 'Count': 200000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823025},
+		202:{'ID': 202, 'Group': 2, 'Sort': 7, 'TaskType': 141, 'Count': 10, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823025},
+		203:{'ID': 203, 'Group': 2, 'Sort': 8, 'TaskType': 440, 'Count': 150000, 'Parameter1': 1008, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823024, 'OpenReq': {'Op': 'lt', 'Typ': 'serverid', 'Id': 0, 'Ids': [], 'Val': 1990, 'Arg1': 0.0, 'Arg2': '', 'Arg3': 0, 'Args': [], 'Conditionfrom': ''}},
+		204:{'ID': 204, 'Group': 2, 'Sort': 9, 'TaskType': 271, 'Count': 10, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823024},
+		205:{'ID': 205, 'Group': 2, 'Sort': 10, 'TaskType': 700, 'Count': 10, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823024},
+		206:{'ID': 206, 'Group': 2, 'Sort': 8, 'TaskType': 440, 'Count': 100000, 'Parameter1': 1008, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823024, 'OpenReq': {'Op': 'ge', 'Typ': 'serverid', 'Id': 0, 'Ids': [], 'Val': 1990, 'Arg1': 0.0, 'Arg2': '', 'Arg3': 0, 'Args': [], 'Conditionfrom': ''}},
+		301:{'ID': 301, 'Group': 3, 'Sort': 11, 'TaskType': 410, 'Count': 10, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823025},
+		302:{'ID': 302, 'Group': 3, 'Sort': 12, 'TaskType': 432, 'Count': 500, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823025},
+		303:{'ID': 303, 'Group': 3, 'Sort': 13, 'TaskType': 469, 'Count': 20, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823024},
+		304:{'ID': 304, 'Group': 3, 'Sort': 14, 'TaskType': 417, 'Count': 10, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823024, 'OpenReq': {'Op': 'lt', 'Typ': 'serverid', 'Id': 0, 'Ids': [], 'Val': 1990, 'Arg1': 0.0, 'Arg2': '', 'Arg3': 0, 'Args': [], 'Conditionfrom': ''}},
+		305:{'ID': 305, 'Group': 3, 'Sort': 15, 'TaskType': 441, 'Count': 960, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823024},
+		306:{'ID': 306, 'Group': 3, 'Sort': 14, 'TaskType': 440, 'Count': 20000, 'Parameter1': 1002, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 823024, 'OpenReq': {'Op': 'ge', 'Typ': 'serverid', 'Id': 0, 'Ids': [], 'Val': 1990, 'Arg1': 0.0, 'Arg2': '', 'Arg3': 0, 'Args': [], 'Conditionfrom': ''}},
+		930101:{'ID': 930101, 'Group': 9301, 'Sort': 1, 'TaskType': 261, 'Count': 5, 'Parameter1': 1426001, 'Parameter2': 0, 'PreTrace': 0, 'Reward': 0},
+		930201:{'ID': 930201, 'Group': 9302, 'Sort': 1, 'TaskType': 610, 'Count': 35, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 0, 'Reward': 0},
+		930301:{'ID': 930301, 'Group': 9303, 'Sort': 1, 'TaskType': 610, 'Count': 85, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 0, 'Reward': 0},
+		930401:{'ID': 930401, 'Group': 9304, 'Sort': 1, 'TaskType': 610, 'Count': 95, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 0, 'Reward': 0},
+		930501:{'ID': 930501, 'Group': 9305, 'Sort': 1, 'TaskType': 610, 'Count': 125, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 0, 'Reward': 0},
+	},
+}

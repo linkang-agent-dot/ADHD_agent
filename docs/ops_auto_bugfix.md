@@ -101,6 +101,31 @@
 
 ## 三、踩坑案例库（核心）
 
+### 案例：X3「道具名/描述/获取提示全空白」＝配置填了中文母版但没建 i18n key（2026-08-26）
+
+**症状**：玩家/QA 报「新的三个头像框、头衔没有道具描述」「互动道具也少道具描述」。
+**根因**：`Item__Item.tsv` 里 Name/Subtitle/Desc/ObtainTips 填的是**中文母版**，运行时按
+`TXT_Item_{Field}_{ID}` 去 `tsv/i18n/Text__Text.tsv` 取译文；**key 不存在 ⇒ 取到空串、零报错** ⇒ 界面空白。
+**定位判据（30 秒出结论，别猜显示逻辑）**：
+`python KB\方法论\tools\x3_i18n_key_audit.py --tables Item` ——
+它从库里学「哪些字段是本地化字段」（按已建 `TXT_{Sheet}_{Field}_*` 反推 + 覆盖率阈值），不靠猜、不刷屏。
+**两条硬判据**：
+1. **同批同字段不一致 = 漏配**。本案同批第四件（80203 沉墨之环 / 82011 沉墨拟形）四类 key 齐全、显示正常，
+   前三对全缺 → 一眼定性「补 i18n 时漏了」，不用怀疑代码。多抓出的 Subtitle 3 处也是这么定的。
+2. **ObtainTips 要不要补看 `Item.ObtainTips` 有没有替代源**：该道具 ItemObtain 引用列非空 → 详情面板走
+   ItemObtain 显真实途径、ObtainTips 是死路径；列空 → 缺了会退化成通用「数量不足」，必须补。
+**修法**：共享分支（dev/dev_festival）上**禁跑全局 CompositeI18n**（会把别人所有待译文本卷进你的提交），
+走「精准 append N 行」：col0=key（同中文可用 `|` 打包多 key）/ col1=`AI` / col2=空 / col3-18=16 语言，**不写 BOM**。
+**译文零自造**：道具名直接取外显本体（`PersonalizeAvatarFrameCfg` / `PlayerTitle`）的 16 语言译名，
+保证道具名与本体一字不差；描述以同批兄弟行为模板做逐语言名字替换，**脚本里加断言「模板里必须能找到参照名」**，
+否则静默错位。属格语言（俄/乌/波/土）替换后要补 `облика / образу / ze skórki / kostümünün` 这类结构词
+（踩过：`z skórki` 应为 `ze skórki`，波兰语 s+辅音前连读）。
+**收尾三查**：`ExportTable.py` exit0 + `i18n_leak_audit.py --tsv <worktree路径> --grep <key>` 无 block
+（**必带 --tsv，否则静默审主仓给假通过**）+ 再跑一次 `x3_i18n_key_audit.py` 确认目标 id 全绿。
+**流程教训**：并行 codex 会话会在你取证之后继续补同一批 key —— 本案至尊套装 6 个在我第一次取证后
+（19:51）被别的会话补上了。**动手前必须在目标分支的当前 HEAD 上重新取证一次**，否则会重复劳动/冲突。
+
+
 > **新坑统一用「现象 → 根因 → 正确做法」三段式**，不写 BUG 流水
 
 ### 3.1 环境/连接问题速查
@@ -203,6 +228,14 @@
 **根因**：P2 和 X2 用不同的 skill，BUG 修复时容易混用。
 
 **正确做法**：X2 项目必须用 `x2-localization-translator` skill（路径 `C:\Users\linkang\.claude\skills\x2-localization-translator\SKILL.md`），它直接写目标页签 IAP 等，列布局已适配。规则 4 已对齐。
+
+### 3.10 X3 代码专用 DisplayKey 被完整导表清出 AB（2026-08-28）
+
+**现象**：Editor 中 DK 路径可解析，安卓真机却显示白色默认图；`Path_*`、PNG 和 Display 注册都存在，`tableResInfo.txt` 中的手补 DK 在下一次无关配置导表后消失。
+
+**根因**：`tableResInfo.txt` 是 gdconfig 从配置表 `DK_` 字段全量重生成的产物，不是代码资源真源。业务 C# 直接写 `"DK_*"` 字符串、对应 Display 又设 `exportCode=0` 时，该 DK 同时缺席 `tableResInfo / DisplayKeyConfig / DisplayKeyRef` 三个打包来源；AB collector 不收资源。Robot 只是按真源清算手工行，换任何下一次完整导表都会复现。
+
+**正确做法**：代码专用 DK 设 `exportCode=1`，重生成 `DisplayKeyConfig.cs`，业务代码引用 `DisplayKeyConfig.DK_*`；禁止手改 `tableResInfo.txt`。验收同时检查 `Display/GUID/Path/PNG → DisplayKeyConfig → GetBuildDisplayKeys → AB collector`，并在 Android 重打包后真机确认。一般客户端 CI 应扫描变更 C# 的完整 `"DK_*"` 裸字符串并做三源交叉校验。
 
 ---
 

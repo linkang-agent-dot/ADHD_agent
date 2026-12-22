@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using Logic;
+using TFW;
+
+namespace UI
+{
+    /// <summary>仅主页世界/每日积分入口使用；通用榜保留原生表现，只补实际榜名和入榜门槛。</summary>
+    internal sealed class FishingGameCommonRankData : UIRankData
+    {
+    }
+
+    /// <summary>钓鱼配套活动只跳转当前宿主窗口的实例，避免打开上期尚在展示的活动。</summary>
+    public static class FishingGameNavigation
+    {
+        public const int BattlePassCfgId = 10072107;
+        public const int ExchangeCfgId = 10072108;
+        public const int TasksCfgId = 10072109;
+        /// <summary>2026-11 起图鉴 / 排行从主界面挪到钓鱼活动组的直达页签（ActvType 87 + UIOverride，见 FishingGameDirectTabs.cs）。</summary>
+        public const int AtlasTabCfgId = 10072120;
+        public const int RankTabCfgId = 10072121;
+
+        /// <summary>主活动下这个子活动页签本期是否开着（开着就把主界面对应入口收起来，没配就保留入口）。</summary>
+        public static bool HasRelated(long activityId, int childCfgId) => GetRelatedActivityId(activityId, childCfgId) > 0;
+
+        /// <summary>由子活动（页签）实例反查同窗的钓鱼主活动；找不到返回 0。</summary>
+        public static long FindMainActivity(long childActivityId)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            var child = meta?.GetActivityData(childActivityId);
+            if (child == null)
+            {
+                return 0;
+            }
+            foreach (var id in meta.GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_FISHING_GAME))
+            {
+                var host = meta.GetActivityData(id);
+                if (host != null && host.startTime == child.startTime && host.endTime == child.endTime
+                    && meta.CheckFishingGame(id) == ErrCodeCommon.ErrCodeSuccess)
+                {
+                    return id;
+                }
+            }
+            return 0;
+        }
+
+        public static bool ShowAtlas(long activityId) => ShowFishingWindow(activityId, "UI.UiFishingAtlas");
+
+        public static long GetRelatedActivityId(long activityId, int childCfgId)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            if (meta == null || meta.CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return 0;
+            }
+
+            var host = meta.GetActivityData(activityId);
+            long result = 0;
+            foreach (var childId in meta.GetActivityIdsByCfgID(childCfgId))
+            {
+                var child = meta.GetActivityData(childId);
+                if (child == null || child.startTime != host.startTime || child.endTime != host.endTime
+                    || meta.CheckIsActivityOpen(childId) != ErrCodeCommon.ErrCodeSuccess)
+                {
+                    continue;
+                }
+
+                if (result != 0)
+                {
+                    D.I?.ErrorFormat("Fishing related activity is ambiguous: host={0}, childCfg={1}", activityId, childCfgId);
+                    return 0;
+                }
+
+                result = childId;
+            }
+
+            return result;
+        }
+
+        public static bool ShowBattlePass(long activityId) => ShowRelated(activityId, BattlePassCfgId);
+        public static bool ShowExchange(long activityId) => ShowRelated(activityId, ExchangeCfgId);
+        public static bool ShowTasks(long activityId) => ShowRelated(activityId, TasksCfgId);
+
+        public static bool ShowAchievementPacks(long activityId)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            if (meta == null || meta.CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return false;
+            }
+
+            WndMgr.Show<UIMonopolyAchievementPkg>(new UIMonopolyAchievementPkgData
+            {
+                ActivityId = activityId,
+                ContentId = meta.GetActivityCfg(activityId).ContentID,
+            });
+            return true;
+        }
+
+        public static bool ShowOverallRank(long activityId)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            if (meta == null || meta.CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return false;
+            }
+
+            var rankId = meta.GetActivityCfg(activityId)?.MainRankID ?? 0;
+            if (rankId <= 0)
+            {
+                return false;
+            }
+
+            UIHelper.ShowActivityRank(activityId, rankId);
+            return true;
+        }
+
+        /// <summary>仅主页世界榜入口：沿原生通用排行榜展示本期总积分。</summary>
+        public static bool ShowCommonOverallRank(long activityId)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            if (meta == null || meta.CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return false;
+            }
+
+            var rankType = meta.GetActivityCfg(activityId)?.MainRankID ?? 0;
+            return CActvFishingGameRank.I(rankType)?.Scope == "OVERALL_POINT" && ShowCommonRank(activityId, rankType);
+        }
+
+        /// <summary>仅主页每日榜入口；点击时重新取当前UTC活动日，避免使用上次刷新时的榜ID。</summary>
+        public static bool ShowCommonDailyRank(long activityId)
+        {
+            var rankType = GetTodayDailyRankId(activityId);
+            return rankType > 0 && ShowCommonRank(activityId, rankType);
+        }
+
+        /// <summary>主页每日榜预览和打开共用同一DAILY_POINT选择，配置缺失时返回0。</summary>
+        public static int GetTodayDailyRankId(long activityId)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            if (meta == null || meta.CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return 0;
+            }
+
+            var activity = meta.GetActivityData(activityId);
+            var day = (int)Math.Max(0, GameTime.Time / GameTime.ONE_DAY - activity.startTime / GameTime.ONE_DAY);
+            return CActvFishingGameRank.Instance.Configs.Values.FirstOrDefault(
+                row => row.Scope == "DAILY_POINT" && row.DayIndex == day && row.DayIndex >= 0)?.ID ?? 0;
+        }
+
+        private static bool ShowCommonRank(long activityId, int rankType)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            if (meta == null || meta.CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess || !CRankCfg.ContainsKey(rankType))
+            {
+                return false;
+            }
+
+            WndMgr.Show<UIWorldTrendRank>(new FishingGameCommonRankData
+            {
+                RankType = rankType,
+                RankID = activityId,
+                ActivityID = activityId,
+                ActivityType = meta.GetActivityCfg(activityId).ActvType,
+            });
+            return true;
+        }
+
+        public static bool ShowBaitPack(int packId)
+        {
+            if (packId < 4903077 || packId > 4903084) return false;
+            var gift = G.Player?.GetMeta<GiftMeta>().GetGiftInfoByCfgId(packId);
+            return gift != null && ShowBaitPacks(gift.activityId, packId);
+        }
+
+        public static bool ShowBaitPacks(long activityId, int preferredPackId = 0)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            if (meta == null || meta.CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return false;
+            }
+
+            // 与福箱礼包入口同用原生纵向礼包列表，保留本期实际礼包实例及支付/限购绑定。
+            var gifts = meta.GetActivityCfg(activityId).ActivityBoundPacks
+                .Where(id => id >= 4903076 && id <= 4903084)
+                .Select(id => meta.GetFishingGameGift(activityId, id))
+                .Where(gift => gift != null).ToList();
+            if (gifts.Count == 0)
+            {
+                return false;
+            }
+
+            var ordered = gifts.OrderBy(gift => gift.cfgID == preferredPackId ? 0 : 1).ToList();
+            WndMgr.Show<UIHeroExchangePack>(new UIHeroExchangePackData
+            {
+                activityID = activityId,
+                packIDs = ordered.Select(gift => gift.cfgID).ToList(),
+                giftIDs = ordered.ToDictionary(gift => gift.cfgID, gift => gift.ID),
+            });
+            return true;
+        }
+
+        public static bool ShowPiggyBank(long activityId) => ShowFishingWindow(activityId, "UI.UIFishPiggyBank");
+
+        /// <summary>
+        /// 鱼竿礼包（2026-11 改版）：三档 + 一键全购走钓鱼活动自身的链式礼包（ActvOnline.ChainPackID，组合礼包 mode 5），
+        /// 用通用 UIHelper.OpenChainPack 打开 UICombinationPack（与超值1+1 同一界面）；旧 UiFishingRodPkg 退役。
+        /// 活动没挂链时返回 false。
+        /// </summary>
+        public static bool ShowPacks(long activityId)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            if (meta == null || meta.CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return false;
+            }
+            if ((CActvOnline.I(meta.GetActivityCfgID(activityId))?.ChainPackID ?? 0) <= 0)
+            {
+                return false;
+            }
+            UIHelper.OpenChainPack(activityId);
+            return true;
+        }
+
+        private static bool ShowFishingWindow(long activityId, string typeName, int preferredRodId = 0)
+        {
+            var meta = G.Player?.GetMeta<ActivityMeta>();
+            if (meta == null || meta.CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return false;
+            }
+
+            var uiType = typeof(ActivityMeta).Assembly.GetType(typeName);
+            if (uiType == null || !typeof(UIBase).IsAssignableFrom(uiType))
+            {
+                throw new InvalidOperationException("Fishing UI is not registered: " + typeName);
+            }
+
+            WndMgr.Show(uiType, new FishingGameUIData { ActivityId = activityId, PreferredRodId = preferredRodId });
+            return true;
+        }
+
+        public static IReadOnlyList<int> GetTopResources(long activityId)
+        {
+            return G.Player?.GetMeta<ActivityMeta>().GetActivityCfg(activityId)?.TopResource
+                ?? Array.Empty<int>();
+        }
+
+        private static bool ShowRelated(long activityId, int childCfgId)
+        {
+            var childId = GetRelatedActivityId(activityId, childCfgId);
+            if (childId == 0)
+            {
+                UIHelper.PopErrCodeTips(ErrCode.ErrCodeFishingGameActivityClosed);
+                return false;
+            }
+
+            UIHelper.OpenActivityPanel(childId);
+            return true;
+        }
+    }
+}

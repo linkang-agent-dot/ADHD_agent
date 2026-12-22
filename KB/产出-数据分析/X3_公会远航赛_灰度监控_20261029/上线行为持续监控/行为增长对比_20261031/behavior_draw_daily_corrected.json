@@ -1,0 +1,186 @@
+{
+  "query": "WITH participants AS (SELECT DISTINCT t.user_id FROM v1090.ods_user_activity t WHERE t.partition_date BETWEEN '2026-10-29' AND '2026-10-31' AND t.created_at>=TIMESTAMP '2026-10-29 07:00:00' AND t.created_at<TIMESTAMP '2026-10-31 10:00:00' AND t.server_id IN ('1170','1270','1310','1350','1390','1420','1440','1460','1510','1530','1560','1590','1610','1620','1640','1660','1710','1760','1810','1860','1900','1910','1930','1960','1980','2000','2010','2030','2040','2050','2060','2080','2100','2110','2120','2140','2160','2180','2190','2200','2220','2240','2260','2280','2290','2300','2320','2340','2360','2370','2380','2400','2420','2430','2440','2450','2460','2470','2480','2490','2500','2510','2520','2530','2540','2550','2560','2570','2580','2590','2600','2610','2620','2630','2640','2650','2660','2670','2680','2690','2700','2710','2720','2730','2740','2750','2760','2770','2780','2790','2800','2810','2820','2830','2840','2850','2860','2870','2880','2890','2900','2910','2920','2930','2940','2950','2960','2970') AND t.user_id<>'2105947' AND t.activity_type='20' AND json_extract_scalar(t.attribute1,'$.activityCfgID')='109401'), e AS (SELECT CAST(e.created_at AS date) day,e.user_id,'约会抽卡' metric,TRY_CAST(json_extract_scalar(e.event_paramter,'$.drawCardNum') AS double) quantity,CASE WHEN hour(e.created_at)<10 THEN TRY_CAST(json_extract_scalar(e.event_paramter,'$.drawCardNum') AS double) ELSE 0 END early_quantity FROM v1090.ods_user_event e WHERE e.partition_date BETWEEN '2026-10-22' AND '2026-10-31' AND e.created_at>=TIMESTAMP '2026-10-22 00:00:00' AND e.created_at<TIMESTAMP '2026-10-31 10:00:00' AND e.server_id IN ('1170','1270','1310','1350','1390','1420','1440','1460','1510','1530','1560','1590','1610','1620','1640','1660','1710','1760','1810','1860','1900','1910','1930','1960','1980','2000','2010','2030','2040','2050','2060','2080','2100','2110','2120','2140','2160','2180','2190','2200','2220','2240','2260','2280','2290','2300','2320','2340','2360','2370','2380','2400','2420','2430','2440','2450','2460','2470','2480','2490','2500','2510','2520','2530','2540','2550','2560','2570','2580','2590','2600','2610','2620','2630','2640','2650','2660','2670','2680','2690','2700','2710','2720','2730','2740','2750','2760','2770','2780','2790','2800','2810','2820','2830','2840','2850','2860','2870','2880','2890','2900','2910','2920','2930','2940','2950','2960','2970') AND e.user_id<>'2105947' AND e.event_name='DateDrawCard'), u AS (SELECT day,user_id,metric,sum(quantity) quantity,sum(early_quantity) early_quantity FROM e GROUP BY 1,2,3) SELECT u.day,c.cohort,u.metric,count_if(u.quantity>0) users,sum(u.quantity) quantity,count_if(u.early_quantity>0) early_users,sum(u.early_quantity) early_quantity FROM u LEFT JOIN participants p ON p.user_id=u.user_id CROSS JOIN UNNEST(IF(p.user_id IS NULL,ARRAY['all'],ARRAY['all','participants'])) c(cohort) GROUP BY 1,2,3",
+  "queried_at": "2026-10-31T11:29:09.134366+08:00",
+  "rows": [
+    {
+      "day": "2026-10-27",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 8977,
+      "quantity": 59450.0,
+      "early_users": 3931,
+      "early_quantity": 27653.0
+    },
+    {
+      "day": "2026-10-23",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 2102,
+      "quantity": 11974.0,
+      "early_users": 851,
+      "early_quantity": 4020.0
+    },
+    {
+      "day": "2026-10-24",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 9096,
+      "quantity": 54737.0,
+      "early_users": 3665,
+      "early_quantity": 22629.0
+    },
+    {
+      "day": "2026-10-28",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 9059,
+      "quantity": 70950.0,
+      "early_users": 4410,
+      "early_quantity": 42748.0
+    },
+    {
+      "day": "2026-10-27",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 2141,
+      "quantity": 14902.0,
+      "early_users": 955,
+      "early_quantity": 6743.0
+    },
+    {
+      "day": "2026-10-22",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 2182,
+      "quantity": 19058.0,
+      "early_users": 864,
+      "early_quantity": 4817.0
+    },
+    {
+      "day": "2026-10-23",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 9281,
+      "quantity": 47426.0,
+      "early_users": 3675,
+      "early_quantity": 17632.0
+    },
+    {
+      "day": "2026-10-22",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 9486,
+      "quantity": 63241.0,
+      "early_users": 3788,
+      "early_quantity": 19564.0
+    },
+    {
+      "day": "2026-10-31",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 3401,
+      "quantity": 18095.0,
+      "early_users": 3401,
+      "early_quantity": 18095.0
+    },
+    {
+      "day": "2026-10-24",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 2143,
+      "quantity": 16167.0,
+      "early_users": 901,
+      "early_quantity": 7504.0
+    },
+    {
+      "day": "2026-10-31",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 887,
+      "quantity": 6642.0,
+      "early_users": 887,
+      "early_quantity": 6642.0
+    },
+    {
+      "day": "2026-10-25",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 2106,
+      "quantity": 18097.0,
+      "early_users": 846,
+      "early_quantity": 6023.0
+    },
+    {
+      "day": "2026-10-30",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 8626,
+      "quantity": 46157.0,
+      "early_users": 3579,
+      "early_quantity": 17687.0
+    },
+    {
+      "day": "2026-10-28",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 2245,
+      "quantity": 24970.0,
+      "early_users": 1267,
+      "early_quantity": 17672.0
+    },
+    {
+      "day": "2026-10-30",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 2219,
+      "quantity": 15673.0,
+      "early_users": 910,
+      "early_quantity": 5707.0
+    },
+    {
+      "day": "2026-10-29",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 8705,
+      "quantity": 55647.0,
+      "early_users": 3604,
+      "early_quantity": 16914.0
+    },
+    {
+      "day": "2026-10-29",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 2177,
+      "quantity": 19146.0,
+      "early_users": 895,
+      "early_quantity": 4493.0
+    },
+    {
+      "day": "2026-10-26",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 8982,
+      "quantity": 97671.0,
+      "early_users": 4333,
+      "early_quantity": 53641.0
+    },
+    {
+      "day": "2026-10-25",
+      "cohort": "all",
+      "metric": "约会抽卡",
+      "users": 9217,
+      "quantity": 74834.0,
+      "early_users": 3545,
+      "early_quantity": 21822.0
+    },
+    {
+      "day": "2026-10-26",
+      "cohort": "participants",
+      "metric": "约会抽卡",
+      "users": 2151,
+      "quantity": 29611.0,
+      "early_users": 1189,
+      "early_quantity": 19466.0
+    }
+  ]
+}

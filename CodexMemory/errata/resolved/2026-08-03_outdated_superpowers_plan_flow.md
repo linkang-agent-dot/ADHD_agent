@@ -17,3 +17,5 @@
 - 再犯 2026-08-14：git worktree add 完整检出 x3-project 超过工具时间窗被终止，目录显示 locked initializing 且大量文件呈删除；--no-checkout 新worktree初始索引为空时直接 sparse-checkout 也会把HEAD文件显示为删除。
 
 - 再犯 2026-08-18：x3-project worktree add 超过120秒被外层超时杀死，worktree 显示 locked initializing，status 出现大量D
+
+- 再犯 2026-08-28：边界核验时Siren worktree显示locked initializing，执行unlock时已变为未锁并报fatal，但随后worktree remove成功。

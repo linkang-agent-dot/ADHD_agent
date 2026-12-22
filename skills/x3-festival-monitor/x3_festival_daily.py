@@ -56,7 +56,7 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 # 礼包全集来源 = ActvOnline 累充活动的 RechargePointPackWhitelist（权威：哪些 Pack 算本节日）
 # 累充活动 ContentID：夏日恋语 = 100595（行名"26情人节-累充"是 TimeCycle 复用的历史残留）
 # 模块分类 = Pack.PackType（config 原生分类），不用名字关键词
-GDCONFIG_TSV = r"C:\x3\gdconfig\tsv"
+GDCONFIG_TSV = r"C:\x3-project\gdconfig\tsv"
 RECHARGE_ACTV_ID = "100595"
 # 强制并入的节日礼包（累充白名单口径是"算不算累充积分"，装饰礼包本期可能不入累充，
 # 但属夏日恋语-装饰礼包链 ChainPack 647，收入监控必须算；不受累充配置抖动影响）
@@ -1445,4 +1445,6 @@ renderCompare();
 
 
 if __name__ == "__main__":
+    from _festival_autostop import autostop_if_ended  # 节日下线满1天自动禁用本任务收工
+    autostop_if_ended(FESTIVAL_END_TS)
     main()

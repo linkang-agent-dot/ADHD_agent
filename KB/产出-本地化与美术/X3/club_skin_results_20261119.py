@@ -1,0 +1,7 @@
+import json,collections
+from pathlib import Path
+root=Path(r'C:\ADHD_agent\KB\产出-本地化与美术\X3\俱乐部互动_皮肤资源盘点_20261119_证据');j=json.loads((root/'scan_df.json').read_text(encoding='utf-8'));rs=j['skins'];outfits=[r for r in rs if not r['is_base']]
+print('NONE',[(r['id'],r['name'],r['quality'],r['publication_refs']) for r in outfits if r['status']=='none'])
+print('BASIC COUNTS',collections.Counter(r['basic_count'] for r in outfits));print('BASIC PARTIAL',[(r['id'],r['name'],r['quality'],r['basic_count'],r['layers']['drink']['video']['exists'],r['layers']['whisper']['video']['exists'],r['recent_tags']) for r in outfits if r['basic_count']<9]);print('DK BAD',[(k,v['issues']) for k,v in j['used_dks'].items() if not v['ok']])
+print('HIGH',[(r['id'],r['name'],r['basic_count'],r['own_interact']['ID'] if r['own_interact'] else None,r['frame_ok'],r['legacy_whisper_available'],r['third_layer_qte'],len(r['publication_refs']['packs']),len(r['publication_refs']['activities']),len(r['publication_refs']['activity_table_refs'])) for r in outfits if r['quality'] in ['至尊','私密','黑金']])
+print('PUB stats',[(k,sum(bool(r['publication_refs'][k]) for r in outfits)) for k in ['items','reward_groups','packs','activities','activity_table_refs']]);print('SKIN1',[(r['id'],r['name'],r['recent_tags'],[a['name'] for a in r['publication_refs']['activities'][:2]]) for r in outfits if r['recent_tags'] or any('黑五' in a['name'] for a in r['publication_refs']['activities'])][:25])

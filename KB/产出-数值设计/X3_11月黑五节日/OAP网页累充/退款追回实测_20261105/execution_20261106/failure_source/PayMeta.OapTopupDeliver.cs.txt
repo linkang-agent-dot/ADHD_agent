@@ -1,0 +1,33 @@
+SHA 1e5d311a9d3cf84b6639e0cfd93aea64f871f442
+server/GameServer.Hotfix/PlayerMeta/PayMeta.OapTopupDeliver.cs
+212:                     $"rewardCode 未命中 OapTopUp 配置的 Key（或该档 Content 为空 / 同 Key 配了多行）: {rewardCode}");
+213:             }
+214: 
+215:             // 对位平台格式 tsid:<游戏>:<角色>:<活动>:<档位奖励编码>
+216:             if (string.IsNullOrEmpty(stageId))
+217:             {
+218:                 stageId = $"tsid:gm:{Master.ID}:{rewardCode}:{GameTime.GetUtcDateTime():yyyyMMdd}";
+219:             }
+220: 
+221:             if (Data.oapTopupDeliveredStages?.ContainsKey(stageId) ?? false)
+222:             {
+223:                 return (ErrCodeCommon.ErrCodeSuccess, $"未发信(该阶段已发过邮件): rewardCode={rewardCode} stageId={stageId}");
+224:             }
+225: 
+226:             // 与 DeliveryModule 同口径：受理侧解析后把快照带进 Ntf，消费端不再查配置
+227:             OnOapTopupDeliverNtf(new cspb.OapTopupDeliverNtf
+228:             {
+229:                 topupId = "gm",
+230:                 rewardCode = rewardCode,
+231:                 topupStageId = stageId,
+232:                 deliverDate = "gm",
+233:                 rewardGid = rewardGid,
+234:             });
+235: 
+236:             return (ErrCodeCommon.ErrCodeSuccess,
+237:                 Data.oapTopupDeliveredStages?.ContainsKey(stageId) ?? false
+238:                     ? $"邮件已发(奖励在附件里，需玩家自行领取): rewardCode={rewardCode} stageId={stageId} gid={rewardGid} mail={MailConst.MAIL_ID_OAP_TOPUP_DELIVER}"
+239:                     : $"未发信(参数校验未通过，见服务端日志): rewardCode={rewardCode} stageId={stageId}");
+240:         }
+241: 
+242:         // 已发放阶段id的条数上限（主上界）。200 条约 10KB，相对 MongoDB 单文档 16MB 有充足余量

@@ -1,0 +1,1 @@
+11-20 23:47 leader linkang-25明确批准并要求实际替换16166/16216/16054三款V28样本，封存manifest SHA daf3715ce3cd0b465ad01a5a431b57ad1431980674e6315c092373cb68040b5d；凭据报审_1127同帧.json和报审_三款对照.json。早先方法批准formal_replacements_authorized_by_this_receipt=false不改，本条为这3款媒体替换的明确批准。仅用已交6s GIF与完整MP4，不造长版GIF，旧媒体留历史。来源pending/ready原旗标保持，不改写生产单。列举SS各批已完成，只核回执不重复接库。

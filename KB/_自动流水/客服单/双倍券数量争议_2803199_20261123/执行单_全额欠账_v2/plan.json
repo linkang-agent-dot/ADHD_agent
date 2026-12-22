@@ -1,0 +1,92 @@
+{
+  "case": "AI45301_7710601263657779205_FULLDEBT_V2",
+  "prepared_at": "2026-11-23T21:39:19.155563+08:00",
+  "status": "PREPARED_WAIT_LEADER_REVIEW_AND_EXECUTE",
+  "order_id": "7710601263657779205",
+  "sku": 3740007,
+  "server": "2880",
+  "user": "2803199",
+  "environment": "prod",
+  "gameid": 1090,
+  "regionid": 201,
+  "authorization": "用户批准玩家主动撤销该笔交易，返还金砖与券后奖励全额收回；余额不足形成欠账。封顶规则管我方配置/事故多发回收，本单不属该性质；执行单交leader后待明确执行。",
+  "overrides": "旧v1封顶与无欠账方案撤销；按业务性质区分，不是临时突破事故回收的封顶规则。",
+  "method": "GMAddDebt direct existing DebtRecycleMeta; no config/code change, no MR and no hotfix for primary route",
+  "full_reclaim": [
+    {
+      "item_id": 52003,
+      "amount": 22,
+      "quality": 0
+    },
+    {
+      "item_id": 1002,
+      "amount": 10000,
+      "quality": 0
+    },
+    {
+      "item_id": 1008,
+      "amount": 28000,
+      "quality": 0
+    },
+    {
+      "item_id": 2022,
+      "amount": 100,
+      "quality": 0
+    }
+  ],
+  "policy": "Add full debt exactly once; immediately collect holdings, persist remaining debt, future same item incoming is intercepted. Inventory need not show a negative number. Never use reduceitems/negative additem as equivalent.",
+  "vip2022": {
+    "mode": "100 units Item2022 debt, not removal of VIP level or10000VIP numeric points",
+    "purge_check": true,
+    "incoming_debt_before_autouse": true,
+    "existing_vip_effect": "not rolled back; future Item2022 is withheld until100units debt is cleared"
+  },
+  "refund": [
+    {
+      "item_id": 1700,
+      "amount": 1999
+    },
+    {
+      "item_id": 3740000,
+      "amount": 1
+    }
+  ],
+  "execution_order": "read/querydebt baseline -> submit4adddebt commands -> verify all4applied/registered via GM detail+querydebt+server logs -> only then submit/approve same-case mail -> verify sentAt and claim separately",
+  "same_batch": {
+    "business_batch_key": "AI45301_7710601263657779205_FULLDEBT_V2",
+    "mail_remark": "AI45301_7710601263657779205_FULLDEBT_V2",
+    "gm_opids": [],
+    "mailId": null,
+    "api_transaction": false,
+    "no_refund_only_guard": "mail not submitted until all4 full debits/debts verified"
+  },
+  "idempotence": "GMAddDebt is additive and has no order nonce. Never retry blindly; record each item result; on timeout reconcile op detail/logs first; no full fallback config if any GM already applied.",
+  "preexisting_debt": "querydebt before any add; if any target item has pre-existing debt, stop automatic accounting for leader review; never clear existing debts",
+  "quota_reset": false,
+  "quota_note": "ordinary resets cannot clear coupon-specific purchased/settled ledgers; sameSKU remains purchased; no fake cash refund",
+  "platform_approval": "GM/mail may await actual iGame approval; success submission is not execution",
+  "production_mutations_performed": 0,
+  "gate": "leader reviews v2 and explicitly says 执行; config fallback additionally needs user approval/hotfix owner",
+  "static_checks": {
+    "GMAddDebt_registered": true,
+    "GMAddDebt_AddDebts": true,
+    "AddDebts_scans_inventory": true,
+    "unpaid_remainder_persisted": true,
+    "2022_effect2_reward": true,
+    "2022_not_auto_purged": true,
+    "debt_before_AUTO_use": true
+  },
+  "source_ref": "origin/master@25c5ffc497260fb15b743a1e2bdb7475a614e196",
+  "files": {
+    "gm_debt_payload.json": "16deb279c4ba7fbe4811db7e365db2d79144a0d2e8cb89b0e5b30e34de59170f",
+    "gm_querydebt_payload.json": "f3f158e93c5adf2ebd12a6959c8eb2dfb9644f6c2662bee67c86ddadeb48cea0",
+    "mail_payload.json": "381a44b7a342af6edf0dcd2fac20dae354a9235286c5c23c17e2aba621af21e7",
+    "fallback_debt_config_proposal.json": "e950e32d50abe124790c64c2ef27eeac63a57eb8a666f90ce4314a3045309de2"
+  },
+  "policy_scope": {
+    "our_configuration_or_incident_overgrant_recovery": "我方错误多发回收：按玩家当前余额封顶，不使玩家背欠账",
+    "player_requested_transaction_reversal": "经批准的玩家主动撤销：退回支付资产与券，原交易奖励须完整收回，已花部分挂欠账，防止白送礼包",
+    "execution_authorization_scope": "当前实际操作授权仅2803199/2880订单7710601263657779205；其他单须其自身授权"
+  },
+  "scope_clarified_at": "2026-11-23T21:47:22.496497+08:00"
+}

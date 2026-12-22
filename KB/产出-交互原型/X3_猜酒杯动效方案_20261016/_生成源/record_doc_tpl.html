@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>猜酒杯动效录屏说明</title>
+<style>
+/* 单列阅读：录屏在左、章节在右（窄屏上下叠）；酒窖木色底 + 酒红强调 + 火漆金 */
+:root{--bg:#f4efe8;--fg:#2b1d15;--muted:#7a6553;--card:#fffaf3;--line:#e3d5c4;--acc:#8e1f2e;--gold:#b5852a;--ok:#2f7a3a;--warn:#b26a12;
+--disp:"Noto Serif SC","Songti SC",serif;--body:"Noto Sans SC","Microsoft YaHei",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1411;--fg:#f0e4d6;--muted:#b4a08e;--card:#251c17;--line:#3a2e27;--acc:#e27985;--gold:#e0b04e;--ok:#7cc487;--warn:#e8a54a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1b1411;--fg:#f0e4d6;--muted:#b4a08e;--card:#251c17;--line:#3a2e27;--acc:#e27985;--gold:#e0b04e;--ok:#7cc487;--warn:#e8a54a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.65 var(--body)}
+main{max-width:1080px;margin:0 auto;padding-inline:16px;padding-block:28px 64px;display:flex;flex-direction:column;gap:34px}
+h1{font-family:var(--disp);font-size:28px;margin:0;text-wrap:balance}
+h2{font-family:var(--disp);font-size:20px;margin:0 0 6px;text-wrap:balance}
+.lede{color:var(--muted);margin:0 0 14px}
+.kpis{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.kpis div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-width:150px}
+.kpis b{display:block;font-size:22px;color:var(--acc);font-variant-numeric:tabular-nums}.kpis span{font-size:13px;color:var(--muted)}
+.rec-body{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:760px){.rec-body{grid-template-columns:1fr}}
+.player video{width:100%;max-width:380px;display:block;border-radius:10px;background:#000;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+.chapters{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.ch{all:unset;cursor:pointer;display:flex;gap:10px;align-items:baseline;width:100%;padding:8px 10px;border-radius:7px;border:1px solid var(--line);background:var(--card)}
+.ch:hover,.ch:focus-visible{border-color:var(--gold);outline:none}
+.ch.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.ts{font-variant-numeric:tabular-nums;color:var(--gold);font-weight:700;min-width:42px}
+.ch.mini{display:inline-flex;width:auto;padding:3px 8px;font-size:13px;color:var(--acc);white-space:nowrap}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:680px;background:var(--card);border:1px solid var(--line)}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}
+th{color:var(--muted);font-weight:600;font-size:13px}
+.muted{color:var(--muted)}.note{font-size:12px;color:var(--warn);margin-top:2px}
+.pri{font-size:12px;font-weight:700;padding:1px 7px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.p-p0{color:var(--acc)}.p-p1{color:var(--warn)}.p-p2{color:var(--muted)}.p-new{color:var(--gold)}
+.st{font-size:12px;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.st-done{color:var(--ok);border:1px solid var(--ok)}.st-part{color:var(--warn);border:1px solid var(--warn)}.st-todo{color:var(--muted);border:1px dashed var(--muted)}
+ul.pend{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.asset{margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.asset img{display:block;width:100%;height:110px;object-fit:contain;background:#3a2a20;border-radius:6px}
+.asset b{display:block;margin-top:6px}.asset span{font-size:12px;color:var(--muted)}
+.bgcmp{display:flex;flex-wrap:wrap;gap:16px;margin-top:14px}
+.bgcmp figure{margin:0;max-width:300px;flex:1 1 220px}.bgcmp img{width:100%;border-radius:8px;display:block}
+.bgcmp figcaption{font-size:13px;color:var(--muted);margin-top:4px}
+code{font-size:12.5px;background:rgba(127,90,60,.14);padding:1px 5px;border-radius:4px;word-break:break-all}
+.tag{font-size:12px;color:var(--gold);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){video{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>猜酒杯动效优化 · 录屏说明</h1>
+  <p class="lede">2026-10-19 · Unity Play + 本地服 3080，按真实流程倒酒、提交、通关，屏幕实时录制 30fps（游戏约 25 帧，原速）。点右侧的条目跳到对应时间点。每次倒酒开始那一下轻微卡顿是测试脚本远程发指令造成的，玩家手点不会有。</p>
+  <div class="kpis">
+    <div><b>{{DONE_N}} / {{ALL_N}}</b><span>动效已落地（其余待你拍板后做）</span></div>
+    <div><b>{{BUG_N}}</b><span>实测抓到并已修的问题</span></div>
+    <div><b>未提交</b><span>客户端改动在本地验通，等你过完再推 df</span></div>
+  </div>
+</header>
+
+{{VIDEOS}}
+
+<section>
+  <h2>动效清单与落地状态</h2>
+  <p class="lede">来自 10-16 动效方案，P0 已全部落地，另加了你提的「杯子与错误区联动」。</p>
+  <div class="tw"><table>
+    <thead><tr><th>级</th><th>动效</th><th>怎么动</th><th>状态</th><th>录屏</th></tr></thead>
+    <tbody>{{ROWS}}</tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>实测抓到并已修的问题</h2>
+  <div class="tw"><table>
+    <thead><tr><th>#</th><th>现象</th><th>原因</th><th>改法</th></tr></thead>
+    <tbody>{{BUGS}}</tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>还没验到 / 待你确认</h2>
+  <ul class="pend">{{PENDING}}</ul>
+</section>
+
+<section>
+  <h2>美术件</h2>
+  <p class="lede">透明底、图里不带字，多语言文字由程序叠加。</p>
+  <div class="assets">{{ASSETS}}</div>
+  {{BGCMP}}
+</section>
+
+<section>
+  <h2>改动文件</h2>
+  <div class="tw"><table>
+    <thead><tr><th>类型</th><th>文件</th><th>内容</th></tr></thead>
+    <tbody>{{FILES}}</tbody>
+  </table></div>
+</section>
+</main>
+<script>
+(function(){
+  document.querySelectorAll('.ch').forEach(function(b){
+    b.addEventListener('click',function(){
+      var v=document.getElementById('v-'+b.dataset.v); if(!v) return;
+      document.getElementById(b.dataset.v).scrollIntoView({behavior:'smooth',block:'start'});
+      v.currentTime=parseFloat(b.dataset.t); v.play();
+    });
+  });
+  document.querySelectorAll('video').forEach(function(v){
+    var id=v.id.slice(2), list=[].slice.call(document.querySelectorAll('.chapters .ch[data-v="'+id+'"]'));
+    v.addEventListener('timeupdate',function(){
+      var cur=null; list.forEach(function(b){ if(parseFloat(b.dataset.t)<=v.currentTime+0.05) cur=b; });
+      list.forEach(function(b){ b.classList.toggle('on',b===cur); });
+    });
+  });
+})();
+</script>
+</body>
+</html>

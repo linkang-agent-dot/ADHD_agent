@@ -14,3 +14,7 @@
 - 再犯 2026-08-13：将3个 rg 候选目录查询放入 Promise.all，其中任一零匹配 exit1 导致整组输出丢失
 
 - 再犯 2026-08-14：在 21201266.prefab 中查 BtnBuy/UniformText 时零匹配，shell_command 再次被 exit 1 标成失败。
+
+- 再犯 2026-12-16：还原 overlay 后主仓状态多出 UIMainFunctionPanel.prefab 修改
+
+- 再犯 2026-12-16：Prefab 已移除 TierLabel，但 Unity 加载的 Combo 仍绑定旧节点

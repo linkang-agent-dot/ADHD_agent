@@ -11,3 +11,5 @@
 - 再犯 2026-08-20：describe CHeroSkin返回TypeAccessException无法加载类型
 
 - 再犯 2026-08-27：读取 CActvOnline.I(108201).IsOn 报 MissingMemberException
+
+- 再犯 2026-11-05：rg未列出GiftCoupon TSV后仍按类名猜ActvGiftCoupon__ActvGiftCoupon.tsv，读取失败。

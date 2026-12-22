@@ -1,0 +1,165 @@
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Gift;
+using GameCommon.GM;
+
+namespace Play
+{
+    public sealed partial class GiftMeta
+    {
+        /// <summary>
+        /// 根据连锁礼包配置的 TimeCycle 计算结束时间；TimeCycle 为 0 时使用默认时长。
+        /// </summary>
+        private long GetChainPackEndTimeByTimeCycle(int chainPackCfgID, long startTime)
+        {
+            return GiftRepeatTrigger.GetTriggerChainPackExpectedEndMs(chainPackCfgID, startTime);
+        }
+
+        /// <summary>
+        /// 若该礼包是某条链的首包，则创建对应连锁礼包并返回 true；否则返回 false。
+        /// 用于 TriggerNewGiftOpenNtf：首包触发时不创建单包，只创建整条链。
+        /// </summary>
+        private bool TryCreateChainGiftsByFirstPackId(int firstPackCfgID, long startTime, string reason)
+        {
+            if (!CChainPack.Instance.FirstPackId2ChainPackIds.TryGetValue(firstPackCfgID, out var listMsg) ||
+                listMsg?.Vals == null || listMsg.Vals.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (var chainPackCfgID in listMsg.Vals)
+            {
+                if (Data.triggerGiftCfgIDs.Contains(chainPackCfgID))
+                {
+                    continue;
+                }
+
+                var endTime = GetChainPackEndTimeByTimeCycle(chainPackCfgID, startTime);
+                CreateChainGift(chainPackCfgID, chainPackCfgID, startTime, endTime, -1, reason, true);
+                Data.triggerGiftCfgIDs.Add(chainPackCfgID);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 清理「链声明为长期开放、实例却已不在，但『已触发』标记仍残留」的僵死标记。
+        /// 残留标记会让 <c>TryCreateChainGiftsByFirstPackId</c> 与条件触发器一并跳过，该链对玩家永久消失
+        /// （X3NEW-2730：提亚马特破冰礼包实例按旧的 7 天配置过期移除后再未重建）。
+        /// 须在 <c>InitTriggerConditions</c> 之前调用，清标记后由 OnLogin 的条件触发器补建，本次登录即生效。
+        /// </summary>
+        private void ClearStaleChainPackTriggerFlags()
+        {
+            if (Data.triggerGiftCfgIDs.Count == 0)
+            {
+                return;
+            }
+
+            var now = GameTime.Time;
+
+            foreach (var kv in CChainPack.Instance.Configs)
+            {
+                var chainPackID = kv.Key;
+                var chainCfg = kv.Value;
+
+                // 仅限链自身配了 TimeCycle 的：这类配置显式声明了该链的存续窗口，实例缺失才算异常；
+                // 未配 TimeCycle 的链由活动/条件各自掌控生命周期，过期消失属正常，不介入
+                if (chainCfg is not { TimeCycle: > 0 } || chainCfg.PackList.Count == 0)
+                {
+                    continue;
+                }
+
+                if (!Data.triggerGiftCfgIDs.Contains(chainPackID) || Data.gifts.ContainsKey(chainPackID))
+                {
+                    continue;
+                }
+
+                // 只认「持续至固定时间点」：间隔型（如日常提升礼包 23h59m59s）过期即消失是设计如此
+                if (CTimeCycle.I(chainCfg.TimeCycle) is not { DurationType: TimeCycleConst.DURATION_TYPE_FIXED })
+                {
+                    continue;
+                }
+
+                if (GiftRepeatTrigger.GetTriggerChainPackExpectedEndMs(chainPackID, now) <= now)
+                {
+                    continue;
+                }
+
+                // 破冰礼包的用途是解锁海妖，且购买链路不校验「是否已拥有」；已拥有者补出来的礼包能被重复购买，
+                // 故对已解锁玩家保持现状不补
+                if (chainCfg.CustomParameters is { Count: > 1 } customParams
+                    && customParams[0] == GiftConst.CHAIN_PACK_MODE_MECHA_ICE
+                    && GetMeta<MechaMeta>().GetMechaByCfgID(customParams[1]) != null)
+                {
+                    continue;
+                }
+
+                var firstPackID = chainCfg.PackList[0];
+
+                // 链与首包两个 ID 都会被写入 triggerGiftCfgIDs（分别由 TryCreateChainGiftsByFirstPackId 与
+                // CreateNewGift 写入），只清其一仍会被另一处挡下
+                Data.triggerGiftCfgIDs.Remove(chainPackID);
+                Data.triggerGiftCfgIDs.Remove(firstPackID);
+                Logger.InfoFormat("ClearStaleChainPackTriggerFlags, chainPackID: {0}, firstPackID: {1}", chainPackID, firstPackID);
+            }
+        }
+
+        private void InitChainPacks()
+        {
+            var timeCycle2Ids = CChainPack.Instance.TimeCycle2Ids;
+            var timeCycleMeta = GetMeta<TimeCycleMeta>();
+
+            foreach (var kv in timeCycle2Ids)
+            {
+                var timeCycleId = kv.Key;
+
+                if (!timeCycleMeta.IsTimeCycleOpen(timeCycleId))
+                {
+                    continue;
+                }
+
+                if (Data.triggerGiftCfgIDs.Contains(kv.Value))
+                {
+                    continue;
+                }
+
+                // 斯隆皮肤连购AB：非 A 组（含未入组）不创建新连购链（详见 SloanSkinAbGate）
+                if (SloanSkinAbGate.IsChainBlocked(GetModule<AbTestService>(), GetMeta<BasicMeta>().PlayerID, kv.Value))
+                {
+                    continue;
+                }
+
+                var startTime = timeCycleMeta.GetStartTime(timeCycleId);
+                var endTime = timeCycleMeta.GetEndTime(timeCycleId);
+                CreateChainGift(kv.Value, kv.Value, startTime, endTime, -1, SysOpReason.TIMECYCLE_GIFT, true);
+            }
+        }
+
+        #region GM指令
+
+        [GMHandler("[系统_礼包]触发链式礼包(s)", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMTriggerChainPack(int cfgID, long duration)
+        {
+            var cfg = CChainPack.I(cfgID);
+
+            if (cfg == null)
+            {
+                return (ErrCode.ErrCodeGiftCfgNotFound, $"errCode: {ErrCode.ErrCodeGiftCfgNotFound}");
+            }
+
+            if (!cfg.MainBtn)
+            {
+                return (ErrCode.ErrCodeGiftCfgNotOn, $"cfg.MainBtn: {cfg.MainBtn}");
+            }
+
+            var id = IdGenerater.Instance.GenerateId();
+            var now = GameTime.Time;
+            CreateChainGift(id, cfgID, now, now + duration * 1000, -1, SysOpReason.GM_GIFT, true);
+            return (ErrCodeCommon.ErrCodeSuccess, $"errCode: {ErrCodeCommon.ErrCodeSuccess}");
+        }
+
+        #endregion
+
+    }
+}

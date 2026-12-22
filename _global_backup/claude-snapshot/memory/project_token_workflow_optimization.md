@@ -36,6 +36,6 @@ Top 7 工作流按消耗：①节日活动换皮全链路 ~26% ②美术/媒体�
 ## 未做/候选
 
 - GM 常用组合速查（跨天/加道具等）只做了 open-activity，其余按需加进 gm_combo.py 子命令。
-- 本地服 3080 部署一条龙未做（链路复杂：stop_gs/ExportTable/软链，见 [[workflow_x3_local_server_gm_telnet]]），仍走 memory 手动。
+- 本地服 3080 部署一条龙未做（链路复杂：stop_gs/ExportTable/软链，见 [[reference_x3_local_server_truth]]），仍走 memory 手动。
 
-相关：[[reference_background_scheduled_tasks]] [[workflow_x3_merge_conflict_audit]] [[reference_x3_kadmin_deploy]]
+相关：[[reference_background_scheduled_tasks]] [[workflow_x3_config_merge_truth]] [[reference_x3_kadmin_deploy]]

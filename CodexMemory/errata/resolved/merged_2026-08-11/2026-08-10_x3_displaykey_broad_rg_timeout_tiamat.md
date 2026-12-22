@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯 2026-08-17：为查两个 GUID 对 client/Assets 做全文 rg，耗时 25.8 秒
+
+- 再犯 2026-09-01：为核验 6 个新 meta GUID 唯一性，对 client/Assets 运行了 6 次 rg 内容扫描，命令超过 30 秒仍未完成。

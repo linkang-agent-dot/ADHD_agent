@@ -1,0 +1,30 @@
+// Club probe, evaluate independently after opening UIHeroClub through its normal entry.
+var club = UI.WndMgr.Get<UI.UIHeroClub>();
+var root = Root(club);
+if (root == null || !root.activeInHierarchy) throw new System.Exception("UIHeroClub is not active");
+var tabLock = Field(club, "mGoSkinAdvanceTabLock") as UnityEngine.GameObject;
+var layerLocks = Field(club, "mGoLayerLock") as UnityEngine.GameObject[];
+var layers = Field(club, "mGoLayerBtns") as UnityEngine.GameObject[];
+var unlocked = club.GetType().GetMethod("IsInteractLayerUnlocked", fs);
+var meta = Logic.G.Player.GetMeta<Logic.HeroMeta>();
+var samira = meta.GetHeroWithCfgID(1017);
+return J(new {
+    dress = samira?.DressID, owns = meta.GetCanUseHeroSkin(1017),
+    preview = Field(club, "mPreviewDressCfgID"), tabLockActive = tabLock?.activeSelf,
+    layerOneUnlocked = unlocked?.Invoke(club, new object[] { 1 }),
+    layerOneLock = layerLocks?[0]?.activeSelf, layerOneButtonVisible = layers?[0]?.activeInHierarchy
+});
+// ---- Begin separate rank-card probe ----
+if (!UnityEditor.EditorApplication.isPlaying) throw new System.Exception("P1 requires Play mode");
+var checks = new System.Collections.Generic.List<object>();
+foreach (int id in new[] { 101707, 101708, 101709, 104006 }) {
+    var row = GameCommon.Cfg.CHeroSkinRankCard.I(id);
+    var scale = id == 104006 ? 1.119f : 1.08f;
+    var x = id == 104006 ? 16.1f : -34.4f;
+    var y = id == 104006 ? 32.5f : 125f;
+    checks.Add(new {
+        id, scale = row?.Scale, offsetX = row?.OffsetX, offsetY = row?.OffsetY,
+        passed = row != null && row.Scale == scale && row.OffsetX == x && row.OffsetY == y
+    });
+}
+return J(checks);

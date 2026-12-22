@@ -29,7 +29,7 @@ modified: 2026-07-23T09:45:13.082Z
 ### 🆕 尼罗 91-96服回归补充（2026-07-18 会话，报告=KB\产出-数据分析\x3_nile_regression_91-96服.html）
 - 尼罗活动整体 ARPPU：**$31.3**（$5,891/188人，W3），上期 80-86 服 $26.1，+20%；分模块 ARPPU：金字塔$100＞BP$21.7＞家具$20＞恩典卷$19.1＞连锁$13.6——钱在从宽入口向高价档/BP 移。
 - **金字塔皮肤礼包(210617)是开服第24天(D1口径)才解锁的**，只卖约4天出 $1,300/13人——单日效率高于整周在售模块，「高价档提前解锁天数」是模块1(付费深度)的现成杠杆（动前先问策划当年为何压 D24）。数据判定法：6服在该相对天前全零订单+3个大服首单同落一天=排期解锁非玩家行为。
-- 查订单坑：ods_user_order 的 pay_status 是 **int**（=1，别加引号）；actual_charge 混合单位（现金单=USD、代币单=USD×100，同 iap 两种并存，见[[feedback_x3_token_actual_charge_unit]]）——按金额聚合先分 token_money_type。
+- 查订单坑：ods_user_order 的 pay_status 是 **int**（=1，别加引号）；actual_charge 混合单位（现金单=USD、代币单=USD×100，同 iap 两种并存，见[[workflow_data_analysis_must_check]]）——按金额聚合先分 token_money_type。
 
 ---
 
@@ -44,3 +44,16 @@ modified: 2026-07-23T09:45:13.082Z
 | 5 | X3 逐月内容排期 | 把以上按月拆分成可执行月度节日内容计划 | 待启动 |
 
 **How to apply:** 每次对话按序推进一个模块，产出设计方案 + 数值预估 + demo 页面。第二轮先攻模块1（付费深度）。完成后更新此清单状态。皮肤/岛屿/家具/装饰/航迹的具体投放调整见 [[X3 英雄皮肤投放调整方案]]。
+
+
+## ✅ 已修：尼罗纪念卡 88/89 的 T2 动态卡面播不出来（2026-08-26 发现并同日修完）
+`Path_Video.asset` 里 88(hopkins)/89(cleopatra) 的视频 objPath 写成
+`Assets/Resources/MemorialCardUpgrade/<角色>/xxx_t2_faceN_dynamic.mp4`，
+但 mp4 实际在 `Assets/Res/Video/Memory/` —— 运行时 `ToDisplayKeyAssetPath()` 返回空，
+`UIMemorialCardTemplate.PlayConfiguredDynamic` 直接 return ⇒ **动态卡面从上线起一次都没播出来过**。
+按钮还在（显隐只看配置字段非空），点了没反应。
+
+周年三张（84/85/87 → frost/samira/liuliu）已在 `x3-project@4545727d182` 修完，
+88/89 已随 `x3-project@27c5471b0bc` 修完（objPath 4 条 + guid 4 条）。
+⚠️ 同批还发现 85/87 的 **guid 也是死的**（上一轮只修了它们的 objPath）——靠工具全量扫 462 个 DK 才抓到，见下。
+背景与判据见 [[workflow_x3_dk_registration]] 与 [[project_x3_anniversary_blockA]] D20。

@@ -55,7 +55,7 @@ X3 三类高频付费机制的代码+配置落点，配活动/换皮/出深度�
 3. `Pack__Pack.tsv`：**周卡名称/价格在这里**。4个礼包行 ID 2026101~2026104(物理行2141~2144)。关键列:**col6=备注价格(显示用,人读)、col7=Price(指向PackPrice表的价格点id,游戏真读这个)、col8=GemPrice、col35=Name(名称i18n源文案)、col36=Desc(描述)**。⚠️名称看 col35 不是 col2(col2是备注名)。
 4. `Pack__PackPrice.tsv`：价格点表(id→美分→商城key)。常用:105=$4.99 / 107=$9.99 / 111=$19.99 / 112=$29.99 / 116=$49.99 / 114=$59.99 / 115=$99.99。改价=改 Pack col7 指向不同价格点 id。
 5. `Reward__Reward.tsv`：买送+奖池的实际道具内容(按 RewardID 分组,col1=RewardID col2=ItemType col3=ItemID col5/6=Min/Max)。Item 1002=钻石。
-**活动入口**：ActvOnline 第109101行(ActvType=63,ContentID=61001) → GM 用 cfgID=109101 开(见 [[workflow-x3-local-server-gm-telnet]])。MainEntrance/Calendar 空=不进活动列表,走 UIRechargeWeeklyCard 入口。
+**活动入口**：ActvOnline 第109101行(ActvType=63,ContentID=61001) → GM 用 cfgID=109101 开(见 [[reference-x3-local-server-truth]])。MainEntrance/Calendar 空=不进活动列表,走 UIRechargeWeeklyCard 入口。
 **模板出厂态全占位**：3档价都105($4.99)、名称都"活动周卡"、Desc"(策划待填)"、奖池30项全是钻石x50、备注col6 4.99/9.99 → 换皮/正式配=改 col6备注+col7价格+col35名称(走i18n) + Reward奖池内容。
 **工作量**：复用原生程序，纯改配置+出图+i18n。
 
@@ -75,3 +75,82 @@ X3 三类高频付费机制的代码+配置落点，配活动/换皮/出深度�
 - 客户端 `PayMeta.OnTotalPayMoneyChangeNtf`(client `Entity/Player/PayMeta.cs`) 收 ntf 更新 `Data.newTotalPayMoney`+fire `OnTotalPayMoneyChange`。判"首充"=`oldTotal==0 && new>0`(仅一次)。
 - ⚠️**cfgId 硬编码弹活动的常见坑**：handler 里 `GetActivityIdsByCfgID(cfgId).FirstOrDefault()`，**该活动没在本服部署/没开 → 取到0 → 静默 return 不弹**(不是代码错,是活动没开)。排查"按cfgId弹窗没生效"先确认该 cfgId 活动在测试服真部署了。X3活动名易混(如104801=远航战备排行 ≠ 101108=新手累充累计充值)。
 - **本地按cfgId部署活动 GM**：`[活动_活动]GM部署单服活动` = `GMDeployServerActivity(int cfgId, long startSec, long endSec)`(`server\GameServer\Modules\ActivityMgr.Ark.cs:295`,传秒,跨服活动不支持)。本地起活动验证用。
+
+## 充值类任务条件 TaskType 900 / 901 / 902（2026-08-24 周年庆块B 逐条核到代码）
+
+三个都在 `TaskType__TaskType.tsv`，触发点统一在 `server\GameServer.Hotfix\PlayerMeta\TriggerMeta.cs` 的 `TriggerRechargePointCount(priceCfgId, giftCfgId)`：
+
+| ID | EnumName | 文案 | 语义 |
+|---|---|---|---|
+| **900** | `RechargePointCount` | 累计获得充值积分{0} | 全局累充积分（`price.Points`，1 分 = $0.1）；过 `CConstCfg.DoNotRechargePoints` 黑名单 |
+| **901** | `RechargeSpecificAmountCount` | 购买{0}个{1}及以上价位的礼包 | **单笔付费**计数；`Parameter1` = `PackPrice.Id`；文案由客户端 `UIHelper.Task.cs:222` 用 `GetProductFormattedPrice(Parameter1)` 渲染成玩家所在区服真实商店价 |
+| **902** | `ActvRechargePointCount` | 通过节日礼包获取充值积分{0} | 只算圈进 `ActvOnline` 白名单列（col49 `RechargePointPackWhitelist`）的礼包；`Parameter1` = 该活动 ContentID |
+
+**901 的"及以上"是这么实现的**（不是比较，是**打点**）：
+```csharp
+foreach (var pId in CPackPrice.Instance.IDs) {
+    if (cfg.Dollar > dollar) break;                       // 提前退出
+    Handler.AddTriggerData(RechargeSpecificAmountCount, pId, 1);
+}
+```
+买一个 $19.99 的包 → $4.99 / $9.99 / $19.99 三档同时 +1（符合直觉）。
+
+### 🔴 坑：`Parameter1 = 116`（$49.99）这一档是**坏的**
+上面那个 `break` 假设 `CPackPrice.Instance.IDs` 按 `Dollar` 升序，但：
+- `PackPrice` 表里 **116($49.99) 是补在表尾的**，排在 115($99.99) 之后（101..115 递增，116 逆序）
+- 生成代码 `client\...\CfgProtos\PackPrice.cs:165` 是 `IDs = tmpIDs.ToArray()`，**没有排序**
+
+⇒ 任何 **< $99.99** 的购买走到 115 就 `break`，**永远到不了 116**
+⇒ `TaskType=901 + Parameter1=116` 的任务，**买 $49.99 的包本身不算数**，只有 $99.99+ 才给它 +1，
+   但文案写的是「购买 N 个 $49.99 及以上价位的礼包」——玩家买了却不涨进度。
+
+- **安全档位**：105($4.99) / 107($9.99) / 111($19.99) / 112($29.99) / 113($39.99) / 114($59.99) / 115($99.99) —— 都排在 116 之前，或就是 115 本身。
+- **现役已踩**（2026-08-24 全表扫）：`ActvKVKBounty__ActvBountyTask` 行 4、行 41；`ActvWonder__ActvWonderTask` 行 10005。
+- **根治**：服务端把 `IDs` 按 Dollar 排序后再遍历，或去掉 `break` 改成全量筛选。**只把 116 挪到表里正确位置也能解，但会改动 id↔行序，风险更大。**
+- ⚠️ 这个坑是**配置顺序 + 代码假设**耦合出来的：以后任何往 `PackPrice` 追加档位的动作，都要么插在正确的金额位置，要么先修那个 `break`。
+
+## 每日充值任务：零开发可配（ActvType 39 + TaskType 901）
+X3 有每日刷新框架、也有充值条件，但历史上从没人拼过（全仓 grep「每日充值/日充/DailyRecharge」0 命中）。2026-08-24 验证可行，实例 = 周年庆 AO 103902（见 `KB\产出-数值设计\X3_周年庆\_块B_ID台账与决策记录.md`）。
+
+- **载体 ActvType 39**，逻辑全在 `client\Assets\Scripts\CSSharedHotfix\Game\Activity\ActivityTriggerConditions\ActivityKvkTaskCondition.cs`（服务端/客户端共用，`#if !_CLIENTLOGIC_` 分支）。**没有任何 KVK 语境限定**，可当通用每日任务框架用。
+- `OnDayUpdate` → `RefreshActivities(dailyUpdate:true)`：先把当日 `finished && !received` 的奖励收集起来 `Master.SendActivityRewardMail`，再清空 `finishSubItems`/`progressSubItems`。⇒ **`ActvOnline.MailID` 必填 101109，否则未领奖静默吞**。
+- 任务行 = `ActvKVKTask__ActvKvkTask.tsv`，**`Group` = `ActvOnline.ContentID`**，每行独立 `Reward`，按 `SortId` 排。
+- **`PreTrace` 必须填 1**（`TaskPreTraceType.AFRESH`「任务开始后再计数」，见 `CSShared\Game\Const\TaskConst.cs`）。填 0（`USE_CURRENT`）会拿玩家**终身累计**当初始进度 ⇒ 上线秒完成。日刷新走 `TaskProgressInitType.New` → `CommonTaskUpdater.InitProgress` 把进度重锚到 0。
+- **UI** = `UIExpdTask`（`GetActivityUIType() => typeof(UIExpdTask)`），标题/背景读 `ActvOnline`，换皮纯配置。⚠️别跟 `UIActvKvkTask` 搞混——那是 KVK 主界面里的另一个面板，走 `GetKvkActivityData()`，不是 39 的入口。
+- **任务行文案不用新建 i18n key**，自动套 `TaskType.EventTxt2`。
+- 最小改动 = ActvOnline 1 行 + ActvKvkTask 每档 1 行 + Reward 每档 1 组 + 活动名/描述 2 个 i18n key。
+
+## 每日充值任务（ActvType=39）配置链（2026-09-01 周年庆盘点）
+
+**一句话**：每天「买 1 个 ≥某价位的礼包」→ 领一次奖励。通常**每条累充配一个**，奖励货币 = 那条累充的产出货币。
+
+| 层 | 表 / 字段 | 说明 |
+|---|---|---|
+| 活动 | `ActvOnline`，`ActvType=39` | `ContentID` = 任务组号；TC 可为 0（走 iGame 部署或 `ActvGroupSchedule` 绑定） |
+| 任务 | **`ActvKVKTask__ActvKvkTask.tsv`** | ⚠️ 表名是 KvkTask 但**不止 KVK 在用**。`Group` 列填 `ActvOnline.ContentID`；`SortId` 从小到大排 |
+| 任务字段 | `TaskType=901`（购买礼包）· `Count`=需买几个 · `Parameter1`=**PackPrice 档位 id**（`105`=$4.99 / `107`=$9.99 / `111`=$19.99 / `116`=$49.99）· `PreTrace=1`（任务开启后才计数） | 末列是任务描述文案占位（`购买{0}个{1}及以上价位的礼包`） |
+| 奖励 | `Reward` 组（`ActvKvkTask.Reward` 指向） | 单道具即可 |
+
+实例：`103902`「26周年庆-每日充值任务(随第2套累充 W3-W4)」CID=3902 → 任务行 `110`（TaskType=901 / Count=1 /
+Parameter1=105=$4.99）→ Reward `15720002` = 周年寻宝券 ×1。
+另一种形态：`103901`「赛季通用-日常任务/每日航迹」CID=3901 有 **10 行**任务（登录/护送/劫掠/击败回声怪/招募水手），
+说明同一个 ActvType=39 既能做「单条充值任务」也能做「多条日常任务清单」。
+
+**定量**走 [[reference_x3_roi_valuation]] §十三 的「$4.99 锚点包」规则（奖励 = 该货币 $4.99 锚点包内容量，100% 返还）。
+**挂法**优先 `ActvGroupSchedule` 绑到对应累充/主活动，省 iGame 单，见 [[reference_x3_actvgroupschedule_binding]]。
+
+### 📌 PackPrice ID → 美元档位（2026-09-03 实测，全站统一）
+`Pack__Pack.tsv` 第 **7 列 = PackPrice**（指向 GiftPriceCfg），不是美元数字本身。常用五档：
+
+| PackPrice | 售价 |
+|---|---|
+| 105 | $4.99 |
+| 107 | $9.99 |
+| 111 | $19.99 |
+| 116 | $49.99 |
+| 115 | $99.99 |
+
+☠ **115 是 $99.99、116 是 $49.99——ID 顺序和价格顺序是反的**，按 ID 大小推价格会错。
+✅ 周年的锚点礼包/寻宝豪礼/星光集结/门票阶梯用的是**同一套五档** ⇒ 新增 SKU 按档位对齐即可，不用另设价位。
+
+Pack 其它列位：`[0]ID [2]列1/备注(=数仓 sku 名的 join 键) [7]PackPrice [13]Reward [35]Name(别拿来 join)`

@@ -1,0 +1,11 @@
+from pathlib import Path
+import json,datetime,secrets
+root=Path('C:/Users/linkang/.agents/skills/x3-media');old=json.loads((root/'state/tasks/20261113-173003-82c1.json').read_text(encoding='utf-8'))
+tid=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(2)
+d={k:old[k]for k in ['schema_version','type','user_prompt','goal','params']}
+d.update(task_id=tid,status='pending',started_at=None,finished_at=None,result={'saved_to':[],'candidates':[],'history_lines_appended':0,'backend':None},error=None,retry_count=0,created_by='main-agent')
+prompt='Fixed-camera game animation transition between the exact supplied start and end images. Preserve the same adult pirate fisher, red hat, double braids, white shirt, red outfit, rod, night ocean and wooden deck, without redesign. Start in the relaxed standing pose, smoothly brace both arms, bend the rod and lift the right knee into the precise supplied end pose. Both hands continuously grip the rod and reel. Keep the head and hat fully inside the frame at every moment; no large backward lean. ONE fishing-line water contact at 69 percent across and 34.5 percent down; line stays connected from the rod tip to this point. The water MUST remain calm throughout the transition: only small low concentric ripples at the fixed point, comparable in size to the start/end images. NO large water splash, NO water explosion, NO geyser, NO large wave, NO screen-filling droplets, NO dramatic action surge. No camera move, no zoom, no dissolve, no transparency, no text or audio. End exactly at the supplied modest braced reeling pose and hold briefly.'
+d['params']['prompt']=prompt;d['params']['tool_params']['prompt']=prompt;d['params']['output_filename']='enter_SE_fixed_calm_raw.mp4';d['params']['postprocess']='只做这一原子SE生成，不动Unity仓库。原片全量台账，完整decode；首中末与手杆/水点/帽子风险帧原尺寸目视。Goal是自然的小动作过渡、同一静水点，绝不可把巨大爆炸水花判通过。若大水花仍存在如实失败并保留候选，不自动额外重生。主对话规范24fps静音约2.5秒。'
+d['goal']='替换82c1夸张大水花：安静、自然地从待机进入收线；单一小水点、连线连续、双手握杆、帽子不出画。'
+(root/'state/tasks'/(tid+'.json')).write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding='utf-8')
+case=Path(__file__).parent;(case/'enter-calm-task.json').write_text(json.dumps({'task_id':tid,'source_old_candidate':'20261113-173003-82c1','old_candidate_rejected_reason':'2.5~3.5s water explosion is not a natural transition'},indent=2),encoding='utf-8');print(tid)

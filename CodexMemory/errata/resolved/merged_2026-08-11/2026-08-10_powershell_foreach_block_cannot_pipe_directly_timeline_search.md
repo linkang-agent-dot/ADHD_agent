@@ -11,3 +11,5 @@
 - 再犯 2026-08-20：用于提取历史会话片段的PowerShell命令被PreToolUse的ps-foreach-pipe规则拦截
 
 - 再犯 2026-08-26：检索皮肤道具配置时，foreach循环体内对数组直接接Where-Object管道，被ps-foreach-pipe门禁拦截
+
+- 再犯 2026-08-28：卡91大富翁闭环校验命令被ps-foreach-pipe闸门拦截

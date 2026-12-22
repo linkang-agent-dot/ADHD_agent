@@ -1,0 +1,29 @@
+using TFW.UI;
+using UnityEngine;
+
+namespace UI
+{
+    /// <summary>让原生头像沿用 P2 Head 下 Icon/Frame 的可见尺寸，生命周期由宿主容器管理。</summary>
+    internal static class FishingGameAvatar
+    {
+        public static UIPlayerAvatar Create(UIWidgetContainer widgets, Transform head)
+        {
+            var avatar = head.Find("Avatar");
+            var root = avatar.Find("Root") as RectTransform;
+            var frame = head.Find("Frame") as RectTransform;
+            var icon = head.Find("Icon") as RectTransform;
+            var scale = new Vector2(frame.rect.width * frame.localScale.x / root.rect.width,
+                frame.rect.height * frame.localScale.y / root.rect.height);
+            root.localScale = new Vector3(scale.x, scale.y, 1f);
+            root.anchoredPosition = frame.anchoredPosition;
+            var mask = root.Find("Mask") as RectTransform;
+            mask.sizeDelta = new Vector2(icon.rect.width * icon.localScale.x / scale.x,
+                icon.rect.height * icon.localScale.y / scale.y);
+            mask.anchoredPosition = new Vector2((icon.anchoredPosition.x - frame.anchoredPosition.x) / scale.x,
+                (icon.anchoredPosition.y - frame.anchoredPosition.y) / scale.y);
+            var widget = (UIPlayerAvatar)widgets.AddSingle<UIPlayerAvatar>(avatar.gameObject);
+            widget.ShowDefaultClickPlayerAvatar = true;
+            return widget;
+        }
+    }
+}

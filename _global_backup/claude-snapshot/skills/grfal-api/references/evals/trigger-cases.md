@@ -1,6 +1,6 @@
 # Trigger Cases
 
-## Should Trigger (15)
+## Should Trigger (17)
 
 | # | Prompt | Expected Tool |
 |---|--------|---------------|
@@ -19,6 +19,8 @@
 | 13 | "Add lip sync to this video using the audio file" | `video_lipsync` |
 | 14 | "文生视频：一只猫在草地上奔跑" | `generate_video` |
 | 15 | "Train a LoRA model on these reference images" | `train_model` |
+| 16 | "用这几张灰模构图帧按镜头出片，站位机位不能跑" | `shot_composer_generate` |
+| 17 | "I have previz blocking renders for 2 shots, turn them into a stitched video" | `shot_composer_generate` |
 
 ## Should NOT Trigger (10)
 

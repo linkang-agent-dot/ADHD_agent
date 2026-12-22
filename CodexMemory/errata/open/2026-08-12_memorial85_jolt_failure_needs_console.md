@@ -19,3 +19,7 @@
 - 再犯 2026-08-26：jolt_verify.py dev_festival两次连接172.20.110.33:8901超时，lastBuild #3043最终FAILURE
 
 - 再犯 2026-08-26：jolt_verify登录172.20.110.33:8901超时并exit1，但lastBuild显示目标分支构建中
+
+- 再犯 2026-08-27：两条配置feature分支运行jolt_verify均无法连接172.20.110.33:8901，exit1，只读到历史lastBuild 3116 SUCCESS
+
+- 再犯 2026-09-02：jolt_verify.py 触发 feature/anniv-box-rank-gacha5000-qa-20260902 时连接 172.20.110.33:8901 登录超时，回退显示 lastBuild #3235 SUCCESS。

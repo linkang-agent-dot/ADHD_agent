@@ -1,0 +1,1 @@
+SELECT iap_type,iap_type2,iap_type3,iap_type4,iap_type5,iap_type6,count(*) n, min(iap_id_name) example FROM iceberg.v1090.dim_iap GROUP BY 1,2,3,4,5,6 ORDER BY n DESC LIMIT 180

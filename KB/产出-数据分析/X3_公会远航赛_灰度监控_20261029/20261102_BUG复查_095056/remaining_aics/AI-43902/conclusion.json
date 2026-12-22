@@ -1,0 +1,188 @@
+{
+  "case": "AI-43902",
+  "user_id": "2863213",
+  "server_id": "2920",
+  "generated_at": "2026-11-02T10:27:47.802740+08:00",
+  "phase": "diagnosed_read_only_recovery_confirmed",
+  "diagnosis": {
+    "verdict": "NORMAL_MUTUAL_EXCLUSION_RECOVERY_CONFIRMED_NO_CONFIRMED_BUG",
+    "summary": "“同时只能一个任务”是个人与公会合计一个的正常规则。本案证据支持早期公会任务占用，玩家在放弃该任务后开始个人任务并连续成功领奖；没有已证程序BUG。截图中的个人250任务0/250处于接取前，不能当计数异常。",
+    "scope_of_verdict": "规则及已恢复有独立证据；历史公会curTask/cfgId/进度未取得，不绝对排除当时存在显示/引导体验问题。",
+    "confirmed_recovery": "10/31 17:31:37请求放弃公会slot7/quest1，17:31:41接个人slot0/quest5，17:32:39成功领取9315001建筑加速250分钟奖励；后续共8次领奖730分。",
+    "not_claimed": "不宣称由本次改代码修复、不把无Ack当成功、不把4710升级当恢复原因。"
+  },
+  "confirmed_facts": [
+    {
+      "fact": "最新AICS回拉28条，与旧原件同一完整会话，3附件均可读取并已下载、逐张查看。玩家最初明确说点个人任务接取弹“一次只能一个”。",
+      "evidence": [
+        "latest_aics.json",
+        "previous_aics.json",
+        "attachment_manifest.json",
+        "3057.png",
+        "3058.png",
+        "3059.png"
+      ]
+    },
+    {
+      "fact": "3058个人建筑250分钟格显示0/250和接取按钮，并非进行中；3059真实互斥提示；顶部剩余额度14/15。公会区已有多张进行中卡，不能按AI文字断言未接任何任务。",
+      "evidence": [
+        "screenshot_observations.json",
+        "3057.png",
+        "3058.png",
+        "3059.png"
+      ]
+    },
+    {
+      "fact": "最早10/31 05:21:43.518请求公会type2/slot7/quest1接取；之后不断尝试其他个人/公会格并刷新个人任务，至17:31前没有任务领奖或放弃请求。只凭首Req不判成功，结合14/15、后续针对同槽放弃与新任务成功链支持此前占用。",
+      "evidence": [
+        "request_timeline.json",
+        "verified_summary.json"
+      ]
+    },
+    {
+      "fact": "17:31:37.398对公会slot7/quest1发GiveUp；17:31:41.881接个人slot0/quest5，17:32:02.484实际建筑加速，17:32:39.768独立任务type20确认9315001领奖60分。",
+      "evidence": [
+        "release_then_reward_context.json",
+        "activity.json"
+      ]
+    },
+    {
+      "fact": "10/31 17:32~17:45成功领奖5次，11/1又3次，共8次730分；玩家10/31 17:48:21.151原话można już anulować poradziłem sobie=可以取消了，我自己解决了。",
+      "evidence": [
+        "activity.json",
+        "player_quotes_timeline.json"
+      ]
+    },
+    {
+      "fact": "投诉截图前最近16:58登录上报patch4699/table113071；17:36:32才上报patch4710/table113137，首次3次个人成功领奖发生17:32~17:33，早于升级。不能将恢复归因于4710。",
+      "evidence": [
+        "client_version_summary.json",
+        "activity.json"
+      ]
+    },
+    {
+      "fact": "固定master规则：个人/公会共用一个curTask；服务端curTask非空就拒接。客户端只有身份匹配格显示当前进度，选其他可接格显示0；自己的进行中/待领奖格会在所在区域排最前，公会别人的Taken不等于本人的curTask。",
+      "evidence": [
+        "source/ActivityMeta.GuildRegatta.cs:183",
+        "source/UIActvGuildRegattaBoard.cs:174",
+        "source/UIActvGuildRegattaBoard.cs:285",
+        "source/UIActvGuildRegattaBoard.cs:394"
+      ]
+    }
+  ],
+  "normal_vs_bug": {
+    "normal": [
+      "已有个人或公会任务时，接另一格提示一次只能一个。",
+      "未接取的个人格显示0/250，点击为接取；当前任务可能在公会区。",
+      "当前公会任务未释放前刷新其他个人格不解除占用。"
+    ],
+    "bug_confirmed": [],
+    "still_unverified": [
+      "历史实际curTask及公会slot7的cfgId/progress/completed，截图时两端任务身份完整数据。",
+      "是否存在玩家自己的公会任务入口不明显、对别人的进行中卡文案混淆等体验问题。",
+      "生产服务端SHA及4699/4710对应真实程序集，固定master不等于运行版本。"
+    ]
+  },
+  "plan": [
+    "本工单不再按持续无法参与的未修BUG跟进，记录为正常互斥规则且玩家自行解除，独立领奖证据已验证。",
+    "客服如需说明，只解释个人/公会合计一个任务，先查看当前进行中格；不要求此玩家再次消耗资源或重现。",
+    "若要进一步判历史UI缺陷，最小补证是截图同一时刻两端curTask(type/slot/questId/cfgId/progress/completed)及对应unionData.tasks[7]；没有这份数据不立孤儿占位/计数BUG根因。",
+    "不自动放弃玩家现有任务、不清槽、不重置/补偿、不承诺代码已修。"
+  ],
+  "next_step": "主对话在其余AICS清单中标“未证真BUG：已有公会任务互斥，已自行恢复且8次领奖可证”；保留历史UI体验待核范围，勿继续当未解决阻塞。",
+  "source_ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+  "production_ref": "未核；只读master快照不是生产部署证明",
+  "actual_changes": {
+    "game_code": "none",
+    "config": "none",
+    "production": "none",
+    "jira": "none",
+    "external_messages": "none",
+    "evidence_only": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902"
+  },
+  "validation": {
+    "status": "PASS",
+    "direct_image_review": 3,
+    "aics_messages": 28,
+    "requests": 140,
+    "reward_events": 8,
+    "reward_score": 730,
+    "source_integrity": "fixed ref snapshots SHA256 in source_manifest",
+    "queries": "all logs <=24h, limit1000 and not saturated; current user activity watermark11/2 09:56, server09:59",
+    "no_ack_success_inference": true
+  },
+  "evidence_files": [
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\activity.json",
+      "sha256": "1b94f5d16c3f58e981d28eca7e547aaef621fbe5bd68e1c2144d2845fa2a74f8"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\attachment_manifest.json",
+      "sha256": "fad537630122259a3b984f05e957d7c7774bab2ee152aa05b5baefe055ecb9fb"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\client_version_2026-10-31.json",
+      "sha256": "1205cca446573fee1a2eea3e86b2e2253cdd905831817bb0dface270dd790222"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\client_version_summary.json",
+      "sha256": "af6136156055143f691594d030319eeb66997fb5fc499e146722e64f07f89457"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\latest_aics.json",
+      "sha256": "04e0f21dae0f844787e3bcd8e636e02e55b55a3fe10d7c3949379c45770d0fca"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\player_quotes_timeline.json",
+      "sha256": "f4329ea930cf634351bd87022dd12403863b9fff9709854e223baf4b18c3cc76"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\previous_aics.json",
+      "sha256": "70422bc8c2146822552d41d2387b889c2d5b56a8bde7daf40f2f7fd95e2c13b6"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\release_then_reward_context.json",
+      "sha256": "f7eeaa9a65d458a39ff592e490984a57bdad5fb40c5eb93225fa4aa8f5fbd80a"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\request_timeline.json",
+      "sha256": "61b913789112ab85a622b799e85441c0224aed2aa436aa4dd354861ca1530adf"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\requests_2026-10-29.json",
+      "sha256": "e359c245142a8e08a5600b1d8c5d8e71968dbc903d3f109d10382df1734217fa"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\requests_2026-10-30.json",
+      "sha256": "32e15e68a28690098dbfb0385cd31526273ddbba3da0d4be30294109c78a6a4e"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\requests_2026-10-31.json",
+      "sha256": "53f369f6965fde41b1f1e00c154dab4d13f824ec341da96783d31595a1c010ea"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\requests_2026-11-01.json",
+      "sha256": "8843beca38ca3e5d8f373fd0995a71216deba1f9337c123e06b3ddb87c50218c"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\requests_2026-11-02.json",
+      "sha256": "5489021a7314e6b80c0bf01b1851ae89ede7700c3d94bc8569554ff8a0773501"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\screenshot_observations.json",
+      "sha256": "0138be1403b4767900b8f26e07d034eb5a154afd9179c4cb7275036e1924795c"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\source_manifest.json",
+      "sha256": "433e2e1cb69dbe4bb3ac623ecb0c55f1797b1d1e6ab2ebcdd7fd3d45b928750f"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\verified_summary.json",
+      "sha256": "e3d783148bb09b6df6e744d9aadb6acfde591d936ce2aaf3de80ccf74da14dbe"
+    },
+    {
+      "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-43902\\watermarks.json",
+      "sha256": "47360785b9a0d966edbf6d38056ece65071327f3343d167ea2bc90015887e0be"
+    }
+  ]
+}

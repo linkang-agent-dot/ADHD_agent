@@ -6,3 +6,5 @@
 - 根因：直接照抄会话入口里的逻辑路径，并重复凭印象猜测 errata 目录结构，没有先用 `Test-Path` / `rg --files` 解析本机真实路径；这两类路径漂移此前已有 resolved 记录，说明旧教训没有在执行前生效。
 - 处理：共享项目 memory 改读本机现存的 `.claude\projects\C--Users-linkang\memory`；用 `rg --files C:\ADHD_agent\CodexMemory\errata` 定位真实 README。后续组合搜索前先逐个 `Test-Path`，errata 说明固定从 `errata\README.md` 读取。
 - 状态：open（复发，待提升为执行前检查）
+
+- 再犯 2026-11-19：Get-Content读取美术资产\真机验证\20261119_DarkWar_动态外显续取证\README.md报路径不存在

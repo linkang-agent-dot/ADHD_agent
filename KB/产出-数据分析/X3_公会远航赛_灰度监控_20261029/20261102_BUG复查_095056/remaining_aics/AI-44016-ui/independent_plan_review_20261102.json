@@ -1,0 +1,164 @@
+{
+  "goal": "独立审查实际可达路径及最小修复，避免把遮挡从次数区转移到任务区",
+  "source_ref": "d4c6627a997912ed1ab66ab7e35b981ec123ae5b",
+  "verdict": "BLOCK_DOWNWARD_REPOSITION",
+  "scope": "Read-only source/prefab and existing native evidence review; no Editor or product changes; not logged-in runtime validation",
+  "downward_geometry": {
+    "coordinate": "Same Board Root; y relative to safe top",
+    "chance_bg_ymin": -209,
+    "candidate_banner_ymin": -349,
+    "candidate_banner_ymax": -219,
+    "personal_header_range": [
+      -309,
+      -241
+    ],
+    "personal_grid_ymax": -311,
+    "personal_grid_overlap_height": 38,
+    "blocked_targets": [
+      "Personal title",
+      "Personal refresh control",
+      "Top 38 px of personal task grid"
+    ]
+  },
+  "anchors": [
+    {
+      "path": "client/Assets/Res/UI/Prefab/ActvGuildRegatta/UIActvGuildRegattaBoard.prefab",
+      "lines": [
+        603,
+        912,
+        990,
+        1071,
+        1229
+      ],
+      "meaning": "Chance / personal header / title / refresh / personal grid transforms"
+    },
+    {
+      "path": "client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.Layout.cs",
+      "lines": [
+        20,
+        28,
+        34,
+        38,
+        41,
+        44,
+        51
+      ],
+      "meaning": "Actual visibility selection and PositionRunTip; defaults to 90px resource row; gap10"
+    },
+    {
+      "path": "client/Assets/Scripts/UI/Actv/UIActvMainPanel.cs",
+      "lines": [
+        142,
+        151
+      ],
+      "meaning": "Activity hosted by ShowSub; resource list assigned at runtime from activity TopResource"
+    },
+    {
+      "path": "client/Assets/TFWCore/Script/UIBase/WndMgr.LayeredContainer.cs",
+      "lines": [
+        53,
+        317,
+        439
+      ],
+      "meaning": "Attached subwindow does not stack; focus propagation logic"
+    },
+    {
+      "path": "client/Assets/Scripts/UI/Gen/Auto_UIActvGuildRegattaBoard.cs",
+      "lines": [
+        12
+      ],
+      "meaning": "Board Window / label None; does not stack"
+    },
+    {
+      "path": "client/Assets/Scripts/UI/ActvGuildRegatta/UIActvGuildRegatta.cs",
+      "lines": [
+        879,
+        886,
+        892
+      ],
+      "meaning": "Actual task tab opens Board using WndMgr.Show"
+    },
+    {
+      "path": "client/Assets/Scripts/UI/Public/UITopResourceActiveConfig.cs",
+      "lines": [
+        38,
+        43,
+        95,
+        158
+      ],
+      "meaning": "Lost focus removes host from active selection; no active config hides top resource; CheckAnyShow only editor validation"
+    },
+    {
+      "path": "client/Assets/Scripts/Marquee/MarqueeMgr.cs",
+      "lines": [
+        36,
+        39,
+        57,
+        60,
+        90,
+        101,
+        111
+      ],
+      "meaning": "SeaVow defer precedent; direct Show bypasses popup guard; incoming sort expires waiting queue entries"
+    },
+    {
+      "path": "client/Assets/Scripts/UI/Marquee/UIMarqueeRuntip.cs",
+      "lines": [
+        38,
+        50,
+        133,
+        135,
+        149
+      ],
+      "meaning": "Hide stops animation; ceremony pause closes without removing current queue entry; ShowNext removes"
+    },
+    {
+      "path": "client/Assets/Scripts/UI/Hero/SeaVowCeremony.cs",
+      "lines": [
+        526,
+        536,
+        547,
+        570,
+        584,
+        601,
+        611
+      ],
+      "meaning": "Ceremony-specific busy/defer/flush and popup queue guard; do not couple Board to ceremony busy owner"
+    }
+  ],
+  "actual_visibility_findings": [
+    "Board and Regatta prefab have no UITopResourceActiveConfig.",
+    "Activity-center ShowSub route does not stack Regatta; Board is label None and does not cause host lost focus. Board does not itself hide the top resource panel.",
+    "MainPanel prefab empty resource IDs are not final state; activity TopResource is applied at runtime.",
+    "A standalone stacked Regatta route can cause preceding host to lose focus and hide top resource when no eligible active host remains. This is a reachable fallback condition, not a proven player route."
+  ],
+  "fixture_boundary": {
+    "path": "E:\\x3-gui-runtime-20261102\\Assets\\Editor\\MarqueeProbe.cs",
+    "finding": "Manual selection of AvatarRoot or TopResources and header injection into actual PositionRunTip; not a pure null-header fallback, but no real WndMgr/UITopResourcePanel.IsActive/getter execution. Existing native_results only prove controlled-host overlap. White block PNGs are not visual acceptance."
+  },
+  "recommendation": {
+    "decision": "Reject down-only patch. If UX chooses pause during Board, use Board-specific display suspension following existing ceremony pattern, without ceremony busy ownership or generic popup guards.",
+    "queue_contract": "Keep current and arriving suppressed messages until actually shown, preserve Priority and ArriveTs ordering, resume on Board close. Plain early return is insufficient because SortMarqueeDatas expires queue heads on subsequent arrivals.",
+    "type_boundary": "Do not change Wonder behavior or original layout algorithm for unaffected windows."
+  },
+  "required_validation": [
+    "Already playing normal banner when Board opens",
+    "New normal banner arriving during Board",
+    "Board close resumes queued items",
+    "Suppression longer than MarqueeRuntipsWaitTime with further arrivals loses no message",
+    "Original priority and same-priority arrival order",
+    "Wonder behavior unchanged",
+    "Activity-center host and standalone host state registration",
+    "Top resource/avatar visible and hidden states",
+    "1080x1920 and tall screen with safe inset",
+    "Task title, refresh control, first task row and Chance/Buy all unobstructed"
+  ],
+  "actual_changes": [
+    "This review JSON and persistent handoff only; no product source/prefab/Editor/Jira changes"
+  ],
+  "unresolved": [
+    "Final UX policy requires root/user direction",
+    "Actual logged-in route/resource visibility and full rendering remain unverified"
+  ],
+  "next": "Root chooses UX strategy; worker implements and validates actual window state and queue preservation."
+}

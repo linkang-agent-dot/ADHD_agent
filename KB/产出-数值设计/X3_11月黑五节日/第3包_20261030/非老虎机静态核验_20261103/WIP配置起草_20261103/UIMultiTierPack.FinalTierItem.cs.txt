@@ -1,0 +1,174 @@
+using System.Collections.Generic;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using Logic;
+using TFW;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using Utils;
+
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public partial class UIMultiTierPack
+    {
+        private partial class FinalTierItem : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                OnAutoLoad();
+                var skinCount = mGoSkinRoot.transform.childCount;
+                mEffectDisplayDict = new Dictionary<int, EffectDisplay>(skinCount);
+                for (var i = 0; i < skinCount; i++)
+                {
+                    var c = mGoSkinRoot.transform.GetChild(i);
+                    if (!c.TryGetComponent<EffectDisplay>(out var effectDisplay))
+                    {
+                        D.I?.ErrorFormat("FinalTierItem EffectDisplay component not found, child name: {0}", c.name);
+                        continue;
+                    }
+
+                    var cn = c.name;
+                    var index = cn.LastIndexOf('_');
+                    if (index < 0)
+                    {
+                        D.I?.ErrorFormat("FinalTierItem name error, child name: {0}", cn);
+                        continue;
+                    }
+
+                    var strNumber = cn[(index + 1)..];
+                    if (string.IsNullOrEmpty(strNumber) || !int.TryParse(strNumber, out var number))
+                    {
+                        D.I?.ErrorFormat("FinalTierItem name error, child name: {0}", cn);
+                        continue;
+                    }
+
+                    if (!mEffectDisplayDict.TryAdd(number, effectDisplay))
+                    {
+                        D.I?.ErrorFormat("FinalTierItem name duplicated, child name: {0}", cn);
+                    }
+                }
+            }
+
+            public void Show(long activityID, int freePackID, TierState state)
+            {
+                if (!IsActive)
+                {
+                    base.Show();
+                }
+
+                mActivityID = activityID;
+                mFreePackID = freePackID;
+                mState = state;
+                RefreshView();
+            }
+
+            private void RefreshView()
+            {
+                if (CPack.I(mFreePackID) is not { } packCfg)
+                {
+                    return;
+                }
+
+                // 背景图
+                UIHelper.SetImageWithDisplayKey(mImgFrame, packCfg.ContentBg);
+
+                // Spine
+                var useSpine = !string.IsNullOrEmpty(packCfg.UseSpine);
+                if (useSpine)
+                {
+                    var skinNumber = mEffectDisplayDict.ContainsKey(mFreePackID) ? mFreePackID : 0;
+                    foreach (var (number, effectDisplay) in mEffectDisplayDict)
+                    {
+                        if (skinNumber == number)
+                        {
+                            effectDisplay.gameObject.SetActive(true);
+                            effectDisplay.DisplayKey = packCfg.UseSpine;
+                        }
+                        else
+                        {
+                            effectDisplay.gameObject.SetActive(false);
+                            effectDisplay.DisplayKey = string.Empty;
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var (_, effectDisplay) in mEffectDisplayDict)
+                    {
+                        effectDisplay.gameObject.SetActive(false);
+                        effectDisplay.DisplayKey = string.Empty;
+                    }
+                }
+
+                // Tag
+                var hasTag = !string.IsNullOrEmpty(packCfg.Tag);
+                mGoTag.SetActive(hasTag);
+                if (hasTag)
+                {
+                    mTextTag.text = packCfg.Tag;
+                }
+
+                // lock 和 btnClaim 显隐
+                mGoLock.SetActive(mState == TierState.Locked);
+                mBtnClaim.SetActive(mState == TierState.Unlocked);
+
+                // 状态文本
+                mTextDesc.text = mState switch
+                {
+                    TierState.Bought => "Text_multi_tier_final_claimed",
+                    TierState.Unlocked => "Text_multi_tier_final_claimable",
+                    _ => "Text_multi_tier_final_locked",
+                };
+
+                // 检查奖励中是否包含英雄皮肤
+                mHeroSkinCfgID = 0;
+                UIHelper.GetPackEndowItems(mFreePackID, out _, out var endowItems, true);
+                if (endowItems is not null)
+                {
+                    foreach (var item in endowItems)
+                    {
+                        var itemCfg = UIHelper.GetItemCfgByID(item.CfgID);
+                        if (ItemUtils.IsHeroSkinItem(itemCfg))
+                        {
+                            mHeroSkinCfgID = itemCfg.UseParameter[0];
+                            break;
+                        }
+                    }
+                }
+            }
+
+            private void OnBtnBackgroundTrigger(GameObject go, PointerEventData data)
+            {
+                if (mHeroSkinCfgID > 0)
+                {
+                    UIHelper.ShowHeroSkinPreview(mHeroSkinCfgID);
+                }
+            }
+
+            private void OnBtnClaimTrigger(GameObject go, PointerEventData data)
+            {
+                if (mState != TierState.Unlocked)
+                {
+                    return;
+                }
+
+                var extraInfo = new BuyGiftExtraInfo { subChainPackID = mFreePackID };
+                G.Player.GetMeta<GiftMeta>().ReqBuyGift(mActivityID, extraInfo, OnFreeClaimed);
+            }
+
+            private void OnFreeClaimed(ErrorCode errCode, string message)
+            {
+                UIHelper.CheckErrorCode(errCode);
+            }
+
+            private long mActivityID;
+            private int mFreePackID;
+            private TierState mState;
+            private int mHeroSkinCfgID;
+            private Dictionary<int, EffectDisplay> mEffectDisplayDict;
+        }
+    }
+}

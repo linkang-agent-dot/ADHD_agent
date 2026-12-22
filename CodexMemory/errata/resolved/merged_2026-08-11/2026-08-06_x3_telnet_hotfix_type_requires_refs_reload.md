@@ -10,3 +10,9 @@
 - 状态：open
 
 - 再犯 2026-08-21：telnet 已连接且命令回显，但30秒窗口内未返回success/Reload Finished，脚本以exit1结束
+
+- 再犯 2026-09-01：REPL可访问核心配置类型，但直接写Play.GiftMeta编译报命名空间中不存在
+
+- 再犯 2026-09-01：执行!refs reload后Play.GiftMeta依旧编译不可见
+
+- 再犯 2026-11-24：基线只读typeof(Play.GiftMeta)导致Roslyn CS0234，主程序模型类型可见

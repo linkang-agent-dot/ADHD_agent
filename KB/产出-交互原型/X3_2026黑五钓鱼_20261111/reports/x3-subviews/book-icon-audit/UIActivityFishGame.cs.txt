@@ -1,0 +1,578 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Activity;
+using GameEvent;
+using Logic;
+using Red;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using Utils;
+using Red;
+using Game.Config;
+using TFW;
+using Render;
+
+namespace UI
+{
+    public partial class UIActivityFishGame : UIBase<UIActivityData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            LoadActivityInfo();
+            InitRankColumn();
+            LayoutBottomBar();
+            mVideoBackground = GameObject.transform.Find("VideoBackground").gameObject;
+            mVideoRoot = mVideoBackground.transform.Find("VideoRoot").gameObject;
+            mVideoPoster = mVideoBackground.transform.Find("Poster").GetComponent<TFWImage>();
+            foreach(var animation in new[]{mAnimationContent,mAnimationBG,mFishingHandleAnim}) { animation.playAutomatically=false;animation.Stop(); }
+            for(var i=1;i<=3;++i)mOrderCards.Add(WidgetContainer.AddSingle<FishingGameCardWidget>(mGoOrderShopBtn.transform.Find($"Order/FishCard{i}").gameObject));
+            Click(mGoBtnBack, CloseActivity);
+            Click(mGoBtnBook, () => Open<UiFishingAtlas>());
+            Click(mGoBtnRank, () => FishingGameNavigation.ShowOverallRank(Data.ActivityId));
+            Click(mGoTodayTargetFish, () => Open<FishingWeightRank>());
+            Click(mGoTodayTargetFish.transform.parent.gameObject, () => Open<FishingWeightRank>());
+            Click(mPackageBtn, () => Open<FishingUnlockList>());
+            Click(mGoFishBtnInfo, () => FishingGameNavigation.ShowAchievementPacks(Data.ActivityId));
+            // 2026-11 市集改「本轮目标鱼」：只展示三种目标鱼与命中状态，原鱼市窗口 UIFishingShop 退役，面板不再可点。
+            Click(mGoBtnBp, () => FishingGameNavigation.ShowBattlePass(Data.ActivityId));
+            Click(mGoBtnGift, () => FishingGameNavigation.ShowPacks(Data.ActivityId));
+            BindPath(GameObject.transform,"SafeArea/Content/BtnPiggyBank", () => FishingGameNavigation.ShowPiggyBank(Data.ActivityId));
+            Click(mGoFishingBtn1, StartFishing);
+            Click(mGoFishingBtn2, StartFishing);
+            Click(mGoFishingBtn3, StartFishing);
+            Click(mFishBtn, Hit);
+            InitReelingFeedback();
+            for (var i = 1; i <= 3; ++i)
+            {
+                var root = GameObject.transform.Find($"SafeArea/Content/Btn/FishingBtn{i}");
+                BindPath(root, "CountBtn", ShowMultipliers);
+                BindPath(root, "ToolBtn", () => Open<UiFishSelect>());
+                BindPath(root, "BaitBtn", () => UIHelper.ShowItemObtain(Meta.GetFishingGameConfig(Data.ActivityId).BaitItemID, 0, topResIDs: FishingGameNavigation.GetTopResources(Data.ActivityId)));
+            }
+        }
+        protected override void OnShown()
+        {
+            base.OnShown();
+            ShowActivityInfo();
+            RefreshRankEntries();
+            FitActivityContent();
+            mLifetime = new CancellationTokenSource();
+            mAudio = new FishingGameAudio(mLifetime.Token);
+            mAudio.PlayMusic();
+            mCurrentVideoKey = null;
+            mVideoFarmId = 0;
+            mVideoPosterKey = null;
+            mVideoBackground.SetActive(true);
+            PlayFishingVideo(false);
+            mCount = FishingGamePreferences.GetCount(Data.ActivityId);
+            mAuto = FishingGamePreferences.Auto(Data.ActivityId);
+            mFishing = false;
+            mClaiming = false;
+            mTransitionUntil = 0;
+            mResultFlowActive = false;
+            mConfirmedWorldFirst.Clear();
+            mGoContent3.SetActive(false);
+            RefreshMain();
+            FitShortcutLabels();
+            Meta.ReqFishingGameGetCollection(Data.ActivityId);
+            InitSurfEffect();
+            PlaySurfEffect(SurfEffectType.Shuibowen);
+            RunFrame(mLifetime.Token).Forget();
+            if (!FishingGamePreferences.HasSeenGuide(Data.ActivityId)) Open<UiFishingGuide>();
+        }
+        protected override void OnHidden()
+        {
+            StopReelingFeedback();
+            ReleaseSurfEffect();
+            UIHelper.StopTiming(mActivityTime);
+            mLifetime?.Cancel(); mLifetime?.Dispose(); mLifetime = null;
+            mAudio?.Dispose(); mAudio = null;
+            RVideoPlayer.HideEmbedVideo(mVideoRoot);
+            mCurrentVideoKey = null;
+            mVideoBackground.SetActive(false);
+            GamePlayerPrefs.Save();
+            mFishing = false;
+            base.OnHidden();
+        }
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.FishingGameStateChanged, OnState, this);
+            EventMgr.I.RegisterEvent(TEventType.FishingGameRequestChanged, OnRequest, this);
+            EventMgr.I.RegisterEvent(TEventType.FishingGamePreviewReady, OnPreview, this);
+            EventMgr.I.RegisterEvent(TEventType.FishingGameRewardReceived, OnReward, this);
+            EventMgr.I.RegisterEvent(TEventType.FishingGameWorldFirstConfirmed, OnWorldFirstConfirmed, this);
+            EventMgr.I.RegisterEvent(TEventType.FishingGameCollectionChanged, RefreshMain, this);
+            EventMgr.I.RegisterEvent(TEventType.RefreshRedPoint, OnRedPoint, this);
+            EventMgr.I.RegisterEvent(TEventType.RefreshPackGiftUI, OnGiftChanged, this);
+            EventMgr.I.RegisterEvent(TEventType.BuyGiftSuccess, OnGiftPurchased, this);
+        }
+        protected override void UnregisterEvent() { EventMgr.I.UnregisterEvent(this); base.UnregisterEvent(); }
+        private ActivityMeta Meta => G.Player.GetMeta<ActivityMeta>();
+        private GameObject mVideoBackground;
+        private GameObject mVideoRoot;
+        private TFWImage mVideoPoster;
+        private string mCurrentVideoKey;
+        private int mVideoFarmId;
+        private string mVideoPosterKey;
+        private int mVideoSequence;
+        private const int INDIGO_FARM_ID = 21760002;
+        private void OnRedPoint(RedPointType type) { if(type == RedPointType.Activity) RefreshMain(); }
+        private void OnGiftChanged(long id) { if (IsActive) RefreshMain(); }
+        private void OnGiftPurchased(long id, int cfgId) { if (IsActive) RefreshMain(); }
+        private void OnState(long id) { if (id == Data.ActivityId) RefreshMain(); }
+        private void OnRequest(long id)
+        {
+            if (id != Data.ActivityId) return;
+            if (!Meta.IsFishingGameBusy(id) && !Meta.HasFishingGameTimedOutRequest(id) && mClaiming)
+            {
+                mClaiming = false;
+            }
+            if (!Meta.IsFishingGameBusy(id) && !mFishing) PlayFishingVideo(false);
+            RefreshMain();
+        }
+        private void StartFishing()
+        {
+            if (mFishing || mResultFlowActive || Time.unscaledTime < mTransitionUntil || Meta.IsFishingGameBusy(Data.ActivityId)) return;
+            if (Meta.HasFishingGameTimedOutRequest(Data.ActivityId)) { UIHelper.PopErrCodeTips(Meta.RetryFishingGameRequest(Data.ActivityId)); return; }
+            var state = Meta.GetFishingGameData(Data.ActivityId);
+            mPreviousLevel = state?.level ?? 1;
+            // 有未收线的预览（手动钓到一半退出）先把它收完；跳过动画请求要求没有挂着的预览。
+            if (state?.pendingPreview.Count > 0)
+            {
+                OnPreview(Data.ActivityId, state.pendingPreview.OrderByDescending(f => CActvFishingGameFish.I(f.fishId)?.Quality ?? 0).First().fishId);
+                return;
+            }
+            mAudio.PlayStart();
+            // 11-10 用户定：最高档竿的开关改为「跳过动画」——×1/×5/×10 照常，勾上后这一竿不播钓鱼动画、
+            // 一次请求直接结算出结果页（FishingGameAutoReq，服务端逐条结算三目标，与手动同一套）。不再连续自动钓。
+            var count = mCount;
+            var error = mAuto ? Meta.ReqFishingGameAuto(Data.ActivityId, count, CurrentFarm) : Meta.ReqFishingGamePreview(Data.ActivityId, count, CurrentFarm);
+            if (error == ErrCode.ErrCodeFishingGameBaitNotEnough)
+            {
+                var baitItemId = Meta.GetFishingGameConfig(Data.ActivityId).BaitItemID;
+                UIHelper.ShowItemObtain(baitItemId, count, topResIDs: FishingGameNavigation.GetTopResources(Data.ActivityId));
+                return;
+            }
+            UIHelper.PopErrCodeTips(error);
+            if (error == ErrCodeCommon.ErrCodeSuccess) { PlayFishingVideo(true); PlaySurfEffect(SurfEffectType.Waterln); }
+        }
+        private int CurrentFarm => Meta.GetFishingGameData(Data.ActivityId)?.farmId is > 0 ? Meta.GetFishingGameData(Data.ActivityId).farmId : Meta.GetFishingGameConfig(Data.ActivityId).DefaultFarmID;
+        private void OnPreview(long id, int highestFishId)
+        {
+            if (id != Data.ActivityId || mFishing) return;
+            var cfg = Meta.GetFishingGameConfig(id);
+            var quality = Mathf.Clamp((CActvFishingGameFish.I(highestFishId)?.Quality ?? 1) - 1, 0, cfg.HookTravelDurationMs.Count - 1);
+            mTravelSeconds = cfg.HookTravelDurationMs[quality] / 1000f;
+            mRequired = cfg.CatchRequiredHits[Math.Min(quality, cfg.CatchRequiredHits.Count - 1)];
+            mHits = 0; mStartedAt = Time.unscaledTime; mNextHitAt = 0;
+            mFishing = true; mClaiming = false;
+            ResetReelProgress();
+            var rod = CActvFishingGameRod.I(Meta.GetFishingGameRod(id));
+            var area = rod.HitAreaBp / 10000f;
+            mFillLeft.fillAmount = .19f + (1 - area) * .31f;
+            mFillRight.fillAmount = .5f - area * .31f;
+            mLineLeft.transform.localEulerAngles = new Vector3(0, 0, area * MAX_ANGLE);
+            mLineRight.transform.localEulerAngles = new Vector3(0, 0, -area * MAX_ANGLE);
+            mGoContent3.SetActive(false);
+            mFishTipBg.SetActive(false); mGoHuangguang.SetActive(false); mGoHongguang.SetActive(false);
+            mGoAnniu.SetActive(false); mFishTipTxt.gameObject.SetActive(false); mFishTipTxt2.gameObject.SetActive(false);
+            mNextHitAt = mStartedAt = mTransitionUntil = Time.unscaledTime + PlaySceneTransition(true);
+            mFinishingTransition = true;
+            PlayFishingVideo(true);
+            PlaySurfEffect(SurfEffectType.Jiangchi);
+            RefreshMain();
+        }
+        private async UniTaskVoid RunFrame(CancellationToken token)
+        {
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    FitActivityContent();
+                    FitShortcutRows();
+                    UpdateSurfEffect();
+                    if (!mFishing && !mResultFlowActive && mConfirmedWorldFirst.Count > 0)
+                    {
+                        var confirmed = mConfirmedWorldFirst.Dequeue();
+                        mResultFlowActive = true;
+                        var popup = WndMgr.Show<UiFishGet>(new FishingGameUIData
+                        {
+                            ActivityId = Data.ActivityId, Reward = confirmed, WorldFirst = true,
+                            FishIds = confirmed.firstWeightByFish.Keys.ToList(),
+                        });
+                        Action hidden = null;
+                        hidden = () => { popup.OnHiddenCallback -= hidden; mResultFlowActive = false; };
+                        popup.OnHiddenCallback += hidden;
+                    }
+                    if (mFinishingTransition && Time.unscaledTime >= mTransitionUntil)
+                    {
+                        mFinishingTransition=false;
+                        if(mFishing)mAudio.PlayPoleStress();
+                        RefreshMain();
+                    }
+                    if (mFishing && !mFinishingTransition && !mClaiming && !mReelGuideStarted)
+                    {
+                        mReelGuideStarted = true;
+                        if (!FishingGamePreferences.HasSeenReelGuide())
+                        {
+                            RunReelGuideAsync(token).Forget();
+                        }
+                    }
+                    if (mFishing && !mClaiming && !mReelGuidePaused && Time.unscaledTime >= mStartedAt)
+                    {
+                        var phase = Mathf.PingPong((Time.unscaledTime - mStartedAt) / Mathf.Max(.01f, mTravelSeconds), 1f);
+                        mHookItem.transform.localEulerAngles = new Vector3(0, 0, Mathf.Lerp(MAX_ANGLE, -MAX_ANGLE, phase));
+                    }
+                    await UniTask.Yield(PlayerLoopTiming.Update, token);
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+        private void Hit()
+        {
+            if (!mFishing || mClaiming || Time.unscaledTime < mNextHitAt) return;
+            if (mReelGuidePaused)
+            {
+                if (!mReelGuideAwaitingHit)
+                {
+                    return;
+                }
+                FishingGamePreferences.SetReelGuideSeen();
+                mReelGuideAwaitingHit = false;
+                ResumeReelPointer();
+            }
+            var rod = CActvFishingGameRod.I(Meta.GetFishingGameRod(Data.ActivityId));
+            var angle = Mathf.DeltaAngle(0, mHookItem.transform.localEulerAngles.z);
+            var success = Mathf.Abs(angle) <= MAX_ANGLE * rod.HitAreaBp / 10000f;
+            mAudio.PlayReel();
+            mFishingHandleAnim.Play();
+            mGoHuangguang.SetActive(success); mGoHongguang.SetActive(!success);
+            if (success) mAudio.PlayNice(); else mAudio.PlayBad();
+            mFishTipTxt2.gameObject.SetActive(true);
+            mFishTipTxt2.text = FishingGameText.Get(success ? "LC_EVENT_actv_fishing_operation_tip" : "LC_EVENT_actv_fishing_operation_tip_2");
+            mHits += success ? 1 : -1;
+            AnimateReelProgress(Mathf.Clamp01((mHits + mRequired) / (float)(2 * mRequired)), success);
+            mNextHitAt = Time.unscaledTime + HIT_COOLDOWN_SECONDS;
+            if (mHits >= mRequired)
+            {
+                mClaiming = true;
+                mAudio.StopPoleStress(); mAudio.PlaySplashBig();
+                PlaySurfEffect(SurfEffectType.Waterln);
+                UIHelper.PopErrCodeTips(Meta.ReqFishingGameClaim(Data.ActivityId));
+            }
+            else if (mHits <= -mRequired)
+            {
+                mFishing = false; mAudio.StopPoleStress();
+                mTransitionUntil = Time.unscaledTime + PlaySceneTransition(false);mFinishingTransition=true;
+                PlayFishingVideo(false);
+                PlaySurfEffect(SurfEffectType.Shuibowen);
+                WndMgr.Show<UiFishGet>(new FishingGameUIData { ActivityId = Data.ActivityId, Failed = true, ContinueCallback = RefreshMain });
+                RefreshMain();
+            }
+            else { mAudio.PlaySplashSmall(); PlaySurfEffect(SurfEffectType.Tiganshuihua); }
+        }
+        private void OnReward(long id, long reqId, FishingGameReward reward)
+        {
+            if (id != Data.ActivityId) return;
+            mFishing = false; mClaiming = false; mAudio.StopPoleStress();
+            mTransitionUntil = Time.unscaledTime + PlaySceneTransition(false);mFinishingTransition=true;
+            PlayFishingVideo(false); RefreshMain();
+            PlaySurfIdleLater(SURF_CATCH_BACK_TO_IDLE);
+            ShowResult(reward);
+        }
+        private void ShowResult(FishingGameReward reward)
+        {
+            mResultFlowActive = true;
+            var activityId = Data.ActivityId;
+            var catchCount = reward.catches.Sum(fish => fish.count);
+            Action continueFishing = mAuto ? null : StartFishing;
+            Action final = () =>
+            {
+                if (!IsActive) return;
+                var popup = WndMgr.Show<UiFishingResult>(new FishingGameUIData { ActivityId = activityId, Reward = reward, CatchCount = catchCount, PreviousLevel = mPreviousLevel, ContinueCallback = continueFishing });
+                Action hidden = null;
+                hidden = () => { popup.OnHiddenCallback -= hidden; mResultFlowActive = false; };
+                popup.OnHiddenCallback += hidden;
+            };
+            Action missing = () =>
+            {
+                if (!IsActive) return;
+                if (reward.orderMissingFishIds.Count > 0) WndMgr.Show<UiFishGet>(new FishingGameUIData { ActivityId = activityId, Reward = reward, FishIds = reward.orderMissingFishIds, ContinueCallback = final });
+                else final();
+            };
+            if (reward.firstWeightByFish.Count > 0) WndMgr.Show<UiFishGet>(new FishingGameUIData { ActivityId = activityId, Reward = reward, WorldFirst = true, FishIds = reward.firstWeightByFish.Keys.ToList(), ContinueCallback = missing });
+            else missing();
+        }
+        private void OnWorldFirstConfirmed(long activityId, FishingGameReward reward)
+        {
+            if (activityId == Data.ActivityId) mConfirmedWorldFirst.Enqueue(reward);
+        }
+        private void RefreshMain()
+        {
+            var cfg = Meta.GetFishingGameConfig(Data.ActivityId);
+            var rod = CActvFishingGameRod.I(Meta.GetFishingGameRod(Data.ActivityId));
+            if (cfg == null || rod == null) return;
+            var state = Meta.GetFishingGameData(Data.ActivityId);
+            // 换渔场或换竿（买到最高档竿会换皮肤形象）都要重选视频。
+            if (mVideoFarmId != CurrentFarm || mVideoPosterKey != ResolveFishingLook(CurrentFarm).poster) PlayFishingVideo(mFishing);
+            var piggy = GameObject.transform.Find("SafeArea/Content/BtnPiggyBank");
+            var piggyGift = Meta.GetFishingGameGift(Data.ActivityId, 4903076);
+            var piggyVisible = state != null && piggyGift != null && piggyGift.purchaseNum == 0;
+            piggy.gameObject.SetActive(piggyVisible);
+            var piggyFull = piggyVisible && state.piggyProgress >= cfg.PiggyTargetScore;
+            piggy.Find("Full").gameObject.SetActive(piggyFull);
+            var piggyAnimation = piggy.GetComponent<Animation>();
+            if (piggyFull) { if (!piggyAnimation.isPlaying) piggyAnimation.Play("UiCommonQuic2"); }
+            else piggyAnimation.Stop();
+            var lastRod = FishingGamePreferences.LastRod(Data.ActivityId);
+            var manualLimit = Mathf.Max(1, FishingGameRodRules.CatchLimit(cfg, rod, false));
+            if(lastRod > 0 && lastRod != rod.ID)
+            {
+                mCount = manualLimit;
+                FishingGamePreferences.SetCount(Data.ActivityId,mCount);
+            }
+            FishingGamePreferences.SetLastRod(Data.ActivityId,rod.ID);
+            mCount = Mathf.Clamp(mCount, 1, manualLimit);
+            // 图鉴：钓鱼活动组里有图鉴页签（子活动 10072120 本期开着）就收起主界面入口；没配页签保留原入口。
+            // 排行：11-10 用户定删排行页签（10072121 关），主界面原「排行榜」奖杯钮也不再显示——排行改由顶部
+            // 「世界排名 / 每日排名」两个入口进入。
+            var showBook = !FishingGameNavigation.HasRelated(Data.ActivityId, FishingGameNavigation.AtlasTabCfgId);
+            const bool showRank = false;
+            if (mGoBtnBook.activeSelf != showBook || mGoBtnRank.activeSelf != showRank)
+            {
+                mGoBtnBook.SetActive(showBook);
+                mGoBtnRank.SetActive(showRank);
+                mShortcutRowsRequestedFrame = Time.frameCount;
+                mShortcutRowsPending = true;
+            }
+            RefreshTip(mGoBtnBook, FishingGameRedPointKind.Atlas);
+            RefreshTip(mGoBtnBp, FishingGameRedPointKind.BattlePass);
+            RefreshTip(mGoFishBtnInfo, FishingGameRedPointKind.Achievement);
+            var entering=mFishing && Time.unscaledTime < mTransitionUntil;
+            mContent.SetActive(!mFishing || entering); mFishContent.SetActive(mFishing && !entering); mContent2FishingBtn.SetActive(mFishing && !entering);
+            mGoAutoFishing.SetActive(rod.ID == cfg.AutoRodID);
+            if (rod.ID != cfg.AutoRodID) mAuto = false;
+            mGomark.SetActive(mAuto);
+            mCurLevelValueTxt.text = TFW.Localization.LocalizationMgr.Format("Text_FishingGame_EVENT_actv_fishing_lvl", state?.level ?? 1);
+            var level = CActvFishingGameLevel.Instance.Configs.Values.FirstOrDefault(l => l.FarmID == CurrentFarm && l.Level == (state?.level ?? 1));
+            var nextLevel = CActvFishingGameLevel.Instance.Configs.Values.Where(l=>l.FarmID==CurrentFarm && l.Level>(state?.level??1)).OrderBy(l=>l.Level).FirstOrDefault();
+            mFishNumValueTxt.text = nextLevel==null?FishingGameText.Get("LC_EVENT_actv_fishing_level_max"):$"{(state?.levelExp??0)-(level?.ExpThreshold??0)}/{nextLevel.ExpThreshold-(level?.ExpThreshold??0)}";
+            RefreshControlDeckProgress((state?.levelExp ?? 0) - (level?.ExpThreshold ?? 0),
+                nextLevel == null ? 0 : nextLevel.ExpThreshold - (level?.ExpThreshold ?? 0));
+            // 本轮三种目标鱼：钓到的打勾（卡片 cover+Check），集齐后服务端按刷新规则换下一组。
+            var targetTotal = state?.orderFishIds.Count ?? 0;
+            var targetHit = 0;
+            for(var i=0;i<mOrderCards.Count;++i)
+            {
+                if(state==null || i>=state.orderFishIds.Count){mOrderCards[i].Hide();continue;}
+                var fishId=state.orderFishIds[i];
+                var hit=state.targetHitFishIds.Contains(fishId);
+                if(hit)targetHit++;
+                mOrderCards[i].Show();mOrderCards[i].Bind(fishId,true,false,null,hit);
+            }
+            // v2.6 定稿：竖板只写「额外收集目标」，命中靠卡片打勾表示
+            if (mShopName != null) mShopName.text = TFW.Localization.LocalizationMgr.Get("Text_FishingGame_EVENT_fishing_extra_target");
+            mPackageBtn.transform.Find("Icon2")?.gameObject.SetActive(false);
+            var farmIcon=mPackageBtn.transform.Find("Icon1").GetComponent<TFWImage>();
+            UIHelper.SetImageWithDisplayKey(farmIcon,CurrentFarm==21760001?DisplayKeyConfig.DK_FishingGame_P2_151105505:DisplayKeyConfig.DK_FishingGame_P2_151105506);
+            for (var i = 1; i <= 3; ++i)
+            {
+                var root = GameObject.transform.Find($"SafeArea/Content/Btn/FishingBtn{i}");
+                root.gameObject.SetActive(i == RodArtTier(rod.ID));
+                SetText(root, "CountBtn/num", $"x{mCount}");
+                SetText(root, "BaitBtn/num", $"x{Meta.GetFishingGameItemCount(cfg.BaitItemID)}");
+                SetText(root, "ToolBtn/num", $"x{Meta.GetFishingGameItemCount(cfg.AssistanceItemID)}");
+                var wanted = CActvFishingGameFish.I(state?.wantedFishId ?? 0);
+                root.Find("ToolBtn/txt").gameObject.SetActive(wanted != null);
+                root.Find("ToolBtn/num").gameObject.SetActive(wanted == null);
+                UIHelper.SetImageWithDisplayKey(root.Find("ToolBtn/item").GetComponent<TFWImage>(), CItem.I(wanted?.ItemID ?? cfg.AssistanceItemID).DKIcon);
+                SetText(root,"RobName",FishingGameText.Get("LC_EVENT_actv_fishing_start"));
+            }
+            RefreshBottomBar(cfg);
+            var fish = CActvFishingGameFish.I(state?.todayTargetFishId ?? 0);
+            mGoTodayTargetFish.SetActive(fish != null);
+            if (fish != null)
+            {
+                UIHelper.SetImageWithDisplayKey(mTodayTargetFishImg, CItem.I(fish.ItemID).DKIcon);
+                mTodayTargetFishNameTxt.text = TFW.Localization.LocalizationMgr.Get(fish.Name);
+            }
+        }
+        private void ShowMultipliers()
+        {
+            if (mFishing || Meta.IsFishingGameBusy(Data.ActivityId)) return;
+            mGoContent3.SetActive(true);
+            var rod = CActvFishingGameRod.I(Meta.GetFishingGameRod(Data.ActivityId));
+            var cfg = Meta.GetFishingGameConfig(Data.ActivityId);
+            // 手动倍数只列非自动竿的条数（去重升序：×1/×5/×10）；自动竿的上限只用于跳过动画，不进倍数框。
+            var options = FishingGameRodRules.ManualCountOptions(cfg);
+            var manualLimit = FishingGameRodRules.CatchLimit(cfg, rod, false);
+            for (var q = 1; q <= 3; ++q)
+            {
+                var group = mGoContent3.transform.Find($"ChoosePop{q}");
+                if (group == null) continue;
+                group.gameObject.SetActive(q == 3);
+                if (q != 3) continue;
+                for (var i = 0; i < group.childCount; ++i)
+                {
+                    var item = group.GetChild(i); item.gameObject.SetActive(i < options.Count);
+                    if (i >= options.Count) continue;
+                    var count = options[i];
+                    var locked = count > manualLimit;
+                    SetText(item, "num", $"x{count}");
+                    item.Find("GreenCircle")?.gameObject.SetActive(!locked && count == mCount);
+                    item.Find("check")?.gameObject.SetActive(false);
+                    item.Find("LockedShade")?.gameObject.SetActive(locked);
+                    item.Find("LockedIcon")?.gameObject.SetActive(locked);
+                    var label = (RectTransform)item.Find("num");
+                    label.anchoredPosition = new Vector2(0, locked ? -29 : 0);
+                    UIHelper.AddListener(TFW.EventTriggerType.Click, item.gameObject, (_, _) =>
+                    {
+                        mGoContent3.SetActive(false);
+                        if (locked) { FishingGameNavigation.ShowPacks(Data.ActivityId); return; }
+                        mCount = count;
+                        FishingGamePreferences.SetCount(Data.ActivityId, count);
+                        RefreshMain();
+                    }, true);
+                }
+                FitMultiplierPanel(group, options.Count);
+            }
+        }
+        /// <summary>
+        /// 11-10 v2.6 定稿场景（阿米娜站船尾甲板，1f 出图）。11-11 V7 三段视频到齐、已接（ResolveFishingLook）；
+        /// 保底：V7 场景下某段 DK 为空就停视频只显示 V7 海报，绝不回退播旧「码头坐姿」视频。
+        /// </summary>
+        private const string SternPosterV7 = DisplayKeyConfig.DK_FishingGame_AminaSternPosterV7;
+
+        private void PlayFishingVideo(bool fishing)
+        {
+            if (mLifetime == null || mLifetime.IsCancellationRequested) return;
+            var farmId = CurrentFarm;
+            var (idleKey, hookedKey, reelKey, posterKey) = ResolveFishingLook(farmId);
+            if (mVideoFarmId != farmId || mVideoPosterKey != posterKey)
+            {
+                mVideoFarmId = farmId;
+                mVideoPosterKey = posterKey;
+                var poster = ResourceMgr.LoadSprite(this, posterKey.ToDisplayKeyAssetPath());
+                if (poster != null) mVideoPoster.sprite = poster;
+            }
+            // V7 场景缺哪段视频就只显示海报（待机缺 → 静图；钓鱼中缺咬钩/收线 → 停在海报，不播旧视频）
+            if (posterKey == SternPosterV7 && string.IsNullOrEmpty(fishing ? hookedKey : idleKey))
+            {
+                ++mVideoSequence;
+                mVideoRoot.SetActive(false);
+                mCurrentVideoKey = null;
+                return;
+            }
+            mVideoRoot.SetActive(true);
+            if (!fishing)
+            {
+                if (mCurrentVideoKey == idleKey) return;
+                ++mVideoSequence;
+                PlayFishingVideoClip(idleKey, true);
+                return;
+            }
+
+            if (mCurrentVideoKey == hookedKey || mCurrentVideoKey == reelKey) return;
+
+            var lifetimeToken = mLifetime.Token;
+            var sequence = ++mVideoSequence;
+            PlayFishingVideoClip(hookedKey, false, skipped =>
+            {
+                if (skipped || lifetimeToken.IsCancellationRequested || sequence != mVideoSequence || CurrentFarm != farmId || mCurrentVideoKey != hookedKey) return;
+                PlayFishingVideoClip(reelKey, true);
+            });
+        }
+        /// <summary>
+        /// 当前渔场的人物形象（待机 / 咬钩 / 收线视频 + 海报）。默认阿米娜；
+        /// 2026-11：持有配了皮肤形象的竿（最高档，ActvFishingGameRod.Skin* 列）时在 Indigo 渔场换成皮肤形象（用户定只做 Indigo），没配的列沿用默认。
+        /// </summary>
+        private (string idle, string hooked, string reel, string poster) ResolveFishingLook(int farmId)
+        {
+            var indigo = farmId == INDIGO_FARM_ID;
+            // 11-11 Indigo 渔场换 1f 的 V7 船尾三段（待机 / 咬钩 / 收线，时长与 V6 一致，海报 = 待机第 0 帧）
+            var idle = indigo ? DisplayKeyConfig.DK_FishingGame_AminaSternIdleV7Video : DisplayKeyConfig.DK_FishingGame_AminaAzureIdleV5Video;
+            var hooked = indigo ? DisplayKeyConfig.DK_FishingGame_AminaSternHookedV7Video : DisplayKeyConfig.DK_FishingGame_AminaAzureHookedV5Video;
+            var reel = indigo ? DisplayKeyConfig.DK_FishingGame_AminaSternReelLoopV7Video : DisplayKeyConfig.DK_FishingGame_AminaAzureReelLoopV5Video;
+            var poster = indigo ? SternPosterV7 : DisplayKeyConfig.DK_FishingGame_AminaAzurePosterV5;
+            var rod = indigo ? CActvFishingGameRod.I(Meta.GetFishingGameRod(Data.ActivityId)) : null;
+            if (rod != null && !string.IsNullOrEmpty(rod.SkinIdleVideo))
+            {
+                idle = rod.SkinIdleVideo;
+                if (!string.IsNullOrEmpty(rod.SkinHookedVideo)) hooked = rod.SkinHookedVideo;
+                if (!string.IsNullOrEmpty(rod.SkinReelVideo)) reel = rod.SkinReelVideo;
+                if (!string.IsNullOrEmpty(rod.SkinPoster)) poster = rod.SkinPoster;
+            }
+            return (idle, hooked, reel, poster);
+        }
+        private void PlayFishingVideoClip(string key, bool loop, Action<bool> onEnd = null)
+        {
+            if (mCurrentVideoKey == key) return;
+            mCurrentVideoKey = key;
+            RVideoPlayer.PlayEmbedVideo(mVideoRoot, new VideoPlayerData
+            {
+                m_UrlPath = key.ToDisplayKeyAssetPath(),
+                m_IsLoop = loop,
+                m_NeedRelease = loop,
+                m_PlayEndCallback = onEnd,
+                m_ClickShowSkip = false,
+                m_PauseBgm = false,
+                m_Mute = true,
+                m_DefaultTexture = mVideoPoster.sprite.texture,
+                m_CrossFadeDuration = .15f,
+            });
+        }
+        // 固定源 activity_special.tsv 的 Arg3 艺术档位，独立于六档数值等级。
+        private static int RodArtTier(int rodId) => rodId switch { 21219116 or 21219117 => 1, 21219118 or 21219119 => 2, 21219120 or 21219123 => 3, _ => 1 };
+        private float PlaySceneTransition(bool entering)
+        {
+            var duration = 0f;
+            foreach (var pair in new[] { (mAnimationContent, "FishingBtnMove"), (mAnimationBG, "FishInfoBubble") })
+            {
+                var state = pair.Item1[pair.Item2];
+                if(state == null)continue;
+                state.speed = entering ? 1 : -1; state.time = entering ? 0 : state.length;
+                pair.Item1.Play(pair.Item2); duration = Mathf.Max(duration,state.length);
+            }
+            return duration;
+        }
+        private void Open<T>() where T : UIBase<FishingGameUIData>, new()
+        {
+            if (mFishing) return;
+            WndMgr.Show<T>(new FishingGameUIData { ActivityId = Data.ActivityId, FarmId = CurrentFarm });
+        }
+        private static void Click(GameObject go, Action action) => UIHelper.AddListener(TFW.EventTriggerType.Click, go, (_, _) => action());
+        private static void BindPath(Transform root, string path, Action action) { var t = root?.Find(path); if (t != null) Click(t.gameObject, action); }
+        private static void SetText(Transform root, string path, string text) { var t = root?.Find(path)?.GetComponent<TFWText>(); if (t != null) t.text = text; }
+        private void RefreshTip(GameObject root, FishingGameRedPointKind kind)
+        {
+            root.AddRedPoint(RedPointType.FishingGameReward, Data.ActivityId, (int)kind, 0, RedPointMode.Point, true);
+        }
+        private void OnExchangeShopTrigger(GameObject go, PointerEventData data) => FishingGameNavigation.ShowExchange(Data.ActivityId);
+        private void OnFishBasketTrigger(GameObject go, PointerEventData data) { if (!mFishing) Open<UIFishBasket>(); }
+        private void OnRodPanelCloseTrigger(GameObject go, PointerEventData data) => mGoContent3.SetActive(false);
+        private void OnAutoFishTriggerTrigger(GameObject go, PointerEventData data) { if (!mFishing && !Meta.IsFishingGameBusy(Data.ActivityId)) { mAuto = !mAuto; FishingGamePreferences.SetAuto(Data.ActivityId, mAuto); RefreshMain(); } }
+        private CancellationTokenSource mLifetime;
+        private FishingGameAudio mAudio;
+        private readonly List<FishingGameCardWidget> mOrderCards=new();
+        private readonly Queue<FishingGameReward> mConfirmedWorldFirst=new();
+        private bool mResultFlowActive;
+        private bool mAuto, mFishing, mClaiming;
+        // mAuto = 最高档竿「跳过动画」开关（11-10 由「自动钓鱼」改名改义：不再连续钓，只跳过本竿动画）。
+        private int mCount, mHits, mRequired, mPreviousLevel;
+        private float mStartedAt, mTravelSeconds, mNextHitAt;
+        private float mTransitionUntil;
+        private bool mFinishingTransition;
+        // 沿用原 pull.anim 的 44/60 秒操作间隔，独立于视频时长和解码状态。
+        private const float HIT_COOLDOWN_SECONDS = 44f / 60f;
+        private const float MAX_ANGLE = 50f;
+    }
+}

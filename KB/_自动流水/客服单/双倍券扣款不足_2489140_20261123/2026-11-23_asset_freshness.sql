@@ -1,0 +1,1 @@
+SELECT max(created_at) AS latest_player_asset FROM v1090.ods_user_asset WHERE partition_date='2026-11-23' AND user_id='2489140' AND server_id='2590' LIMIT 1

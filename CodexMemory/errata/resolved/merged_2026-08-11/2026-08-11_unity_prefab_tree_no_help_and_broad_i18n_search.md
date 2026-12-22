@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯 2026-08-13：apply_patch 修改 MemorialCard 表头时因空列制表符数量不一致校验失败
+
+- 再犯 2026-11-10：猜测 ConstCfg__ConstCfg.tsv 在冻结提交不存在

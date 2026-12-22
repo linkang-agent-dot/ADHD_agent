@@ -1,0 +1,7 @@
+"""Bound the host to180s so the original70s clip is captured without truncating or retiming source."""
+import json,hashlib
+from pathlib import Path
+E=Path('E:/CompetitorRender/SSCity_01a1f316_20261120');P=E/'UnityProject';D=P/'outputs/v10';read=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+assert read(D/'build-result.json')['result']=='Succeeded' and read(D/'android-process-result.json')['exitCode']==0
+p=P/'Assets/Preview/SsNativePlayer.cs';s=p.read_text(encoding='utf-8');assert s.count('cfg.seconds>60')==1;s=s.replace('cfg.seconds>60','cfg.seconds>180');p.write_text(s,encoding='utf-8')
+proof=read(D/'semantic-source.json');proof.update(host_capture_max_seconds=180,source_reason='Claimed29200273 original clip70s exceeds old host60s; source clip, PS and speed unchanged.',pre_interval_extend_APK_SHA256=sha(D/'SsOriginalCapture_v10.apk'),pre_interval_extend_build=read(D/'build-result.json'),only_host_change='Exact claimed ID/Night count scope and bounded capture limit180s; original NightElement bytes, resource/shader/material/clock/edge gates unchanged.',source_files={str(p.relative_to(P)):sha(p) for p in (P/'Assets').rglob('*') if p.is_file() and p.suffix in ('.cs','.asmdef','.xml')});(D/'semantic-source.json').write_text(json.dumps(proof,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps({'capture_limit_s':180,'original70s_source_unchanged':True,'prior_build_was_unpublished_and_unfrozen':True},ensure_ascii=False))

@@ -7,3 +7,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-17：隔离工程已补实际 Unity 版本、完整 manifest、packages-lock、嵌入包 junction 与 PackageCache，UPM 仍在 0.04 秒内报 path argument undefined
+
+- 再犯 2026-11-02：WT独立Unity首次包解析返回HTTP500，path argument undefined，未执行PrefabBuilder

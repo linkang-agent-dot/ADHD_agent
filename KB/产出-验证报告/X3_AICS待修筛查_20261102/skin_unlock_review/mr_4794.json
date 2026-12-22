@@ -1,0 +1,82 @@
+{
+  "id": 234219,
+  "iid": 4794,
+  "project_id": 2859,
+  "title": "X3NEW-万圣至尊夜玫瑰/阿迪娜 俱乐部吻/亲昵层补解锁信物 1230（df）",
+  "description": "## 问题\n玩家（2523272 / paulb0102）已拥有「血月伪装·夜玫瑰·至尊」104203，俱乐部里「吻 / 亲昵」两层仍提示「集齐至尊套装后解锁」，手里有 4 个万能互动信物 1230 也点不了。万圣另一款至尊「月蚀猎装·阿迪娜·至尊」102204 同样。\n\n## 根因\n层 2/3 的解锁道具只读 `HeroClubInteract` 的**英雄基准行**（DressCfgID=0），双端同口径：\n- 服务端 `HeroClubMeta.OnHeroClubUnlockLayerReq`：`GetLayerUnlockItem(cfg, layer) <= 0` 直接回 ParamError（判为「玩法未开放」）\n- 客户端 `UIHeroClub.InteractLayer.GetLayerUnlockItemID`：取到 0 时收起道具行与解锁按钮，文案退化成「集齐至尊套装后解锁」\n\n夜玫瑰基准行 42 / 阿迪娜基准行 22 的 `WhisperUnlockItem` / `IntimateUnlockItem` 一直是 `0|0`。10-12 的 5cbccb331ea 只给它们加了皮肤行 60/61（改层名为「吻」），没补基准行的信物；同期的哈妮 36 / 露娜 45 是补过的（fa9e36dd4df）。\n\n## 改动\n`HeroClubInteract__HeroClubInteract.tsv` 两格 × 2 行：\n| 行 | 英雄 | WhisperUnlockItem | IntimateUnlockItem |\n|---|---|---|---|\n| 42 | 1042 夜玫瑰 | 0 → 1230 | 0 → 1230 |\n| 22 | 1022 阿迪娜 | 0 → 1230 | 0 → 1230 |\n\n用万能互动信物 1230（`ConstCfg.HeroClubUniversalInteractToken`），与周年庆老英雄 1014/1017/1043 同口径：层 2 扣 1 个、层 3 扣 2 个。\n\n**被否决的方案**：新建夜玫瑰/阿迪娜专属信物。万圣已结束、礼包都已下线，新道具没有投放渠道，玩家手里只有 1230，所以专属信物解决不了现网问题。\n\n## 验证\n- 本地 `ExportTable.py`（master 基线 worktree）：InputPath 指向本 worktree，`protoc 编译成功` / `generate localization bytes success.` / `MD5 values generated` 都出现，0 个错误。\n- 三层互动视频与锁定首帧在 master / dev_festival 都已在库（`HeroClubVideo/RoleF1042_104203_interact_*_sbs.mp4`、`RoleF1022_102204_*`），解锁后能播。\n\n## 发布方式\n- 服务端：只改配置，**配置热更即可**，不改代码、不重启。\n- 客户端：客户端的 `GetLayerUnlockItemID` 也读这张表，**需要 DLC 带上新配置**，解锁按钮才会出现。只做服务端热更的话，客户端仍显示锁定（服务端已经能解，但没有入口）。按 10-29 的约定，先出 DLC 再热更，或者同时进行。\n- 不涉及协议，MESSAGE_VERSION 不变。\n\n对侧 MR：master !4795\n",
+  "state": "merged",
+  "created_at": "2026-10-31T14:20:01.871+08:00",
+  "updated_at": "2026-10-31T14:21:39.176+08:00",
+  "merged_by": {
+    "id": 1021,
+    "name": "linkang",
+    "username": "linkang",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/linkang"
+  },
+  "merged_at": "2026-10-31T14:21:39.192+08:00",
+  "closed_by": null,
+  "closed_at": null,
+  "target_branch": "dev_festival",
+  "source_branch": "feature/hci-supreme-unlock-df-20261031",
+  "user_notes_count": 1,
+  "upvotes": 0,
+  "downvotes": 0,
+  "assignee": null,
+  "author": {
+    "id": 1021,
+    "name": "linkang",
+    "username": "linkang",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/linkang"
+  },
+  "assignees": [],
+  "source_project_id": 2859,
+  "target_project_id": 2859,
+  "labels": [],
+  "work_in_progress": false,
+  "milestone": null,
+  "merge_when_pipeline_succeeds": false,
+  "merge_status": "can_be_merged",
+  "sha": "c0868defa1c4845d51bcd327e08269a02da8b06c",
+  "merge_commit_sha": "627234a1f6ac7fa92089f6236fa464de7eb06d84",
+  "squash_commit_sha": null,
+  "discussion_locked": null,
+  "should_remove_source_branch": null,
+  "force_remove_source_branch": true,
+  "reference": "!4794",
+  "references": {
+    "short": "!4794",
+    "relative": "!4794",
+    "full": "x3/x3-project!4794"
+  },
+  "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/4794",
+  "time_stats": {
+    "time_estimate": 0,
+    "total_time_spent": 0,
+    "human_time_estimate": null,
+    "human_total_time_spent": null
+  },
+  "squash": false,
+  "task_completion_status": {
+    "count": 0,
+    "completed_count": 0
+  },
+  "has_conflicts": false,
+  "blocking_discussions_resolved": true,
+  "subscribed": true,
+  "changes_count": "1",
+  "head_pipeline": null,
+  "diff_refs": {
+    "base_sha": "ff743eb9916d52154c20356ebb81aa57a0a780fc",
+    "head_sha": "c0868defa1c4845d51bcd327e08269a02da8b06c",
+    "start_sha": "ff743eb9916d52154c20356ebb81aa57a0a780fc"
+  },
+  "merge_error": null,
+  "first_contribution": false,
+  "user": {
+    "can_merge": true
+  }
+}

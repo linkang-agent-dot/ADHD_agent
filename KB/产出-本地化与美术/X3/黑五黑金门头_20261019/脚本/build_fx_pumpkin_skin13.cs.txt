@@ -1,0 +1,62 @@
+// 万圣门头 Skin13 光效：①南瓜整体橙色柔光晕（烛光闪烁）②眼口内透亮光 ③顶部橙色火星 ④门洞紫色背光。用户要求「弱一点、别挡」。
+// 模板取 Fx_Furniture_Door_Skin12 的 guangyun（柔光 billboard）/ lizi (1)（光点）；产物 Fx_Furniture_Door_Skin13.prefab 嵌进 Door_Skin13 预制体。
+var FX12 = "Assets/Res/Effect/Prefab/Furniture/Prefabs/Fx_Furniture_Door_Skin12.prefab";
+var OUT = "Assets/Res/Effect/Prefab/Furniture/Prefabs/Fx_Furniture_Door_Skin13.prefab";
+var DOOR = "Assets/Res/Furniture/Prefabs/Door/Skin13/Furniture_Door_Skin13.prefab";
+var src = (UnityEngine.GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>(FX12));
+UnityEditor.PrefabUtility.UnpackPrefabInstance(src, UnityEditor.PrefabUnpackMode.Completely, UnityEditor.InteractionMode.AutomatedAction);
+var all = src.GetComponentsInChildren<UnityEngine.ParticleSystem>(true);
+var glowTpl = all.First(p => p.name == "guangyun" && p.GetComponent<UnityEngine.ParticleSystemRenderer>().sharedMaterial != null && p.GetComponent<UnityEngine.ParticleSystemRenderer>().sharedMaterial.name == "Glow01_Noise01_1a").gameObject;
+var liziTpl = all.First(p => p.name == "lizi (1)").gameObject;
+var root = new UnityEngine.GameObject("Fx_Furniture_Door_Skin13");
+System.Func<UnityEngine.GameObject, string, UnityEngine.Vector3, UnityEngine.Vector3, UnityEngine.ParticleSystem> clone = (tpl, name, pos, euler) => {
+  var g = UnityEngine.Object.Instantiate(tpl, root.transform); g.name = name; g.transform.localPosition = pos; g.transform.localEulerAngles = euler; g.transform.localScale = UnityEngine.Vector3.one;
+  foreach (UnityEngine.Transform c in g.transform.Cast<UnityEngine.Transform>().ToList()) UnityEngine.Object.DestroyImmediate(c.gameObject);
+  return g.GetComponent<UnityEngine.ParticleSystem>(); };
+System.Func<float, float, float, float, UnityEngine.Gradient> fade = (a0, a1, a2, a3) => { var gr = new UnityEngine.Gradient();
+  gr.SetKeys(new[] { new UnityEngine.GradientColorKey(UnityEngine.Color.white, 0f), new UnityEngine.GradientColorKey(UnityEngine.Color.white, 1f) },
+             new[] { new UnityEngine.GradientAlphaKey(a0, 0f), new UnityEngine.GradientAlphaKey(a1, 0.3f), new UnityEngine.GradientAlphaKey(a2, 0.7f), new UnityEngine.GradientAlphaKey(a3, 1f) }); return gr; };
+// ① 南瓜整体柔光晕：几层大光斑重叠，随机尺寸 ⇒ 烛光式轻微闪烁
+var halo = clone(glowTpl, "nangua_guangyun", new UnityEngine.Vector3(0f, __HALO_Y__, __HALO_Z__), UnityEngine.Vector3.zero);
+{ var m = halo.main; m.loop = true; m.prewarm = true; m.duration = 2f; m.startLifetime = new UnityEngine.ParticleSystem.MinMaxCurve(0.9f, 1.4f); m.startSpeed = 0f;
+  m.startSize = new UnityEngine.ParticleSystem.MinMaxCurve(__HALO_SIZE__ * 0.9f, __HALO_SIZE__ * 1.1f); m.maxParticles = 6; m.simulationSpace = UnityEngine.ParticleSystemSimulationSpace.Local;
+  m.startColor = new UnityEngine.Color(1f, 0.48f, 0.08f, __HALO_A__);
+  var e = halo.emission; e.enabled = true; e.rateOverTime = 3.5f; e.SetBursts(new UnityEngine.ParticleSystem.Burst[0]);
+  var sh = halo.shape; sh.enabled = true; sh.shapeType = UnityEngine.ParticleSystemShapeType.Sphere; sh.radius = 0.05f; sh.scale = UnityEngine.Vector3.one;
+  var col = halo.colorOverLifetime; col.enabled = true; col.color = new UnityEngine.ParticleSystem.MinMaxGradient(fade(0f, 1f, 1f, 0f));
+  var sz = halo.sizeOverLifetime; sz.enabled = false; }
+// ② 眼口内透亮光：脸前一点，更小更亮更偏黄
+var face = clone(glowTpl, "nangua_lian", new UnityEngine.Vector3(0f, __FACE_Y__, __FACE_Z__), UnityEngine.Vector3.zero);
+{ var m = face.main; m.loop = true; m.prewarm = true; m.duration = 1.5f; m.startLifetime = new UnityEngine.ParticleSystem.MinMaxCurve(0.5f, 0.9f); m.startSpeed = 0f;
+  m.startSize = new UnityEngine.ParticleSystem.MinMaxCurve(__FACE_SIZE__ * 0.85f, __FACE_SIZE__ * 1.15f); m.maxParticles = 6; m.simulationSpace = UnityEngine.ParticleSystemSimulationSpace.Local;
+  m.startColor = new UnityEngine.Color(1f, 0.66f, 0.2f, __FACE_A__);
+  var e = face.emission; e.enabled = true; e.rateOverTime = 5f; e.SetBursts(new UnityEngine.ParticleSystem.Burst[0]);
+  var sh = face.shape; sh.enabled = true; sh.shapeType = UnityEngine.ParticleSystemShapeType.Box; sh.scale = new UnityEngine.Vector3(0.9f, 0.4f, 0.05f);
+  var col = face.colorOverLifetime; col.enabled = true; col.color = new UnityEngine.ParticleSystem.MinMaxGradient(fade(0f, 1f, 0.9f, 0f));
+  var sz = face.sizeOverLifetime; sz.enabled = false; }
+// ③ 顶部火星：少量橙色光点缓慢上飘
+var ember = clone(liziTpl, "nangua_huoxing", new UnityEngine.Vector3(0f, __EMBER_Y__, 0f), new UnityEngine.Vector3(-90f, 0f, 0f));
+{ var m = ember.main; m.loop = true; m.prewarm = true; m.duration = 3f; m.startLifetime = new UnityEngine.ParticleSystem.MinMaxCurve(1.6f, 2.6f);
+  m.startSpeed = new UnityEngine.ParticleSystem.MinMaxCurve(0.25f, 0.5f); m.startSize = new UnityEngine.ParticleSystem.MinMaxCurve(0.08f, 0.16f); m.maxParticles = 20;
+  m.startColor = new UnityEngine.Color(1f, 0.55f, 0.12f, 1f); m.gravityModifier = 0f; m.simulationSpace = UnityEngine.ParticleSystemSimulationSpace.Local;
+  var e = ember.emission; e.enabled = true; e.rateOverTime = __EMBER_RATE__; e.SetBursts(new UnityEngine.ParticleSystem.Burst[0]);
+  var sh = ember.shape; sh.enabled = true; sh.shapeType = UnityEngine.ParticleSystemShapeType.Circle; sh.radius = 0.7f; sh.rotation = UnityEngine.Vector3.zero; sh.scale = UnityEngine.Vector3.one;
+  var col = ember.colorOverLifetime; col.enabled = true; col.color = new UnityEngine.ParticleSystem.MinMaxGradient(fade(0f, 1f, 0.8f, 0f));
+  var nz = ember.noise; nz.enabled = true; nz.strength = 0.2f; nz.frequency = 0.6f; }
+// ④ 门洞紫色背光：门里透出的淡紫光，和上方橙色南瓜一冷一暖
+var zi = clone(glowTpl, "zi_menguang", new UnityEngine.Vector3(0f, __ZI_Y__, __ZI_Z__), UnityEngine.Vector3.zero);
+{ var m = zi.main; m.loop = true; m.prewarm = true; m.duration = 2f; m.startLifetime = new UnityEngine.ParticleSystem.MinMaxCurve(1.0f, 1.6f); m.startSpeed = 0f;
+  m.startSize = new UnityEngine.ParticleSystem.MinMaxCurve(__ZI_SIZE__ * 0.9f, __ZI_SIZE__ * 1.1f); m.maxParticles = 6; m.simulationSpace = UnityEngine.ParticleSystemSimulationSpace.Local;
+  m.startColor = new UnityEngine.Color(0.6f, 0.2f, 1f, __ZI_A__);
+  var e = zi.emission; e.enabled = true; e.rateOverTime = 3f; e.SetBursts(new UnityEngine.ParticleSystem.Burst[0]);
+  var sh = zi.shape; sh.enabled = true; sh.shapeType = UnityEngine.ParticleSystemShapeType.Sphere; sh.radius = 0.05f; sh.scale = UnityEngine.Vector3.one;
+  var col = zi.colorOverLifetime; col.enabled = true; col.color = new UnityEngine.ParticleSystem.MinMaxGradient(fade(0f, 1f, 1f, 0f));
+  var sz = zi.sizeOverLifetime; sz.enabled = false; }
+foreach (var t in root.GetComponentsInChildren<UnityEngine.Transform>(true)) t.gameObject.layer = src.layer;
+UnityEngine.Object.DestroyImmediate(src);
+var fxAsset = UnityEditor.PrefabUtility.SaveAsPrefabAsset(root, OUT); UnityEngine.Object.DestroyImmediate(root);
+var door = UnityEditor.PrefabUtility.LoadPrefabContents(DOOR);
+foreach (var old in door.GetComponentsInChildren<UnityEngine.Transform>(true).Where(t => t.name.StartsWith("Fx_Furniture_Door_Skin13")).ToList()) UnityEngine.Object.DestroyImmediate(old.gameObject);
+var inst = (UnityEngine.GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(fxAsset, door.transform); inst.transform.localPosition = UnityEngine.Vector3.zero;
+UnityEditor.PrefabUtility.SaveAsPrefabAsset(door, DOOR); UnityEditor.PrefabUtility.UnloadPrefabContents(door);
+return "fx ps=" + fxAsset.GetComponentsInChildren<UnityEngine.ParticleSystem>(true).Length;

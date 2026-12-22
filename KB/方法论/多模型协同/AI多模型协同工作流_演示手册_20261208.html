@@ -1,0 +1,1473 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>一个人，带一支多模型 AI 团队 · 工程化工作流手册</title>
+  <style>:root {
+  color-scheme: light;
+  --canvas: #ebe6dd;
+  --paper: #faf7f2;
+  --ink: #171c26;
+  --muted: #525c6e;
+  --line: #c7bfb1;
+  --soft: #f1ece3;
+  --signal: #c24124;
+  --signal-text: #ffffff;
+  --ok: #146354;
+  --ok-bg: #dff0ea;
+  --warn: #8c4a0d;
+  --warn-bg: #fae8cf;
+  --danger: #9e2424;
+  --danger-bg: #fadede;
+  --hero-bg: #141926;
+  --hero-ink: #f7f4ee;
+  --hero-muted: #b7c0d4;
+  --hero-line: #36415c;
+  --hero-accent: #f5b841;
+  --sans: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --serif: "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0f131b;
+  --paper: #171d29;
+  --ink: #f2efe9;
+  --muted: #a9b4c9;
+  --line: #333e55;
+  --soft: #202838;
+  --signal: #f5b841;
+  --signal-text: #141926;
+  --ok: #6be3c3;
+  --ok-bg: #173832;
+  --warn: #ffcb80;
+  --warn-bg: #3e2e1a;
+  --danger: #ff9c9c;
+  --danger-bg: #452126;
+  --hero-bg: #0e131e;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-width: 0;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p, ol, ul, dl, dd { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+a { color: inherit; }
+button, a { touch-action: manipulation; }
+button { cursor: pointer; font: inherit; color: inherit; }
+button:disabled { cursor: default; opacity: .45; }
+:is(a, button):focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+code, kbd, .tag, .eyebrow, .bench strong, .position, .event-log li::before, .badge-mono { font-family: var(--mono); }
+code { font-size: .9em; background: var(--soft); padding: .08em .32em; border: 1px solid var(--line); }
+.opening code, .ending code { background: #1e2638; border-color: var(--hero-line); color: var(--hero-accent); }
+
+.bar {
+  width: min(1280px, calc(100% - 64px));
+  margin-inline: auto;
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.wordmark i {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--signal);
+  position: relative;
+  display: inline-block;
+}
+.wordmark i::before {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: var(--signal);
+  bottom: 2px;
+  right: 2px;
+}
+.wordmark-tail { color: var(--muted); font-weight: 400; }
+.tools, .paging { display: flex; align-items: center; gap: 7px; }
+.tools button, .paging button, .close-dialog, .quiet {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  min-height: 38px;
+  font-size: 13.5px;
+  white-space: nowrap;
+  transition: box-shadow .12s ease, border-color .12s ease;
+}
+.tools button:hover, .paging button:not(:disabled):hover, .close-dialog:hover, .quiet:hover {
+  box-shadow: inset 0 -2px 0 var(--signal);
+  border-color: var(--signal);
+}
+kbd { color: var(--muted); margin-inline-start: 4px; font-size: 11px; }
+
+#stage {
+  width: min(1280px, calc(100% - 64px), calc((100svh - 130px) * 16 / 9));
+  max-width: 100%;
+  margin: auto;
+  container-type: inline-size;
+  touch-action: pan-y pinch-zoom;
+}
+.slide {
+  aspect-ratio: 16 / 9;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgba(15, 20, 32, .10);
+  outline: none;
+  position: relative;
+  overflow: hidden;
+}
+.slide-body {
+  height: 100%;
+  padding: 3.9cqw 4.9cqw 3.4cqw;
+  display: flex;
+  flex-direction: column;
+}
+.eyebrow {
+  color: var(--signal);
+  font-size: 1.18cqw;
+  font-weight: 700;
+  letter-spacing: .08em;
+  display: flex;
+  align-items: center;
+  gap: .7em;
+}
+.eyebrow .pill-live {
+  background: var(--signal);
+  color: var(--signal-text);
+  padding: .15em .55em;
+  font-size: .85em;
+  letter-spacing: .04em;
+}
+.eyebrow > span.sub-note {
+  color: var(--muted);
+  font-size: .88em;
+  letter-spacing: normal;
+  font-weight: 500;
+}
+.slide h2 {
+  font-size: 4.1cqw;
+  font-weight: 800;
+  letter-spacing: -.045em;
+  line-height: 1.14;
+  margin-block: 1cqw .75cqw;
+}
+.phrase { white-space: nowrap; }
+.lead {
+  color: var(--muted);
+  font-size: 1.56cqw;
+  line-height: 1.52;
+  max-width: 92%;
+}
+.tag {
+  display: inline-block;
+  font-size: 1.16cqw;
+  color: var(--signal);
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+/* Dark Hero Opening & Ending */
+.opening, .ending {
+  color: var(--hero-ink);
+  background:
+    radial-gradient(65% 80% at 92% 14%, rgba(245, 184, 65, .13), transparent 60%),
+    radial-gradient(45% 60% at 8% 90%, rgba(194, 65, 36, .16), transparent 62%),
+    var(--hero-bg);
+  border-color: var(--hero-line);
+}
+.opening-body { justify-content: center; }
+.opening .eyebrow, .ending .eyebrow { color: var(--hero-accent); }
+.opening-grid {
+  display: grid;
+  grid-template-columns: 1fr 30%;
+  align-items: end;
+  gap: 3cqw;
+  margin-block-start: 1.2cqw;
+}
+.opening h1, .ending h2 {
+  font-size: 4.95cqw;
+  font-weight: 800;
+  letter-spacing: -.05em;
+  line-height: 1.14;
+}
+.hero-period { color: var(--hero-accent); }
+.opening-question {
+  font-size: 1.62cqw;
+  color: var(--hero-muted);
+  line-height: 1.56;
+  margin-top: 1.45cqw;
+}
+.bench {
+  align-self: stretch;
+  padding: .15cqw 0 0 1.5cqw;
+  border-left: 1px solid var(--hero-line);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.bench .tag { color: var(--hero-accent); }
+.bench-item { display: grid; margin-top: .7cqw; }
+.bench strong {
+  font-weight: 800;
+  font-size: 2.55cqw;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--hero-ink);
+}
+.bench span {
+  color: var(--hero-muted);
+  font-size: 1.1cqw;
+  line-height: 1.45;
+  margin-top: .18cqw;
+}
+
+/* Timelines */
+.timeline {
+  --t-line: var(--line);
+  --t-muted: var(--muted);
+  --t-focus: var(--ok-bg);
+  --t-focus-ink: var(--ok);
+  margin-top: 2.5cqw;
+  font-size: 1.44cqw;
+  line-height: 1.35;
+}
+.opening .timeline {
+  --t-line: var(--hero-line);
+  --t-muted: var(--hero-muted);
+  --t-focus: var(--hero-accent);
+  --t-focus-ink: #141926;
+}
+.timeline-axis, .timeline-row {
+  display: grid;
+  grid-template-columns: 9.2em repeat(4, minmax(0, 1fr));
+}
+.timeline-axis {
+  color: var(--t-muted);
+  border-bottom: 1px solid var(--t-line);
+  font-size: .92em;
+}
+.timeline-axis span { padding: .48em .52em; }
+.timeline-row > * {
+  padding: .75em .52em;
+  border-bottom: 1px solid var(--t-line);
+}
+.timeline-row > span { border-left: 1px solid var(--t-line); }
+.timeline-focus {
+  background: var(--t-focus);
+  color: var(--t-focus-ink);
+  font-weight: 700;
+}
+.timeline-wait {
+  background: rgba(194, 65, 36, .18);
+  color: #ffb8a8;
+  font-weight: 600;
+}
+
+.opening-foot { margin-top: 1.8cqw; display: flex; gap: 1cqw; align-items: center; }
+.hero-link, .replay {
+  padding: .68cqw 1.05cqw;
+  text-decoration: none;
+  color: var(--hero-ink);
+  border: 1px solid var(--hero-line);
+  font-size: 1.35cqw;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  transition: border-color .12s ease, color .12s ease, background .12s ease;
+}
+.hero-link:hover, .replay:hover {
+  border-color: var(--hero-accent);
+  color: var(--hero-accent);
+}
+.hero-link.solid {
+  background: var(--hero-accent);
+  color: #141926;
+  border-color: var(--hero-accent);
+}
+.hero-link.solid:hover { opacity: .92; color: #141926; }
+
+/* Slide 02: 5-step evolution ladder + 3 modes */
+.evo-steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1.2cqw;
+  margin-top: 2.8cqw;
+}
+.evo-steps li {
+  border-top: 2.5px solid var(--line);
+  padding-top: .85cqw;
+  display: flex;
+  flex-direction: column;
+  gap: .4cqw;
+}
+.evo-steps li.current {
+  border-top-color: var(--signal);
+  background: var(--soft);
+  padding: .85cqw .9cqw .95cqw;
+}
+.evo-steps strong { font-size: 1.75cqw; line-height: 1.25; }
+.evo-steps p { color: var(--muted); font-size: 1.26cqw; line-height: 1.45; }
+.mode-band {
+  margin-top: auto;
+  padding: 1.15cqw 1.5cqw;
+  background: var(--soft);
+  border-block: 1px solid var(--line);
+}
+.mode-band h3 { font-size: 1.48cqw; margin-bottom: .65cqw; }
+.mode-band dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.6cqw; }
+.mode-band dl > div { display: flex; flex-direction: column; gap: .2cqw; }
+.mode-band dt { color: var(--signal); font: 700 1.22cqw var(--mono); }
+.mode-band dd { font-size: 1.25cqw; color: var(--muted); line-height: 1.42; }
+
+/* Slide 03: Role cards (4 cols) */
+.role-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.35cqw;
+  margin-top: 2.4cqw;
+  flex: 1;
+}
+.role-card {
+  border: 1px solid var(--line);
+  background: var(--soft);
+  padding: 1.25cqw 1.2cqw;
+  display: flex;
+  flex-direction: column;
+  gap: .55cqw;
+}
+.role-card.lead-role { border-top: 3px solid var(--signal); }
+.role-card.code-role { border-top: 3px solid var(--ok); }
+.role-card.vis-role  { border-top: 3px solid var(--warn); }
+.role-card.human-role { border-top: 3px solid var(--ink); background: transparent; }
+.role-card strong { font-size: 1.85cqw; line-height: 1.2; }
+.role-card .role-sub { font-size: 1.18cqw; color: var(--muted); }
+.role-card ul { margin-top: .35cqw; display: grid; gap: .38cqw; font-size: 1.24cqw; line-height: 1.4; }
+.role-card ul li::before { content: "· "; color: var(--signal); font-weight: 800; }
+.role-card .role-guard {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: .55cqw;
+  font-size: 1.14cqw;
+  color: var(--muted);
+}
+
+/* Slide 04: 3 Problem Jump Cards */
+.problem-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.7cqw;
+  margin-top: 3.4cqw;
+  flex: 1;
+}
+.problem-links li { display: flex; min-width: 0; }
+.problem-links a {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: .75cqw;
+  border-block: 1.5px solid var(--line);
+  padding: 1.35cqw 1cqw;
+  text-decoration: none;
+  transition: background .12s ease, border-color .12s ease;
+}
+.problem-links a:hover { background: var(--soft); border-color: var(--signal); }
+.problem-links strong {
+  font-size: 2.08cqw;
+  line-height: 1.26;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: .16em;
+}
+.problem-links a > span.pdesc { color: var(--muted); font-size: 1.42cqw; line-height: 1.5; }
+.problem-links .pjump {
+  margin-top: auto;
+  font: 700 1.2cqw var(--mono);
+  color: var(--signal);
+}
+
+/* Interactive Simulators (Slides 05 & 07) */
+.sim-grid {
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  gap: 2.3cqw;
+  margin-top: 2cqw;
+  align-items: start;
+  flex: 1;
+}
+.sim-board { border: 1px solid var(--line); background: var(--soft); }
+.board-head, .sim-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7cqw;
+  padding: .68cqw .95cqw;
+  border-bottom: 1px solid var(--line);
+}
+.board-head { font-size: 1.36cqw; font-weight: 700; }
+.quiet { padding: .22cqw .68cqw; min-height: 0; font-size: 1.12cqw; }
+.sim-rows dt, .sim-rows dd { font-size: 1.22cqw; line-height: 1.4; }
+.sim-rows dt { color: var(--ink); }
+.sim-rows dd {
+  padding: .16cqw .48cqw;
+  font-weight: 700;
+  text-align: end;
+  white-space: nowrap;
+}
+[data-tone="ok"] { color: var(--ok); background: var(--ok-bg); }
+[data-tone="warn"] { color: var(--warn); background: var(--warn-bg); }
+[data-tone="danger"] { color: var(--danger); background: var(--danger-bg); }
+[data-tone="neutral"] { color: var(--muted); }
+.board-caption {
+  padding: .68cqw .95cqw;
+  font-size: 1.18cqw;
+  color: var(--muted);
+  line-height: 1.46;
+}
+.sim-console { display: flex; flex-direction: column; }
+.sim-prompt {
+  min-height: 7.4cqw;
+  padding: .65cqw 0 .95cqw;
+  border-top: 2.5px solid var(--signal);
+}
+.sim-prompt strong { font-size: 1.92cqw; line-height: 1.28; display: block; }
+.sim-prompt p { color: var(--muted); font-size: 1.4cqw; margin-top: .38cqw; line-height: 1.45; }
+.sim-actions { display: flex; flex-wrap: wrap; gap: .6cqw; margin-top: .35cqw; }
+.sim-actions button {
+  padding: .52cqw .86cqw;
+  min-height: max(34px, 3cqw);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 1.3cqw;
+  font-weight: 700;
+}
+.sim-actions button:first-child, .paging .primary {
+  background: var(--signal);
+  color: var(--signal-text);
+  border-color: var(--signal);
+}
+.sim-actions button:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.event-log {
+  border-top: 1px solid var(--line);
+  margin-top: 1.05cqw;
+  padding-top: .55cqw;
+  display: grid;
+  gap: .2cqw;
+}
+.event-log li {
+  display: flex;
+  gap: .65cqw;
+  color: var(--muted);
+  font-size: 1.18cqw;
+  line-height: 1.38;
+}
+.event-log li::before {
+  content: attr(data-step);
+  color: var(--signal);
+  font-size: 1.05cqw;
+  padding-top: .08cqw;
+}
+.print-practice { display: none; }
+
+/* Slide 06: 3-stage verification + offline recording strip */
+.flow-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2.2cqw;
+  margin-top: 2.8cqw;
+}
+.flow-3 li { border-top: 2.5px solid var(--signal); padding-top: .85cqw; }
+.flow-3 strong { display: block; font-size: 1.98cqw; line-height: 1.24; margin-block: .32cqw; }
+.flow-3 p { color: var(--muted); font-size: 1.38cqw; line-height: 1.48; }
+.flow-3 .gate-rule {
+  margin-top: .75cqw;
+  padding-top: .55cqw;
+  border-top: 1px solid var(--line);
+  font-size: 1.22cqw;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+/* Slide 08: 3-lane Memory & Handover */
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.8cqw;
+  margin-top: 2.8cqw;
+  flex: 1;
+}
+.lanes > div {
+  border-block: 2px solid var(--line);
+  padding: 1.2cqw 0;
+  display: flex;
+  flex-direction: column;
+}
+.lanes strong { display: block; font-size: 1.98cqw; line-height: 1.24; margin-block: .35cqw .45cqw; }
+.lanes p { color: var(--muted); font-size: 1.38cqw; line-height: 1.48; }
+.lane-check {
+  margin-top: auto;
+  color: var(--signal);
+  border-top: 1px solid var(--line);
+  padding-top: .72cqw;
+  font-size: 1.26cqw;
+  font-weight: 700;
+}
+
+/* Slide 09: Skills + Automation Rhythm */
+.sync-map {
+  display: grid;
+  grid-template-columns: 1fr 8% 1.22fr;
+  gap: .5cqw;
+  margin-top: 2.3cqw;
+  align-items: stretch;
+  flex: 1;
+}
+.source-stack, .target-stack > div {
+  padding: 1.05cqw 1.2cqw;
+  border: 1px solid var(--line);
+  background: var(--soft);
+}
+.source-stack { display: flex; flex-direction: column; justify-content: space-between; }
+.source-stack > div {
+  display: grid;
+  grid-template-columns: 24% 1fr;
+  align-items: start;
+  gap: .5cqw;
+  padding: .62cqw 0;
+  border-top: 1px solid var(--line);
+  font-size: 1.32cqw;
+  line-height: 1.42;
+}
+.source-stack strong { font-size: inherit; }
+.source-stack span { color: var(--muted); }
+.sync-connect {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .45cqw;
+  color: var(--signal);
+  font-size: 1.18cqw;
+  font-weight: 700;
+}
+.sync-connect i { position: relative; border-top: 1.5px solid var(--line); width: 100%; }
+.sync-connect i::after {
+  content: "";
+  position: absolute;
+  width: .55cqw;
+  height: .55cqw;
+  right: 0;
+  top: -.34cqw;
+  border: solid var(--signal);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.target-stack { display: grid; grid-template-columns: 1fr 1fr; gap: .85cqw; }
+.target-stack strong { display: block; font-size: 1.48cqw; margin-block: .22cqw .26cqw; }
+.target-stack p { color: var(--muted); font-size: 1.22cqw; line-height: 1.44; }
+.edge-note {
+  color: var(--muted);
+  font-size: 1.32cqw;
+  line-height: 1.48;
+  margin-top: auto;
+  padding-top: 1.2cqw;
+}
+
+/* Slide 10: Starter Playbook Table */
+.runbook {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 2.3cqw;
+  text-align: start;
+  font-size: 1.38cqw;
+  line-height: 1.45;
+}
+.runbook :is(th, td) {
+  text-align: start;
+  padding: .78cqw .95cqw;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.runbook thead { background: var(--soft); color: var(--signal); }
+.runbook tbody th { white-space: nowrap; font-weight: 700; }
+.runbook td:last-child { width: 32%; color: var(--ok); font-weight: 600; }
+
+/* Slide 11: Ending */
+.ending-body { justify-content: center; }
+.ending h2 { font-size: 5.3cqw; margin-top: 1.5cqw; line-height: 1.15; }
+.ending .opening-question { margin-top: 1.9cqw; max-width: 82%; }
+.closing-actions { display: flex; gap: 1cqw; margin-top: 3cqw; flex-wrap: wrap; }
+
+/* Footer & Dialogs */
+.foot { min-height: 60px; }
+.position {
+  color: var(--muted);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+progress { appearance: none; width: 92px; height: 4px; background: var(--line); border: 0; }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--signal); }
+progress::-moz-progress-bar { background: var(--signal); }
+
+dialog {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  width: min(680px, calc(100% - 24px));
+  max-height: 86svh;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 28px);
+}
+dialog::backdrop { background: rgba(14, 18, 28, .65); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.dialog-head h2 { font-size: 22px; }
+.outline-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.outline-links a {
+  display: block;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  padding: 9px 11px;
+  font-size: 14.5px;
+  min-height: 44px;
+}
+.outline-links a:hover, .outline-links a[aria-current="page"] {
+  background: var(--soft);
+  border-color: var(--signal);
+}
+.outline-links a span {
+  display: block;
+  color: var(--signal);
+  font: 700 12px var(--mono);
+  margin-bottom: 2px;
+}
+#notes-for { font-size: 13px; margin-block: 6px 10px; }
+#notes-copy { font-size: 16.5px; line-height: 1.7; }
+
+/* Responsive Mobile Stack */
+@media screen and (max-width: 780px), screen and (max-height: 520px) {
+  .bar { width: calc(100% - 24px); min-height: 54px; gap: 7px; }
+  .wordmark-tail, kbd { display: none; }
+  .tools button, .paging button { padding: 5px 8px; min-height: 36px; font-size: 13px; }
+  #stage { width: min(660px, calc(100% - 20px)); margin-block: 4px auto; }
+  .slide { aspect-ratio: auto; min-height: 0; overflow: visible; }
+  .slide-body { height: auto; padding: 24px 18px; }
+  .eyebrow, .tag { font-size: 12.5px; }
+  .slide h2, .opening h1, .ending h2 { font-size: clamp(26px, 7.6vw, 42px); margin-block: 10px 8px; }
+  .lead, .opening-question { font-size: 15.5px; max-width: 100%; }
+  .opening-grid, .evo-steps, .role-grid, .problem-links, .flow-3, .lanes, .sync-map, .target-stack, .sim-grid, .mode-band dl {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .bench { border-left: 0; border-block: 1px solid var(--hero-line); padding: 10px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .bench strong { font-size: 22px; }
+  .bench span { font-size: 12px; }
+  .timeline { font-size: 13px; margin-top: 14px; }
+  .timeline-axis, .timeline-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .timeline-axis span:first-child { display: none; }
+  .timeline-label { grid-column: 1 / -1; }
+  .timeline-row > :nth-child(2) { border-left: 0; }
+  .evo-steps strong, .role-card strong, .problem-links strong, .flow-3 strong, .lanes strong, .sim-prompt strong, .target-stack strong { font-size: 18px; }
+  .evo-steps p, .role-card ul, .problem-links a > span.pdesc, .flow-3 p, .lanes p, .sim-prompt p, .target-stack p, .mode-band dd, .edge-note { font-size: 14.5px; }
+  .sim-rows dt, .sim-rows dd, .board-caption, .event-log li, .runbook { font-size: 13px; }
+  .sim-actions button { font-size: 14px; padding: 7px 10px; }
+  .sync-connect { display: none; }
+  .hero-link, .replay { font-size: 14px; padding: 8px 12px; }
+  .outline-links { grid-template-columns: 1fr; }
+}
+
+/* Crisp 16:9 Print-to-PDF */
+@media print {
+  @page { size: 320mm 180mm; margin: 0; }
+  :root, :root[data-theme="dark"] {
+    --paper: #ffffff;
+    --ink: #171c26;
+    --line: #c7bfb1;
+    --muted: #525c6e;
+    --soft: #f5f2eb;
+    --ok-bg: #dff0ea;
+    --signal: #c24124;
+    --hero-bg: #ffffff;
+    --hero-ink: #171c26;
+    --hero-muted: #525c6e;
+    --hero-accent: #c24124;
+    --hero-line: #c7bfb1;
+    print-color-adjust: exact;
+  }
+  body { display: block; min-height: 0; background: #fff; }
+  .bar, dialog, .sim-grid, .opening-foot, .closing-actions { display: none !important; }
+  #stage { width: 320mm; max-width: none; margin: 0; }
+  .slide, .slide[hidden] {
+    display: block !important;
+    width: 320mm;
+    height: 180mm;
+    border: 0;
+    box-shadow: none;
+    break-after: page;
+    break-inside: avoid;
+    background: #fff !important;
+  }
+  .slide:last-child { break-after: auto; }
+  .print-practice { display: block; margin-top: 3.2cqw; }
+  .print-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.8cqw; font-size: 1.55cqw; line-height: 1.5; }
+  .print-steps li { border-top: 2px solid var(--signal); padding-top: .8cqw; }
+  .print-steps p { margin-top: .6cqw; color: var(--muted); }
+}
+</style>
+</head>
+<body>
+  <header class="bar">
+    <a class="wordmark" href="#opening" aria-label="回到封面"><i aria-hidden="true"></i><span>多模型 AI 工作流<span class="wordmark-tail"> / 实战手册</span></span></a>
+    <nav class="tools" aria-label="演示工具">
+      <button id="open-outline" type="button" aria-haspopup="dialog" aria-keyshortcuts="G">目录 <kbd>G</kbd></button>
+      <button id="open-notes" type="button" aria-haspopup="dialog" aria-keyshortcuts="N">讲者备注 <kbd>N</kbd></button>
+      <button id="theme" type="button" aria-label="切换亮暗主题">主题 <span id="theme-mark" aria-hidden="true">◐</span></button>
+      <button id="print" type="button">打印 / PDF</button>
+    </nav>
+  </header>
+
+  <main id="stage" aria-label="幻灯片">
+    <!-- 01 OPENING -->
+    <section class="slide opening" id="opening" aria-labelledby="title-opening" tabindex="-1">
+      <div class="slide-body opening-body">
+        <p class="eyebrow">01 / 从单兵聊天到工程编队</p>
+        <div class="opening-grid">
+          <div>
+            <h1 id="title-opening">一个人，<br>带一支多模型 AI 团队<span class="hero-period">。</span></h1>
+            <p class="opening-question">以前用 AI 是一个窗口聊到底：写方案、改代码、查 BUG 全挤在一起，慢、易撞车、聊久就忘。现在我们把不同模型拆成不同工种，配齐队列锁、防错钩子和外置记忆，让多条线同时往前推。</p>
+          </div>
+          <aside class="bench" aria-label="工作流实测规模">
+            <p class="tag">真实跑出来的家底</p>
+            <div class="bench-item"><strong>3 端协同</strong><span>Claude 总控 × Codex 落地 × Gemini 方案与视觉</span></div>
+            <div class="bench-item"><strong>80+</strong><span>专职 Skill · 把高频流程封成一句话指令</span></div>
+            <div class="bench-item"><strong>458</strong><span>自动化与校验脚本 · 靠程序兜底，不靠记性</span></div>
+          </aside>
+        </div>
+        <div class="timeline" role="group" aria-label="单窗口串行与多模型并行的对比">
+          <div class="timeline-axis"><span>推进方式 →</span><span>接需求</span><span>出方案与实现</span><span>审查与验收</span><span>收口沉淀</span></div>
+          <div class="timeline-row">
+            <strong class="timeline-label">单窗口硬扛</strong>
+            <span>手写背景</span><span>写一点等一点</span><span class="timeline-wait">自写自审 · 反复返工</span><span>关窗口就失忆</span>
+          </div>
+          <div class="timeline-row">
+            <strong class="timeline-label">多模型编队</strong>
+            <span>读看板接棒</span><span class="timeline-focus">按路径锁多线并行</span><span class="timeline-focus">跨模型深审 + 离屏录屏</span><span>自动归纳进知识库</span>
+          </div>
+        </div>
+        <div class="opening-foot">
+          <a class="hero-link solid" href="#evolution">先看它是怎么长出来的 <span aria-hidden="true">→</span></a>
+          <a class="hero-link" href="#queue">直接玩防撞锁演练 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 EVOLUTION -->
+    <section class="slide" id="evolution" aria-labelledby="title-evolution" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow">02 / 怎么长出来的</p>
+        <h2 id="title-evolution">不是买了一套工具，<wbr><span class="phrase">是一边干活一边攒出来的。</span></h2>
+        <p class="lead">80 个 Skill 不是第一天设计完的。核心逻辑只有一条：先把最消耗注意力的重复活交出去，把大脑前额叶留给真正需要判断的地方。</p>
+        <ol class="evo-steps">
+          <li><span class="tag">阶段 1</span><strong>偷懒</strong><p>把日报、巡检、数据拉取这些每天重复的烦人活做成自动定时跑。</p></li>
+          <li><span class="tag">阶段 2</span><strong>变成我</strong><p>让 AI 帮我分析异常、追踪里程碑、顺着日志和代码排查问题。</p></li>
+          <li><span class="tag">阶段 3</span><strong>变成同事</strong><p>拆出策划、程序、QA、数据等角色互相挑刺，写完先过一遍“别部门视角”。</p></li>
+          <li><span class="tag">阶段 4</span><strong>模拟用户</strong><p>站在真实玩家视角走完整链路，提前暴露体验断层和数值失衡。</p></li>
+          <li class="current"><span class="tag">阶段 5 · 现在</span><strong>多模型闭环</strong><p>总指挥拆单派活，多模型并行落地，脚本与 Hook 把踩过的坑彻底焊死。</p></li>
+        </ol>
+        <div class="mode-band">
+          <h3>三种触发节拍，把注意力从琐事里解放出来</h3>
+          <dl>
+            <div><dt>被动 · 定时自动跑</dt><dd>早报、舆情、异常监控、磁盘清理——到点自己出结果，不遗漏</dd></div>
+            <div><dt>半自动 · 到点提醒我</dt><dd>关键上线节点、挂账追踪——AI 替我记时间，我只负责拍板</dd></div>
+            <div><dt>主动 · 一句话拉起</dt><dd>拆需求、出图、改配置、查数据——调用对应 Skill 整条链路跑完</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 ROLES -->
+    <section class="slide" id="roles" aria-labelledby="title-roles" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow">03 / 多模型各干各的</p>
+        <h2 id="title-roles">不靠一个模型硬扛，<wbr><span class="phrase">按长板拆工种。</span></h2>
+        <p class="lead">单模型硬扛有两个硬伤：上下文和额度顶不住，且自写自审总有盲区。按擅长拆工种后，效率翻倍、质量互锁。</p>
+        <div class="role-grid">
+          <article class="role-card lead-role">
+            <span class="tag">总指挥 · Claude</span>
+            <strong>拆活、派活、终审</strong>
+            <span class="role-sub">只控全局，不亲手干所有体力活</span>
+            <ul>
+              <li>拆解大需求，给不同窗口写清边界与完成标准</li>
+              <li>调度排队与跨窗口同步，汇总最终进展</li>
+              <li>把关配置逻辑、数值敞口与交付质量</li>
+            </ul>
+            <div class="role-guard">红线：不听口头“做好了”，必须看实证再放行</div>
+          </article>
+          <article class="role-card code-role">
+            <span class="tag">工程主力 · Codex / GPT</span>
+            <strong>代码、配置、深审</strong>
+            <span class="role-sub">严谨、能啃成块脏活累活</span>
+            <ul>
+              <li>按定好的接口批量写前后端代码与配置表</li>
+              <li>跑编译、单测、自动化脚本与数据分析</li>
+              <li>独立常驻窗口专审 MR，专抓高危阻断 BUG</li>
+            </ul>
+            <div class="role-guard">红线：不做审美向的美术出图；改完附校验命令与输出</div>
+          </article>
+          <article class="role-card vis-role">
+            <span class="tag">参谋与视觉 · Gemini</span>
+            <strong>方案、美术、定位</strong>
+            <span class="role-sub">点子多、多模态视觉理解强</span>
+            <ul>
+              <li>给出独立第二套设计方案与交互原型思路</li>
+              <li>音视频、视觉资产生成编排与肉眼对比挑刺</li>
+              <li>复杂线上 BUG 根因定位，交工程主力修复</li>
+            </ul>
+            <div class="role-guard">红线：涉及代码与配置的改动照样过机检与审查</div>
+          </article>
+          <article class="role-card human-role">
+            <span class="tag">负责人 · 你自己</span>
+            <strong>拍板、品味、边界</strong>
+            <span class="role-sub">人做决策，不做复制粘贴</span>
+            <ul>
+              <li>决定产品方向、数值取舍与审美定稿</li>
+              <li>把控发版、线上操作与删除类高危审批</li>
+              <li>每踩一次真坑，决定把它沉淀成哪一级规则</li>
+            </ul>
+            <div class="role-guard">核心收益：从“一个人敲完所有事”变成“审 5 条线的产出”</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 THREE PROBLEMS -->
+    <section class="slide" id="troubles" aria-labelledby="title-troubles" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow">04 / 窗口一多，麻烦也跟着来</p>
+        <h2 id="title-troubles">同时开五个窗口，<wbr><span class="phrase">最怕的不是写得慢。</span></h2>
+        <p class="lead">只开一个对话窗口时，下面这三件事几乎不会暴露。一旦多模型、多窗口一起开工，每一件我们都实打实踩过坑。</p>
+        <ol class="problem-links">
+          <li>
+            <a href="#queue">
+              <span class="tag">01 · 防撞车</span>
+              <strong>两个窗口同时改同一个目录怎么办？</strong>
+              <span class="pdesc">A 刚改完界面，B 一提交覆盖了；或者两个窗口同时抢着操作一台 Unity 编辑器，直接把工程搞崩。</span>
+              <span class="pjump">看路径锁 + 独占排队演练 →</span>
+            </a>
+          </li>
+          <li>
+            <a href="#ladder">
+              <span class="tag">02 · 防复犯</span>
+              <strong>昨天刚骂过的坑，今天换个窗口又踩一遍？</strong>
+              <span class="pdesc">只把规矩写在提示词里没用：对话一长就忘，换个模型更不认，错一次可能把硬盘写爆或把线上奖励发翻倍。</span>
+              <span class="pjump">看 L0 → L3 铁律升级阶梯 →</span>
+            </a>
+          </li>
+          <li>
+            <a href="#memory">
+              <span class="tag">03 · 防失忆</span>
+              <strong>额度用完重开窗口，怎么 30 秒接上上一棒？</strong>
+              <span class="pdesc">如果只留了一堆聊天记录或时间线日记，新窗口完全不知道为什么否决了旧方案，一上手就会把坑重踩一遍。</span>
+              <span class="pjump">看三层外置大脑与接管化 →</span>
+            </a>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 05 INTERACTIVE SIM 1: MULTI-AGENT QUEUE & PATH LOCK -->
+    <section class="slide practice" id="queue" aria-labelledby="title-queue" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow">05 / 防撞车：三端统一排队与路径锁 <span class="pill-live">可以点</span></p>
+        <h2 id="title-queue">几个 agent 同时动仓库和引擎怎么办？</h2>
+        <p class="lead">我们把 Claude、Codex、Gemini 收进同一套原子队列工具：<strong>引擎/测试服独占排队，代码仓库按目录路径并发</strong>——不重叠就放行并行，重叠立刻拦截入队。下面现场演练一次。</p>
+        <div class="sim-grid" id="queue-sim">
+          <div class="sim-board">
+            <div class="board-head"><span>实时防撞看板</span><button type="button" class="quiet" id="q-reset">重来</button></div>
+            <dl class="sim-rows">
+              <div><dt>主仓 · UI 目录锁</dt><dd id="q-ui" data-tone="ok">空闲</dd></div>
+              <div><dt>主仓 · 服务端目录锁</dt><dd id="q-svr" data-tone="ok">空闲</dd></div>
+              <div><dt>共享 Unity（独占）</dt><dd id="q-unity" data-tone="ok">空闲</dd></div>
+              <div><dt>等待队列</dt><dd id="q-wait" data-tone="neutral">空</dd></div>
+            </dl>
+            <p class="board-caption" id="q-caption">三个窗口已就位：Claude、Codex、Gemini 准备开工。</p>
+          </div>
+          <div class="sim-console">
+            <div class="sim-prompt" role="status" aria-atomic="true">
+              <strong id="q-title">开工前：先看看板，再申路径锁。</strong>
+              <p id="q-detail">先让 Claude 申请修改 <code>UI/弹窗模块</code> 目录的锁。</p>
+            </div>
+            <div class="sim-actions" id="q-actions" aria-label="队列锁演练操作"></div>
+            <ol class="event-log" id="q-events" aria-label="最近操作日志"></ol>
+          </div>
+        </div>
+        <div class="print-practice">
+          <ol class="print-steps">
+            <li><strong>路径级并发锁</strong><p>改仓库前上报目录路径：前缀不重叠（如 UI 与服务端）直接并行，前缀重叠自动返回 exit 2 入队。</p></li>
+            <li><strong>独占资源租约</strong><p>共享 Unity 或本地测试服同时只放行一个窗口，带心跳续期与实时看板状态同步。</p></li>
+            <li><strong>收工释放与挂死回收</strong><p>用完立刻 release 解阻下一位；超长无心跳走“查进程 → 冻结复查 → 归档旧租约”三步回收。</p></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 VERIFICATION & REVIEW -->
+    <section class="slide" id="review" aria-labelledby="title-review" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow">06 / 验收：不听口头汇报</p>
+        <h2 id="title-review">“编译通过”不算完，<wbr><span class="phrase">眼睛看到才算数。</span></h2>
+        <p class="lead">AI 最常见的幻觉就是把“代码写完了、没报错”报成“功能好了”。所以我们把验收拆成三道硬闸，并且把进度分项记账。</p>
+        <ol class="flow-3">
+          <li>
+            <span class="tag">第一关 · 自动机检</span>
+            <strong>脚本先把低级错拦死</strong>
+            <p>提交前自动跑引用完整性检查、资源图集检查、配置导出与离线编译，不过直接禁止提交。</p>
+            <div class="gate-rule">原则：能用脚本算的，绝不靠肉眼扫</div>
+          </li>
+          <li>
+            <span class="tag">第二关 · 跨模型深审</span>
+            <strong>独立 GPT 专审阻断项</strong>
+            <p>代码类改动额外过常驻审查窗口：只拦算错账、丢数据、越权、崩溃、老版本不兼容，且必须说清触发路径，最多审 2 轮防扯皮。</p>
+            <div class="gate-rule">原则：写代码的人和审代码的人必须分开</div>
+          </li>
+          <li>
+            <span class="tag">第三关 · 实机与录屏</span>
+            <strong>连续画面 + 状态双证据</strong>
+            <p>界面与交互改动必须交连续录屏（左侧真实画面、右侧步骤与状态），禁止拼几张静图冒充跑通。</p>
+            <div class="gate-rule">原则：编译 / 实机 / 录屏 / 合入分开记账</div>
+          </li>
+        </ol>
+        <div class="mode-band">
+          <h3>后台离屏验证：不抢前台、不卡你的电脑</h3>
+          <dl>
+            <div><dt>禁止模拟键鼠</dt><dd>不抢鼠标键盘、不把编辑器拉到前台打断你干别的事</dd></div>
+            <div><dt>Bridge 直驱渲染</dt><dd>通过编辑器桥在后台离屏 RenderTexture 直接逐帧落盘合成 MP4</dd></div>
+            <div><dt>录完逐字节还原</dt><dd>开工记录文件哈希基线，验证完彻底清空临时改动再交回</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- 07 INTERACTIVE SIM 2: L0 -> L3 RULE LADDER -->
+    <section class="slide practice" id="ladder" aria-labelledby="title-ladder" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow">07 / 防复犯：铁律升级阶梯（L0 → L3） <span class="pill-live">可以点</span></p>
+        <h2 id="title-ladder">靠 AI 记住规则，<wbr><span class="phrase">迟早会忘。</span></h2>
+        <p class="lead">规则越写越长，AI 越容易漏读。我们的做法是把<strong>高代价、可机判</strong>的踩坑一步步往上焊，让提示词越来越薄、系统越来越硬。点选一个真实踩过的坑，看它如何升级。</p>
+        <div class="sim-grid" id="ladder-sim">
+          <div class="sim-board">
+            <div class="board-head"><span>当前防护强度</span><button type="button" class="quiet" id="l-reset">换个事故</button></div>
+            <dl class="sim-rows">
+              <div><dt>选中事故</dt><dd id="l-case" data-tone="neutral">未选择</dd></div>
+              <div><dt>当前拦截级别</dt><dd id="l-level" data-tone="danger">L0 · 口头提醒</dd></div>
+              <div><dt>换窗口复发率</dt><dd id="l-risk" data-tone="danger">高（聊久必忘）</dd></div>
+              <div><dt>落地载体</dt><dd id="l-impl" data-tone="neutral">文档 / 提示词</dd></div>
+            </dl>
+            <p class="board-caption" id="l-caption">从右边挑一个真实发生过的工程事故，亲手把它升到 L3。</p>
+          </div>
+          <div class="sim-console">
+            <div class="sim-prompt" role="status" aria-atomic="true">
+              <strong id="l-title">挑一个我们真踩过的高代价坑：</strong>
+              <p id="l-detail">每次事故修复后，不在文档里多写十句感叹号，而是直接决定把它升到哪一级。</p>
+            </div>
+            <div class="sim-actions" id="l-actions" aria-label="规则升级演练"></div>
+            <ol class="event-log" id="l-events" aria-label="升级记录"></ol>
+          </div>
+        </div>
+        <div class="print-practice">
+          <ol class="print-steps">
+            <li><strong>L0 文档 → L1 清单</strong><p>从“写在提示词靠记得读”升级到 Skill 审查清单，由独立子代理逐条打勾核验。</p></li>
+            <li><strong>L2 工具脚本默认做对</strong><p>把易错参数、列号定位、图片内嵌、哈希校验封进工具脚本，顺手执行就不会错。</p></li>
+            <li><strong>L3 Hook 物理拦截</strong><p>高危命令在执行前直接被 PreToolUse 钩子拦下（如写爆盘、读旧库、改错分支），想犯错都犯不了。</p></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 08 MEMORY & HANDOVER -->
+    <section class="slide" id="memory" aria-labelledby="title-memory" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow">08 / 防失忆：外置大脑与接管化</p>
+        <h2 id="title-memory">换个 agent 接手，<wbr><span class="phrase">30 秒能不能接着干？</span></h2>
+        <p class="lead">会话会变长、额度会用完、模型会切换。我们定了一个硬判据：<strong>一个全新的空窗口冷启动，能否直接拿到全部关键决策而不走回头路？</strong></p>
+        <div class="lanes">
+          <div>
+            <span class="tag">第一层 · 轻索引</span>
+            <strong>主记忆严控 200 行内</strong>
+            <p>只放铁律和一句话指针，详细知识下沉到独立主题文件。超过上限就会被静默截断，所以绝不往首页堆长文。</p>
+            <span class="lane-check">效果：每次启动 2 秒加载核心规矩</span>
+          </div>
+          <div>
+            <span class="tag">第二层 · 全局看板</span>
+            <strong>所有在途案子收一张表</strong>
+            <p>统一登记“做到哪一步 / 现在卡在谁 / 下一步是什么 / 唯一入口文档”，告别满屏窗口翻聊天记录。</p>
+            <span class="lane-check">效果：人和 AI 看的永远是同一份现状</span>
+          </div>
+          <div>
+            <span class="tag">第三层 · 接管三件套</span>
+            <strong>不留流水账，只留决策</strong>
+            <p>每个大案子收工自动补齐：① 按模块决策记录（为什么选 A、否了什么 B）；② 骨 vs 皮复用清单；③ FINAL / 废弃产物标注。</p>
+            <span class="lane-check">效果：修 BUG / 接管 / 复用三个入口秒定位</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 09 SKILLS & AUTOMATION -->
+    <section class="slide" id="skills" aria-labelledby="title-skills" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow">09 / 自动化：让系统自己转起来</p>
+        <h2 id="title-skills">一件事做三遍，<wbr><span class="phrase">就该变成一个 Skill。</span></h2>
+        <p class="lead">会写提示词只是入门，把反复验证过的流程固化成“说明文档 + 脚本 + 定时节拍”，系统才会越用越轻松。</p>
+        <div class="sync-map">
+          <div class="source-stack">
+            <p class="tag">Skill 沉淀四步法</p>
+            <div><strong>01 跑通</strong><span>先人机配合把这件事做对 2~3 次，摸清所有边角坑</span></div>
+            <div><strong>02 封装</strong><span>把固定计算与校验写成脚本，把触发条件与步骤写进 <code>SKILL.md</code></span></div>
+            <div><strong>03 压测</strong><span>换个新窗口只给一句话试跑，跑偏的地方立刻补进脚本</span></div>
+            <div><strong>04 复用</strong><span>三端共享同一套 Skill 与工具箱，改一次全编队生效</span></div>
+          </div>
+          <div class="sync-connect" aria-hidden="true"><span>自动循环</span><i></i></div>
+          <div class="target-stack">
+            <div><span class="tag">每天早间</span><strong>今日安排 + 挂账滚动</strong><p>自动把昨天没消掉的阻塞项天数 +1 滚到今天，开门一眼看清最重要三件事。</p></div>
+            <div><span class="tag">每小时自动</span><strong>三档磁盘与异常巡检</strong><p>无用临时文件自动清、可疑项备份后清、拿不准的列清单等人定，绝不爆盘。</p></div>
+            <div><span class="tag">每天定时</span><strong>跨窗口经验蒸馏</strong><p>自动扫描各窗口新踩的坑与解法，提炼候选规则，防止好经验埋在历史记录里。</p></div>
+            <div><span class="tag">每周五下午</span><strong>周报与知识归纳把关</strong><p>汇总本周各模型消耗与新增知识清单，人只需花 5 分钟扫一眼确认留存。</p></div>
+          </div>
+        </div>
+        <p class="edge-note">所有外发交付页统一单文件自包含（图片与视频内嵌、零外链），转发给任何人双击就能完整打开。</p>
+      </div>
+    </section>
+
+    <!-- 10 STARTER PLAYBOOK FOR CLASSMATE -->
+    <section class="slide" id="playbook" aria-labelledby="title-playbook" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow">10 / 同学也能照着起步</p>
+        <h2 id="title-playbook">不用一步到位，<wbr><span class="phrase">四周就能搭出骨架。</span></h2>
+        <p class="lead">别一上来就建 80 个 Skill。下面是最轻、见效最快的四周落地顺序，写代码、做产品、做研究都能直接套。</p>
+        <table class="runbook">
+          <thead><tr><th scope="col">阶段</th><th scope="col">只做这一件事</th><th scope="col">立刻看到的效果</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">第 1 周 · 立规矩</th>
+              <td>在项目根目录写一页 <code>CLAUDE.md</code> / <code>AGENTS.md</code>：目录结构、常用命令、3 条最怕犯的错。</td>
+              <td>新开窗口不再从头解释上下文</td>
+            </tr>
+            <tr>
+              <th scope="row">第 2 周 · 拆互审</th>
+              <td>把“干活窗口”和“审查窗口”分开（最好跨模型），干完活必须交运行输出或截图，再让审校窗口挑刺。</td>
+              <td>“口头说好了但实际跑不通”立减八成</td>
+            </tr>
+            <tr>
+              <th scope="row">第 3 周 · 封积木</th>
+              <td>挑每周最烦、重复最多的 3 件事，让 AI 写好脚本并配一份简短 <code>SKILL.md</code>，以后一句话触发。</td>
+              <td>单次 1 小时的琐事压到 3 分钟</td>
+            </tr>
+            <tr>
+              <th scope="row">第 4 周 · 焊护栏</th>
+              <td>把最痛的一次返工事故做成自动检查脚本或 Hook，同时养成每次收工补 3 行决策记录的习惯。</td>
+              <td>系统越用越稳，换窗口也能秒接棒</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 11 ENDING -->
+    <section class="slide ending" id="takeaway" aria-labelledby="title-takeaway" tabindex="-1" hidden>
+      <div class="slide-body ending-body">
+        <p class="eyebrow">11 / 回到最核心的一句话</p>
+        <h2 id="title-takeaway">把重复和记忆交给系统，<br>把判断留给自己<span class="hero-period">。</span></h2>
+        <p class="opening-question">模型每隔几个月就会换代，但<strong>按长板分工、靠锁防撞、用脚本和 Hook 焊死教训、拿实证验收、把过程沉淀成可接管资产</strong>这套工程化骨架，换任何一代模型都通用。</p>
+        <div class="closing-actions">
+          <a id="download" class="hero-link solid" href="#takeaway" download="ai-multi-model-workflow-handbook.md">下载工作流精要手册 (.md) <span aria-hidden="true">↓</span></a>
+          <a class="replay" href="#queue">再玩一次防撞锁 <span aria-hidden="true">↗</span></a>
+          <a class="replay" href="#ladder">再看 L0→L3 升级 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bar foot">
+    <div class="position">
+      <span id="counter" aria-live="polite">01 / 11</span>
+      <progress id="progress" value="1" max="11" aria-label="演示进度"></progress>
+    </div>
+    <nav class="paging" aria-label="幻灯片翻页">
+      <button type="button" id="prev" aria-keyshortcuts="ArrowLeft" disabled><span aria-hidden="true">←</span> 上一页</button>
+      <button type="button" id="next" class="primary" aria-keyshortcuts="ArrowRight Space">下一页 <span aria-hidden="true">→</span></button>
+    </nav>
+  </footer>
+
+  <dialog id="outline" aria-labelledby="outline-title">
+    <div class="dialog-head"><h2 id="outline-title">演示目录</h2><button type="button" class="close-dialog">关闭</button></div>
+    <ol id="outline-links" class="outline-links"></ol>
+  </dialog>
+
+  <dialog id="notes" aria-labelledby="notes-title">
+    <div class="dialog-head"><h2 id="notes-title">讲者备注（给同学讲解词）</h2><button type="button" class="close-dialog">关闭</button></div>
+    <p id="notes-for" class="eyebrow"></p>
+    <p id="notes-copy"></p>
+  </dialog>
+
+  <script type="application/json" id="handbook-data">"# 一个人，带一支多模型 AI 团队：工作流精要手册\n\n> 一份面向个人与小团队的 AI 工程化协作参考（脱敏通用版）。核心思想：不把 AI 当聊天框，而是当一支有分工、有锁、有验收、能交接的工程编队。\n\n## 1. 为什么单窗口 AI 很快会撞墙\n\n早期用 AI 很像「找一个超级实习生聊天」：写文档、改代码、配数据、查 BUG 全塞在同一个对话窗口里。任务一复杂，马上出现四个瓶颈：\n\n1. **串行等待**：同一时间只能干一件事，跑编译、做验证或生成素材时，人和其他任务只能干等。\n2. **上下文爆掉**：聊久了前面的规则和背景被挤出窗口，开始反复犯同一个低级错误。\n3. **自写自审有盲区**：同一个模型写完代码自己说「没问题」，边界条件、回退风险经常漏掉。\n4. **换会话就失忆**：额度用完、换工具或隔天开工，新窗口不知道昨天为什么否决了方案 B。\n\n## 2. 我们的解法：把 AI 从「对话工具」升级成「四层系统」\n\n### 第一层：五阶段进化路径\n- **偷懒**：把每天重复、枯燥的巡检、日报、整理交给定时脚本。\n- **变成我**：让 AI 帮我做分析、追踪、排错，减轻前额叶负担。\n- **变成同事**：拆出策划、程序、QA、数据分析等角色互相挑刺。\n- **模拟用户**：站在真实玩家/用户视角走一遍流程，提前发现体验断层。\n- **多模型闭环**：把高频流程封成 Skill + 工具脚本 + 自动门禁，多个模型并行推进。\n\n### 第二层：按长板拆工种（跨模型协同）\n\n| 角色 | 典型定位 | 擅长干什么 | 明确边界 |\n|---|---|---|---|\n| **总指挥（如 Claude）** | 拆任务、派工、合结果、把关 | 全局编排、跨模块审查、把控口径与最终汇报 | 不把所有重体力活揽在自己身上，省额度、防上下文炸裂 |\n| **工程主力（如 Codex / GPT）** | 写代码、改配置、做数据、代码深审 | 严谨落地、批量改表、写脚本、按规则做阻断级代码审查 | 不做审美向的美术出图；改完必须交可复核证据 |\n| **参谋与视觉（如 Gemini）** | 方案发散、交互原型、多媒体、排障定位 | 多套备选方案、画面/视频理解、界面交互、复杂 BUG 定位 | 关键逻辑改动仍过代码审查，不跳过工程门禁 |\n| **人类（你自己）** | 拍板方向、定优先级、最终把关 | 审核心体验、决定产品取舍、把控上线与权限红线 | 不当人肉复制粘贴机，不替 AI 做机械校验 |\n\n### 第三层：多窗口并行的三道工程护栏\n\n1. **防撞车（三端统一队列 + 路径级并发锁）**\n   - 共享引擎（如 Unity Editor）或本地测试服属于**独占资源**：先查看板、再申请租约、长任务定期续心跳、收工立刻释放。\n   - 代码仓库属于**路径级并发资源**：把要改的目录传进锁里——A 改界面目录、B 改服务端目录，前缀不重叠就允许并行；目录重叠自动返回冲突并入队，避免互相覆盖。\n   - 卡死进程不凭感觉强杀：超过阈值先核进程与日志，再按「冻结登记 → 复查 → 旧租约归档」三步回收。\n\n2. **防复犯（L0 → L3 铁律升级阶梯）**\n   - **L0 写进文档**：记在规范或记忆里。成本最低，但换窗口、长对话容易忘。\n   - **L1 进审查清单**：放进 Skill 自检表，由审查子代理逐条勾选核对。\n   - **L2 封装成工具脚本**：用脚本默认把参数拼对、把格式校完，让人和 AI 顺手就做对。\n   - **L3 Hook 物理拦截**：对「删错库、写爆盘、覆盖真源」这类高代价事故，直接写进命令前钩子——触发即拦，想犯错都犯不了。\n   - *原则*：每次踩到一个高代价坑，都在修 BUG 的同一轮里把它往上一级升，而不是在文档里多写十句警告。\n\n3. **防失忆（轻索引 + 状态板 + 接管三件套）**\n   - **轻索引（<200 行）**：主记忆只留铁律和指针，不堆长篇大论，避免被上下文截断。\n   - **在途状态板**：所有进行中的案子收口到同一张表（当前状态 / 卡在谁 / 下一步 / 唯一入口）。\n   - **案子三件套（面向冷启动接手人）**：\n     1. *按模块决策记录*：记「为什么这么选 + 否决过什么方案」，不留无用流水账；\n     2. *骨 vs 皮复用清单*：哪些是底层通用骨架，哪些是换题材要替掉的表层资产；\n     3. *产物真源标注*：明确哪份是 FINAL、哪份已废弃，防止新窗口拿错旧稿。\n\n### 第四层：不听口头汇报，以实证验收\n- **三层关卡**：自动机检（格式/引用/导表） → 跨模型独立深审（只拦算错钱、丢数据、越权、崩溃等阻断项，最多 2 轮防扯皮） → 真实运行/离屏录屏实证。\n- **后台离屏验证**：在隔离预览场景或离屏渲染缓冲里录连续画面，不抢前台、不卡主桌面，不用几张零散截图冒充完整流程。\n- **分开记账**：规划、开发、编译、实机运行、合入五件事拆开报，绝不把「编译 0 错」汇报成「功能已通过」。\n\n## 3. 给同学的四步起步路线\n\n| 阶段 | 只做这一件事 | 立刻能感受到的变化 |\n|---|---|---|\n| **第 1 周** | 给自己的项目写一份 1 页以内的规则说明书（规范 + 常见坑 + 产物目录） | 新开会话不用每次从头解释背景和偏好 |\n| **第 2 周** | 拆出「干活」和「审查」两个独立会话（哪怕用不同模型或不同窗口） | 改完让另一个窗口只读挑刺，低级 BUG 肉眼可见减少 |\n| **第 3 周** | 挑 3 件每周重复做的事，让 AI 帮你封成脚本 + Skill 说明 | 从「每次重新写一长段提示词」变成「一句话直接跑完」 |\n| **第 4 周** | 挑 1 个最痛的踩坑事故，从口头提醒升成自动校验脚本或 Hook 拦截 | 真正进入「越用越稳、系统替你记事」的正循环 |\n"</script>
+  <script>"use strict";
+
+const byId = id => document.getElementById(id);
+const slides = Array.from(document.querySelectorAll(".slide"));
+const speakerNotes = ["开场先给同学一个直观体感：以前用 AI 是一个窗口聊到底，现在我们把 AI 拆成了一支有分工的编队。右边三个数字全是真实跑出来的——80 多个专职 Skill、450 多个小脚本、三端模型并行。下面时间线一眼能看出区别：从「一个人排队等 AI」变成「多条线同时推进」。", "很多同学会问：这么多脚本和 Skill 是一口气建出来的吗？完全不是。我们的进化路线分五步：先偷懒把每天烦人的日报巡检自动化，再让 AI 帮我分析排查，再让它扮演不同同事互相挑刺，再模拟真实用户走流程，最后才串成多模型闭环。核心一句话：把前额叶省下来做判断。", "为什么不把所有活都塞给同一个模型？两个很现实的原因：第一，单模型额度会爆，而且各有长板；第二，自己写完自己审有天然盲区。所以我们的分工很清晰：Claude 做总指挥和终审，Codex/GPT 做严谨的代码、配置和阻断级审查，Gemini 做方案发散、交互视觉和排障定位，而人只盯方向拍板和最终体验。", "但只要你同时开三五个窗口干活，就会立刻撞上三个真问题：一是同时改文件或抢引擎会撞车；二是换个窗口就会把昨天踩过的坑再踩一遍；三是上下文清空以后新窗口根本接不住上一棒。这一页三个卡片都可以直接点进去看解法。", "这页一定要带同学现场点一遍！模拟的正是我们真实落地的三端队列锁：先让 Claude 锁住界面目录，再让 Codex 改服务端目录——因为路径不重叠，直接允许并行；接着让 Gemini 也来改界面目录，立刻被路径锁拦下来自动排队；最后演示两个窗口抢独占的 Unity 引擎，先到先得、收工交棒。点完他马上明白工程化协作和裸开多窗口的差距。", "多模型跑得快之后，最危险的事就是「AI 一本正经地汇报完成了，其实根本跑不通」。所以我们把验收拆成三道关：机器脚本先过基础校验，再由另一个模型独立深审高危阻断项，最后必须看到真实运行或后台离屏录屏，绝不拿「编译通过」冒充「功能可用」。而且录屏走后台离屏渲染，完全不抢你电脑前台。", "这页也可以直接点！这是同学最容易带走落地的一个思路：不要指望在 Prompt 里写十句「千万别犯错」，AI 聊久了照样忘。点下面的真实事故，带他看我们怎么把一条教训从 L0 写文档，一级级焊成 L1 清单、L2 工具脚本，最后升到 L3 Hook 物理拦截——让 AI 想犯错都犯不了。", "同学常问：对话一长或者换了个工具，前面攒的东西不就白费了吗？答案是把记忆外置，但不能写成流水账日记。我们分三层：主索引严控 200 行以内只留铁律和指针；所有在途任务收在一张状态板里；每个项目沉淀「决策记录 + 复用清单 + 真源标注」三件套。判据很简单：新开一个空窗口，能不能 30 秒冷启动接手。", "当一件事你已经重复带着 AI 做过三遍、摸清了正确姿势，就顺手让 AI 把它封成一个 Skill 加配套脚本。再加上定时任务——每天早上的待办与挂账滚动、定时巡检和三档磁盘清理、每周自动出复盘与归纳清单——系统就开始自己转起来了。", "最后一定要给同学一个「明天就能上手」的起步路线，别被 80 个 Skill 吓到。其实就四周四步：第一周写一页项目说明书，第二周拆出干活和审查两个窗口，第三周把最烦的三件事封成 Skill，第四周把最痛的一个坑做成自动拦截。走完这四周，骨架就立起来了。", "收尾回到一句话：工具和模型以后还会换，但「把重复、校验和记忆交给系统，把品味和决策留给自己」这套方法不会过时。右下角可以直接下载一份脱敏版精要手册发给同学带走慢慢看。"];
+
+const outline = byId("outline");
+const notes = byId("notes");
+const outlineLinks = slides.map((slide, index) => {
+  const link = document.createElement("a");
+  const number = document.createElement("span");
+  const title = slide.querySelector("h1, h2");
+  const words = Array.from(title.childNodes, node => node.nodeName === "BR" ? " " : node.textContent);
+  number.textContent = String(index + 1).padStart(2, "0");
+  link.href = "#" + slide.id;
+  link.append(number, words.join(""));
+  const item = document.createElement("li");
+  item.append(link);
+  byId("outline-links").append(item);
+  link.addEventListener("click", () => outline.close());
+  return link;
+});
+
+let slideIndex = -1;
+function showRoute(focusSlide) {
+  const hash = location.hash.slice(1);
+  const selected = slides.findIndex(slide => slide.id === hash);
+  const nextIndex = Math.max(0, selected);
+  if (selected === -1 && hash) history.replaceState(null, "", "#" + slides[0].id);
+  if (nextIndex === slideIndex) return;
+
+  slideIndex = nextIndex;
+  slides.forEach((slide, index) => {
+    slide.hidden = index !== slideIndex;
+    if (slide.hidden) outlineLinks[index].removeAttribute("aria-current");
+    else outlineLinks[index].setAttribute("aria-current", "page");
+  });
+  byId("counter").textContent = String(slideIndex + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
+  byId("progress").value = slideIndex + 1;
+  byId("prev").disabled = slideIndex === 0;
+  byId("next").disabled = slideIndex === slides.length - 1;
+  byId("notes-for").textContent = slides[slideIndex].querySelector(".eyebrow").firstChild.textContent.trim();
+  byId("notes-copy").textContent = speakerNotes[slideIndex];
+  if (focusSlide) {
+    slides[slideIndex].focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+}
+
+function moveSlide(delta) {
+  const target = slides[slideIndex + delta];
+  if (!target) return;
+  location.hash = target.id;
+  showRoute(true);
+}
+
+window.addEventListener("hashchange", () => showRoute(true));
+byId("prev").addEventListener("click", () => moveSlide(-1));
+byId("next").addEventListener("click", () => moveSlide(1));
+byId("open-outline").addEventListener("click", () => outline.showModal());
+byId("open-notes").addEventListener("click", () => notes.showModal());
+byId("print").addEventListener("click", () => window.print());
+
+for (const dialog of [outline, notes]) {
+  dialog.querySelector(".close-dialog").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) {
+      const box = dialog.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+    }
+  });
+}
+
+document.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || outline.open || notes.open) return;
+  const key = event.key.toLowerCase();
+  if (event.target.closest("input, select, textarea, [contenteditable]")) return;
+  if (key === " " && event.target.closest("button, a")) return;
+  const action = {
+    arrowright: () => moveSlide(1),
+    arrowleft: () => moveSlide(-1),
+    " ": () => moveSlide(1),
+    g: () => outline.showModal(),
+    n: () => notes.showModal()
+  }[key];
+  if (typeof action === "function") {
+    event.preventDefault();
+    action();
+  }
+});
+
+let swipeStart = null;
+byId("stage").addEventListener("touchstart", event => {
+  if (event.touches.length !== 1 || event.target.closest("button, a")) { swipeStart = null; return; }
+  const pt = event.touches[0];
+  swipeStart = { x: pt.clientX, y: pt.clientY };
+}, { passive: true });
+byId("stage").addEventListener("touchcancel", () => { swipeStart = null; }, { passive: true });
+byId("stage").addEventListener("touchend", event => {
+  if (!swipeStart) return;
+  const pt = event.changedTouches[0];
+  const dx = pt.clientX - swipeStart.x;
+  const dy = pt.clientY - swipeStart.y;
+  swipeStart = null;
+  if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.6) moveSlide(dx < 0 ? 1 : -1);
+}, { passive: true });
+
+const colorPreference = matchMedia("(prefers-color-scheme: dark)");
+let manualTheme;
+try { manualTheme = localStorage.getItem("workflow-deck-theme"); } catch {}
+function applyTheme() {
+  const theme = manualTheme || (colorPreference.matches ? "dark" : "light");
+  document.documentElement.dataset.theme = theme;
+  byId("theme-mark").textContent = theme === "dark" ? "☾" : "◐";
+  byId("theme").setAttribute("aria-label", theme === "dark" ? "切换到亮色主题" : "切换到暗色主题");
+}
+colorPreference.addEventListener("change", applyTheme);
+byId("theme").addEventListener("click", () => {
+  manualTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("workflow-deck-theme", manualTheme); } catch {}
+  applyTheme();
+});
+
+const handbook = JSON.parse(byId("handbook-data").textContent);
+byId("download").href = URL.createObjectURL(new Blob([handbook], { type: "text/markdown;charset=utf-8" }));
+
+function setCell(id, text, tone) {
+  const el = byId(id);
+  el.textContent = text;
+  if (tone) el.dataset.tone = tone;
+}
+
+function renderButtons(container, actions, moveFocus) {
+  const btns = actions.map(([id, label, cb]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.action = id;
+    b.textContent = label;
+    b.addEventListener("click", cb);
+    return b;
+  });
+  container.replaceChildren(...btns);
+  if (moveFocus && btns.length) btns[0].focus({ preventScroll: true });
+}
+
+function renderLog(listEl, events) {
+  const recent = events.slice(-3).map((text, idx, arr) => {
+    const li = document.createElement("li");
+    li.dataset.step = String(events.length - arr.length + idx + 1).padStart(2, "0");
+    li.textContent = text;
+    return li;
+  });
+  listEl.replaceChildren(...recent);
+  listEl.hidden = recent.length === 0;
+}
+
+/* ===== SIM 1: Multi-Agent Queue & Path-Level Lock ===== */
+const qState = {};
+function resetQueue(moveFocus = false) {
+  Object.assign(qState, { ui: "", svr: "", unity: "", wait: [], events: [] });
+  qRender("开工前：先看看板，再申路径锁。", "三个窗口同时在线。先让 Claude 申请修改 UI 弹窗目录的锁。", [
+    ["claude-ui", "Claude 申请锁 UI 目录", qClaudeUi]
+  ], "", "三个窗口已就位：Claude、Codex、Gemini 准备开工。", moveFocus);
+}
+function qRender(title, detail, actions, logText = "", caption = "", moveFocus = true) {
+  if (logText) qState.events.push(logText);
+  setCell("q-ui", qState.ui ? qState.ui + " 占用中" : "空闲", qState.ui ? "warn" : "ok");
+  setCell("q-svr", qState.svr ? qState.svr + " 占用中" : "空闲", qState.svr ? "warn" : "ok");
+  setCell("q-unity", qState.unity ? qState.unity + " 独占中" : "空闲", qState.unity ? "warn" : "ok");
+  setCell("q-wait", qState.wait.length ? qState.wait.join("、") : "空", qState.wait.length ? "danger" : "neutral");
+  if (caption) byId("q-caption").textContent = caption;
+  byId("q-title").textContent = title;
+  byId("q-detail").textContent = detail;
+  renderLog(byId("q-events"), qState.events);
+  renderButtons(byId("q-actions"), actions, moveFocus);
+}
+function qClaudeUi() {
+  qState.ui = "Claude";
+  qRender("Claude 拿到 UI 目录锁（exit 0）。", "现在 Codex 要改服务端逻辑，目录完全不重叠。试着让 Codex 同时开工。", [
+    ["codex-svr", "Codex 申请锁服务端目录", qCodexSvr]
+  ], "Claude 锁定 UI/弹窗目录。", "UI 目录已被 Claude 锁定，其余目录仍然开放。");
+}
+function qCodexSvr() {
+  qState.svr = "Codex";
+  qRender("路径不重叠，直接并行放行！", "Claude 改 UI、Codex 改服务端互不干扰。现在让 Gemini 也来改同一个 UI 目录试试。", [
+    ["gemini-collide", "Gemini 申请改同一 UI 目录", qGeminiCollide]
+  ], "Codex 锁定 Server/逻辑目录，两线并行。", "两条路径前缀无交集，并行施工中。");
+}
+function qGeminiCollide() {
+  qState.wait = ["Gemini(等 UI)"];
+  qRender("路径重叠！立刻拦截（exit 2）并自动入队。", "绝不让 Gemini 硬写把 Claude 的改动冲掉。换一个场景：现在 Codex 写完想进 Unity 实机录屏，Gemini 也要抢 Unity。", [
+    ["unity-race", "Codex 申请独占 Unity", qUnityClaim]
+  ], "Gemini 撞上 UI 目录锁，exit 2 自动排队。", "冲突已在命令层拦住，零文件覆盖风险。");
+}
+function qUnityClaim() {
+  qState.unity = "Codex";
+  qState.wait = ["Gemini(等 UI & Unity)"];
+  qRender("Codex 抢到 Unity 独占锁，并持续发心跳。", "同一台 Unity 一次只放行一个窗口；Gemini 想抢会被挡在队里，等 Codex 录完释放。", [
+    ["release-all", "Claude 与 Codex 收工释放锁", qReleaseAll]
+  ], "Codex 独占 Unity 后台离屏录屏中。", "独占锁生效：看板实时广播当前占用与心跳。");
+}
+function qReleaseAll() {
+  qState.ui = "";
+  qState.svr = "";
+  qState.unity = "";
+  qState.wait = [];
+  qRender("锁已释放，排队中的 Gemini 自动解阻接棒！", "所有改动零覆盖、Unity 零崩溃、每步都有 JSON 回执和日志留底。这就是多窗口不打架的秘密。", [
+    ["q-again", "再演练一次", () => resetQueue(true)]
+  ], "Claude / Codex 释放全部锁，通知队首 Gemini 接棒。", "全部锁已干净释放，看板回到空闲状态。");
+}
+
+/* ===== SIM 2: L0 -> L3 Rule Ladder ===== */
+const LADDER_CASES = {
+  oldrepo: {
+    name: "读错废弃旧仓库",
+    steps: [
+      { level: "L0 · 写进文档", risk: "高（换窗口易忘）", impl: "MEMORY.md 提醒", tone: "danger",
+        title: "L0：只在记忆里写了一句「别读旧目录」。",
+        detail: "结果两周后新开一个窗口做导表，还是顺手跑了旧命令，把旧配置导了进去。",
+        btn: "升到 L1 · 放进审查清单" },
+      { level: "L1 · 审查清单", risk: "中（审完才发现）", impl: "Skill 自检表", tone: "warn",
+        title: "L1：把「核对来源仓」加进 Skill 必查项。",
+        detail: "审查子代理能抓出来，但属于事后拦截——前面已经白白浪费了十几分钟。",
+        btn: "升到 L2 · 封进工具脚本" },
+      { level: "L2 · 工具兜底", risk: "低（走脚本不出错）", impl: "导表包装脚本默认传新参", tone: "warn",
+        title: "L2：把正确参数写死在统一包装脚本里。",
+        detail: "正常调脚本不会错，但如果某个新窗口手痒绕开脚本直接敲老命令，还是会漏。",
+        btn: "升到 L3 · Hook 物理拦截" },
+      { level: "L3 · Hook 封死", risk: "极低（物理拦住）", impl: "PreToolUse 钩子拦截", tone: "ok",
+        title: "L3：在命令执行前加 Hook，命中旧命令直接拒绝执行！",
+        detail: "哪怕全新窗口完全不知道历史，只要敲出高危旧命令立刻被弹回并提示正确工具。提示词只需留一句，再也没复发过。",
+        btn: null }
+    ]
+  },
+  disk: {
+    name: "全量分支写爆 C 盘",
+    steps: [
+      { level: "L0 · 写进文档", risk: "高（一天连爆两次）", impl: "口头提醒用稀疏检出", tone: "danger",
+        title: "L0：提醒窗口“建工作树记得加稀疏参数”。",
+        detail: "实测同一天不同窗口连踩两次，一次全量检出直接吃掉 18 GB，C 盘瞬间红灯。",
+        btn: "升到 L1 · 放进建树清单" },
+      { level: "L1 · 审查清单", risk: "中（仍靠自觉）", impl: "派单模板写明红线", tone: "warn",
+        title: "L1：每次派单都复制一段“禁全量检出”。",
+        detail: "模板越来越长，占上下文 token，而且紧急修 BUG 时子代理还是可能省略参数。",
+        btn: "升到 L2 · 一键建树脚本" },
+      { level: "L2 · 工具兜底", risk: "低（同时加盘余量检查）", impl: "自动稀疏检出 + 定时三档清盘", tone: "warn",
+        title: "L2：脚本自动加稀疏检出，并按小时三档清理临时文件。",
+        detail: "95% 场景稳了，但仍然挡不住窗口手敲原始 git worktree add 命令。",
+        btn: "升到 L3 · Hook 物理拦截" },
+      { level: "L3 · Hook 封死", risk: "极低（物理拦住）", impl: "rule_gate.py 拦截裸命令", tone: "ok",
+        title: "L3：Hook 检测到不带稀疏参数的建树命令，直接拦截报错！",
+        detail: "并附带正确的稀疏命令模板。从上线那天起，全量工作树写爆系统盘的事故归零。",
+        btn: null }
+    ]
+  },
+  reward: {
+    name: "配置算错发奖翻倍",
+    steps: [
+      { level: "L0 · 写进文档", risk: "高（人眼看漏宽表）", impl: "人工目视核对", tone: "danger",
+        title: "L0：靠眼睛数几十列的宽表检查奖励数量。",
+        detail: "宽表一串列或单价看岔，上线就是几千万级游戏货币的超发事故，补救成本极高。",
+        btn: "升到 L1 · 独立数值审查清单" },
+      { level: "L1 · 审查清单", risk: "中（逐条填表核对）", impl: "配置审查 Skill 强制三问", tone: "warn",
+        title: "L1：审查必须逐行算出「单价 × 数量 × 覆盖人数 = 总敞口」。",
+        detail: "不再只看语法对不对，强制审查子代理独立复算总价值，拦截率大幅提高。",
+        btn: "升到 L2 · 按列名定位 + 自动校验脚本" },
+      { level: "L2 · 工具兜底", risk: "低（机器反查全表）", impl: "列名定位脚本 + 跨表引用机检", tone: "warn",
+        title: "L2：禁止数“第几列”，一律按字段名读写，并自动跑引用与总价值校验。",
+        detail: "改错列、引用断链、上限越界在提交前全部标红。",
+        btn: "升到 L3 · 隔离锁 + 提交门禁" },
+      { level: "L3 · 门禁封死", risk: "极低（多层拦截）", impl: "防撞钩子 + pre-commit 门禁", tone: "ok",
+        title: "L3：配置隔离钩子防多窗口冲改 + 提交前强跑全套机检！",
+        detail: "机检不过连本地提交都过不去，彻底把线上数值事故拦在发版之前。",
+        btn: null }
+    ]
+  }
+};
+
+const lState = { key: null, step: 0, events: [] };
+function resetLadder(moveFocus = false) {
+  lState.key = null;
+  lState.step = 0;
+  lState.events = [];
+  setCell("l-case", "未选择", "neutral");
+  setCell("l-level", "待选事故", "neutral");
+  setCell("l-risk", "—", "neutral");
+  setCell("l-impl", "—", "neutral");
+  byId("l-caption").textContent = "从右边挑一个真实发生过的工程事故，亲手把它升到 L3。";
+  byId("l-title").textContent = "挑一个我们真踩过的高代价坑：";
+  byId("l-detail").textContent = "每次事故修复后，不在提示词里多写十句感叹号，而是直接决定把它升到哪一级。";
+  renderLog(byId("l-events"), []);
+  renderButtons(byId("l-actions"), [
+    ["c-oldrepo", "事故 A：读错旧仓库", () => selectCase("oldrepo")],
+    ["c-disk", "事故 B：写爆系统盘", () => selectCase("disk")],
+    ["c-reward", "事故 C：配置发奖算错", () => selectCase("reward")]
+  ], moveFocus);
+}
+function selectCase(key) {
+  lState.key = key;
+  lState.step = 0;
+  lState.events = [];
+  renderLadderStep(true);
+}
+function advanceLadder() {
+  lState.step += 1;
+  renderLadderStep(true);
+}
+function renderLadderStep(moveFocus) {
+  const c = LADDER_CASES[lState.key];
+  const s = c.steps[lState.step];
+  lState.events.push(s.level + " → " + s.impl);
+  setCell("l-case", c.name, "neutral");
+  setCell("l-level", s.level, s.tone);
+  setCell("l-risk", s.risk, s.tone);
+  setCell("l-impl", s.impl, s.tone === "ok" ? "ok" : "neutral");
+  byId("l-caption").textContent = lState.step === 3 ? "已封死：提示词变薄，系统变硬。" : "点下方按钮继续把这条规矩往上焊一层。";
+  byId("l-title").textContent = s.title;
+  byId("l-detail").textContent = s.detail;
+  renderLog(byId("l-events"), lState.events);
+  const actions = s.btn
+    ? [["next-lvl", s.btn, advanceLadder]]
+    : [["try-other", "换另一个真实事故试试", () => resetLadder(true)]];
+  renderButtons(byId("l-actions"), actions, moveFocus);
+}
+
+byId("q-reset").addEventListener("click", () => resetQueue(true));
+byId("l-reset").addEventListener("click", () => resetLadder(true));
+applyTheme();
+resetQueue();
+resetLadder();
+showRoute(false);
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+SELECT cast(created_at as varchar) t,asset_id,change_type,reason_id,reason_sub_id,change_count,balance
+FROM iceberg.v1090.ods_user_asset WHERE partition_date BETWEEN '2026-11-21' AND '2026-11-30' AND user_id='2803199'
+ AND (asset_id IN ('Item_3740000','Item_1700') OR reason_sub_id IN ('3740001','3740002','3740003','3740004','3740005','3740006','3740007','3740008','3740009','3740010','3740011','3740012','3740013','3740014','3740015','3740016','3740017','3740018','3740019')) ORDER BY 1

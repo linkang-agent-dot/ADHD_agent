@@ -1,0 +1,7 @@
+# DLC 盘点 bot 记忆
+- 2026-12-21 新建：本人要求自动化查圣诞 W3 活动的真机 DLC 情况；流程 dlcscan(Claude) → dlcreal(Agy) → 本人确认。
+- 2026-12-21 C040 周DLC盘点：DLC 只从 master 出（publish_android_dlc_m4 ref=master，trace 里 "SUCCESS/SVN CONFIRMED (android/gold|beta/all|script)" + 'DLC/Android/0.10.xxxx'），df 活动要先合 master 才进 DLC；df→master 多为 cherry-pick，is-ancestor 会误报缺失，必须再按活动路径 git diff <DLC提交> origin/dev_festival 比内容。线上安卓母包号用 Datain v1090.ods_pb_client_application_log GameBoot_UpdateResManifestAfter 的 app_version 分布定（12-21 主力 0.10.5133=6faded09）。协议版本看 CSShared/Common/Version/VersionControl.cs MESSAGE_VERSION。beta 活动单用 test-env-prepare-x3/scripts/igame_activity.py list --env beta --size 300（dev 认证缺）。脚本在 C:\x3-wt\_dlcscan_T0021（jobs.py/trace.py/per_actv.py/live.py）可复用。
+- 2026-12-21 C042 Unity巡检 主仓 local/df-20261217 落后 df 651 提交/10352 文件（英雄视频目录重命名 6600+），overlay_incr 叠不了，先整体升主仓再派
+- 2026-12-21 C042 Unity巡检 主仓已升到 df tip 时叠加增量为 0，直接 build 三服 Hotfix（Resource\Hotfix\Debug 拷进三个 bin）+ feed_check 对账即可；Unity 进 Play 会自动登到别人 worktree 的服（如 6870），先用客户端 GM `gmswitchtoserverbyid 3080` 切服建号，再 gmskipallguide / gmquarantineskipall 进主城。
+- 2026-12-21 C042 Unity巡检 ScreenCapture 必须传绝对路径（相对路径按 Unity 工作目录解析，静默不落盘）；页内 NativeDialogs 遮罩（大富翁阶段奖励、酒窖领奖）会挡住后续点击，录屏流程要插「点 CollectBtn/确认」步骤；ActvOnline IsOn=0 的行不导出，本地 GM 开不了（圣夜截击 10072513/514）。
+- 2026-12-21 C042 Unity巡检 用户要求留现场时，lease release 会因 Play 自动改写图集（git status +2）拒绝，用 `--baseline <当前条数>` 归还并在报告写明；圣夜纪念册 Editor 全白块 + BuildConfigValidator 报 CollectCard「不在打包配置」，真机要重点看。

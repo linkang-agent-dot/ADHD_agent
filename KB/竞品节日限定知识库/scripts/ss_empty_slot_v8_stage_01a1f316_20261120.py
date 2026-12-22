@@ -1,0 +1,13 @@
+"""Preserve original null PS material slots only when exact-source-whitelisted and actually empty."""
+import shutil
+from pathlib import Path
+E=Path('E:/CompetitorRender/SSCity_01a1f316_20261120');P=E/'UnityProject';D=E/'宿主源码/v8_原空粒子槽';assert not D.exists();D.mkdir()
+p=P/'Assets/Preview/SsNativePlayer.cs';s=p.read_text(encoding='utf-8-sig');shutil.copyfile(p,D/'SsNativePlayer_before.cs')
+old='[Serializable] public class Request {public OriginalEffectExpected[] originalEffects;';assert s.count(old)==1;s=s.replace(old,'[Serializable] public class EmptyOriginalSlotEvidence {public string path;public int slot,zeroParticleChecks,maxActualParticles;}\n '+old+'public string[] originalEmptyParticleSlots;')
+old='public List<string> originalEffectBindings=new List<string>();';assert s.count(old)==1;s=s.replace(old,old+'public List<EmptyOriginalSlotEvidence> originalEmptyParticleSlotChecks=new List<EmptyOriginalSlotEvidence>();')
+old='foreach(var m in r.sharedMaterials){if(m==null||m.shader==null';assert s.count(old)==1
+new='''var sourceMaterials=r.sharedMaterials;for(int slot=0;slot<sourceMaterials.Length;slot++){var m=sourceMaterials[slot];if(m==null&&psr!=null&&cfg.originalEmptyParticleSlots!=null&&cfg.originalEmptyParticleSlots.Contains(PathOf(r.transform)+"|"+slot)){int live=psr.GetComponent<ParticleSystem>().particleCount;if(live==0){var seen=ev.originalEmptyParticleSlotChecks.FirstOrDefault(e=>e.path==PathOf(r.transform)&&e.slot==slot);if(seen==null){seen=new EmptyOriginalSlotEvidence{path=PathOf(r.transform),slot=slot};ev.originalEmptyParticleSlotChecks.Add(seen);}seen.zeroParticleChecks++;seen.maxActualParticles=Math.Max(seen.maxActualParticles,live);continue;}}if(m==null||m.shader==null'''
+s=s.replace(old,new);p.write_text(s,encoding='utf-8');shutil.copyfile(p,D/p.name)
+p=P/'Assets/Editor/SsNativeBuild.cs';s=p.read_text(encoding='utf-8-sig');shutil.copyfile(p,D/'SsNativeBuild_before.cs');assert s.count('outputs/v7')==2;s=s.replace('outputs/v7','outputs/v8').replace('SsOriginalCapture_v7.apk','SsOriginalCapture_v8.apk').replace('bundleVersion="0.7"','bundleVersion="0.8"').replace('bundleVersionCode=8','bundleVersionCode=9');p.write_text(s,encoding='utf-8');shutil.copyfile(p,D/p.name)
+p=E/'build_ss_host_v7.ps1';s=p.read_text(encoding='utf-8-sig');assert 'v7' in s;(E/'build_ss_host_v8.ps1').write_text(s.replace('v7','v8'),encoding='utf-8-sig')
+out=P/'outputs/v8';assert not out.exists();out.mkdir();shutil.copyfile(P/'outputs/v7/android-prepared.json',out/'android-prepared.json');print('V8 staged: exact-source null-slot whitelist; only actual0-particle frames exempt. Live/null or unsupported nonnull, trails, source inventory and all native pixel gates still fail.')

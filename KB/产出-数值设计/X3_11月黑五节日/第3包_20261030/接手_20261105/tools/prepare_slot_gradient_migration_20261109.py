@@ -1,0 +1,8 @@
+from pathlib import Path
+import json,hashlib
+R=Path(__file__).resolve().parents[1];O=R/'MR5230解冲突_20261109';W=Path('D:/X3Worktrees/bf-slot-df-b776-20261105');m=json.loads((O/'gui-guid-evidence.json').read_text(encoding='utf-8'))
+paths=[W/'client/Assets/GameMainLogicEditor/SlotMachine/SlotMachinePrefabBuilder.cs',W/'client/Assets/Res/UI/Prefab/SlotMachine/UISlotMachine.prefab']
+reference=W/'client/Assets/TFWCore/Script/UIExtensions/UIEffect/Scripts/UIGradient.cs';assert reference.is_file()
+actual=json.loads((O/'旧渐变组件_实际父链.json').read_text(encoding='utf-8'))[0]
+inspection={'targets':[str(p) for p in paths],'references':[str(reference),str(O/'旧渐变组件_实际父链.json')],'nodes':[{'path':'Root/Animation/Top/txt_title','parent_chain':[r['name'] for r in actual['parent_chain']],'layout_owner':'RectTransform; v5 Layout applies title bounds; gradient only modifies text vertices','layout':{'anchorMin':[0,1],'anchorMax':[0,1],'position':[25,-48],'size':[686,80],'font':52,'new_component':'Coffee.UIEffects.UIGradient','direction':'Vertical','top':[.99607843,.99215686,.6392157,1],'bottom':[.9372549,.81960785,.45882353,1]},'binding_review':'Preserve existing TFWText, Shadow, title name/runtime binding and all dimensions; only replace orphan legacy effect with tracked UIGradient.'}]}
+(O/'标题渐变_inspection.json').write_text(json.dumps(inspection,ensure_ascii=False,indent=2),encoding='utf-8');m['inspection']='标题渐变_inspection.json';m['targets']={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths};(O/'gui-guid-evidence.json').write_text(json.dumps(m,ensure_ascii=False,indent=2),encoding='utf-8');print('Exact title resource/builder inspected')

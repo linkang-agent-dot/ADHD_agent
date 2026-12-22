@@ -1,6 +1,6 @@
 ---
 tags: [kind/moc, proj/通用]
-updated: 2026-08-03
+updated: 2026-11-02
 note: 自动生成的目录索引，别手改；重生成 python C:\ADHD_agent\skills\kb-maintenance\gen_moc.py
 ---
 

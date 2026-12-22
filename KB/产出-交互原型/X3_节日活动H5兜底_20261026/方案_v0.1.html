@@ -1,0 +1,210 @@
+<!doctype html><html lang=zh-CN><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>节日活动H5兜底</title><style>body{max-width:980px;margin:24px auto;padding:0 16px;font:15px/1.7 system-ui,"Microsoft YaHei";color:#1d2330;background:#fff}table{border-collapse:collapse;width:100%;margin:10px 0}th,td{border:1px solid #d5dae3;padding:6px 9px;vertical-align:top}th{background:#f1f3f8}pre{background:#f6f7fa;padding:12px;overflow:auto}blockquote{color:#555;border-left:4px solid #b9a2e8;margin:0;padding:4px 12px;background:#faf8ff}code{background:#f1f3f8;padding:1px 4px;border-radius:3px}</style></head><body><h1>X3 节日活动 H5 兜底方案 v0.1（2026-10-26）</h1>
+<blockquote>
+<p>需求（用户 10-26）：11 月节日，玩家<strong>没拉到新 DLC</strong> → 先用网页版活动（参考 <code>https://demo.tap4fun.com/x3-halloween-h5_80b84023/?activity=101410</code>）；<strong>拉到 DLC</strong> → 用原生界面；注意进度一致。
+状态：v0.1 = 摸底 + 路线选择，<strong>未写代码、未和程序/平台对过</strong>。</p>
+</blockquote>
+<h2>一句话结论</h2>
+<p>可以做，进度天然一致（两边读写的都是服务端同一份数据，H5 自己不存进度）。
+<strong>卡点不在 H5，在"老包里拿什么打开它、它跟谁要数据"</strong>：老客户端里现成的 WebView 只有 TGS 礼包商城那一个，<strong>只能单向报事件，不能和网页一问一答</strong>，所以 H5 不能靠客户端转发数据，得让 H5 <strong>直接走服务端 HTTP 接口</strong>（角色 JWT 鉴权）。</p>
+<h2>一、现状摸底（已核实）</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>事实</th>
+<th>来源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Demo H5</td>
+<td>覆盖万圣 50 个活动（签到/累充/福箱/通行证/集市/大富翁/拼图/弹弹乐/扭蛋/抢购/预购/每日礼包…）；当前是<strong>演示模式</strong>，数据是浏览器里的假数据</td>
+<td>demo 页源码</td>
+</tr>
+<tr>
+<td>H5 的数据协议</td>
+<td>只有 5 个调用：<code>snapshot</code>(拉全量状态) / <code>action</code>(领奖、兑换、抽奖…) / <code>selectActivity</code> / <code>navigation</code> / <code>close</code>；状态字段照搬服务端（finishSubItems、craftData、voyageData、marbleData、bpFundData…）</td>
+<td>activity.js <code>class Sl</code></td>
+</tr>
+<tr>
+<td>H5 的通道</td>
+<td>已预留 4 种：iOS <code>webkit.messageHandlers.X3ActivityNative</code> / 安卓 <code>X3ActivityAndroid</code> / 父页面 <code>postMessage</code>（WebGL 版能用）/ 本机 HTTP 调试桥</td>
+<td>activity.js <code>HB()</code></td>
+</tr>
+<tr>
+<td>防重复扣费</td>
+<td>写操作带 operationId、超时<strong>不自动重试</strong>、同一操作进行中拒绝重复点</td>
+<td>activity.js <code>call()/action()</code></td>
+</tr>
+<tr>
+<td>X3 客户端里的对应实现</td>
+<td><strong>没有</strong>：master/dev/dev_festival/webgl-master 均搜不到 <code>X3ActivityNative</code>/<code>snapshot</code> 桥</td>
+<td>git grep</td>
+</tr>
+<tr>
+<td>老包里现成的 WebView</td>
+<td>TGS 礼包商城（<code>SDKGiftWebView</code>，07-15 进 master，线上包已有）；入口显隐/图标/红点由 TGS 后台轮询下发</td>
+<td><code>TgsHelper.GiftWebView.cs</code></td>
+</tr>
+<tr>
+<td>这个 WebView 能力</td>
+<td>只回 opened/loaded/closed/error 四种事件，<strong>没有"向网页发消息"的接口</strong> ⇒ 做不了 snapshot/action 一问一答</td>
+<td>TGS.dll 符号表</td>
+</tr>
+<tr>
+<td>UniWebView（能双向通信）</td>
+<td>只在 06 月的测试分支 <code>dev_webview</code>，走 <code>client/Packages</code> ⇒ <strong>必须出整包</strong>，11 月老玩家用不上</td>
+<td><code>origin/dev_webview</code></td>
+</tr>
+<tr>
+<td>客户端知道自己 DLC 号</td>
+<td><code>TgsHelper.GetResVersion()</code>；游戏服登录<strong>不上报</strong>，只报给 TGS</td>
+<td><code>ClientBoot.cs</code> / <code>TgsMgr.Entrance.cs</code></td>
+</tr>
+<tr>
+<td>DLC 里有什么</td>
+<td>热更代码 + AB 资源 + <strong>线上配置 <code>x3.config.ab</code></strong> ⇒ 没拉到 DLC = 新活动的配置行都没有</td>
+<td>R:x3_dlc_eligibility</td>
+</tr>
+</tbody>
+</table>
+<h2>二、路线对比</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>A. 客户端转发（原设计）</th>
+<th><strong>B. H5 直连服务端（推荐）</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>怎么跑</td>
+<td>客户端 C# 实现 snapshot/action，H5 只管画</td>
+<td>服务端开 HTTP 网关，H5 带角色 JWT 直接调</td>
+</tr>
+<tr>
+<td>老包能不能用</td>
+<td>❌ 要双向 WebView，老包没有；或者桥本身得先进 DLC——<strong>而这批人恰恰就是没拉到 DLC 的</strong></td>
+<td>✅ 只要能打开网页就行（TGS 商城 WebView / WebGL iframe / 甚至外部浏览器）</td>
+</tr>
+<tr>
+<td>进度一致</td>
+<td>✅</td>
+<td>✅ 同一份服务端数据</td>
+</tr>
+<tr>
+<td>主要工作</td>
+<td>客户端：WebView+桥+每种活动的协议映射</td>
+<td>服务端：网关+鉴权+把现有活动 handler 暴露出来；客户端几乎不动</td>
+</tr>
+<tr>
+<td>适合</td>
+<td>以后整包带上 UniWebView 后，作为"客户端内嵌 H5"常规能力</td>
+<td><strong>11 月这一版</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>WebGL 网页版玩家顺带受益：它本来配置就落后 master（10-20 万圣巡航掉酒馆那次），也可以直接走 H5。</p>
+</blockquote>
+<h2>三、推荐方案 B 的流程</h2>
+<pre><code>玩家点节日入口
+ ├─ 客户端认得这个活动（本地有配置行 + 有界面）→ 原生界面（现状，不变）
+ └─ 不认得 → 打开 H5（带 角色JWT + 服号 + 活动cfgId）
+        H5 ──HTTPS──&gt; 活动网关 ──&gt; 玩家所在 GameServer（复用现有活动 handler）
+        snapshot 拉状态 / action 领奖兑换抽奖 → 回包里带最新状态
+</code></pre>
+<p><strong>"没拉到 DLC" 怎么判</strong>：不比 DLC 号，直接判"本地有没有这个活动的配置行和界面"。理由：DLC 号只是代理指标，配置行缺失才是界面打不开的真正原因；且这个判断老代码里就能做。
+⚠️ 但"认不得就开 H5"这段逻辑本身也是新代码，<strong>只对已拉到"带这段逻辑的 DLC"的玩家生效</strong>。⇒ 两个入口一起上：
+1. <strong>兜底逻辑随 11 月初一个早 DLC 先发</strong>（越早发覆盖越广，节日 DLC 再晚也能接住）；
+2. <strong>连这个都没有的玩家</strong> → 走 TGS 礼包商城那个现成入口（后台可控显隐），由平台侧挂一个"节日活动"跳转。需要和 TGS 平台确认能不能挂外链/自定义页。</p>
+<h2>四、进度一致性（"注意下进度"）</h2>
+<table>
+<thead>
+<tr>
+<th>风险</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H5 自己存进度</td>
+<td>禁止。生产模式不读 sessionStorage，只认服务端 snapshot（demo 模式那套假数据存储必须关掉）</td>
+</tr>
+<tr>
+<td>网页和原生同时开、两边各点一次</td>
+<td>服务端本来就按玩家串行处理；网页每次写操作回包带最新状态，原生下次刷新拿到同一份</td>
+</tr>
+<tr>
+<td>网络超时重复扣费</td>
+<td>已有设计：operationId + 不自动重试；服务端网关要按 operationId 去重（<strong>新增</strong>）</td>
+</tr>
+<tr>
+<td>H5 内置的配置和服务端不一致</td>
+<td>demo 把配置表+图片全打进 34MB 的 js。生产要：配置跟服务端同一提交打包，snapshot 回包带配置版本号，不一致就提示"请重启更新"；图片拆到 CDN 按需加载</td>
+</tr>
+<tr>
+<td>买礼包</td>
+<td>网页内支付要走 TGS 商城那套 WebView 支付回跳（<code>tgslink.&lt;bundle&gt;://pay/...</code> 深链已有）；<strong>这块风险最大，要平台确认</strong>。第一版可以先"不卖，只领/兑/抽"，付费项提示回原生</td>
+</tr>
+<tr>
+<td>拉到 DLC 后切回原生</td>
+<td>无缝：数据在服务端，切过去就是同一份进度</td>
+</tr>
+</tbody>
+</table>
+<h2>五、"先跑一版"的范围建议</h2>
+<p>第一版只做<strong>最小闭环</strong>，挑 1 个最简单的活动跑通全链路，再横向铺：</p>
+<ol>
+<li><strong>签到 101410</strong>（demo 默认页）：snapshot + claim + resign，三种操作覆盖读、领、消耗</li>
+<li>服务端网关：JWT 校验 → 定位玩家所在服 → 调现有签到 handler → 返回 snapshot</li>
+<li>H5：关 demo 模式，接网关；先放内网 demo 站 + beta 服验证</li>
+<li>验收：同一个号，H5 签到后进原生界面看进度一致；断网重试不重复扣补签石</li>
+</ol>
+<p>跑通后按 11 月节日实际活动清单逐个接（感恩/黑五：累充、大富翁、福箱、集卡册、海妖挖孔榜…），<strong>新玩法（集卡册、挖孔榜）H5 还没有页面，要新做</strong>。</p>
+<h2>六、粗排期（11 月节日按 11 月中旬开估，待确认实际日期）</h2>
+<table>
+<thead>
+<tr>
+<th>时间</th>
+<th>事</th>
+<th>谁</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10-27~10-30</td>
+<td>和程序/平台过方案，定路线；确认 TGS 商城入口能不能挂节日页、网页内能不能支付</td>
+<td>我 + 程序 + TGS 平台</td>
+</tr>
+<tr>
+<td>10-31~11-06</td>
+<td>签到最小闭环（网关+H5）在 beta 跑通</td>
+<td>服务端 1 人 + 前端 1 人</td>
+</tr>
+<tr>
+<td>11-03 前后</td>
+<td>客户端"认不得就开 H5"兜底逻辑<strong>进早 DLC</strong></td>
+<td>客户端</td>
+</tr>
+<tr>
+<td>11-07~11-13</td>
+<td>铺 11 月节日活动清单 + 新玩法页</td>
+<td>前端 + 服务端</td>
+</tr>
+<tr>
+<td>节日前 3 天</td>
+<td>真机：故意停在旧 DLC 的号走一遍全流程</td>
+<td>QA</td>
+</tr>
+</tbody>
+</table>
+<h2>七、待拍板 / 待确认</h2>
+<ol>
+<li><strong>路线 B 是否认可</strong>（服务端要开 HTTP 网关，有安全评审成本）</li>
+<li>第一版<strong>付费礼包在网页里卖不卖</strong>（不卖=第一版快很多）</li>
+<li>TGS 平台：礼包商城入口能否挂"节日活动"页 + 网页内支付回跳能否用于我们自己的页面</li>
+<li>11 月节日活动清单（哪些要进 H5 兜底）和开节日日期</li>
+<li>demo H5 是谁做的、源码在哪（KB/本机/x3-project 都没找到，只有发布产物）——要拿到源码才能改生产模式</li>
+</ol></body></html>

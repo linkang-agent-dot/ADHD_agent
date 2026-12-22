@@ -1,0 +1,23 @@
+// 编辑器里模拟「大地图行军」出 GIF 帧：不用 Play、不碰共享游戏。UnityMCP execute_code 贴本段（safety_checks=false）。
+// 原理：预览场景里让 prefab 沿 +Z 匀速前进 + 逐帧 SampleAnimation(move) + 手动给 TrailRenderer 喂历史位置(AddPositions) + 粒子 Simulate(dt)。
+// 出帧后用 Python PIL 把 gt_frames/f*.png 拼 GIF：ims[0].save('x.gif',save_all=True,append_images=ims[1:],duration=50,loop=0)
+// ☠ speed 只是假设值（5/s），拖尾长度=速度×time，实机行军速度要另核。
+string pp="Assets/Res/Unit/WorldMap/Kraken/SeaDragon3/Mecha_SeaDragon3.prefab";
+AnimationClip clip=null; foreach(var o in AssetDatabase.LoadAllAssetsAtPath("Assets/Res/Unit/WorldMap/Kraken/SeaDragon/Animaitons/W_K_SeaDragon@move.FBX")) if(o is AnimationClip c && !c.name.StartsWith("__preview")) clip=c;
+var scene=UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+var b=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(pp),scene);
+var lg=new GameObject("L"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(lg,scene); var l=lg.AddComponent<Light>(); l.type=LightType.Directional; l.intensity=1.2f; lg.transform.rotation=Quaternion.Euler(45,200,0);
+var animGo=b.GetComponentInChildren<Animator>(true).gameObject;
+var trails=b.GetComponentsInChildren<TrailRenderer>(true); var hist=new System.Collections.Generic.Dictionary<TrailRenderer,System.Collections.Generic.List<Vector3>>(); foreach(var t in trails) hist[t]=new System.Collections.Generic.List<Vector3>();
+var camGo=new GameObject("C"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(camGo,scene); var cam=camGo.AddComponent<Camera>(); cam.scene=scene;
+cam.clearFlags=CameraClearFlags.SolidColor; cam.backgroundColor=new Color(0.13f,0.45f,0.62f); cam.fieldOfView=40; cam.nearClipPlane=0.05f; cam.farClipPlane=1000;
+var rt=new RenderTexture(720,720,24); cam.targetTexture=rt; var tex=new Texture2D(720,720,TextureFormat.RGB24,false);
+float speed=5f, dt=1f/20f; int F=56; string dir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"gt_frames"); if(System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir,true); System.IO.Directory.CreateDirectory(dir);
+var pss=b.GetComponentsInChildren<ParticleSystem>(); foreach(var p in pss) p.Simulate(0,true,true);
+for(int f=0;f<F;f++){ float t=f*dt; b.transform.position=new Vector3(0,0,speed*t); if(clip) clip.SampleAnimation(animGo, t%clip.length);
+ foreach(var tr in trails){var h=hist[tr]; h.Add(tr.transform.position); int keep=Mathf.CeilToInt(tr.time/dt)+1; if(h.Count>keep) h.RemoveAt(0); tr.Clear(); tr.AddPositions(h.ToArray());}
+ foreach(var p in pss) p.Simulate(dt,false,false,false);
+ var c=b.transform.position+new Vector3(0,-1f,-4.5f); cam.transform.position=c+Quaternion.Euler(50,140,0)*new Vector3(0,0,-17f); cam.transform.LookAt(c);
+ cam.Render(); RenderTexture.active=rt; tex.ReadPixels(new Rect(0,0,720,720),0,0); tex.Apply(); RenderTexture.active=null;
+ System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir,"f"+f.ToString("000")+".png"),tex.EncodeToPNG());}
+cam.targetTexture=null; rt.Release(); UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene); return dir;

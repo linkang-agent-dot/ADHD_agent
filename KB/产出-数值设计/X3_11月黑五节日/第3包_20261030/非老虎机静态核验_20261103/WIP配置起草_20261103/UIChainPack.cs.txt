@@ -1,0 +1,200 @@
+using System.Collections;
+using System.Collections.Generic;
+using GameCommon;
+using GameCommon.Cfg;
+using TFW;
+using TFW.UI;
+using GameEvent;
+using Logic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI.Extensions;
+
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public class UIChainPackData : UIData
+    {
+        public long activityID;
+    }
+
+    public partial class UIChainPack : UIBase<UIChainPackData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mLoopScrollContent.Create<ChainItem>(mGoChainItem, BindChainItemData);
+        }
+
+        protected override void OnShown()
+        {
+            base.OnShown();
+            mChainPackID = 0;
+            RefreshView();
+        }
+
+        protected override void OnHidden()
+        {
+            mLoopScrollContent.ClearCells();
+            base.OnHidden();
+        }
+
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.OnTotalPayMoneyChange, OnTotalPayMoneyChange, this);
+            EventMgr.I.RegisterEvent(TEventType.BuyGiftSuccess, OnBuyGiftSuccess, this);
+            EventMgr.I.RegisterEvent(TEventType.DayUpdate, OnDayUpdate, this);
+        }
+
+        protected override void UnregisterEvent()
+        {
+            base.UnregisterEvent();
+            EventMgr.I.UnregisterEvent(this);
+        }
+
+        private void OnTotalPayMoneyChange()
+        {
+            // RefreshView();
+        }
+
+        private void OnBuyGiftSuccess(long giftId, int cfgId)
+        {
+            if (giftId == Data.activityID)
+            {
+                RefreshView();
+            }
+        }
+
+        private void OnDayUpdate()
+        {
+            RefreshView();
+        }
+
+        private void RefreshView()
+        {
+            var giftMeta = G.Player.GetMeta<GiftMeta>();
+            var giftInfo = giftMeta.GetGiftInfoByID(Data.activityID);
+            if (giftInfo == null)
+            {
+                CloseSelf();
+                return;
+            }
+
+            mChainPackID = giftInfo.ChainCfgID;
+            var endTime = giftInfo.endTime;
+            if (endTime <= 0 || endTime == GameTime.MaxTimestamp)
+            {
+                mTextTime.text = "";
+                mGoTime.SetActive(false);
+            }
+            else
+            {
+                mGoTime.SetActive(true);
+                var timeFormatStr = "Text_WorldTrend_State_2";
+                var cfg = G.Player.GetMeta<ActivityMeta>().GetActivityCfg(Data.activityID);
+                if (cfg is { ChainPackID: > 0, PackDailyRefresh: true })
+                {
+                    var nextRefreshTime = G.Player.GetMeta<BasicMeta>().NextDayUpdateUtcTs;
+                    if (nextRefreshTime <= giftInfo.endTime && nextRefreshTime > GameTime.Time)
+                    {
+                        endTime = nextRefreshTime;
+                        timeFormatStr = "Text_Arena_Refresh";
+                    }
+                }
+
+                UIHelper.StartTiming(mTextTime, endTime, format: timeFormatStr, onEnd: () =>
+                {
+                    mTextTime.text = "";
+                    mGoTime.SetActive(false);
+                    if (GameTime.Time >= giftInfo.endTime)
+                    {
+                        CloseSelf();
+                    }
+                });
+            }
+
+            mPackIDs.Clear();
+            if (CChainPack.I(mChainPackID) is { } chainPackCfg)
+            {
+                var totalPayMoney = G.Player.GetMeta<PayMeta>().TotalPayMoney;
+                var canShow = true;
+                foreach (var cfgId in chainPackCfg.PackList)
+                {
+                    if (CPack.I(cfgId) is not { } packCfg)
+                    {
+                        continue;
+                    }
+
+                    if (packCfg.RechargeAmount > totalPayMoney)
+                    {
+                        break;
+                    }
+
+                    if (packCfg.UseGem)
+                    {
+                        mPackIDs.Add(cfgId);
+                    }
+                    else
+                    {
+                        if (!canShow)
+                        {
+                            break;
+                        }
+
+                        mPackIDs.Add(cfgId);
+                        var buyCount = giftInfo.GetBuyChainCount(cfgId);
+                        var leftCount = packCfg.BuyCount - buyCount;
+                        canShow = leftCount == 0;
+                    }
+                }
+
+                mTextTitle.text = chainPackCfg.Name;
+            }
+            
+            var index = 0;
+            for (var i = 0; i < mPackIDs.Count; i++)
+            {
+                var packID = mPackIDs[i];
+                if (CPack.I(packID) is not { } packCfg)
+                {
+                    continue;
+                }
+
+                var buyCount = giftInfo.GetBuyChainCount(packID);
+                var leftCount = packCfg.BuyCount - buyCount;
+                leftCount = leftCount < 0 ? 0 : leftCount;
+                if (leftCount > 0)
+                {
+                    index = i;
+                    break;
+                }
+            }
+            mLoopScrollContent.totalCount = mPackIDs.Count;
+            if (mPackIDs.Count > 0)
+            {
+                // 用 ScrollToCell(speed<=0) 而非 RefreshCells(index)：后者内部 MoveEnd() 在 UpdateBounds() 之前执行，
+                // 读到的是刷新前的旧 m_ContentBounds，重开界面（OnHidden 已 ClearCells）时会误判「内容没超出视口」直接返回，
+                // 导致目标档是最后一档时列表停在顶部、末档落在视口外要手动滑。ScrollToCell 在 refill 之后才补拉到底。
+                mLoopScrollContent.ScrollToCell(index, 0);
+            }
+            else
+            {
+                mLoopScrollContent.RefreshCells(0);
+            }
+        }
+
+        private void BindChainItemData(ChainItem model, int index)
+        {
+            model.BindData(Data.activityID, mPackIDs[index]);
+        }
+
+        private void OnBtnCloseTrigger(GameObject go, PointerEventData data)
+        {
+            CloseSelf();
+        }
+
+        private int mChainPackID;
+        private List<int> mPackIDs = new();
+    }
+}

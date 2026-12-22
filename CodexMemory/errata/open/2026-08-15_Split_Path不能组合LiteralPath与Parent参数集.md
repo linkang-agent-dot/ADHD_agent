@@ -7,3 +7,5 @@
 - 处理：改用Split-Path -Path path -Parent；完整视频解码验证本身已通过
 - 状态：已修正
 - 强制新建理由：true
+
+- 再犯 2026-08-31：Split-Path -LiteralPath 与 -Parent 在当前PowerShell版本无法解析参数集，后续Join-Path收到空路径。

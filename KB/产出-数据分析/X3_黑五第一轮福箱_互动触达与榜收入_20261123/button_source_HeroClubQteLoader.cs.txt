@@ -1,0 +1,207 @@
+using Cysharp.Threading.Tasks;
+using GameCommon.Cfg;
+using Render;
+using TFW;
+using TFW.Localization;
+using TFW.ResourceManagement;
+using UnityEngine;
+
+namespace UI
+{
+    /// <summary>
+    /// 俱乐部互动 QTE 的资源约定与加载，俱乐部 CG 层（<c>UIHeroClub.Qte.cs</c>）和福箱「互动预览」小窗
+    /// （<see cref="HeroClubQtePreviewPopup"/>）共用一份，保证两边找的是同一个文件、按同一种方式播。
+    /// <para>
+    /// <b>资源分两处放，是打包规则决定的</b>（<c>TFWConfig/BuildConfig/BundleConfig.asset</c>）：
+    /// 成片平铺在 <c>Res/Video/HeroClubVideo/</c> 根下 —— 该目录规则只收 mp4/mov/webm 且<b>不递归子目录</b>，
+    /// 放子目录或把 json / 音频放进去都不会进包；时间轴 json 和音频放 <c>Res/Audio/HeroClubQte/{皮肤ID}/</c>，
+    /// 由打包收集 <c>AssetBundleCollect.HeroClubQte.cs</c> 登记进包。编辑器本地资源模式下两种都能读到，<b>实机能播 ≠ 打包能播</b>。
+    /// </para>
+    /// </summary>
+    public static class HeroClubQteLoader
+    {
+        /// <summary>QTE 时间轴与音频的根目录，按皮肤 ID 分子目录。</summary>
+        public const string QTE_ROOT = "Assets/Res/Audio/HeroClubQte/";
+
+        /// <summary>俱乐部互动成片目录（平铺，不递归）。</summary>
+        public const string VIDEO_ROOT = "Assets/Res/Video/HeroClubVideo/";
+
+        /// <summary>第三层「亲昵」的层名，福箱预览固定预览这一层。</summary>
+        public const string LAYER_INTIMATE = "intimate";
+
+        /// <summary>某个皮肤的 QTE 目录（以 / 结尾），音频的相对路径从这里起算。</summary>
+        public static string SkinDir(int skinCfgID)
+        {
+            return $"{QTE_ROOT}{skinCfgID}/";
+        }
+
+        /// <summary>某个皮肤某一层的时间轴路径：<c>RoleF{英雄组}_{皮肤}_interact_{层名}_qte.json</c>。</summary>
+        public static string JsonPath(int baseHeroCfgID, int skinCfgID, string layerName)
+        {
+            return $"{QTE_ROOT}{skinCfgID}/RoleF{baseHeroCfgID}_{skinCfgID}_interact_{layerName}_qte.json";
+        }
+
+        /// <summary>
+        /// 从皮肤反查英雄组：俱乐部互动表（HeroClubInteract）里 DressCfgID = 该皮肤的那一行的 HeroCfgID。
+        /// 皮肤表本身没有英雄字段，按 ID 拆数字不可靠，所以认俱乐部自己用的这张表。取不到返回 0。
+        /// </summary>
+        public static int FindBaseHeroBySkin(int skinCfgID)
+        {
+            if (skinCfgID <= 0)
+            {
+                return 0;
+            }
+
+            foreach (var cfg in CHeroClubInteract.Instance.Configs.Values)
+            {
+                if (cfg.DressCfgID == skinCfgID)
+                {
+                    return cfg.HeroCfgID;
+                }
+            }
+
+            return 0;
+        }
+
+        /// <summary>该皮肤某一层是否放了时间轴（只查资源清单，不加载）。</summary>
+        public static bool Exists(int baseHeroCfgID, int skinCfgID, string layerName)
+        {
+            return baseHeroCfgID > 0 && skinCfgID > 0 && ResourceMgr.Exists(JsonPath(baseHeroCfgID, skinCfgID, layerName));
+        }
+
+        /// <summary>
+        /// 读并解析时间轴。成功时把 json 绑到 <paramref name="owner"/> 上随它释放；失败返回 null 并打 Error。
+        /// </summary>
+        public static async UniTask<HeroClubQteTimeline> LoadTimelineAsync(string jsonPath, GameObject owner)
+        {
+            var text = await ResourceMgr.LoadResourceAsync<TextAsset>(jsonPath);
+
+            if (text != null && owner != null)
+            {
+                ResourceMgr.BindAsset(owner, jsonPath);
+            }
+
+            var timeline = HeroClubQteTimeline.Parse(text != null ? text.text : null, out var error);
+
+            if (timeline == null)
+            {
+                D.I?.Error($"[HeroClubQte] timeline invalid. path={jsonPath} error={error}");
+                return null;
+            }
+
+            // 台词时间跟「实际播的那条成片」的语种走，和 VideoPath 的回退顺序一致
+            timeline.ApplyMediaLanguage(MediaLanguage(timeline));
+            return timeline;
+        }
+
+        /// <summary>中文嘴型的成片就是不带语种后缀的那条，中文不找带后缀的文件。</summary>
+        private const string BASE_VIDEO_LANGUAGE = "cn";
+
+        /// <summary>缺当前语种的嘴型成片时回退的语种（和台词语音的回退一致：语音回退 en，画面也用 en 嘴型）。</summary>
+        private const string FALLBACK_VIDEO_LANGUAGE = "en";
+
+        /// <summary>
+        /// 成片资源路径：时间轴里 video 只写文件名，成片平铺在 <see cref="VIDEO_ROOT"/> 根下。
+        /// <para>
+        /// 多语嘴型：同目录放 <c>{文件名}_{语种}.mp4</c>（如 <c>..._qte_ru.mp4</c>）即按当前语种换片，json 不用改。
+        /// 查找顺序：当前语种 → en（非中文时）→ 不带后缀的原片（中文嘴型）。只换画面，QTE 停点等时间轴各语种共用，
+        /// 所以各语种成片必须和原片同长、同停点（只重做说话段的嘴）。
+        /// </para>
+        /// </summary>
+        public static string VideoPath(HeroClubQteTimeline timeline)
+        {
+            var fileName = System.IO.Path.GetFileName(timeline.video);
+            var language = MediaLanguage(timeline);
+
+            if (language == BASE_VIDEO_LANGUAGE)
+            {
+                return VIDEO_ROOT + fileName;
+            }
+
+            return $"{VIDEO_ROOT}{System.IO.Path.GetFileNameWithoutExtension(fileName)}_{language}{System.IO.Path.GetExtension(fileName)}";
+        }
+
+        /// <summary>
+        /// 这次实际播哪个语种的嘴型成片：当前语种有 <c>_{语种}</c> 成片就用它；否则非中文回退 en（有 en 成片时）；
+        /// 都没有 = 原片（中文嘴型，返回 cn）。台词时间（lines[].langT）也按这个语种取。
+        /// </summary>
+        public static string MediaLanguage(HeroClubQteTimeline timeline)
+        {
+            var language = LocalizationMgr.CurrentLanguage;
+
+            if (timeline == null || string.IsNullOrEmpty(timeline.video) || string.IsNullOrEmpty(language) || language == BASE_VIDEO_LANGUAGE)
+            {
+                return BASE_VIDEO_LANGUAGE;
+            }
+
+            var fileName = System.IO.Path.GetFileName(timeline.video);
+            var stem = VIDEO_ROOT + System.IO.Path.GetFileNameWithoutExtension(fileName);
+            var extension = System.IO.Path.GetExtension(fileName);
+
+            if (ResourceMgr.Exists($"{stem}_{language}{extension}"))
+            {
+                return language;
+            }
+
+            return ResourceMgr.Exists($"{stem}_{FALLBACK_VIDEO_LANGUAGE}{extension}") ? FALLBACK_VIDEO_LANGUAGE : BASE_VIDEO_LANGUAGE;
+        }
+
+        /// <summary>成片命名带 _sbs = 左右并排带透明通道（与现役层视频同格式），否则按普通不透明视频播。</summary>
+        public static bool IsTransparent(HeroClubQteTimeline timeline)
+        {
+            return timeline.video != null && timeline.video.Contains("_sbs");
+        }
+
+        /// <summary>
+        /// 成片必须先落到本地再播：边下边播在下载完成后会「换源重播」，播放位置归零，QTE 的时间轴就全乱了。
+        /// 已在本地（含编辑器本地资源模式）直接返回 true；否则按需下载并提取，失败返回 false。
+        /// </summary>
+        public static async UniTask<bool> EnsureVideoLocalAsync(string videoPath)
+        {
+            if (ResourceMgr.LoadType == AssetType.LocalAsset || ResourceMgr.Exists(videoPath, true))
+            {
+                return true;
+            }
+
+            // 与播放地址解析器共用提取去重，避免同一视频并行提取互相覆盖缓存
+            var extracted = await MediaPlaybackUrlResolver.ExtractOnceAsync(videoPath);
+
+            if (!extracted)
+            {
+                D.I?.ErrorFormat("[HeroClubQte] 视频提取失败: {0}", videoPath);
+            }
+
+            return extracted;
+        }
+
+        /// <summary>
+        /// 把嵌入式视频节点包成 QTE 播放器要的控制口。俱乐部 CG 层和预览小窗都用嵌入式视频（<see cref="RVideoPlayer"/>）。
+        /// </summary>
+        public sealed class EmbedVideoControl : IHeroClubQteVideo
+        {
+            private readonly GameObject mRoot;
+
+            public EmbedVideoControl(GameObject root)
+            {
+                mRoot = root;
+            }
+
+            public double Time => RVideoPlayer.GetEmbedVideoTime(mRoot);
+
+            public bool Pause()
+            {
+                return RVideoPlayer.PauseEmbedVideo(mRoot);
+            }
+
+            public bool Resume()
+            {
+                return RVideoPlayer.ResumeEmbedVideo(mRoot);
+            }
+
+            public bool Seek(double seconds)
+            {
+                return RVideoPlayer.SeekEmbedVideo(mRoot, seconds);
+            }
+        }
+    }
+}

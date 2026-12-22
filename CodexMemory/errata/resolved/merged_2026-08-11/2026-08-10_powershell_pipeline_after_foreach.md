@@ -26,3 +26,11 @@
 - 再犯 2026-08-24：检查 X3 GUI 知识库路径时，foreach 语句块直接接 ConvertTo-Json，触发 An empty pipe element is not allowed。
 
 - 再犯 2026-08-25：批量读取只读规则文件时，foreach 语句块内对象直接接 ConvertTo-Json 管道，被 PreToolUse LINT-GATE:ps-foreach-pipe 拦截。
+
+- 再犯 2026-08-28：下载GRFal候选时在 foreach 语句块结束后直接接 | ConvertTo-Json，PowerShell报 An empty pipe element is not allowed
+
+- 再犯 2026-08-28：for循环结束后直接写管道到ConvertTo-Json触发An empty pipe element is not allowed
+
+- 再犯 2026-08-30：在一行 PowerShell 中让 foreach(...){} 直接接 | ConvertTo-Json，两次触发 ParserError: empty pipe element
+
+- 再犯 2026-09-01：为计算Claude memory候选索引哈希时将foreach代码块直接接到ConvertTo-Json，PowerShell报Empty pipe element。

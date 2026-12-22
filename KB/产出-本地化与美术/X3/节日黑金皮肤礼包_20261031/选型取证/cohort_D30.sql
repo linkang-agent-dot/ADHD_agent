@@ -1,0 +1,1 @@
+SELECT coalesce(r.rlevel,'unclassified') rb,count(distinct p.user_id) users FROM (SELECT distinct user_id FROM iceberg.v1090.ods_user_login WHERE partition_date='2026-10-30') p LEFT JOIN (SELECT user_id,max(rlevel) rlevel FROM iceberg.v1090.dl_user_rlevel_all_info WHERE CAST(game_cd AS varchar)='1090' AND partition_date='2026-10-29' GROUP BY 1) r ON p.user_id=r.user_id GROUP BY 1

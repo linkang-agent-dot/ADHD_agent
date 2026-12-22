@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯 2026-08-20：读取jolt_verify.py时顺带读取同目录jolt_export.py，实际文件不存在导致命令exit 1
+
+- 再犯 2026-08-28：rg --files 同时传入 Role/Mecha/SkinMoment 三个根，其中 SkinMoment 根不存在，整条查询 exit1

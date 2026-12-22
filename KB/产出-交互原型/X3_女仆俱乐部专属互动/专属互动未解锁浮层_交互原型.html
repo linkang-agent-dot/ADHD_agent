@@ -1,0 +1,254 @@
+<title>专属互动未解锁浮层 · 交互原型</title>
+<style>
+  :root{
+    --gold:#FFD96A; --gold-dim:#C9A24B; --green:#82b03d; --green-lit:#A6D95B;
+    --ink:#EDE3CF; --ink-dim:#9C8F79;
+    --panel:#1A130C; --panel-2:#231A10; --line:#5A4526;
+    --bad:#E0533A; --ok:#4FA85F;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#0E0A06;color:var(--ink);
+       font:14px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:22px;margin:0 0 4px;color:var(--gold);letter-spacing:.5px}
+  .sub{color:var(--ink-dim);font-size:13px;margin-bottom:26px}
+  h2{font-size:16px;color:var(--gold);margin:34px 0 12px;
+     border-left:3px solid var(--gold-dim);padding-left:10px}
+  h3{font-size:14px;color:var(--ink);margin:20px 0 8px}
+
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+  @media(max-width:820px){.cols{grid-template-columns:1fr}}
+
+  /* ── 手机画布：只画浮层所在区域 ── */
+  .phone{background:
+      radial-gradient(120% 80% at 50% 0%, #3B2A1B 0%, #1A1208 60%, #0B0805 100%);
+      border:1px solid #2E2418;border-radius:10px;padding:0;overflow:hidden;
+      position:relative;aspect-ratio:1080/1180}
+  .phone::after{content:"";position:absolute;inset:0;
+      background:repeating-linear-gradient(135deg,rgba(255,255,255,.012) 0 2px,transparent 2px 5px)}
+  .tag{position:absolute;top:8px;left:8px;font-size:11px;padding:2px 8px;border-radius:3px;
+       background:#0009;border:1px solid var(--line);color:var(--ink-dim);z-index:5}
+
+  .pop{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+       width:86%;text-align:center;z-index:3}
+
+  .ring{width:78px;height:78px;margin:0 auto 10px;border-radius:50%;
+        background:conic-gradient(#C9922F,#7E5A1E,#E8C265,#7E5A1E,#C9922F);
+        display:flex;align-items:center;justify-content:center;position:relative}
+  .ring i{width:58px;height:58px;border-radius:50%;background:#1B1409;
+          display:flex;align-items:center;justify-content:center;font-size:24px;font-style:normal}
+  .ring b{position:absolute;left:-6px;top:-4px;font-size:15px}
+  .title{font-size:19px;color:var(--ink);font-weight:600;letter-spacing:1px;
+         text-shadow:0 2px 4px #000}
+
+  /* 现状：说明文字与属性框重叠 */
+  .bad-desc{font-size:13px;color:var(--ink-dim);margin-top:8px}
+  .overlap{position:relative;height:56px;margin-top:-20px}
+  .overlap .under{position:absolute;left:0;right:0;top:14px;font-size:13px;color:var(--ink-dim)}
+  .overlap .over{position:absolute;left:6%;right:6%;top:2px;
+                 background:#0000004d;padding:3px 0;font-size:13px;line-height:1.5}
+
+  /* 新设计：收益框 */
+  .gain{margin-top:12px;text-align:left;
+        background:linear-gradient(180deg,var(--panel-2),var(--panel));
+        border:1px solid var(--line);border-radius:6px;padding:9px 12px 10px;
+        box-shadow:inset 0 1px 0 #ffffff0f, 0 3px 10px #0006}
+  .gain-h{font-size:11px;color:var(--gold-dim);letter-spacing:2px;margin-bottom:6px;
+          display:flex;align-items:center;gap:6px}
+  .gain-h::before,.gain-h::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--line))}
+  .gain-h::before{background:linear-gradient(90deg,var(--line),transparent)}
+  .row{display:flex;align-items:baseline;gap:7px;font-size:13px;padding:1px 0}
+  .row .dot{color:var(--gold-dim);font-size:10px;line-height:1.9}
+  .row .nm{color:var(--gold)}
+  .row .vl{color:var(--green-lit);font-weight:600}
+  .row .vd{color:var(--ink);opacity:.86}
+
+  .cost{margin-top:11px;display:flex;align-items:center;justify-content:center;gap:8px;
+        font-size:12px;color:var(--ink-dim)}
+  .cost .cap{letter-spacing:1px}
+  .pill{display:inline-flex;align-items:center;gap:7px;
+         background:#120D07;border:1px solid #3E3220;border-radius:20px;padding:3px 12px 3px 4px}
+  .pill em{width:22px;height:22px;border-radius:50%;background:conic-gradient(#8a6a2a,#e0bd6a,#8a6a2a);
+           font-style:normal;display:flex;align-items:center;justify-content:center;font-size:11px}
+  .pill span{font-size:12px;color:var(--ink);white-space:nowrap}
+  .pill .num{color:var(--bad);font-weight:700}
+  .btn{margin:12px auto 0;width:150px;padding:7px 0;border-radius:5px;font-size:14px;font-weight:600;
+       color:#2A1B06;background:linear-gradient(180deg,#F5D77E,#C89A34);
+       border:1px solid #6E4F16;box-shadow:0 2px 0 #4A340E}
+
+  /* 标注 */
+  .note{position:absolute;font-size:11px;padding:2px 7px;border-radius:3px;z-index:6;
+        background:#000000cc;border:1px solid var(--bad);color:#FFBDB0;white-space:nowrap}
+  .note.ok{border-color:var(--ok);color:#BEEBC6}
+
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+  th,td{border:1px solid #2C2418;padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:#191309;color:var(--gold-dim);font-weight:600;white-space:nowrap}
+  td code,li code,p code{background:#000;padding:1px 5px;border-radius:3px;color:var(--gold);font-size:12px}
+  .x{color:var(--bad);font-weight:700}
+  .v{color:var(--ok);font-weight:700}
+  ul{margin:6px 0;padding-left:20px}
+  li{margin:4px 0}
+  .box{background:#140F09;border:1px solid #2C2418;border-radius:6px;padding:12px 14px;margin-top:10px}
+  .box.warn{border-color:#6B4A1E;background:#1A1206}
+  .k{color:var(--gold)}
+</style>
+
+<div class="wrap">
+  <h1>专属互动 · 未解锁浮层　交互设计</h1>
+  <div class="sub">
+    X3 女仆俱乐部 › 至尊皮肤 › 专属互动三层（共饮 / 耳语 / 亲昵）　·　2026-09-03　·
+    本页即交互说明，可直接给程序落地
+  </div>
+
+  <h2>一、现状的三个问题（不只是"重叠"）</h2>
+  <div class="cols">
+    <div>
+      <div class="phone">
+        <div class="tag">现状</div>
+        <div class="pop">
+          <div class="ring"><i>🍷</i><b>🔒</b></div>
+          <div class="title">耳语尚未解锁</div>
+          <div class="overlap">
+            <div class="under">解锁后可播放该互动剧情</div>
+            <div class="over">
+              <div><span style="color:var(--gold)">所有水手攻击</span> <span style="color:var(--green-lit)">+20.00%</span></div>
+              <div><span style="color:var(--gold)">所有水手防御</span> <span style="color:var(--green-lit)">+20.00%</span></div>
+            </div>
+          </div>
+          <div class="cost" style="margin-top:16px">
+            <span class="pill"><em>◆</em><span style="white-space:normal;width:74px;display:inline-block;line-height:1.15">万能互动信<br>物</span><span class="num">0</span><span>/1</span></span>
+          </div>
+          <div class="btn">获取道具</div>
+        </div>
+        <div class="note" style="left:8%;top:44%">① 属性框压住说明文字</div>
+        <div class="note" style="left:6%;top:63%">② 信物名换行</div>
+        <div class="note" style="right:5%;top:54%">③ 收益/成本没分区</div>
+      </div>
+    </div>
+    <div>
+      <table>
+        <tr><th>#</th><th>问题</th><th>根因</th></tr>
+        <tr>
+          <td class="x">①</td>
+          <td>属性框压住「解锁后可播放该互动剧情」，左右各露出「解」「情」</td>
+          <td>属性框 <code>y=-10</code> 与 <code>Txt_Desc y=-6</code> 几乎同位。<b>我加框时没给说明文字让位</b>——这是打补丁式改动的直接后果</td>
+        </tr>
+        <tr>
+          <td class="x">②</td>
+          <td>「万能互动信物」断成两行</td>
+          <td><code>Txt_Name</code> 只有 130 宽装不下 6 字。<b>原有问题</b>，不是本次引入，但既然重做就一起修</td>
+        </tr>
+        <tr>
+          <td class="x">③</td>
+          <td>玩家看不出「花 1 个信物 → 换到什么」</td>
+          <td>视频（说明文字）、属性（新框）、成本（信物行）三类信息平铺在一根居中列里，<b>没有收益/成本分区</b>。ux-checklist「信息分类是否合理，相关内容靠近」不过</td>
+        </tr>
+      </table>
+      <div class="box warn">
+        <b class="k">③ 才是真问题。</b>① 挪坐标就能修，但修完仍然是「三段没关系的文字堆在一起」。
+        这个浮层唯一的任务是让玩家做一个决定：<b>值不值得花信物解锁</b>。
+        那就必须把<b>收益</b>和<b>成本</b>摆成可比的两块，而不是平铺。
+      </div>
+    </div>
+  </div>
+
+  <h2>二、新设计（三段式：身份 → 收益 → 成本/行动）</h2>
+  <div class="cols">
+    <div>
+      <div class="phone">
+        <div class="tag">新设计</div>
+        <div class="pop">
+          <div class="ring"><i>🍷</i><b>🔒</b></div>
+          <div class="title">耳语尚未解锁</div>
+
+          <div class="gain">
+            <div class="gain-h">解锁后获得</div>
+            <div class="row"><span class="dot">◆</span><span class="vd">耳语专属互动视频</span></div>
+            <div class="row"><span class="dot">◆</span><span class="nm">所有水手攻击</span><span class="vl">+20.00%</span></div>
+            <div class="row"><span class="dot">◆</span><span class="nm">所有水手防御</span><span class="vl">+20.00%</span></div>
+          </div>
+
+          <div class="cost">
+            <span class="cap">消耗</span>
+            <span class="pill"><em>◆</em><span>万能互动信物</span><span class="num">0</span><span>/1</span></span>
+          </div>
+          <div class="btn">获取道具</div>
+        </div>
+        <div class="note ok" style="right:4%;top:41%">收益独立成框</div>
+        <div class="note ok" style="left:4%;top:70%">成本与收益分区</div>
+      </div>
+    </div>
+    <div>
+      <h3>做了什么</h3>
+      <table>
+        <tr><th>改动</th><th>为什么</th></tr>
+        <tr>
+          <td><b class="k">收益独立成框</b>，框头「解锁后获得」</td>
+          <td>把「视频 + 攻 + 防」三条<b>并列</b>进同一个框 —— 玩家一眼看到花 1 个信物换 3 样东西。视频从一句说明降级成收益条目之一，句式与属性一致</td>
+        </tr>
+        <tr>
+          <td><b class="k">框体用新的九宫格</b>，不复用信物行那个胶囊</td>
+          <td>胶囊底是「一件道具」的语义，用来装 3 条收益语义不对；且与下方成本行同底 = 两块信息看着像一块</td>
+        </tr>
+        <tr>
+          <td>成本行加 <b class="k">「消耗」</b>前缀标签</td>
+          <td>与「解锁后获得」形成收益/成本对照，玩家的决策依据直接可比</td>
+        </tr>
+        <tr>
+          <td>信物名 <code>Txt_Name</code> 加宽到 <b class="k">210</b></td>
+          <td>「万能互动信物」6 字一行放得下，顺手修掉②</td>
+        </tr>
+        <tr>
+          <td>属性走 <code>UIHelper.GetAffixInfo</code></td>
+          <td>词条名与属性面板同词（「所有水手攻击」而非自造的「攻击力」）、数值格式统一 <code>+20.00%</code>、绿色来自配置 <code>AffixFormat</code>。<b>属性名金 + 数值绿</b>即由此而来，零硬编码</td>
+        </tr>
+      </table>
+
+      <h3>层1 共饮怎么显示</h3>
+      <div class="box">
+        共饮<b>不给属性</b>，收益框只剩一条「共饮专属互动视频」。
+        <b class="k">框照常显示</b>——空框比不显示更让人以为是 BUG，而只有一条收益时框头「解锁后获得」仍然成立。
+        <br>另外共饮的解锁前置是<b>拿到至尊皮</b>而非花信物，所以它的成本行与按钮维持现有逻辑（<code>unlockItemID=0</code> 时收起）。
+      </div>
+    </div>
+  </div>
+
+  <h2>三、节点契约（实现用）</h2>
+  <table>
+    <tr><th>节点</th><th>尺寸 @ 位置</th><th>说明</th></tr>
+    <tr><td><code>InteractLockPanel/Txt_Title</code></td><td>560×62 @ 0, 55</td><td>不动</td></tr>
+    <tr><td><code>InteractLockPanel/GainBox</code> <span class="v">新建</span></td><td>480×112 @ 0, −34</td><td>九宫格框；候选 <code>img_hs_bg_kuang</code>（通用框）/ <code>img_cm_bg_tanchukuang</code>（通用弹窗底），两者都是 sliced 可任意拉伸</td></tr>
+    <tr><td><code>GainBox/Txt_Head</code> <span class="v">新建</span></td><td>440×22 @ 0, 40</td><td>「解锁后获得」<code>TXT_HeroClub_LayerLock_GainHead</code>；字号 20、色 <code>#C9A24B</code></td></tr>
+    <tr><td><code>GainBox/Txt_Lines</code> <span class="v">新建</span></td><td>440×78 @ 0, −10</td><td>三行收益；<b>必须开 <code>m_RichText</code></b>（<code>AffixFormat</code> 带 <code>&lt;color&gt;</code> 标签）；字号 26、色 <code>#FFD96A</code>、左对齐</td></tr>
+    <tr><td><code>InteractLockPanel/Txt_Cost</code> <span class="v">新建</span></td><td>60×30 @ −150, −118</td><td>「消耗」<code>TXT_HeroClub_LayerLock_CostCap</code>；字号 20、色 <code>#9C8F79</code></td></tr>
+    <tr><td><code>InteractLockPanel/ItemRow</code></td><td>305×70 @ <span class="k">30, −118</span></td><td>右移 30 给「消耗」标签让位</td></tr>
+    <tr><td><code>ItemRow/Txt_Name</code></td><td><span class="k">210</span>×32 @ −40, 0</td><td>加宽修换行；Icon/Count 相应微调</td></tr>
+    <tr><td><code>InteractLockPanel/Btn_Obtain</code></td><td>250×68 @ 0, −208</td><td>下移</td></tr>
+    <tr><td><code>Btn_Interaction{1,2,3}/Txt_Affix</code></td><td>96×32 @ 57, −50</td><td>按钮徽章，<b>本次不改</b>（已验证落位）</td></tr>
+  </table>
+  <div class="box">
+    垂直占位核算：标题 24…86　→　收益框 −90…22　→　成本行 −153…−83　→　按钮 −242…−174。
+    相邻间隔 ≥ 6px 且无重叠；浮层底板是全屏 stretch，内容变高不裁剪。
+  </div>
+
+  <h2>四、ux-checklist 自测</h2>
+  <table>
+    <tr><th>检查项</th><th>结论</th></tr>
+    <tr><td>信息结构：主次分明 / 层级 ≤3 层</td><td><span class="v">达标</span> 身份 → 收益 → 成本+行动，正好 3 层</td></tr>
+    <tr><td>信息分类：相关内容靠近</td><td><span class="v">修好</span> 现状把三类信息平铺；新设计收益成框、成本另起一行</td></tr>
+    <tr><td>文案：用词一致及准确</td><td><span class="v">修好</span> 属性名走 <code>AffixFormat</code>，与属性面板同词；三条收益句式统一</td></tr>
+    <tr><td>数据：格式要求</td><td><span class="v">达标</span> <code>+20.00%</code> 由 <code>GetAttrPctShowVal</code> 统一产出</td></tr>
+    <tr><td>数据：极值不破版</td><td><span class="v">达标</span> 只有 +20%/+40% 两种值；最长句「所有水手攻击 +20.00%」在 440 宽 26 号下有余量</td></tr>
+    <tr><td>数据：无法完整显示怎么处理</td><td><span class="v">修好</span> 信物名加宽到 210 消除换行</td></tr>
+    <tr><td>空态</td><td><span class="v">达标</span> 层1 只有一条收益时框照常显示（见上）</td></tr>
+    <tr><td>操作容错 / 出口符合预期</td><td><span class="v">不变</span> 点浮层任意处收起、「获取道具」走原有获取途径面板</td></tr>
+    <tr><td>频繁操作区位置好点</td><td><span class="v">不变</span> 按钮仍在浮层底部居中</td></tr>
+  </table>
+
+  <div class="box warn">
+    <b class="k">⚠️ 落地前置</b>：装配脚本内部用 <code>PrefabStageUtility.OpenPrefab</code>，
+    <b>会把正在 Play 的人踢出 Play</b>（并连带一次约 16s 的全量资源卸载）。
+    所以执行时机必须是「Editor 不在 Play」。
+  </div>
+</div>

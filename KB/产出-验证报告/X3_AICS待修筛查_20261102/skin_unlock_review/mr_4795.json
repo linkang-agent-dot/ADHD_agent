@@ -1,0 +1,117 @@
+{
+  "id": 234220,
+  "iid": 4795,
+  "project_id": 2859,
+  "title": "X3NEW-万圣至尊夜玫瑰/阿迪娜 俱乐部吻/亲昵层补解锁信物 1230（master·线上）",
+  "description": "## 问题\n玩家（2523272 / paulb0102）已拥有「血月伪装·夜玫瑰·至尊」104203，俱乐部里「吻 / 亲昵」两层仍提示「集齐至尊套装后解锁」，手里有 4 个万能互动信物 1230 也点不了。万圣另一款至尊「月蚀猎装·阿迪娜·至尊」102204 同样。\n\n## 根因\n层 2/3 的解锁道具只读 `HeroClubInteract` 的**英雄基准行**（DressCfgID=0），双端同口径：\n- 服务端 `HeroClubMeta.OnHeroClubUnlockLayerReq`：`GetLayerUnlockItem(cfg, layer) <= 0` 直接回 ParamError（判为「玩法未开放」）\n- 客户端 `UIHeroClub.InteractLayer.GetLayerUnlockItemID`：取到 0 时收起道具行与解锁按钮，文案退化成「集齐至尊套装后解锁」\n\n夜玫瑰基准行 42 / 阿迪娜基准行 22 的 `WhisperUnlockItem` / `IntimateUnlockItem` 一直是 `0|0`。10-12 的 5cbccb331ea 只给它们加了皮肤行 60/61（改层名为「吻」），没补基准行的信物；同期的哈妮 36 / 露娜 45 是补过的（fa9e36dd4df）。\n\n## 改动\n`HeroClubInteract__HeroClubInteract.tsv` 两格 × 2 行：\n| 行 | 英雄 | WhisperUnlockItem | IntimateUnlockItem |\n|---|---|---|---|\n| 42 | 1042 夜玫瑰 | 0 → 1230 | 0 → 1230 |\n| 22 | 1022 阿迪娜 | 0 → 1230 | 0 → 1230 |\n\n用万能互动信物 1230（`ConstCfg.HeroClubUniversalInteractToken`），与周年庆老英雄 1014/1017/1043 同口径：层 2 扣 1 个、层 3 扣 2 个。\n\n**被否决的方案**：新建夜玫瑰/阿迪娜专属信物。万圣已结束、礼包都已下线，新道具没有投放渠道，玩家手里只有 1230，所以专属信物解决不了现网问题。\n\n## 验证\n- 本地 `ExportTable.py`（master 基线 worktree）：InputPath 指向本 worktree，`protoc 编译成功` / `generate localization bytes success.` / `MD5 values generated` 都出现，0 个错误。\n- 三层互动视频与锁定首帧在 master / dev_festival 都已在库（`HeroClubVideo/RoleF1042_104203_interact_*_sbs.mp4`、`RoleF1022_102204_*`），解锁后能播。\n\n## 发布方式\n- 服务端：只改配置，**配置热更即可**，不改代码、不重启。\n- 客户端：客户端的 `GetLayerUnlockItemID` 也读这张表，**需要 DLC 带上新配置**，解锁按钮才会出现。只做服务端热更的话，客户端仍显示锁定（服务端已经能解，但没有入口）。按 10-29 的约定，先出 DLC 再热更，或者同时进行。\n- 不涉及协议，MESSAGE_VERSION 不变。\n\n对侧 MR：dev_festival !4794",
+  "state": "merged",
+  "created_at": "2026-10-31T14:20:14.677+08:00",
+  "updated_at": "2026-10-31T15:43:19.309+08:00",
+  "merged_by": {
+    "id": 776,
+    "name": "liyinghe",
+    "username": "liyinghe",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/liyinghe"
+  },
+  "merged_at": "2026-10-31T15:43:19.469+08:00",
+  "closed_by": null,
+  "closed_at": null,
+  "target_branch": "master",
+  "source_branch": "feature/hci-supreme-unlock-master-20261031",
+  "user_notes_count": 1,
+  "upvotes": 0,
+  "downvotes": 0,
+  "assignee": null,
+  "author": {
+    "id": 1021,
+    "name": "linkang",
+    "username": "linkang",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/linkang"
+  },
+  "assignees": [],
+  "source_project_id": 2859,
+  "target_project_id": 2859,
+  "labels": [],
+  "work_in_progress": false,
+  "milestone": null,
+  "merge_when_pipeline_succeeds": false,
+  "merge_status": "can_be_merged",
+  "sha": "3e8ffcaf158e710d70386b912bafbc68f31f2b5e",
+  "merge_commit_sha": "5479f4e402621af4e4b28eada2a4b1f4e40655c9",
+  "squash_commit_sha": null,
+  "discussion_locked": null,
+  "should_remove_source_branch": null,
+  "force_remove_source_branch": true,
+  "reference": "!4795",
+  "references": {
+    "short": "!4795",
+    "relative": "!4795",
+    "full": "x3/x3-project!4795"
+  },
+  "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/4795",
+  "time_stats": {
+    "time_estimate": 0,
+    "total_time_spent": 0,
+    "human_time_estimate": null,
+    "human_total_time_spent": null
+  },
+  "squash": false,
+  "task_completion_status": {
+    "count": 0,
+    "completed_count": 0
+  },
+  "has_conflicts": false,
+  "blocking_discussions_resolved": true,
+  "subscribed": true,
+  "changes_count": "1",
+  "head_pipeline": {
+    "id": 67148,
+    "sha": "3e8ffcaf158e710d70386b912bafbc68f31f2b5e",
+    "ref": "feature/hci-supreme-unlock-master-20261031",
+    "status": "success",
+    "created_at": "2026-10-31T14:20:34.852+08:00",
+    "updated_at": "2026-10-31T14:20:35.173+08:00",
+    "web_url": "https://git.tap4fun.com/x3/x3-project/pipelines/67148",
+    "before_sha": "0000000000000000000000000000000000000000",
+    "tag": false,
+    "yaml_errors": null,
+    "user": {
+      "id": 991,
+      "name": "chenxiaoli",
+      "username": "chenxiaoli",
+      "state": "active",
+      "avatar_url": null,
+      "web_url": "https://git.tap4fun.com/chenxiaoli"
+    },
+    "started_at": null,
+    "finished_at": "2026-10-31T14:20:35.172+08:00",
+    "committed_at": null,
+    "duration": null,
+    "coverage": null,
+    "detailed_status": {
+      "icon": "status_success",
+      "text": "passed",
+      "label": "passed",
+      "group": "success",
+      "tooltip": "passed",
+      "has_details": true,
+      "details_path": "/x3/x3-project/pipelines/67148",
+      "illustration": null,
+      "favicon": "/assets/ci_favicons/favicon_status_success-8451333011eee8ce9f2ab25dc487fe24a8758c694827a582f17f42b0a90446a2.png"
+    }
+  },
+  "diff_refs": {
+    "base_sha": "76717b2fa731435b5d5b597d81b5f6f053267be6",
+    "head_sha": "3e8ffcaf158e710d70386b912bafbc68f31f2b5e",
+    "start_sha": "76717b2fa731435b5d5b597d81b5f6f053267be6"
+  },
+  "merge_error": null,
+  "first_contribution": false,
+  "user": {
+    "can_merge": false
+  }
+}

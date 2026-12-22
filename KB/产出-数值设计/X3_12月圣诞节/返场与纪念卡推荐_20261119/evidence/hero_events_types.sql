@@ -1,0 +1,1 @@
+SELECT hero_id,change_type,count(distinct user_id) users,min(created_at) first_at,max(created_at) last_at FROM iceberg.v1090.ods_user_hero WHERE partition_date BETWEEN '2026-11-01' AND '2026-11-18' AND hero_id IN ('1030','1017','1034','1043','1022','1051','1052') GROUP BY 1,2 ORDER BY 1,2

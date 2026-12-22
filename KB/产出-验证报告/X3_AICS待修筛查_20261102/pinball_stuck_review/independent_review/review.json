@@ -1,0 +1,52 @@
+{
+  "at": "2026-11-02T12:55:42.343146+08:00",
+  "verdict": "PASS",
+  "block": [],
+  "warn": [],
+  "goal": "independent read-only review of stale marble callback lifecycle fix, without claiming native physics reproduction",
+  "product_source": "C:\\x3p-wt-marble-stale-20261102\\client\\Assets\\Scripts\\UI\\ActvMarble\\MarbleManager.cs",
+  "source_sha256": "dd96c732c2a4556ce3e66f99ec8d18301fb90524d97ed83f4cabd481e9057e4b",
+  "same_as_real_reference_compile": true,
+  "diff_scope": "one product file, no reward/server/physics parameter changes",
+  "verification": {
+    "original_13_case_fixed_rerun": {
+      "exit_code": 0,
+      "passed": 13
+    },
+    "same_13_case_pristine_rerun": {
+      "exit_code": 1,
+      "failed": 8
+    },
+    "independent_extended_fixed_rerun": {
+      "exit_code": 0,
+      "passed": 17
+    },
+    "real_reference_compile_evidence": {
+      "exit_code": 0,
+      "source_hash_verified": true,
+      "independently_reexecuted": false
+    },
+    "destroy_stub": "queued until explicit EndFrame; asserts not destroyed before frame end",
+    "whole_source": "current product source directly Compile Included, no production method copies"
+  },
+  "extra_independent_checks": [
+    "cleanup does not disable/destroy same-parent template, launcher marker, unrelated sibling or container",
+    "generation increases before immediate root.SetActive(false); retained actions forced from this side effect do nothing",
+    "parentless Marble uses own gameObject",
+    "normal three balls queue Unity Destroy before callbacks and still settle exactly once with copied results, then old actions are inert"
+  ],
+  "source_review": {
+    "callback_order": "LaunchOne captures generation, obtains fresh Marble then installs generation guarded callbacks before yielding; normal last-ball callback can still synchronously invoke UI settlement and ResetState",
+    "spawn_before_binding": "Launcher.LaunchMarble has no await and invokes no ball delegates; Marble.SetIndex is field assignment, Awake only caches CircleCollider; no Marble Start/OnEnable. Ball additional scripts TFWImage/UITrailRenderer initialize graphics only. No observed synchronous path invoking ball callbacks during spawn.",
+    "other_launcher_user": "UIActvMarble.GmSim.cs installs all three own statistics callbacks before direct Launcher.LaunchMarble and restores prior fields in finally; restoring null is harmless because regular manager launch overwrites each returned ball callbacks. It does not require prior values non-null.",
+    "real_prefab": "Both Main and MainSp Launcher.marblePrefab point at Bg/Ball root. Marble component lives in Ball/Img. Cloning preserves hierarchy and yields a separate Ball root, so Marble.transform.parent is clone root, not Bg/template/Launcher. Full parsed IDs in prefab_hierarchy_review.json.",
+    "lifecycle": "OnInit and DeInit route through ResetState; Reset cancels loop then Normal, increments generation, disables and schedules deletion of tracked roots, clears lists; repeated reset clears no additional roots. Destroyed Unity fake-null objects are skipped."
+  },
+  "bounds": [
+    "No native Unity or Android/IL2CPP execution; no original lower-left physical trajectory reproduction",
+    "Previously untracked remnants from pre-fix hot-loaded state are not swept; cold-start ownership flow prevents new reference loss, as approved scope",
+    "Does not establish or quantify original player underpayment"
+  ],
+  "artifact_changes": "only new independent_review artifacts and copied/extended harness, no product/worker artifact mutation",
+  "next_step": "root may proceed with MR to master using current source hash; keep native and production rollout status explicit"
+}

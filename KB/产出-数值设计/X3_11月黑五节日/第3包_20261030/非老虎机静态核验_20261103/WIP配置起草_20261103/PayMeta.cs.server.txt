@@ -1,0 +1,786 @@
+﻿using System.Globalization;
+using cspb;
+using DataModel;
+using ReturnPlayer;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.GM;
+using GameCommon.Random;
+using GameEvent;
+using HEngine;
+using HEngine.Reload;
+using MongoDB.Bson;
+using Play.BI;
+using Play.Model;
+using TFW;
+
+namespace Play
+{
+    [Name(MetaName.Pay)]
+    public sealed partial class PayMeta : PlayerMetaBase<PayData>, IReloadEvent
+    {
+        /// <summary>
+        /// 累计充值金额 * 100
+        /// </summary>
+        public long TotalPayMoney => Data.newTotalPayMoney;
+
+        public double RealTotalPayMoney => Math.Round(TotalPayMoney / 100D, 2);
+
+        // InnerCurrency 合并到 ResMeta[GOLD_BRICK]，API 内部重定向；外部语义不变
+        public long InnerCurrency => GetMeta<ResMeta>().GetRes(ResID.GOLD_BRICK);
+
+        public bool IsGoldBrickMode => Data.purchaseMode == PayConst.MODE_GOLD_BRICK;
+
+        public double RealInnerCurrency => Math.Round(InnerCurrency / 100D, 2);
+
+        public long TotalInnerCurrency => Data.totalInnerCurrency;
+
+        public bool IsInnerChargePlayer => Data.totalInnerCurrency > 0;
+
+        public int RLevel => Data.rLevel;
+
+        /// <summary>
+        /// 临时用作游戏评分发奖励
+        /// </summary>
+        public long LastUpdateRLevelTs { get => Data.lastUpdateRLevelTs; set => Data.lastUpdateRLevelTs = value; }
+
+        public override BsonDocument GetDataForClient()
+        {
+            var clientData = base.GetDataForClient();
+
+            // 获取充值相关数据后, 清空充值记录
+            Data.deliveryProductRecords?.Clear();
+            return clientData;
+        }
+
+        public override void OnReconnected()
+        {
+            base.OnReconnected();
+
+            // 重连同样会重新下发整包数据，按当前会话国家/平台重算，避免沿用上次登录的旧可见性
+            RefreshWebPayOpen(false);
+            InitAvailableStores();
+            InitPurchaseMode();
+
+            if (Player.CanSendMsgToClient())
+            {
+                if (Data.deliveryProductRecords?.Count > 0)
+                {
+                    foreach (var ntf in Data.deliveryProductRecords)
+                    {
+                        SendMsgToClient(ntf);
+                    }
+
+                    Data.deliveryProductRecords.Clear();
+                }
+            }
+
+            // 此刻 mLoseConn 仍为 true（NotifyCreateClientEntity 在所有 meta 回调之后才复位），直发会被守卫挡下，延后一帧补发
+            ScheduleFlushPendingOapPassEndows();
+
+            // 实体驻留内存时重登只走本钩子（不走 OnLogin），漏挂会让红点亮到 UTC 跨日才被 OnDayUpdate 纠正。
+            // 无需延后一帧：await http 返回时 mLoseConn 已复位，且下发处自带 CanSendMsgToClient 守卫
+            _ = RefreshOapPassUnclaimedCountAsync(true);
+        }
+
+        public override void OnDayUpdate(int dayPassed, long now)
+        {
+            // 重新获取拉取重置记录
+            _ = GetUserRLevelAsync();
+            RefreshWebPayOpen(true); // 注册天数跨日，重算并推送
+            _ = RefreshOapPassUnclaimedCountAsync(true); // 月卡周期按 UTC 跨日重置，重新拉取并推送
+        }
+
+        public void HandleInnerCharge(string body, ArkInnerChargeData model)
+        {
+            var innerCurrency = model.innerCurrency * 100;
+            AddInnerCurrency(innerCurrency, SysOpReason.INNER_CHARGE);
+            Data.totalInnerCurrency += innerCurrency;
+            // token_amount 记实际增加的金砖数（innerCurrency 已 ×100），token_balance 记原始金砖余额
+            BIUserTokenMoneyCharge.AddToken(Player, BIPayChannel.IGame, BIConst.BITokenCurrencyType.Token,
+                innerCurrency, InnerCurrency, model.type);
+        }
+
+
+        /// <summary>1 美元 = 100 金砖；innerCurrency（USD * 100）数值即金砖数，直接转发</summary>
+        public void AddInnerCurrency(long innerCurrency, string reason = SysOpReason.WEB_CHARGE)
+        {
+            if (innerCurrency <= 0) return;
+            GetMeta<ResMeta>().AddRes(ResID.GOLD_BRICK, innerCurrency, reason, false);
+        }
+
+        public bool CheckInnerCurrencyEnough(long innerCurrency)
+        {
+            return GetMeta<ResMeta>().IsResEnough(ResID.GOLD_BRICK, innerCurrency) == ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        public void DecInnerCurrency(long innerCurrency, string reason = SysOpReason.INNER_COIN, bool notify = false)
+        {
+            if (innerCurrency <= 0) return;
+            GetMeta<ResMeta>().TryUseRes(ResID.GOLD_BRICK, innerCurrency, reason);
+        }
+
+        /// <summary>一次性把历史 InnerCurrency 余额迁移到 GoldBrick，幂等</summary>
+        private void MigrateInnerCurrencyToGoldBrick()
+        {
+            if (Data.migratedInnerToGold)
+            {
+                return;
+            }
+
+            var amount = Data.innerCurrency;
+            Data.migratedInnerToGold = true; // 先标 flag 防重入
+
+            if (amount > 0)
+            {
+                // Data.innerCurrency = 0;
+                GetMeta<ResMeta>().AddRes(ResID.GOLD_BRICK, amount, SysOpReason.MIGRATE_INNER_TO_GOLD, false);
+                Logger.InfoFormat("MigrateInnerCurrencyToGoldBrick: playerId={0} amount={1}", Player.ID, amount);
+            }
+        }
+
+        public override void OnPostInit(bool isNew)
+        {
+            base.OnPostInit(isNew);
+            MigrateInnerCurrencyToGoldBrick();
+            Event.RegisterEvent(TEventType.PlayerLevelChanged, OnPlayerLevelChanged, this);
+        }
+
+        public override void OnLogin()
+        {
+            base.OnLogin();
+            // ClientInfoLastLogin 已在登录流程(ServerBoot)中更新为本次会话信息，先于本钩子；
+            // 此处按当前登录的国家/平台重算可见商店与购买模式，结果随登录整包下发客户端
+            RefreshWebPayOpen(false);
+            InitAvailableStores();
+            InitPurchaseMode();
+            // CharacterJwt 同样由 ServerBoot 在本钩子之前写入；
+            // 必须 notify：LoginAck 在本钩子返回后即同步下发，早于此处 http 回来，首包带的是旧值
+            _ = RefreshOapPassUnclaimedCountAsync(true);
+            // 离线挂到 logout 定时器（Offline→Initialized）后复用实例重登走 OnLogin 而非 OnReconnected，这里同样补发暂存发放
+            ScheduleFlushPendingOapPassEndows();
+        }
+
+        public override void OnDestroy()
+        {
+            CancelFlushPendingOapPassEndowsTimer();
+            CancelRefreshOapPassRedTimer();
+            Event.UnregisterEvent(this);
+            base.OnDestroy();
+        }
+
+        void IReloadEvent.OnReload(ReloadContext reloadContext)
+        {
+            InitAvailableStores();
+            InitPurchaseMode();
+            RefreshWebPayOpen(true); // 配置热更后主动推送在线玩家
+        }
+
+        // 计算当前玩家可见的商店标签：服端/国家审核命中 → 空；平台审核未配置 → Cash + Gold；否则按平台列表
+        private void InitAvailableStores()
+        {
+            Data.availableStores ??= [];
+            Data.availableStores.Clear();
+
+            var cfg = CConstCfg.Instance;
+            var serverId = Config.ServerID;
+
+            if (cfg.StoreServerReviews.Count > 0 && cfg.StoreServerReviews.Contains(serverId))
+            {
+                Data.availableStores.Add(PayConst.STORE_TAG_CASH);
+                return;
+            }
+
+            var clientInfo = GetMeta<BasicMeta>().ClientInfoLastLogin;
+            var country = clientInfo?.localCountry ?? "";
+
+            if (cfg.StoreCountryReviews.Count > 0 && cfg.StoreCountryReviews.Contains(country))
+            {
+                Data.availableStores.Add(PayConst.STORE_TAG_CASH);
+                return;
+            }
+
+            var platform = clientInfo?.platform ?? "";
+            var isIOS = string.Equals(platform, "IOS", StringComparison.OrdinalIgnoreCase);
+            var platformAllowed = isIOS ? cfg.AppStorePlatformReviews : cfg.GooglePlayStorePlatformReviews;
+
+            if (platformAllowed.Count > 0)
+            {
+                Data.availableStores.AddRange(platformAllowed);
+            }
+            else
+            {
+                Data.availableStores.Add(PayConst.STORE_TAG_GOLD);
+            }
+        }
+
+        // 启动时校正 Data.purchaseMode：未设按余额猜默认；金砖店不可达回落 Cash
+        private void InitPurchaseMode()
+        {
+            var mode = Data.purchaseMode;
+
+            switch (mode)
+            {
+                case PayConst.MODE_CASH:
+                    if (!IsCrashStoreAvailable())
+                    {
+                        mode = PayConst.MODE_GOLD_BRICK;
+                    }
+
+                    break;
+                case PayConst.MODE_GOLD_BRICK:
+                    if (!IsGoldBrickStoreAvailable())
+                    {
+                        mode = PayConst.MODE_CASH;
+                    }
+
+                    break;
+                case PayConst.MODE_UNSET:
+                default:
+                    mode = IsCrashStoreAvailable() ? PayConst.MODE_CASH : PayConst.MODE_GOLD_BRICK;
+                    break;
+            }
+
+            if (mode != Data.purchaseMode)
+            {
+                Logger.InfoFormat("InitPurchaseMode: {0} -> {1}", Data.purchaseMode, mode);
+                Data.purchaseMode = mode;
+            }
+        }
+
+        // 代币 web 支付门控（服务端权威）：服白名单 + 酒馆等级 + 注册天数（双端共套） → 按平台分支：
+        //   Android：GpWebPayOpen 全局开关
+        //   iOS：AppleWebPayCountryOpen 匹配 ClientInfo.appleStorefrontCountry；老包字段为空 → Contains("") = false → 天然关闭
+        // bundle 包名校验留客户端。regDays 复刻客户端口径：按 UTC 自然日，注册当天算第 1 天（非满 24h）。
+        private bool CalcWebPayOpen()
+        {
+            var cfg = CConstCfg.Instance;
+
+            // 白名单：空则全开，非空则仅命中本服 ServerID 开放（双端共套）
+            if (cfg.WebPayServerReviews.Count > 0 && !cfg.WebPayServerReviews.Contains(Config.ServerID))
+            {
+                return false;
+            }
+
+            var basic = GetMeta<BasicMeta>();
+
+            if (basic.Level < cfg.LevelWebPayReviews)
+            {
+                return false;
+            }
+
+            var registerDate = GameTime.GetUtcDateTime(basic.CreateTime).Date;
+            var regDays = (GameTime.GetUtcDateTime().Date - registerDate).Days;
+
+            if ((regDays + 1) < cfg.RegDaysWebPayReviews)
+            {
+                return false;
+            }
+
+            var clientInfo = basic.ClientInfoLastLogin;
+            var platform = clientInfo?.platform ?? "";
+            var isIOS = string.Equals(platform, "IOS", StringComparison.OrdinalIgnoreCase);
+
+            if (isIOS)
+            {
+                var storefront = clientInfo?.appleStorefrontCountry ?? "";
+                var open = cfg.AppleWebPayCountryOpen.Count > 0
+                           && cfg.AppleWebPayCountryOpen.Contains(storefront);
+                Logger.InfoFormat("CalcWebPayOpen[iOS] storefront={0} whitelist=[{1}] open={2}",
+                    storefront, string.Join(",", cfg.AppleWebPayCountryOpen), open);
+                return open;
+            }
+
+            var androidOpen = cfg.GpWebPayOpen == 1;
+            Logger.InfoFormat("CalcWebPayOpen[Android] GpWebPayOpen={0} open={1}",
+                cfg.GpWebPayOpen, androidOpen);
+            return androidOpen;
+        }
+
+        // 重算开关；值翻转才落数据，notify 且可发包时主动推送在线客户端
+        private void RefreshWebPayOpen(bool notify)
+        {
+            var open = CalcWebPayOpen();
+
+            if (Data.webPayOpen == open)
+            {
+                return;
+            }
+
+            Data.webPayOpen = open;
+            Logger.InfoFormat("RefreshWebPayOpen: open={0}", open);
+
+            if (notify && Player.CanSendMsgToClient())
+            {
+                SendMsgToClient(new WebPayOpenChangeNtf { open = open });
+            }
+        }
+
+        private void OnPlayerLevelChanged(int oldLevel, int newLevel)
+        {
+            RefreshWebPayOpen(true); // 等级跨 LevelWebPayReviews 阈值，重算并推送
+        }
+
+        private async ValueTask GetUserRLevelAsync()
+        {
+            try
+            {
+                if (Data.newTotalPayMoney == 0)
+                {
+                    // 如果没有充值记录, 则不需要获取BI服务器的充值等级
+                    return;
+                }
+
+                var random = RandomUtils.Next(1000, 20000);
+                await Task.Delay(random);
+
+                if (Player == null || Player.IsDestroyed)
+                {
+                    return;
+                }
+
+                var biServerMgr = GetModule<BIServerMgr>();
+
+                if (biServerMgr == null)
+                {
+                    return;
+                }
+
+                var rLevel = await biServerMgr.GetUserRLevelAsync(Player.ID);
+
+                if (Player == null || Player.IsDestroyed)
+                {
+                    return;
+                }
+
+                if (Data.rLevel != rLevel)
+                {
+                    Data.rLevel = rLevel;
+                    GetMeta<NumericMeta>().UpdatePowerProgressId();
+                }
+            }
+            catch (Exception e)
+            {
+                D.I?.Error($"GetUserRLevelAsync error: {e.Message}");
+            }
+        }
+
+
+        [MsgHandler(MsgScopeType.Server)]
+        private async Task OnDeliveryProductNtfAsync(cspb.DeliveryProductNtf ntf)
+        {
+            var deliveryCfgId = GetMeta<GiftMeta>().ResolveDeliveryCfgID(ntf);
+            // 钓鱼计分礼包仍由钓鱼原事务发货，不能让团购事务绕过冻结快照与过期补偿。
+            if (ActivityMeta.IsFishingGamePack(deliveryCfgId) && ActivityMeta.IsUnionRechargeBargainPayment(deliveryCfgId))
+                await GetMeta<ActivityMeta>().ExecuteFishingGamePaymentAsync(ntf, () => ApplyDeliveryProduct(ntf));
+            else if (GetMeta<ActivityMeta>().ShouldHandleUnionRechargeBargainPayment(GetMeta<GiftMeta>().ResolveDeliveryCfgID(ntf), ntf.orderID))
+                await GetMeta<ActivityMeta>().ExecuteUnionRechargeBargainPaymentAsync(ntf, () => ApplyDeliveryProduct(ntf));
+            else if (ActivityMeta.IsFishingGamePack(ntf.giftCfgID))
+                await GetMeta<ActivityMeta>().ExecuteFishingGamePaymentAsync(ntf, () => ApplyDeliveryProduct(ntf));
+            else ApplyDeliveryProduct(ntf);
+        }
+
+        private void ApplyDeliveryProduct(cspb.DeliveryProductNtf ntf)
+        {
+            Logger.Info($"OnDeliveryProductNtf: {ntf.buyType} {ntf.currency} {ntf.amount} {ntf.productId} {ntf.priceId} {ntf.cpProductId}");
+
+            // OAP 代币购买分发：必须先于 priceId 校验，因 OAP 回调 priceId 可能为空
+            if (IsOapTokenPurchase(ntf.productId))
+            {
+                HandleOapPaySuccess(ntf);
+                return;
+            }
+
+            // X3NEW-908 web 档位礼包：productId 为 WebPrice.WebKey，先发金砖再用金砖买礼包（服务端闭环）。
+            // 须先于下方 priceId 校验 / NotifyDeliveryGift 分发，否则会被当成普通现金礼包直接发货而漏掉金砖。
+            if (IsWebGiftPurchase(ntf.productId))
+            {
+                HandleWebGiftPaySuccess(ntf);
+                return;
+            }
+
+            var priceId = ntf.priceId;
+
+            if (string.IsNullOrEmpty(priceId))
+            {
+                Logger.ErrorFormatWithoutStackTrace(
+                    $"{ServerConst.DING_TALK_NOTIFY_FLAG} OnDeliveryProductNtf priceId is null or empty: {ntf.buyType} {ntf.currency} {ntf.amount} {ntf.productId} {ntf.priceId} {ntf.giftCfgID} {ntf.cpProductId}");
+                return;
+            }
+
+            var priceCfg = CPackPrice.I(priceId);
+
+            if (priceCfg == null)
+            {
+                // 发货照常进行（玩家已付款，不能因配置缺失卡住），但这批订单会缺 user_pay / bi_usd 打点，须告警
+                Logger.ErrorFormatWithoutStackTrace(
+                    $"{ServerConst.DING_TALK_NOTIFY_FLAG} OnDeliveryProductNtf priceCfg not found: priceId={priceId} order={ntf.orderID} giftCfgID={ntf.giftCfgID}");
+            }
+
+            switch (ntf.buyType)
+            {
+                case BuyType.Gift:
+                    {
+                        // 处理礼包发货相关逻辑
+                        GetMeta<GiftMeta>().NotifyDeliveryGift(ntf);
+                        break;
+                    }
+                default:
+                    break;
+            }
+
+            var packId = ntf.giftCfgID.ToString();
+
+            if (ntf.extarInfo?.arkGiftExtraInfo != null)
+            {
+                packId = ntf.extarInfo.arkGiftExtraInfo.packTemplateId;
+            }
+
+            // 判 priceCfg 而非 priceId：priceId 为空在上面已 return，此处恒真；真正会 null 的是配置查询结果
+            if (priceCfg != null)
+            {
+                // 走到这里的都是不经金砖的现金 IAP（OAP 充金砖与 web 礼包在上面已 return，各有真实金砖增减），
+                // 按 IPO 要求用 bi_usd 中转补出虚拟货币记录，否则该笔订单在 user_asset 里找不到对应 VM 记录。
+                // 与 PayOrder 放同一块内：发货抛异常时两者一起不记，避免 user_asset 有 bi_usd 而 user_order 查无此单
+                BIUserAsset.BiUsdCharge(Player, ntf.orderID, priceCfg.Dollar);
+
+                AddTotalPayMoney(priceCfg.Dollar, priceCfg.Points);
+                var payMoney = Math.Round(priceCfg.Dollar / 100D, 2);
+                var chainPackID = ntf?.extarInfo?.subChainPackID ?? 0;
+                var beGiftPlayerID = ntf.extarInfo?.beGiftPlayerID ?? 0;
+                var (sceneLabel, biPrice, abGroup) = GetMeta<GiftMeta>().GetBIRecommendInfoForOrder(ntf.giftID);
+                BIUserOrder.PayOrder(Player, ntf.orderID, ntf.payChannel, payMoney, ntf.currency, ntf.amount,
+                    packId, BIConst.BITokenCurrencyType.Token, RealInnerCurrency, chainPackID: chainPackID, beGiftPlayerID: beGiftPlayerID,
+                    sceneLabel: sceneLabel, biPrice: biPrice, abGroup: abGroup);
+
+                // BI B5': PackFirstTier 业务 AB 独立打点,与上面 user_pay 平行(不动既有 user_pay)。
+                // 仅当购买的是 PackFirstTier 关联 cfgID 时触发,数据部门按 playerID+orderID 关联两表。
+                GetMeta<GiftMeta>().LogPackFirstTierPurchaseIfMatched(ntf.giftCfgID, ntf.orderID, ntf.payChannel, payMoney);
+
+                // Spec-D Tab5: 回归 BP/礼包购买 · 走 user_event 独立通道 (Q1 归因中立)
+                // cfgID 必须走 GiftMeta.ResolveDeliveryCfgID · BuyAll/subChain 场景真实发货 cfgID ≠ ntf.giftCfgID
+                var deliveryCfgID = GetMeta<GiftMeta>().ResolveDeliveryCfgID(ntf);
+                var packCfg = CPack.I(deliveryCfgID);
+                if (packCfg != null)
+                {
+                    if (packCfg.OpenActv == ReturnPlayerConst.BP_ACTV_CFG_ID)
+                    {
+                        BIUserEvent.ReturnBPBuy(Player, deliveryCfgID, packCfg.OpenActv, payMoney);
+                    }
+                    else if (packCfg.OpenActv == ReturnPlayerConst.PACK_ACTV_CFG_ID)
+                    {
+                        BIUserEvent.ReturnPackBuy(Player, deliveryCfgID, packCfg.OpenActv, payMoney);
+                    }
+                }
+            }
+
+            var cfg = CPack.I(ntf.giftCfgID);
+
+            var dataInterception = cfg?.DataInterception ?? false;
+
+            if (!dataInterception || !ServerSwitch.ENABLE_GIFT_DATA_INTERECEPTION)
+            {
+                // 通知客户端发货信息
+                if (Player.CanSendMsgToClient())
+                {
+                    SendMsgToClient(ntf);
+                }
+                else
+                {
+                    Data.deliveryProductRecords ??= new();
+                    Data.deliveryProductRecords.Add(ntf);
+                }
+            }
+            else
+            {
+                Logger.Info(
+                    $"OnDeliveryProductNtf PackDataNotTransmitted: {ntf.buyType} {ntf.currency} {ntf.amount} {ntf.productId} {ntf.priceId} {ntf.giftCfgID} {packId} {dataInterception}, {ServerSwitch.ENABLE_GIFT_DATA_INTERECEPTION}");
+            }
+
+            // 主动存一下盘
+            if (!GetMeta<ActivityMeta>().IsFishingGameEffectScope && !GetMeta<ActivityMeta>().IsUnionRechargeBargainEffectScope) Player.Save();
+        }
+
+        public void AddTotalPayMoney(int payMoney, int points)
+        {
+            Data.newTotalPayMoney += payMoney;
+            AddPayMoneyByDay(payMoney);
+
+            if (Player.CanSendMsgToClient())
+            {
+                SendMsgToClient(new TotalPayMoneyChangeNtf() { newTotalPayMoney = Data.newTotalPayMoney });
+            }
+
+            var unionMeta = GetMeta<UnionMeta>();
+
+            if (unionMeta.HaveUnion && !GetMeta<ActivityMeta>().TryQueueFishingUnionPayTotal(unionMeta.UnionID, TotalPayMoney))
+            {
+                unionMeta.SendUnionMethod(unionMeta.UnionID, new UpdateUnionPlayerTotalPayMoneyNtf()
+                {
+                    playerID = Player.ID,
+                    totalPayMoney = TotalPayMoney,
+                });
+            }
+
+            Event.FireEvent(TEventType.RechargePointUpdate, points);
+            Event.FireEvent(TEventType.PayOrder, Data.newTotalPayMoney - payMoney, Data.newTotalPayMoney);
+        }
+
+        /// <summary>
+        /// 近 <paramref name="days"/> 个自然日的累计付费额（美分），<b>不含当天</b>：窗口 = [今日-days, 今日-1]。
+        /// <para>不含当天是策划口径（2026-08-31 确认）——判定发生在活动激活那一刻，当天付费不影响当天分组，
+        /// 避免"刚付款就切组"的突变。</para>
+        /// <para>依赖 <see cref="Data"/>.payMoneyByDay 按 createDay 严格升序（由 <see cref="AddPayMoneyByDay"/> 维护），
+        /// 故可逆序遍历、越出窗口下界即 break，只碰窗口内条目。</para>
+        /// </summary>
+        public long GetPayMoneyInRecentDays(int days)
+        {
+            if (days <= 0 || Data.payMoneyByDay is not { Count: > 0 } list)
+            {
+                return 0;
+            }
+
+            var today = GetCreateDayIndex();
+            var from = today - days; // 含：今日-days
+            var to = today - 1;      // 含：今日-1（不含当天）
+            var sum = 0L;
+
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                var day = list[i].createDay;
+
+                if (day > to)
+                {
+                    continue; // 当天（及理论上的未来日）不计入，继续往前找
+                }
+
+                if (day < from)
+                {
+                    break; // 升序保证：再往前只会更小
+                }
+
+                sum += list[i].payMoney;
+            }
+
+            return sum;
+        }
+
+        /// <summary>
+        /// 把本次付费累加到"距建角天数"槽位：命中末条目则累加，否则追加新条目。
+        /// <para>天数单调递增，故新的一天必然追加到末尾 —— 由此维持 payMoneyByDay 的严格升序，
+        /// <see cref="GetPayMoneyInRecentDays"/> 依赖该不变量做提前 break。</para>
+        /// </summary>
+        private void AddPayMoneyByDay(int payMoney)
+        {
+            if (payMoney <= 0)
+            {
+                return;
+            }
+
+            var day = GetCreateDayIndex();
+            Data.payMoneyByDay ??= new List<PayDayEntry>();
+
+            if (Data.payMoneyByDay is { Count: > 0 } list && list[^1] is { } last && last.createDay == day)
+            {
+                last.payMoney += payMoney;
+                return;
+            }
+
+            Data.payMoneyByDay.Add(new PayDayEntry { createDay = day, payMoney = payMoney });
+
+            // 升序保证最旧条目在头部；用 RemoveRange 而非反复 RemoveAt(0)，
+            // 便于日后调小上限时一次收敛，也避开逐条搬移尾部
+            var overflow = Data.payMoneyByDay.Count - PAY_DAY_ENTRY_MAX_COUNT;
+
+            if (overflow > 0)
+            {
+                Data.payMoneyByDay.RemoveRange(0, overflow);
+            }
+        }
+
+        /// <summary>
+        /// 每日付费小计 <c>payMoneyByDay</c> 的最大条数。写满约 3.8KB（单条 BSON 约 42 字节），对玩家 Data 可忽略。
+        /// 90 条对 pay_recent_days 当前 7 天窗口有 12 倍余量，天天付费也能覆盖 90 天。
+        /// <para>⚠️ 改 <c>ActvOnline.OpenReq</c> 里 pay_recent_days 的 <c>Arg3</c>（窗口天数）时必须回看这个值：
+        /// 窗口天数逼近本上限时，高频付费玩家的窗口数据会被裁掉、结果偏小（表现为被判进低付费组）。</para>
+        /// <para>不放配置表：这是容量上限而非数值参数，策划只需关心 OpenReq 里的窗口天数；
+        /// 放出去等于给了一个「调小即丢数据」的危险旋钮。</para>
+        /// </summary>
+        private const int PAY_DAY_ENTRY_MAX_COUNT = 90;
+
+        /// <summary>
+        /// 距建角天数（按 UTC 日界对齐）。
+        /// <para>⚠️ 必须"各自取 UTC 日序再相减"，不能用 (now - createTime) / ONE_DAY ——
+        /// 后者以建角时刻为日界，建角当天下午与次日上午的两笔付费会落进同一槽位，
+        /// 且与服务端跨日（UTC 0 点）口径不一致。</para>
+        /// <para><c>GameTime.ONE_DAY</c> 是毫秒（86400000L），与 <c>GameTime.Time</c> 同单位。</para>
+        /// </summary>
+        private int GetCreateDayIndex()
+        {
+            var createTime = GetMeta<BasicMeta>().CreateTime;
+
+            if (createTime <= 0)
+            {
+                return 0;
+            }
+
+            return (int)(GameTime.Time / GameTime.ONE_DAY - createTime / GameTime.ONE_DAY);
+        }
+
+        #region Msg
+
+        [MsgHandler]
+        private void OnChangePurchaseModeReq(ChangePurchaseModeReq req)
+        {
+            var ack = new ChangePurchaseModeAck();
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+
+            if (req.mode != PayConst.MODE_CASH && req.mode != PayConst.MODE_GOLD_BRICK)
+            {
+                ack.errCode = (int)ErrCodeCommon.ErrCodeParamError;
+                ack.mode = Data.purchaseMode;
+                return;
+            }
+
+            if (req.mode == PayConst.MODE_GOLD_BRICK && !IsGoldBrickStoreAvailable())
+            {
+                ack.errCode = (int)ErrCode.ErrCodeShopNotAvailable;
+                ack.mode = Data.purchaseMode;
+                return;
+            }
+
+            Data.purchaseMode = req.mode;
+            ack.errCode = (int)ErrCodeCommon.ErrCodeSuccess;
+            ack.mode = req.mode;
+
+            Logger.InfoFormat("ChangeShopMode: playerId={0} mode={1}", Player.ID, req.mode);
+        }
+
+        private bool IsGoldBrickStoreAvailable() =>
+            Data.availableStores != null && Data.availableStores.Contains(PayConst.STORE_TAG_GOLD);
+
+        private bool IsCrashStoreAvailable() =>
+            Data.availableStores != null && Data.availableStores.Contains(PayConst.STORE_TAG_CASH);
+
+        private static bool IsOapTokenPurchase(string productId) =>
+            !string.IsNullOrEmpty(productId) && CGoldPrice.Instance.Key2Id.ContainsKey(productId);
+
+        // X3NEW-908：productId 命中 WebPrice.WebKey 即为 web 档位礼包购买（发金砖+金砖买礼包）
+        private static bool IsWebGiftPurchase(string productId) =>
+            !string.IsNullOrEmpty(productId) && CWebPrice.Instance.Key2Id.ContainsKey(productId);
+
+        #endregion
+
+        #region GM指令
+
+        [GMHandler("[系统_代币]切换商店模式", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMSetShopMode(int mode)
+        {
+            var oldMode = Data.purchaseMode;
+            Data.purchaseMode = mode;
+            return (ErrCodeCommon.ErrCodeSuccess, $"ShopMode: {oldMode} -> {mode}");
+        }
+
+        [GMHandler("[系统_代币]增加代币", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMAddInnerCurrency(int num)
+        {
+            var realInnerCurrency = RealInnerCurrency;
+            AddInnerCurrency(num * 100, SysOpReason.GM_DONE);
+            // token_amount 记实际增加的金砖数（num ×100），token_balance 记原始金砖余额
+            BIUserTokenMoneyCharge.AddToken(Player, BIPayChannel.GM, BIConst.BITokenCurrencyType.Token,
+                num * 100, InnerCurrency);
+            return (ErrCodeCommon.ErrCodeSuccess, $"增加代币成功:{realInnerCurrency} ->{RealInnerCurrency}");
+        }
+
+        [GMHandler("[系统_代币]删除代币", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMRemoveInnerCurrency(int num)
+        {
+            var decNum = num * 100;
+
+            var realInnerCurrency = RealInnerCurrency;
+
+            if (!CheckInnerCurrencyEnough(decNum))
+            {
+                return (ErrCodeCommon.ErrCodeSuccess, $"代币不足: {realInnerCurrency}");
+            }
+
+            DecInnerCurrency(decNum, SysOpReason.GM_DONE);
+            // token_amount 记实际扣除的金砖数（decNum = num ×100），token_balance 记原始金砖余额
+            BIUserTokenMoneyCharge.UseToken(Player, BIPayChannel.GM, BIConst.BITokenCurrencyType.Token,
+                decNum, InnerCurrency);
+            return (ErrCodeCommon.ErrCodeSuccess, $"删除代币: {realInnerCurrency} -> {RealInnerCurrency}");
+        }
+
+        /// <summary>
+        /// 强制置 web 支付开关，跳过 <see cref="CalcWebPayOpen"/> 的服白名单 / 等级 / 注册天数 / 平台四道判定，用于真机回归支付方式选择浮窗。
+        /// <para>
+        /// ⚠️ <b>必须玩家在线时发</b>：webPayOpen 是 [BsonIgnore] 内存态，对离线玩家发只会写进临时加载的实例，
+        /// 玩家真正登录时 <c>OnLogin</c> 立刻重算覆盖，等于没发。
+        /// </para>
+        /// <para>
+        /// ⚠️ <b>有效窗口仅到下一次重算为止</b>，五个触发点都会按真实条件覆盖它：<c>OnLogin</c> / <c>OnDayUpdate</c> /
+        /// <b><c>OnReconnected</c></b> / <c>OnReload</c>(配置热更) / <c>OnPlayerLevelChanged</c>。
+        /// 其中重连最易踩——手机切后台约 5.84s 后 TCP 断开，回前台即触发一次重连，开关被打回且 notify:false 不通知客户端。
+        /// 现象是"刚才还能弹、切个后台就不弹了"，届时重发本 GM 即可。
+        /// </para>
+        /// <para>浮窗还需客户端侧满足现金模式 + GP 国际包体，见 GiftMeta.TryShowTokenPayWebSelect。</para>
+        /// </summary>
+        [GMHandler("[系统_代币]强制web支付开关：1=开 0=关(重算会覆盖)", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMSetWebPayOpen(int open)
+        {
+            var oldOpen = Data.webPayOpen;
+            Data.webPayOpen = open == 1;
+
+            if (Player.CanSendMsgToClient())
+            {
+                SendMsgToClient(new WebPayOpenChangeNtf { open = Data.webPayOpen });
+            }
+
+            return (ErrCodeCommon.ErrCodeSuccess,
+                $"webPayOpen: {oldOpen} -> {Data.webPayOpen}；当前购买模式={Data.purchaseMode}（需为 {PayConst.MODE_CASH} 才会弹选择浮窗）");
+        }
+
+#if DEBUG
+        /// <summary>
+        /// 模拟一次现金直购礼包发货回调，用于验证 IPO 的 bi_usd 中转打点。
+        /// GMOapPaySimulate 走 HandleOapPaySuccess 会提前 return，到不了 bi_usd 分支，故单独构造不带 productId 的礼包 Ntf。
+        /// 会写出真实形态的 user_order / bi_usd 并累加充值额，而运维 Ark 通道在 gold 也能下发玩家 GM：
+        /// 故只编进 Debug 产物（qa / master 走 Release 构建，见 server/docker/Dockerfile），gold 判断兜底防 Debug 产物误上线
+        /// </summary>
+        [GMHandler("[系统_代币]模拟现金直购礼包发货(验bi_usd)：packCfgId", GMAuthorityType.GM_NORMAL)]
+        private async Task<ValueTuple<ErrorCode, string>> GMCashGiftDeliverySimulate(int packCfgId)
+        {
+            if (Config.EnvName == Config.EnvDefine.GOLD)
+            {
+                return (ErrCodeCommon.ErrCodeParamError, "gold 环境禁用：会产生假订单流水");
+            }
+
+            var packCfg = CPack.I(packCfgId);
+
+            if (packCfg == null || CPackPrice.I(packCfg.Price) is not { } priceCfg)
+            {
+                return (ErrCodeCommon.ErrCodeParamError, $"Pack {packCfgId} 不存在或未配 PackPrice");
+            }
+
+            // 雪花 ID 防同 tick 连调撞单；payChannel=gm 便于数仓筛掉测试单；币种金额按 PackPrice 填，使 user_order 形态与真实订单一致
+            var orderID = $"gm_iap_{IdGenerater.Instance.GenerateId()}";
+            await OnDeliveryProductNtfAsync(new DeliveryProductNtf()
+            {
+                orderID = orderID,
+                buyType = BuyType.Gift,
+                giftCfgID = packCfgId,
+                priceId = packCfg.Price,
+                payChannel = "gm",
+                currency = "USD",
+                amount = (priceCfg.Dollar / 100D).ToString("0.00", CultureInfo.InvariantCulture),
+            });
+
+            return (ErrCodeCommon.ErrCodeSuccess,
+                $"已真实发货并累加充值额 order={orderID} price={packCfg.Price}；user_asset 应有 bi_usd 两条：event={orderID} cnt=±{priceCfg.Dollar}，增侧 bal={priceCfg.Dollar}、减侧 bal=0");
+        }
+#endif
+
+        #endregion
+    }
+}

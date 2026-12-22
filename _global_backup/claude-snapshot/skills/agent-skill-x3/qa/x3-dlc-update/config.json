@@ -1,0 +1,127 @@
+{
+  "_comment": "X3 DLC 更新 skill 配置。核心渠道和发布参数已配置；带 <...> 的可选示例字段不是发布前置条件。X2 的对应值绝不能直接复用——X3 的渠道/钉钉群/GSheet 都是独立的。",
+  "_tgs_channel_note": "2026-11 起 TGS 统一走 scripts/tgs-mcp-call.js，读客户端用户级 MCP 配置（~/.claude.json / ~/.cursor/mcp.json）的 mcp-tgs-<env>；原 tgs_call_path（mcp-tgs 的 tgs_call.py + mcporter）已废弃，mcp-tgs v0.0.9 已移除。",
+  "gameid": "x3",
+  "_channels_note": "渠道简称→bundle_id，2026-06-23 与用户确认 + beta 实测核对。用户口头说简称（如'安卓主包'）直接对应 bundle_id。",
+  "channels": [
+    {
+      "alias": "安卓主包",
+      "platform": "android",
+      "bundle_id": "com.a3.tavernlegend.googleplay"
+    },
+    {
+      "alias": "安卓俄罗斯",
+      "platform": "android",
+      "bundle_id": "com.tap4fun.x3.ru"
+    },
+    {
+      "alias": "安卓mj包",
+      "platform": "android",
+      "bundle_id": "com.a3.tavernlegendmj1.googleplay",
+      "excluded": true,
+      "_note": "2026-07-20 用户确认：此渠道以后永久不动（版本线冻结在 4028）"
+    },
+    {
+      "alias": "iOS主包",
+      "platform": "ios",
+      "bundle_id": "com.a3.tavernlegend.appstore"
+    },
+    {
+      "alias": "iOS俄罗斯",
+      "platform": "ios",
+      "bundle_id": "com.tap4fun.x3.ru.appstore"
+    }
+  ],
+  "_branches_note": "⚠️ 2026-08-21 用户定稿：dev_merge_mj 已合入主分支，【git 侧】只剩 qa / master（build-dlc.py 默认打 qa，master 手动指定）；【entrance 侧分组口径维持不变】——本 branches 段是 entrance 分组键，不是 git 分支名，'dev_merge_mj' 键名保留照用，别改成 qa（否则全 SKIP）。goldus3 实测分组口径：master 老包线 = default 条目（0.9.x 老客户端无专属条目，全落 default，2026-08-13 起冻结）；dev_merge_mj 键 = 0.10.* 通配条目 + channel 备注含 'dev_merge_mj' 的条目（如 cv=0.9.4058 的两条）。构建通知里 '0.9.4158' 这类数字 = 客户端线前缀 + 本次 DLC 版本号（末段），不是 entrance client_version。日常发 dlc 使用 --entrance-group mainline（内部仍映射本历史键），防止误刷 default。",
+  "branches": {
+    "master": {
+      "alias": "老包线",
+      "frozen": true,
+      "_frozen_note": "2026-08-13 定稿（0.28.0 发布，发布表 X3_2026 Row60 备注）、2026-08-21 再次确认维持：低于0.10版本包已强更，老包线 dlc 停更；default 条目停更，不动不删；旧版本号仅作历史记录，不可据此决定是否更新。日常只刷 dev_merge_mj 分组（=0.10.* 条目）。update-dlc.js 对 client_version=default 有硬跳过；本字段是口径说明。注意本键名 master 指 entrance 分组，与 git 的 master 分支同名但不是一回事。",
+      "entrance_versions": {
+        "android": [
+          "default"
+        ],
+        "ios": [
+          "default"
+        ]
+      }
+    },
+    "dev_merge_mj": {
+      "alias": "主线（0.10.* 条目组；键名为历史遗留，2026-08-21 起 git 上已无同名分支）",
+      "entrance_versions": {
+        "android": [
+          "0.10.*"
+        ],
+        "ios": [
+          "0.10.*"
+        ]
+      },
+      "channel_remark_contains": "dev_merge_mj"
+    }
+  },
+  "_branches_match_note": "entrance_versions 支持精确值/数组/'0.10.*' 前缀通配/'default' 字面量；channel_remark_contains 为附加 OR 条件（cv 不匹配但 channel 备注含该串的条目也纳入）。gold 排除规则（0.5 patch测试专用、iOS提审）依然优先生效。",
+  "rules": {
+    "sync_ondemand_with_main": true,
+    "_r1": "2026-07-20 用户确认：ondemand 与 main 同步更到同一版本（仅更新已存在的 ondemand 项，不补建）",
+    "append_missing_main": true,
+    "_r2": "2026-07-20 用户确认：条目缺 main 项时补建 main=本次版本，update_type=3（游戏内），与现网存量一致"
+  },
+  "version_update_policy": {
+    "update_wildcard_and_default": false,
+    "_note1": "X3 beta 按测试者母包版本和渠道精确点名；goldus3 日常只刷主线入口分组。此旧 X2 过滤开关为 false，不控制 default 停更；default 由 update-dlc.js 硬跳过。",
+    "skip_specific_version_regex": "^\\d+\\.\\d+\\.\\d+$",
+    "_note2": "保留正则供历史兼容；为 false 时不生效。生产写入前仍需出逐条计划并确认。"
+  },
+  "dingtalk": {
+    "webhook": "https://oapi.dingtalk.com/robot/send?access_token=d88941a4252c370cbb327591cc4808ed3cc4d870c1a1be236f3bc23e63114660",
+    "at_mobile": "15988048922,18980984176",
+    "keyword": "entrance",
+    "_note": "X3 正式发布群（2026-07-20 用户提供），@ 两位负责人。正式群机器人关键词=entrance（测试群是小写 dlc），notify-dlc.js 会自动校验并补进标题。X2 的 webhook/手机号严禁复用。",
+    "test": {
+      "webhook": "https://oapi.dingtalk.com/robot/send?access_token=89c5929b4ffcbe0052a2622195e00b35eaeacfc28bf8e449eb7452311bf2e225",
+      "at_mobile": "15680697351",
+      "_note": "测试群，2026-06-23 用户提供。仅供联调验证，正式发布勿用此群。notify-dlc.js 可用 --webhook/--at 覆盖到此。"
+    }
+  },
+  "gsheet": {
+    "release_table_id": "1ikrNEwVxbpFa8kPJSOI04LavMUB4kgT-lmGKybPKxfg",
+    "release_worksheet": "X3_2026",
+    "rollback_log_worksheet": "X3_回退log",
+    "revision_log_worksheet": "X3_Revision log",
+    "apps_script_id": "<绑定该表格的 Apps Script ID，用于 G 列标题上色；没有可留空>",
+    "_note": "表名「X2&X3版本发布」，页签名 2026-07-20 经 getSpreadsheetInfo 实测（X2 页签勿动）。读写通道：scripts/gsheet_rest.py（OAuth 与上色复用 gsheet_mcp.py 的底层函数）。gws CLI(403)/CSV导出(401)/claude-in-chrome(未连接) 均不可用。"
+  },
+  "gitlab_compare_url_tpl": "https://git.tap4fun.com/<x3 group>/<x3 client repo>/-/compare/{old}...{new}",
+  "_gitlab_note": "用于从两个 Revision 拉 commit 列表填发布表。替换成 X3 客户端仓库的实际 compare 路径。",
+  "_jenkins_note": "2026-08-06 实证：X3 有两台 Jenkins，职责不同、凭据不同，取 revision / 版本号别弄混。",
+  "jenkins": {
+    "res_bundle": {
+      "url": "http://172.20.110.29:8080",
+      "auth": "admin / Adminpwd99",
+      "jobs": [
+        "x3_android_res_bundle",
+        "x3_ios_res_bundle"
+      ],
+      "_note": "res_bundle（纯代码/资源 DLC）机。build-dlc.py 用这台。当前 qa/master 的 res_bundle DLC 均走这里；Git master 与已停更的 default 入口组无关。"
+    },
+    "full_package": {
+      "url": "http://172.20.78.75:8080",
+      "auth": "tap4fun / Tap4fun99",
+      "jobs": [
+        "x3-android-aab",
+        "x3-ios",
+        "x3-apk-mono",
+        "x3-upload-aab-to-gplay",
+        "x3-upload-symbol"
+      ],
+      "_note": "整包（aab/ipa/apk）打包机之一。⚠️ 2026-09-17 实证：x3-android-aab / x3-ios 这两个 job 在 172.20.110.29 上【同名各有一套】，且【正式提审包走 110.29】（构建号 #571/#1524 量级，用户 09-17 定稿）；本机（78.75）构建号只到 #81，且当前 Xcode license 未同意——macOS 上 git 是 Xcode CLT 的 shim，会导致任何 git 命令失败、prebuild 的 git reset --hard 20 秒内 FATAL（实测两个不同工作区同时报错即可断定是 license）。但本机仍有历史构建（如 0.32.0 整包安卓 4459 = 本机 #78，09-10），追溯旧版本 revision 时可能仍需来这台。【正式提审包的完整参数见 test-env-prepare-x3 skill 的「正式提审整包的固定参数」节，本 skill 不重复维护】"
+    }
+  },
+  "_dlc_from_full_package_note": "历史实例（2026-08-06）：某些版本当时的 mj 线（dev_merge_mj）不单独打 res_bundle dlc，而是【直接用整包构建产出的版本号作为 dlc 版本发布】（如 0.27.0：mj 安卓 0.10.4268 = x3-android-aab #67、mj iOS 0.10.3715 = x3-ios #75，均 env_build=gold branch=dev_merge_mj）。整包构建同样 sync DLC 到 CDN+SVN，四条判据（versionCode / build_info 版本一致 / manifest 上传 / HEAD）照样适用。entrance 上 cv=该整包版本号的『整包自身条目』（0.27.0 的 id=124/125/117/39）要 SKIP——它们是整包自带的，不是要刷的 dlc 条目。",
+  "cdn_verify": {
+    "base_from_entrance": "entrance 每条的 cdn_url 字段，如 https://7731f3f56f1090x3.cdn.a3games.com/dlc",
+    "manifest_path_tpl": "{cdn_base}/{platform}/manifest/{main|ondemand|hotfix}/{version}",
+    "_note": "2026-08-06 实证的 DLC 资源落地直验法：对 manifest 路径发 HEAD，200=已上 CDN，404=未产出（有区分力，实测线上在用版本 200、未打的中间号 404）。⚠️路径必须带 platform 段（android/ios），漏了会全 404 误判。整包产的 dlc 在 res_bundle 机上查不到 console，用此法确认资源确已就位即可发。DLC 先进 patch_svn 再 sync CDN，路径结构 manifest/<kind>/<version>。"
+  }
+}

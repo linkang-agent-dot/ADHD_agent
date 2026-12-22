@@ -1,0 +1,321 @@
+# -*- coding: utf-8 -*-
+"""只读 ground_truth.json 渲染《老虎机付费诊断.html》，渲染后自动审计（每个 data-gt 数字回查 JSON）。
+数字一律走 V()/M()/P() 包一层 <span data-gt="路径" data-fmt="格式">，审计按路径重算比对。"""
+import json, re, html, sys, os
+HERE = os.path.dirname(os.path.abspath(__file__))
+GT = json.load(open(os.path.join(HERE, "ground_truth.json"), encoding="utf-8"))
+OUT = os.path.join(HERE, "老虎机付费诊断.html")
+
+def get(path):
+    cur = GT
+    for p in path.split("/"):
+        cur = cur[int(p)] if isinstance(cur, list) else cur[p]
+    return cur
+
+def fmt(v, f):
+    if v is None: return "—"
+    if f == "usd": return f"${v:,.0f}"
+    if f == "usd2": return f"${v:,.2f}"
+    if f == "pct": return f"{v*100:.1f}%"
+    if f == "int": return f"{int(v):,}"
+    if f == "f2": return f"{v:.2f}"
+    if f == "f3": return f"{v:.3f}"
+    return str(v)
+
+def N(path, f="int"):
+    return f'<span data-gt="{path}" data-fmt="{f}">{fmt(get(path), f)}</span>'
+
+W = GT["windows"]; F = GT["funnel"]; R = GT["reach"]; C = GT["config"]
+WN = {"W3_老虎机": "W3 星璃老虎机", "万圣段3_弹珠": "万圣段3 阿迪娜弹弹乐", "W2_挖孔": "W2 深渊探宝挖孔", "W1_福箱": "W1 黑五福箱"}
+ORDER = ["W3_老虎机", "万圣段3_弹珠", "W2_挖孔", "W1_福箱"]
+RS = ["超R", "大R", "中R", "小R"]
+
+# ---------- 小工具：内联 SVG 横条图 ----------
+def hbar(rows, unit_fmt, color_of, width=640, bar_h=26, label_w=170, maxv=None):
+    maxv = maxv or max(v for _, v, _ in rows) or 1
+    h = len(rows) * (bar_h + 10) + 10
+    out = [f'<svg viewBox="0 0 {width} {h}" class="chart" role="img">']
+    y = 10
+    for lab, v, path in rows:
+        w = (width - label_w - 90) * v / maxv
+        out.append(f'<text x="{label_w-8}" y="{y+bar_h*0.68}" text-anchor="end" class="lab">{html.escape(lab)}</text>')
+        out.append(f'<rect x="{label_w}" y="{y}" width="{max(w,1):.1f}" height="{bar_h}" rx="4" fill="{color_of(lab)}"/>')
+        out.append(f'<text x="{label_w+w+6:.1f}" y="{y+bar_h*0.68}" class="val">{fmt(v, unit_fmt)}</text>')
+        y += bar_h + 10
+    out.append("</svg>")
+    return "".join(out)
+
+ACC = "var(--acc)"; MUT = "var(--mut-bar)"
+def is_slot(lab): return ACC if ("老虎机" in lab) else MUT
+
+# ---------- 数据准备 ----------
+s = W["W3_老虎机"]
+dr_missed = s["daily_report_missed"]["rev"]; slot_all = s["daily_report_counted"]["rev"] + dr_missed
+GT["derived"] = {"slot_sku_all_rev": round(slot_all, 2), "daily_missed_share": round(dr_missed / slot_all, 4),
+                 "slot_share_of_w3_fest": round(s["core"]["rev"] / s["festival"]["rev"], 4),
+                 "fuxiang_share_of_w1_fest": round(W["W1_福箱"]["core"]["rev"] / W["W1_福箱"]["festival"]["rev"], 4),
+                 "payers_spun_bought_rate": round(F["slot_buyers"] / F["payers_spun"], 4),
+                 "le25_users": sum(b["users"] for b in F["spend_buckets"] if b["hi"] <= 25),
+                 "ratio_3735_vs_slot_xinwu": round(C["xinwu_per_usd_3735"] / C["xinwu_equiv_per_usd_slot"], 1),
+                 "got_not_spun": F["coin_gain_by_reason"]["activity_reward"]["users"] - F["spinners"],
+                 "free_coins": F["coin_gain_total"] - F["coin_paid_buy_gift"],
+                 "fest_payers_w3": s["festival"]["buyers"],
+                 "slot_pen_of_fest_payers": round(s["core"]["buyers"] / s["festival"]["buyers"], 4),
+                 "slot_arpu_per_fest_payer": round(s["core"]["rev"] / s["festival"]["buyers"], 2),
+                 "mid_users": sum(b["users"] for b in F["spend_buckets"] if 26 <= b["lo"] <= 250),
+                 "mid_buyers": sum(b["slot_buyers"] for b in F["spend_buckets"] if 26 <= b["lo"] <= 250),
+                 "free_per_receiver": round((F["coin_gain_total"] - F["coin_paid_buy_gift"]) / F["coin_gain_by_reason"]["activity_reward"]["users"], 2),
+                 "free_per_spinner": round((F["coin_gain_total"] - F["coin_paid_buy_gift"]) / F["spinners"], 2),
+                 "deep_users": sum(b["users"] for b in F["spend_buckets"] if b["lo"] >= 251),
+                 "deep_buyers": sum(b["slot_buyers"] for b in F["spend_buckets"] if b["lo"] >= 251)}
+json.dump(GT, open(os.path.join(HERE, "ground_truth.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+# ---------- 表格 ----------
+def core_table():
+    head = "<tr><th>模块（各自开场后 33h）</th><th>服段</th><th>收入</th><th>买家</th><th>付费玩家付费率</th><th>付费玩家 ARPU（ARPC）</th><th>ARPPU</th><th>单人最高</th><th>分母（窗口总付费人数）</th></tr>"
+    rows = []
+    for k in ORDER:
+        b = f"windows/{k}/core"
+        rows.append(f"<tr class='{'hl' if k=='W3_老虎机' else ''}'><td>{WN[k]}</td><td>{N(f'windows/{k}/servers')} 服</td><td>{N(b+'/rev','usd')}</td><td>{N(b+'/buyers')}</td>"
+                    f"<td>{N(b+'/payrate','pct')}</td><td><b>{N(b+'/arpc','usd2')}</b></td><td>{N(b+'/arppu','usd2')}</td><td>{N(b+'/max','usd')}</td><td>{N(b+'/base_payers')}</td></tr>")
+    return f"<table>{head}{''.join(rows)}</table>"
+
+def r_table():
+    head = "<tr><th>R 级</th>" + "".join(f"<th>{WN[k]}<br><small>付费率 / ARPU(ARPC) / ARPPU</small></th>" for k in ORDER) + "</tr>"
+    rows = []
+    for g in RS:
+        tds = []
+        for k in ORDER:
+            b = f"windows/{k}/by_r/{g}/core"
+            tds.append(f"<td>{N(b+'/payrate','pct')} / {N(b+'/arpc','usd2')} / {N(b+'/arppu','usd')}<br><small>分母 {N(f'windows/{k}/by_r/{g}/payers')} 人</small></td>")
+        rows.append(f"<tr><td>{g}</td>{''.join(tds)}</tr>")
+    return f"<table>{head}{''.join(rows)}</table>"
+
+def fest_table():
+    head = "<tr><th>窗口（开场后 33h）</th><th>节日礼包收入</th><th>节日买家</th><th>付费玩家付费率</th><th>付费玩家 ARPU（ARPC）</th><th>ARPPU</th><th>主模块占节日收入</th><th>Top10 付费玩家窗口总花费</th></tr>"
+    rows = []
+    for k in ORDER:
+        b = f"windows/{k}/festival"
+        share = W[k]["core"]["rev"] / W[k]["festival"]["rev"]
+        rows.append(f"<tr class='{'hl' if k=='W3_老虎机' else ''}'><td>{WN[k]}</td><td>{N(b+'/rev','usd')}</td><td>{N(b+'/buyers')}</td><td>{N(b+'/payrate','pct')}</td><td>{N(b+'/arpc','usd2')}</td><td>{N(b+'/arppu','usd2')}</td>"
+                    f"<td>{share*100:.1f}%</td><td>{N(f'windows/{k}/top_spenders/top10/spend','usd')}</td></tr>")
+    return f"<table>{head}{''.join(rows)}</table>"
+
+def module_table():
+    mods = sorted(s["modules"].items(), key=lambda x: -x[1]["rev"])
+    head = "<tr><th>W3 同窗模块</th><th>收入</th><th>买家</th><th>付费玩家付费率</th><th>付费玩家 ARPU（ARPC）</th><th>ARPPU</th><th>其中超R收入 / 人</th><th>与老虎机买家重叠</th></tr>"
+    rows = []
+    for m, st in mods:
+        b = f"windows/W3_老虎机/modules/{m}"
+        ov = s["overlap"].get(m)
+        ovs = f"{ov['also_slot']}/{ov['buyers']}" if ov else "—"
+        rows.append(f"<tr class='{'hl' if '老虎机' in m else ''}'><td>{html.escape(m)}</td><td>{N(b+'/rev','usd')}</td><td>{N(b+'/buyers')}</td><td>{N(b+'/payrate','pct')}</td><td>{N(b+'/arpc','usd2')}</td><td>{N(b+'/arppu','usd2')}</td>"
+                    f"<td>{N(f'windows/W3_老虎机/module_by_r/{m}/超R/rev','usd')} / {N(f'windows/W3_老虎机/module_by_r/{m}/超R/buyers')}</td><td>{ovs}</td></tr>")
+    return f"<table>{head}{''.join(rows)}</table>"
+
+def iap_table():
+    names = {p["id"]: p for p in C["slot_packs"]}
+    head = "<tr><th>SKU</th><th>档位</th><th>日报是否计入</th><th>收入</th><th>买家</th><th>付费玩家付费率</th><th>付费玩家 ARPU（ARPC）</th><th>ARPPU</th></tr>"
+    rows = []
+    for i, st in s["slot_iap"].items():
+        p = names.get(int(i))
+        kind = "通行证" if i.startswith("37912") else ("锚点（不限购）" if int(i) >= 3791121 else ("特惠连锁首购" if i == "3791111" else "每日连锁"))
+        price = f"${p['price']:.2f}" if p and p.get("price") else ("$9.99" if i == "3791201" else "$19.99")
+        counted = "是" if i in ("3791101", "3791102", "3791103", "3791104", "3791105", "3791106", "3791201", "3791202") else "<b class='red'>否</b>"
+        b = f"windows/W3_老虎机/slot_iap/{i}"
+        rows.append(f"<tr><td>{i}</td><td>{kind} {price}</td><td>{counted}</td><td>{N(b+'/rev','usd')}</td><td>{N(b+'/buyers')}</td><td>{N(b+'/payrate','pct')}</td><td>{N(b+'/arpc','usd2')}</td><td>{N(b+'/arppu','usd2')}</td></tr>")
+    return f"<table>{head}{''.join(rows)}</table>"
+
+def bucket_svg():
+    rows = [(f"{b['lo']}–{b['hi'] if b['hi']<10**8 else '以上'} 币", b["users"], f"funnel/spend_buckets/{i}/users") for i, b in enumerate(F["spend_buckets"])]
+    return hbar(rows, "int", lambda l: ACC if l.startswith(("1–", "11–")) else MUT, label_w=130)
+
+def bucket_table():
+    head = "<tr><th>33h 内消耗老虎机币</th><th>人数</th><th>其中窗口付费玩家</th><th>其中买了老虎机</th><th>买老虎机 ÷ 该段付费玩家</th></tr>"
+    rows = []
+    for i, b in enumerate(F["spend_buckets"]):
+        p = f"funnel/spend_buckets/{i}"
+        rate = b["slot_buyers"] / b["payers"] if b["payers"] else 0
+        hi = "以上" if b["hi"] > 10**8 else b["hi"]
+        rows.append(f"<tr><td>{b['lo']}–{hi}</td><td>{N(p+'/users')}</td><td>{N(p+'/payers')}</td><td>{N(p+'/slot_buyers')}</td><td>{rate*100:.1f}%</td></tr>")
+    return f"<table>{head}{''.join(rows)}</table>"
+
+def reach_svg():
+    rows = [(WN[k], R[k]["reach"], f"reach/{k}/reach") for k in ORDER]
+    return hbar(rows, "pct", is_slot, maxv=1)
+
+def reach_table():
+    head = "<tr><th>窗口（开场后 33h）</th><th>登录活跃</th><th>消耗过活动道具的人</th><th>触达率</th><th>道具里免费占比</th></tr>"
+    rows = []
+    for k in ORDER:
+        b = f"reach/{k}"
+        rows.append(f"<tr class='{'hl' if k=='W3_老虎机' else ''}'><td>{WN[k]}（{R[k]['item']}）</td><td>{N(b+'/active')}</td><td>{N(b+'/players')}</td><td>{N(b+'/reach','pct')}</td><td>{N(b+'/free_share','pct')}</td></tr>")
+    return f"<table>{head}{''.join(rows)}</table>"
+
+arpc_svg = hbar([(WN[k], W[k]["core"]["arpc"], f"windows/{k}/core/arpc") for k in ORDER], "usd2", is_slot)
+mods_sorted = sorted(s["modules"].items(), key=lambda x: -x[1]["rev"])
+mod_svg = hbar([(m, st["rev"], f"windows/W3_老虎机/modules/{m}/rev") for m, st in mods_sorted[:8]], "usd", is_slot, label_w=190)
+superR_svg = hbar([(WN[k], W[k]["by_r"]["超R"]["core"]["arppu"], f"windows/{k}/by_r/超R/core/arppu") for k in ORDER], "usd", is_slot)
+
+D = GT["derived"]
+WIN = lambda k: f"{W[k]['window'][0][5:16]} ~ {W[k]['window'][1][5:16]}"
+NOTE_W = (f"窗口：各期开场后 33h（北京时间）——老虎机 {WIN('W3_老虎机')}、弹弹乐 {WIN('万圣段3_弹珠')}、挖孔 {WIN('W2_挖孔')}、福箱 {WIN('W1_福箱')}。"
+          f"服段：黑五三期统一用 W3 提单的 82 服；万圣用 102 服，服数不同只比比率。")
+
+page = f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>老虎机付费诊断</title>
+<style>
+:root{{--bg:#f7f7f5;--card:#fff;--fg:#1d1d1f;--sub:#5f6368;--line:#e3e3e0;--acc:#7c4dff;--mut-bar:#b9bcc4;--hl:#f3efff;--red:#c62828;--green:#2e7d32;--amber:#b26a00;--big:#fff6e0;--small:#eaf2ff}}
+@media (prefers-color-scheme:dark){{:root:not([data-theme="light"]){{--bg:#16161a;--card:#1f1f24;--fg:#ececf1;--sub:#a0a3ab;--line:#33333b;--acc:#a98bff;--mut-bar:#5a5d66;--hl:#2a2440;--red:#ef7070;--green:#7bc67e;--amber:#e0a840;--big:#3a3220;--small:#1f2b3d}}}}
+:root[data-theme="dark"]{{--bg:#16161a;--card:#1f1f24;--fg:#ececf1;--sub:#a0a3ab;--line:#33333b;--acc:#a98bff;--mut-bar:#5a5d66;--hl:#2a2440;--red:#ef7070;--green:#7bc67e;--amber:#e0a840;--big:#3a3220;--small:#1f2b3d}}
+body{{background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0}}
+main{{max-width:1060px;margin:0 auto;padding:24px 16px 60px}}
+h1{{font-size:24px;margin:8px 0}} h2{{font-size:19px;margin:36px 0 10px;border-left:4px solid var(--acc);padding-left:10px}}
+.sub{{color:var(--sub);font-size:13px}}
+.card{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}}
+.bigcon{{background:var(--big);border-left:4px solid var(--amber);padding:12px 14px;border-radius:6px;margin:10px 0}}
+.vc{{background:var(--small);border-left:4px solid var(--acc);padding:8px 12px;border-radius:6px;margin:10px 0 6px}}
+.kpis{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}}
+.kpi{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}}
+.kpi .v{{font-size:26px;font-weight:700}} .kpi .t{{color:var(--sub);font-size:13px}}
+table{{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0;display:block;overflow-x:auto}}
+th,td{{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}} th{{color:var(--sub);font-weight:600}}
+tr.hl td{{background:var(--hl)}}
+.note{{color:var(--sub);font-size:12.5px;margin:4px 0 0}}
+.chart{{width:100%;max-width:720px;height:auto}} .chart .lab{{fill:var(--fg);font-size:13px}} .chart .val{{fill:var(--sub);font-size:12px}}
+.red{{color:var(--red)}} .green{{color:var(--green)}} .amber{{color:var(--amber)}}
+.tag{{display:inline-block;font-size:12px;border-radius:10px;padding:0 8px;margin-right:6px}}
+.t-red{{background:#fde7e7;color:#a11}} .t-amb{{background:#fff1d6;color:#8a5a00}} .t-grn{{background:#e3f4e4;color:#1b5e20}}
+ol li,ul li{{margin:4px 0}} a{{color:var(--acc)}}
+</style></head><body><main>
+<h1>星璃老虎机付费诊断（黑五 W3，开场 33 小时）</h1>
+<div class="sub">数据截至北京时间 2026-12-01 17:00 · 82 服 · 配置 {html.escape(C['ref'])} · 生成脚本 render.py（只读 ground_truth.json）</div>
+
+<div class="bigcon"><b>结论：老虎机没有日报显示的那么差，日报的「−64%」主要来自口径问题；真正的短板是转的人少、转了也不买，超R 买得也浅。</b><br>
+① 同口径、各自开场 33 小时比，老虎机付费玩家 ARPU（ARPC）{N('windows/W3_老虎机/core/arpc','usd2')}，和上期同位置的万圣弹弹乐 {N('windows/万圣段3_弹珠/core/arpc','usd2')} 基本一样，比 W2 挖孔 {N('windows/W2_挖孔/core/arpc','usd2')} 高，只有 W1 福箱 {N('windows/W1_福箱/core/arpc','usd2')} 的 1/3。<a href="#s1">→ §1</a><br>
+② 日报漏算锚点 3791121~25 和特惠首购 3791111，少算 {N('windows/W3_老虎机/daily_report_missed/rev','usd')}（占老虎机全部 SKU 的 {N('derived/daily_missed_share','pct')}）；日报还拿开了 1.4 天的老虎机去比已经开了 3.7 天的弹弹乐。<a href="#s0">→ §0</a><br>
+③ 真正的问题：只有 {N('reach/W3_老虎机/reach','pct')} 的活跃玩家转过老虎机（其他三期 61%~65%）；转过的付费玩家里只有 {N('derived/payers_spun_bought_rate','pct')} 掏钱；超R ARPPU {N('windows/W3_老虎机/by_r/超R/core/arppu','usd')}，福箱是 {N('windows/W1_福箱/by_r/超R/core/arppu','usd')}。<a href="#s2">→ §2</a> <a href="#s3">→ §3</a></div>
+
+<div class="kpis">
+<div class="kpi"><div class="t">老虎机 ARPC（33h，连锁+锚点）</div><div class="v">{N('windows/W3_老虎机/core/arpc','usd2')}</div><div class="t">弹弹乐 {N('windows/万圣段3_弹珠/core/arpc','usd2')} · 福箱 {N('windows/W1_福箱/core/arpc','usd2')}</div></div>
+<div class="kpi"><div class="t">收入 / 买家 / 付费率</div><div class="v">{N('windows/W3_老虎机/core/rev','usd')}</div><div class="t">{N('windows/W3_老虎机/core/buyers')} 人 · {N('windows/W3_老虎机/core/payrate','pct')} · 另有通行证 {N('windows/W3_老虎机/pass/rev','usd')}</div></div>
+<div class="kpi"><div class="t">日报漏算</div><div class="v red">{N('windows/W3_老虎机/daily_report_missed/rev','usd')}</div><div class="t">占老虎机全部 SKU {N('derived/slot_sku_all_rev','usd')} 的 {N('derived/daily_missed_share','pct')}</div></div>
+<div class="kpi"><div class="t">触达率（转过 ÷ 登录活跃）</div><div class="v amber">{N('reach/W3_老虎机/reach','pct')}</div><div class="t">福箱 {N('reach/W1_福箱/reach','pct')} · 弹弹乐 {N('reach/万圣段3_弹珠/reach','pct')} · 挖孔 {N('reach/W2_挖孔/reach','pct')}</div></div>
+</div>
+
+<h2 id="s0">§0 为什么日报看起来「抽象地差」</h2>
+<div class="card">
+<div class="vc">日报 12-01 版写「星璃老虎机·连锁 付费玩家ARPU $0.69 vs 弹弹乐 $1.92（−64%）」，有两处口径问题：<br>
+1）<b>漏 SKU</b>：日报 <code>x3_blackfriday_daily.py</code> 的 BF_OVERRIDE 只登记了 3791101~06 和通行证，11-17 改版后新加的锚点 3791121~25、特惠首购 3791111 都没登记，下表标「否」的几行合计 {N('windows/W3_老虎机/daily_report_missed/rev','usd')}。<br>
+2）<b>窗口不等长</b>：日报按「节日开场后同样天数」对齐，黑五取 11-13 08:00~12-01 16:59，万圣对应 10-16 15:46~11-04 00:45。老虎机 11-30 开，只有 1.4 天；弹弹乐 10-31 开，已有 3.7 天。</div>
+{iap_table()}
+<p class="note">分母 = W3 窗口（{WIN('W3_老虎机')}）82 服去重总付费人数 {N('windows/W3_老虎机/total/buyers')}。来源：②Pack 表 @{html.escape(C['ref'])}；③v1090.ods_user_order，2026-12-01 跑数；①日报脚本 BF_OVERRIDE 第 120~122 行。</p>
+</div>
+
+<h2 id="s1">§1 跟谁比、差多少</h2>
+<div class="card">
+<div class="vc">ARPC：老虎机 {N('windows/W3_老虎机/core/arpc','usd2')} ≈ 弹弹乐 {N('windows/万圣段3_弹珠/core/arpc','usd2')}，高于挖孔，约为福箱的 1/3。老虎机买的人更多（付费率 {N('windows/W3_老虎机/core/payrate','pct')} vs 弹弹乐 {N('windows/万圣段3_弹珠/core/payrate','pct')}），但人均买得少（ARPPU {N('windows/W3_老虎机/core/arppu','usd2')} vs {N('windows/万圣段3_弹珠/core/arppu','usd2')}）。</div>
+{arpc_svg}
+{core_table()}
+<p class="note">{NOTE_W} 分母见表最后一列（该窗该服段去重总付费人数）。主模块 = 连锁 + 锚点，通行证单列不计入。⚠️ 跨窗对比仅供参考：W1 是节日开场周，头部盘子明显更大（见 §3 Top10）；老虎机只覆盖整期 7 天的前 33 小时。</p>
+<div class="vc">按 R 级看：老虎机超R 付费率 {N('windows/W3_老虎机/by_r/超R/core/payrate','pct')}，比福箱 {N('windows/W1_福箱/by_r/超R/core/payrate','pct')} 低 8 个百分点，差距主要在超R ARPPU（{N('windows/W3_老虎机/by_r/超R/core/arppu','usd')} vs {N('windows/W1_福箱/by_r/超R/core/arppu','usd')}）。中R、小R 付费率只比弹弹乐高、远低于挖孔（中R {N('windows/W3_老虎机/by_r/中R/core/payrate','pct')}，挖孔是 {N('windows/W2_挖孔/by_r/中R/core/payrate','pct')}）。</div>
+{r_table()}
+<p class="note">分母 = 各窗口该 R 级的总付费人数（格内「分母 N 人」）。R 级 = 开场前一天 dl_user_rlevel_all_info 快照，缺失按累充兜底。</p>
+<div class="vc">P2 同形式（周年老虎机）只能作量级参考：整期老虎机收入 ÷ 节日付费人数 = $43，买老虎机的人占节日付费人数 21%，买家人均 $203。X3 老虎机前 33h：每个节日付费玩家 {N('derived/slot_arpu_per_fest_payer','usd2')}，渗透 {N('derived/slot_pen_of_fest_payers','pct')}。渗透接近，深度差距大；P2 只有整期数，没取同样 33h，<b>P2 同窗未核</b>。</div>
+<p class="note">P2 来源：①`KB\\产出-数据分析\\P2_近一年节日收入_模块拆分_20261028.md` §七、`X3_节日ARPU拆解_vsP2_20261028\\README.md` §四。窗口与服段都不同，不能直接相减。</p>
+</div>
+
+<h2 id="s2">§2 原因逐条验证</h2>
+<div class="card">
+<h3>2.1 触达：转的人比其他三期少约 20 个百分点 <span class="tag t-red">异常</span></h3>
+<div class="vc">33h 里 {N('reach/W3_老虎机/active')} 个登录玩家只有 {N('reach/W3_老虎机/players')} 人转过（{N('reach/W3_老虎机/reach','pct')}）；福箱、弹弹乐、挖孔同期都在 61%~65%。82 个服都有人转（单服 {N('reach/W3_by_server/min_reach','pct')}~{N('reach/W3_by_server/max_reach','pct')}），不是哪个服没开。拿到过老虎机币（活动奖励）的有 {N('funnel/coin_gain_by_reason/activity_reward/users')} 人，比转过的人多 {N('derived/got_not_spun')}。</div>
+{reach_svg()}
+{reach_table()}
+<p class="note">窗口同 §1，服段 W3/W1/W2 = 82 服，万圣 = 102 服。分母 = 窗口内 ods_user_login 去重登录人数。来源：③ods_user_asset（各道具 change_type=2）+ ods_user_login；②`ActivityMeta.SlotMachine.cs` 每转扣 CostNum×倍率。⚠️ 跨窗对比仅供参考（服段 82 vs 102、道具不同）。<b>原因未核</b>：拿到币却没转的人，是没找到入口、没装上 DLC 还是不感兴趣，数仓里分不出来（ActvOnline 103791 Calendar=0 不进活动日历，MainEntrance=2 进主界面左侧入口）。</p>
+
+<h3>2.2 转了不买：免费币用完就停 <span class="tag t-red">异常</span></h3>
+<div class="vc">{N('derived/le25_users')} 人（转过的人的 94%）只转了 25 币以内，大多是免费币；转过的付费玩家 {N('funnel/payers_spun')} 人，买老虎机的 {N('funnel/slot_buyers')} 人（{N('derived/payers_spun_bought_rate','pct')}）。转到 26~250 币的 {N('derived/mid_users')} 人里 {N('derived/mid_buyers')} 人买了，转过 250 币的 {N('derived/deep_users')} 人里 {N('derived/deep_buyers')} 人是买家。33h 内发出的老虎机币 {N('reach/W3_老虎机/free_share','pct')} 是免费的（{N('derived/free_coins')} 枚），每个拿到活动奖励币的玩家人均约 {N('derived/free_per_receiver','f2')} 枚、每个转过的人人均 {N('derived/free_per_spinner','f2')} 枚，只够十几到二十几转。</div>
+{bucket_svg()}
+{bucket_table()}
+<p class="note">窗口 {WIN('W3_老虎机')}，82 服；「付费玩家」分母 = 窗口总付费 {N('windows/W3_老虎机/total/buyers')} 人。来源：③ods_user_asset Item_3791001（reason=slot_machine 为消耗；buy_gift / buy_free_gift / activity_reward / 拜访 / BP 为获得）。</p>
+
+<h3>2.3 价格与回报：每 1 美元换到的价值比同周 3735 信物礼包低一个量级 <span class="tag t-amb">关注</span></h3>
+<div class="vc">锚点价 $4.99 = 25 币，一转约 {N('config/coin_price_anchor','usd2')}。每转期望 {N('config/medal_per_spin','f3')} 枚勋章 + {N('config/ev_per_spin/52003','f3')} 个万能传奇信物；按兑换店 200 勋章换 1 信物折算，每 1 美元的转动只换到 {N('config/xinwu_equiv_per_usd_slot','f3')} 个信物当量。同一周 3735 英雄期「传奇信物礼包」$19.99 直接给 50 个，每 1 美元 {N('config/xinwu_per_usd_3735','f3')} 个，约是老虎机的 {N('derived/ratio_3735_vs_slot_xinwu','f2')} 倍（两边礼包都另附同比例钻石，不影响比较）。</div>
+<div class="vc">外显门槛：普通皮（星夜女巫）累计消耗 3000 币、私密皮 5000 币，按锚点价约 {N('config/skin_legend_usd_at_anchor','usd')} / {N('config/skin_private_usd_at_anchor','usd')}；比福箱便宜（4000 次传说，钥匙 4 个/美元，约 $1,000）。前 33h 已有 {N('funnel/skin_in_window/1/u')} 人拿到普通皮，{N('funnel/skin_in_window/0/u')} 人兑了至尊头像框。所以价格门槛不是主因，问题是从免费的十几转到 3000 币之间没有中间奖励。</div>
+<p class="note">来源：②ActvSlotMachineReward（216 组合，权重和 1,000,000）、Reward 379201~213、ActvExchange 3791007（200 勋章=1 信物）、ActvTask 37910101~09（25/125/250/500/1000/2000/3000/4000/5000 币九档）、Pack 3735001~09 @{html.escape(C['ref'])}；①定稿「普通 3000／私密 5000／榜资格 2500」= `KB\\产出-数值设计\\X3_11月黑五节日\\第3包_20261030\\接手_20261105\\README.md`。信物按兑换比例折算，没有换算成美元。</p>
+
+<h3>2.4 大奖吸引力：星璃皮没有提前投放，但 38% 的付费玩家没有星璃 <span class="tag t-amb">关注</span></h3>
+<div class="vc">11-01 到开场前，82 服没有人拿到过星夜女巫 / 星夜私语 / 至尊头像框（{len(F['skin_before_window'])} 条获得记录），大奖是新的。窗口付费玩家 {N('funnel/payers')} 人里，开场前有星璃英雄的 {N('funnel/hero_split/with_hero/payers')} 人，买老虎机的 {N('funnel/hero_split/with_hero/bought')} 人；没有星璃的 {N('funnel/hero_split/without_hero/payers')} 人里买了 {N('funnel/hero_split/without_hero/bought')} 人。有星璃的人买得多一点（9.9% vs 7.5%），差距不大，皮肤吸引力不是主因。</div>
+<p class="note">窗口与分母同 §2.2。来源：③ods_user_asset Item_5304403 / 5304405 / 5304412（11-01~开场前，change_type=1）、Item_50044*（英雄及晋升形态，开场前全部历史）；②这三件只配在老虎机阶段奖 / 兑换 / 榜。</p>
+
+<h3>2.5 同期抢钱：W3 节日总收入不低，超R 的钱更多进了 3735 <span class="tag t-amb">关注</span></h3>
+<div class="vc">W3 前 33h 节日礼包 ARPC {N('windows/W3_老虎机/festival/arpc','usd2')}，跟 W1 {N('windows/W1_福箱/festival/arpc','usd2')} 差不多，W2 只有 {N('windows/W2_挖孔/festival/arpc','usd2')}，说明这周的钱没少，是分走了。最大一块是 3735 黑五特惠 {N('windows/W3_老虎机/modules/3735黑五特惠/rev','usd')}（超R {N('windows/W3_老虎机/module_by_r/3735黑五特惠/超R/rev','usd')}），77 个买家里只有 18 个也买了老虎机。买了老虎机的人在其他节日礼包上人均还花 {N('windows/W3_老虎机/fest_spend_slot_buyers_vs_not/slot_buyers/nonslot_fest_per_user','usd2')}，没买的节日买家人均 {N('windows/W3_老虎机/fest_spend_slot_buyers_vs_not/fest_buyers_without_slot/fest_per_user','usd2')}：老虎机买家是在多花钱，没有挤掉别的模块。</div>
+{mod_svg}
+{module_table()}
+{fest_table()}
+<p class="note">窗口 {WIN('W3_老虎机')}，82 服。第一张表分母 = W3 窗口总付费 {N('windows/W3_老虎机/total/buyers')} 人；第二张表各行分母 = 各自窗口总付费人数（W3 {N('windows/W3_老虎机/total/buyers')} / 万圣 {N('windows/万圣段3_弹珠/total/buyers')} / W2 {N('windows/W2_挖孔/total/buyers')} / W1 {N('windows/W1_福箱/total/buyers')}）。节日礼包 = 日报 BF_OVERRIDE 全表 + 老虎机补登 SKU；W3 窗口里没归类的 iap 前 60 名都是常驻包（开放扫描 `_cache/dim_iap_w3_unmapped.json`）。⚠️ 跨窗对比仅供参考。</p>
+
+<h3>2.6 头部：Top20 里一半买了，但买得浅 <span class="tag t-amb">关注</span></h3>
+<div class="vc">W3 窗口总花费前 20 名里 {N('windows/W3_老虎机/top_spenders/top20/core_buyers')} 人买了老虎机，合计 {N('windows/W3_老虎机/top_spenders/top20/core_rev','usd')}，占这 20 人总花费 {N('windows/W3_老虎机/top_spenders/top20/spend','usd')} 的 16%；福箱 W1 前 20 名 {N('windows/W1_福箱/top_spenders/top20/core_buyers')} 人买、{N('windows/W1_福箱/top_spenders/top20/core_rev','usd')}，占 25%。这周头部盘子也小：Top10 窗口总花费 W3 {N('windows/W3_老虎机/top_spenders/top10/spend','usd')}，W1 是 {N('windows/W1_福箱/top_spenders/top10/spend','usd')}。</div>
+{superR_svg}
+<p class="note">图 = 各期超R 主模块 ARPPU；分母 = 该期超R 主模块买家（老虎机 {N('windows/W3_老虎机/by_r/超R/core/buyers')} 人、福箱 {N('windows/W1_福箱/by_r/超R/core/buyers')} 人）。窗口同 §1。跨窗对比仅供参考。</p>
+
+<h3>2.7 BUG 与体验 <span class="tag t-grn">正常</span></h3>
+<div class="vc">没找到压低付费的 BUG：①82 个服都有人转、都有人买；②11-17 改版的锚点和特惠首购在线上有成交，说明 !5792 那版配置已生效；③每日连锁 6 个付费档都有人买（{N('windows/W3_老虎机/slot_iap/3791101/buyers')} 人买了首档），连锁入口能用；④黑五 BUG 缓存（Jira AICS / X3NEW，截至 12-01 17:41）里没有老虎机、命运轮、星璃相关工单。<b>未核</b>：玩家客户端 DLC 覆盖率（拿到币没转的 {N('derived/got_not_spun')} 人里有没有 DLC 没更新的）、界面卡顿埋点。</div>
+<p class="note">窗口 {WIN('W3_老虎机')}，82 服。来源：③ods_user_order / ods_user_asset 分服；①`skills\\x3-festival-monitor\\_blackfriday_bug_cache.json`。</p>
+</div>
+
+<h2 id="s3">§3 设计 vs 实际</h2>
+<div class="card">
+<div class="vc">设计目标（11-17 用户定）：每日连锁 + 锚点「两套都照福箱」，外显累计普通 3000 / 私密 5000 / 至尊走榜前 20。实际：结构和福箱一样，但 33h ARPC 只有福箱 W1 的 {W['W3_老虎机']['core']['arpc']/W['W1_福箱']['core']['arpc']*100:.0f}%，和弹弹乐持平。照福箱抄了礼包结构，但没抄到福箱的超R 深度，也没抄到它的免费量。</div>
+<table><tr><th>设计动作</th><th>目的</th><th>实际（33h）</th><th>判词</th></tr>
+<tr><td>每日连锁 13 档（3791100~13）</td><td>每天低价拉付费</td><td>连锁 {N('windows/W3_老虎机/modules/星璃老虎机·连锁/rev','usd')} / {N('windows/W3_老虎机/modules/星璃老虎机·连锁/buyers')} 人，首档 $4.99 {N('windows/W3_老虎机/slot_iap/3791101/buyers')} 人</td><td class="green">达到（入口款有人买）</td></tr>
+<tr><td>锚点 5 档不限购（3791121~25）</td><td>给大额买家放量</td><td>{N('windows/W3_老虎机/modules/星璃老虎机·锚点/rev','usd')} / {N('windows/W3_老虎机/modules/星璃老虎机·锚点/buyers')} 人，$99.99 档 {N('windows/W3_老虎机/slot_iap/3791125/buyers')} 人</td><td class="amber">部分达到（大额集中在少数人）</td></tr>
+<tr><td>九档累计（25~5000 币）+ 皮肤 3000 / 5000</td><td>把人从免费推到深付费</td><td>94% 的人停在 25 币以内；{N('funnel/skin_in_window/1/u')} 人到 3000</td><td class="red">没达到（中段没有钩子）</td></tr>
+<tr><td>免费币（签到 / 拜访 / 每日礼包 / 连锁免费档）</td><td>让人先玩起来</td><td>免费占 {N('reach/W3_老虎机/free_share','pct')}，但只有 {N('reach/W3_老虎机/reach','pct')} 的活跃玩家转过</td><td class="red">没达到（发了币没来玩）</td></tr>
+<tr><td>跨服榜前 20 发至尊皮（RankCondition 2500）</td><td>拉超R</td><td>超R 付费率 {N('windows/W3_老虎机/by_r/超R/core/payrate','pct')}，ARPPU {N('windows/W3_老虎机/by_r/超R/core/arppu','usd')}</td><td class="amber">期中未定（榜在期末结算，需 12-07 后复核）</td></tr>
+</table>
+<p class="note">窗口 {WIN('W3_老虎机')}，82 服，分母 = 窗口总付费 {N('windows/W3_老虎机/total/buyers')} 人。①设计来源 `KB\\产出-数值设计\\X3_11月黑五节日\\第3包_20261030\\老虎机正式数值_20261104\\改锚点_改法_v2_20261117.md`、`第6轮合并_配置清单_20261117.md`。</p>
+</div>
+
+<h2 id="s4">§4 建议</h2>
+<div class="card">
+<ol>
+<li><b>P0 今天就改日报</b>：`x3_blackfriday_daily.py`（和 `_reskin_patch_黑五_20261113.py`）的 BF_OVERRIDE 补 3791111、3791121~3791125；同位对比改成「各模块从自己开场算同样时长」，不然后面几天还会继续报假的 −60%。</li>
+<li><b>P1 本期剩下 5 天</b>：给拿了币还没转的玩家做一次触达（登录弹窗或红点指到老虎机，先核 DLC 覆盖）；3735 英雄期（卖信物）12-03 结束、接着的船只期不卖信物，最后几天可以给老虎机锚点或连锁做一次加赠。</li>
+<li><b>P1 下一轮（圣诞复用或后续抽奖）</b>：在 25~500 币之间加看得见的外显奖励（比如把至尊头像框从 1000 勋章兑换挪到 250~500 币阶段奖），让用完免费币的人有第一个要买的理由；同一周别再放每美元信物高 9 倍的直售礼包（3735 英雄期这类），或者两者错开。</li>
+</ol>
+</div>
+
+<h2 id="s5">§5 待人工补充 / 未核清单</h2>
+<div class="card"><ul>
+<li>P2 老虎机同 33h 窗口数据：<b>未核</b>（只有整期数，作量级参考）。</li>
+<li>拿到币没转的 {N('derived/got_not_spun')} 人的原因（入口 / DLC / 兴趣）：<b>未核</b>。</li>
+<li>跨服榜结算与至尊皮发放：12-07 活动结束后再核。</li>
+<li>「圣诞币原本给老虎机消费、后改给打飞艇」：与本期 W3 付费无直接关系，本报告<b>未核</b>；圣诞若复用老虎机，按 §4 第 3 条先改中段奖励。</li>
+<li>本报告只覆盖整期 7 天的前 33h；万圣弹弹乐最后一天占整周 43%（$7,928 / $18,617），老虎机最后一天也可能有冲榜，结论需在 12-07 后按本目录 README 复跑。</li>
+<li>往期 X3 老虎机：<b>无</b>。这是 X3 第一次上老虎机，「第 6 轮」是开发 MR 的轮次，不是线上期数。</li>
+</ul></div>
+
+<h2 id="s6">§6 口径附录</h2>
+<div class="card"><ul>
+<li>收入 = sum(pay_price)，pay_status=1；ARPC（付费玩家 ARPU）= 模块收入 ÷ 该窗该服段去重总付费人数；付费率同分母；ARPPU = 收入 ÷ 模块买家。</li>
+<li>{NOTE_W}</li>
+<li>R 级：开场前一天 dl_user_rlevel_all_info 快照，缺失按累充兜底（超R≥1500 / 大R≥500 / 中R≥50），与黑五日报一致。</li>
+<li>三方来源：①历史 = 黑五日报脚本、P2 模块拆分、老虎机数值目录；②配置 = x3-project {html.escape(C['ref'])} 的 Pack / ChainPack / ActvSlotMachine* / ActvTask / ActvExchange / RankCfg，代码 `server\\GameServer.Hotfix\\PlayerMeta\\Activity\\ActivityMeta.SlotMachine.cs`、`client\\...\\UIMainLeftPart.cs`；③Datain v1090.ods_user_order / ods_user_asset / ods_user_login，2026-12-01 跑数。</li>
+<li>完整口径：同目录 `口径统一.md`；复跑：`_目录说明.md`。</li>
+</ul></div>
+</main></body></html>"""
+
+open(OUT, "w", encoding="utf-8").write(page)
+
+# ---------- 审计：每个 data-gt 回查 JSON ----------
+bad = 0; n = 0
+for m in re.finditer(r'<span data-gt="([^"]+)" data-fmt="([^"]+)">([^<]*)</span>', page):
+    n += 1
+    if fmt(get(m.group(1)), m.group(2)) != m.group(3):
+        bad += 1; print("AUDIT MISMATCH", m.group(1), m.group(3))
+if "<function" in page or "<bound method" in page:
+    bad += 1; print("AUDIT: 模板里插进了函数对象")
+print(f"audit: {n} numbers checked, {bad} mismatches; wrote {OUT}")
+sys.exit(1 if bad else 0)

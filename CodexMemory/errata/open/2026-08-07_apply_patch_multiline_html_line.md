@@ -16,3 +16,9 @@
 - 再犯 2026-08-13：git apply --cached --unidiff-zero 报 corrupt patch at line 7
 
 - 再犯 2026-08-21：把 git diff 的 @@ -old,+new @@ 原样转换给 apply_patch，校验将行号段误当上下文并失败。
+
+- 再犯 2026-10-30：更新最终40铲文档时，第二个hunk只给旧长行前缀导致patch验证失败；未写入半成品
+
+- 再犯 2026-11-16：apply_patch未写入，最后一处无关删除hunk排在更早源行后，校验失败
+
+- 再犯 2026-11-16：同一轮LastZ补丁再次夹带前部print删除hunk在后部修改之后，apply_patch未写入

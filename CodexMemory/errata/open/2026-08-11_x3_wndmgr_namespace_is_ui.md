@@ -18,3 +18,13 @@
 - 再犯 2026-08-26：describe UI.WndMgr, TFWCore 无法解析类型
 
 - 再犯 2026-08-27：Unity临时代码调用TFW.UI.WndMgr编译失败。
+
+- 再犯 2026-10-29：TFW.UI.WndMgr 不存在，execute_code 编译失败
+
+- 再犯 2026-10-29：TFW.TFWText 动态代码编译失败
+
+- 再犯 2026-11-12：读取猜测的TFWCore/Script/UI/TFWImage.cs返回路径不存在
+
+- 再犯 2026-11-16：探针TFW.UI.WndMgr与overlay裸ScrollRectFilter编译失败
+
+- 再犯 2026-11-25：UIBase和UI目录rg不存在，但其代码在Git对象中

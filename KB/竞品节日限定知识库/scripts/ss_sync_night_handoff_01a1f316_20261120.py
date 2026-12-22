@@ -1,0 +1,9 @@
+"""Reconcile both explicit releases and point Night research to the receiving window."""
+import json,hashlib
+from pathlib import Path
+R=Path(__file__).resolve().parent;A=R.parent/'美术资产/交付暂存/A主城_20261119/SS_01a1f316';read=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));other=read(A.parent/'SS_后半_01a1f32a/让渡Night20给01a1f6a7_1107.json');ours=read(A/'释放20给01a1f6a7_1110.json');assert other['count']==len(other['ids'])==20 and not set(other['ids'])&set(ours['ids']);p=A/'当前执行分工_1110.json';j=read(p);j.update(other_01a1f32a_count=91,delegated_01a1f6a7_all_ids=ours['ids']+other['ids'],total_assertion='173+91+40+10=314');p.write_text(json.dumps(j,ensure_ascii=False,indent=2),encoding='utf-8')
+p=A/'分工_SS_20261120.md';s=p.read_text(encoding='utf-8-sig');old='**当前314总分工=01a1f316 173＋01a1f32a 111＋01a1f6a7 20＋首批已批10。**';assert s.count(old)==1;s=s.replace(old,'**当前314总分工=01a1f316 173＋01a1f32a 91＋01a1f6a7 40＋首批已批10。**');anchor='回信给01a1f6a7：';assert s.count(anchor)==1;s=s.replace(anchor,'回信给01a1f6a7：两份20均已释放，请合并接40。IsRuntimeLoad写点尚未定位，已见世界昼夜入口/Visibility/加载链及原ARM64路径见[Night接管证据](Night原链_给接管窗_1115.md)。本窗停止重复Night原链探索，继续已录阻塞。\n\n'+anchor);p.write_text(s,encoding='utf-8')
+p=R/'ss_current_handover_01a1f316_20261120.py';s=p.read_text(encoding='utf-8-sig');changes=[("'P03','S22']","'P03','S22','VE3']"),('01a1f32a为111，01a1f6a7为20','01a1f32a为91，01a1f6a7为40'),('他窗111+20','他窗91+40'),('另29200001/29200002/29200019原Particle/Simple脚本待恢复','29200001/29200002/29200019原Particle/Simple播放器分支已按ARM64恢复并真机字段绑定通过，原生五点+GIF四点自验完整；封面均6s，最大2.971MiB，报审_原VisualEffect3_1115，待leader。Simple原speed0/原RET方法不强播；V7原生APK69a1692b7b9df03367fcaf33d80cfe58c1c2d9de7026324501a354accb5fe908，非原游戏DLL。Night链已交01a1f6a7，入口Night原链_给接管窗_1115.md，暂不重复攻该线')]
+for old,new in changes:
+ assert s.count(old)==1,old;s=s.replace(old,new)
+compile(s,str(p),'exec');p.write_text(s,encoding='utf-8');print('Current split173/91/40+approved10; Night facts handed off; V7 actual three-root result recorded.')

@@ -1,0 +1,422 @@
+TEXT_HEADER [['optional', 'optional', 'optional', 'cn', 'en', 'sp', 'fr', 'id', 'de', 'kr', 'zh', 'ru', 'ua', 'jp', 'it', 'pl', 'po', 'tr', 'th'], ['string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string', 'string'], ['键值', '校对结果', '中文修改备份', '简体中文', '英文', '西班牙语', '法语', '印尼', '德语', '韩文', '繁体中文', '俄语', '乌克兰语', '日语', '意大利语', '波兰语', '葡萄牙语', '土耳其语', '泰语', '', '', '', '', '法语校对情况', '德语校对情况', '西语校对情况', '印尼校对情况']]
+TEXT_HITS {"TXT_Pack_Tag_208561": [], "TXT_Pack_Tag_208562": [], "Text_ErrCodeActivityAlreadyGetReward": [["Text_ErrCodeActivityAlreadyGetReward|Text_Mail_Battle_Report_Reward_Btn01", "已校对", "Text_ErrCodeActivityAlreadyGetReward", "奖励已领取", "You already collected this reward", "Ya has recogido esta recompensa"]], "Text_ErrCodeActivityCfgNotFound": [["Text_ErrCodeActivityCfgNotFound|Text_ErrCodeBuildingCfgNotFound|Text_ErrCodeFurnitureCfgNotFound|Text_ErrCodePrivilegeCfgNotFound", "已校对", "Text_ErrCodeActivityCfgNotFound|Text_ErrCodeBuildingCfgNotFound|Text_ErrCodeFurnitureCfgNotFound", "配置不存在", "Config not found", "La configuración no existe"]], "Text_ErrCodeActivityIsNotOpened": [["Text_ErrCodeActivityIsNotOpened|Text_ErrCodeActivityLevelNotEnough|Text_ErrCodeActivityRechargeAmountNotEnough|Text_ErrCodeActivityResignNotOpened", "已校对", "Text_ErrCodeActivityIsNotOpened|Text_ErrCodeActivityLevelNotEnough|Text_ErrCodeActivityResignNotOpened", "活动尚未开启", "Event not started", "Evento no iniciado"]], "Text_ErrorCodeGiftNotBuy": [["Text_ActvGiftNotBuy|Text_ErrorCodeGiftNotBuy", "已校对", "Text_ErrorCodeGiftNotBuy", "礼包未购买", "You haven't purchased this pack.", "No has comprado este paquete."]]}
+TEXT_LOCALES {'TXT_Pack_Tag_208561': [], 'TXT_Pack_Tag_208562': [], 'Text_ErrCodeActivityAlreadyGetReward': [16], 'Text_ErrCodeActivityCfgNotFound': [16], 'Text_ErrCodeActivityIsNotOpened': [16], 'Text_ErrorCodeGiftNotBuy': [16]}
+BIND [{"ID": "10806", "IsOn": "1", "MainActvID": "108502", "主活动": "深渊探宝", "ActvID": "101845", "活动名": "深渊拼图", "StartTime": "0", "DurationType": "2", "DurationTime": ""}, {"ID": "10807", "IsOn": "1", "MainActvID": "108502", "主活动": "深渊探宝", "ActvID": "103913", "活动名": "每日豪礼-打捞铲", "StartTime": "0", "DurationType": "2", "DurationTime": ""}, {"ID": "10808", "IsOn": "1", "MainActvID": "108502", "主活动": "深渊探宝", "ActvID": "101048", "活动名": "深渊探宝累充", "StartTime": "0", "DurationType": "2", "DurationTime": ""}]
+RECYCLE [{"ID": "16007099", "RewardID": "2100", "ItemType": "1", "ItemID": "1002", "列1": "钻石", "MinNum": "1", "MaxNum": "", "DropType": "1", "DropPara": "10000", "PreviewItem": "", "GoodsQuality": "", "列2": "马戏节-道具回收返还(1钻/个)", "ExtParams1": "", "ExtParams2": "", "DisplayOrder": "16007012"}]
+SOURCE client/Assets/Scripts/CSShared/Common/Cfg/CfgHelper.cs 
+112: 
+113:             return instance;
+114:         }
+115: 
+116: 
+117:         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+118:         public static string CheckAndConvertCfgTxtToEmpty(string key)
+119:         {
+120: #if _SERVERLOGIC_
+121:             return LocalizationMgr.ContainsKey(key) ? key : string.Empty;
+122: #else
+123:             return string.IsNullOrEmpty(TFW.Localization.LocalizationMgr.Get(key)) ? string.Empty : key;
+124: #endif
+125:         }
+126: 
+127: #if !_SERVERLOGIC_
+128:         private static CodedInputStream GetCodedInputStream(Stream stream)
+SOURCE client/Assets/Scripts/UI/Actv/UIActvBattlePassPop.cs 
+145:             mNowItemDatas.AddRange(EndowHelper.GetPreviewEndowItemsAndMerge(nowGiftIds, new List<int>(), true));
+146:             mChildGroupAll.RefreshChildCount(mAllItemDatas.Count);
+147:             mChildGroupNow.RefreshChildCount(mNowItemDatas.Count);
+148:             mGoRewardNow.SetActive(mNowItemDatas.Count > 0);
+149:         }
+150: 
+151:         private void RefreshViewBattlePassScore()
+152:         {
+153:             var activityData = G.Player.GetMeta<ActivityMeta>().GetActivityData(Data.activityId);
+154:             var contentID = CActvOnline.I(activityData.cfgID)?.ContentID ?? 0;
+155:             if (Data.rewardType == ActivityBattlePassScoreRewardType.Free)
+156:             {
+157:                 return;
+158:             }
+159:             mGoTitle.SetActive(Data.rewardType == ActivityBattlePassScoreRewardType.SuperPack);
+160:             if (CBattlePassScore.I(contentID) is {} battlePassScoreCfg)
+161:             {
+162:                 var packId = 0;
+163:                 if (battlePassScoreCfg.Pack.Count >= 2)
+164:                 {
+165:                     packId = battlePassScoreCfg.Pack[Data.rewardType == ActivityBattlePassScoreRewardType.AdvancePack ? 0 : 1];
+166:                 }
+167:                 else if(battlePassScoreCfg.Pack.Count == 1)
+168:                 {
+169:                     if (Data.rewardType == ActivityBattlePassScoreRewardType.AdvancePack)
+170:                     {
+171:                         return;
+172:                     }
+173: 
+174:                     packId = battlePassScoreCfg.Pack[0];
+175:                 }
+176: 
+177:                 if (CPack.I(packId) is {} packCfg)
+178:                 {
+179:                     if (!string.IsNullOrEmpty(packCfg.Tag))
+180:                     {
+181:                         mGoDiscount.SetActive(true);
+182:                         mTextDiscount.text = packCfg.Tag;
+183:                     }
+184:                 }
+185:             }
+186:             
+SOURCE client/Assets/Scripts/CSShared/Common/Utils/ActivityUtils.cs 
+1102:         /// <summary>
+1103:         /// 将奖励中的活动可回收道具替换为 ItemRecycle 配置的等价奖励（与 RecycleActivityItem 逻辑一致）
+1104:         /// </summary>
+1105:         public static void ApplyItemRecycleToEndowItems(CActvOnlineCfg cfg, List<EndowItemData> endowItems)
+1106:         {
+1107:             if (cfg == null || cfg.ItemRecycle.Count <= 0 || endowItems == null || endowItems.Count <= 0)
+1108:             {
+1109:                 return;
+1110:             }
+1111: 
+1112:             var recycleMap = new Dictionary<int, int>();
+1113:             for (var index = 0; index + 1 < cfg.ItemRecycle.Count; index += 2)
+1114:             {
+1115:                 recycleMap[cfg.ItemRecycle[index]] = cfg.ItemRecycle[index + 1];
+1116:             }
+1117: 
+1118:             var hasRecycleItem = false;
+1119:             for (var i = 0; i < endowItems.Count; i++)
+1120:             {
+1121:                 if (recycleMap.ContainsKey(endowItems[i].itemID))
+1122:                 {
+1123:                     hasRecycleItem = true;
+1124:                     break;
+1125:                 }
+1126:             }
+1127: 
+1128:             if (!hasRecycleItem)
+1129:             {
+1130:                 return;
+1131:             }
+1132: 
+1133:             var merged = new Dictionary<int, EndowItemData>();
+1134:             foreach (var item in endowItems)
+1135:             {
+1136:                 if (!recycleMap.TryGetValue(item.itemID, out var replaceRewardId))
+1137:                 {
+1138:                     if (merged.TryGetValue(item.itemID, out var exist))
+1139:                     {
+1140:                         exist.num += item.num;
+1141:                     }
+1142:                     else
+1143:                     {
+1144:                         merged[item.itemID] = item;
+1145:                     }
+1146: 
+1147:                     continue;
+1148:                 }
+1149: 
+1150:                 var replaceRewards = EndowHelper.EndowReward(new List<int> { replaceRewardId });
+1151:                 foreach (var replace in replaceRewards)
+1152:                 {
+1153:                     replace.num *= item.num;
+1154: 
+1155:                     if (merged.TryGetValue(replace.itemID, out var exist))
+1156:                     {
+1157:                         exist.num += replace.num;
+1158:                     }
+1159:                     else
+1160:                     {
+1161:                         merged[replace.itemID] = replace;
+1162:                     }
+1163:                 }
+1164:             }
+1165: 
+1166:             endowItems.Clear();
+1167:             endowItems.AddRange(merged.Values);
+1168:         }
+1169: 
+1170:         /// <summary>
+1171:         /// 邮件附件是否仍包含可发放的奖励
+1172:         /// </summary>
+1173:         public static bool HasMailExtraRewards(MailExtraDetailInfo mailExtra)
+1174:         {
+1175:             if (mailExtra == null)
+SOURCE client/Assets/TFWCore/Localization/LocalizationMgr.cs 
+1: // 版权所有[成都创人所爱科技股份有限公司]
+2: // 根据《保密信息使用许可证》获得许可;
+3: // 除非符合许可，否则您不得使用此文件。
+4: // 您可以在以下位置获取许可证副本，链接地址：
+5: // https://wiki.tap4fun.com/display/MO/Confidentiality
+6: // 除非适用法律要求或书面同意，否则保密信息按照使用许可证要求使用，不附带任何明示或暗示的保证或条件。
+7: // 有关管理权限的特定语言，请参阅许可证副本。
+8: 
+9: using System;
+10: using System.Collections.Generic;
+11: using System.IO;
+12: using TFW.Google.Protobuf;
+13: using UnityEngine;
+14: 
+15: namespace TFW.Localization
+16: {
+17:     public static partial class LocalizationMgr
+18:     {
+19:         public static event Action<string> OnLanguageChanged;
+20: 
+21:         // 当前语种
+22:         public static string CurrentLanguage
+23:         {
+24:             get => sCurLanguage;
+25:             set => UpdateCurLanguage(value, false, null);
+26:         }
+27: 
+28:         public static int LanguageID { get; private set; } = 1;
+29: 
+30:         #region private function
+31: 
+32:         private static void UpdateCurLanguage(string language, bool force, string fallbackLanguage)
+33:         {
+34:             D.I?.DebugFormat("UpdateCurLanguage cur:{0} new:{1}, force:{2}, fallbackLanguage:{3}", sCurLanguage, language, force, fallbackLanguage);
+35:             if (string.IsNullOrEmpty(language))
+36:             {
+37:                 D.I?.Error("UpdateCurLanguage failed. language is null or empty.");
+38:                 return;
+39:             }
+40: 
+41:             if (!force && sCurLanguage == language)
+42:             {
+43:                 return;
+44:             }
+45: 
+46:             var st = Load(language, true);
+47:             var usedFallback = false;
+48:             if (st)
+49:             {
+50:                 sCurLanguage = language;
+51:             }
+52:             else
+53:             {
+54:                 if (string.IsNullOrEmpty(fallbackLanguage))
+55:                 {
+56:                     return;
+57:                 }
+58: 
+59:                 D.I?.DebugFormat("UpdateCurLanguage load language:{0} failed. try fallbackLanguage:{1}", language, fallbackLanguage);
+60:                 st = Load(fallbackLanguage, true);
+61:                 if (!st)
+62:                 {
+63:                     return;
+64:                 }
+65: 
+66:                 sCurLanguage = fallbackLanguage;
+67:                 usedFallback = true;
+68:             }
+69: 
+70:             LanguageID = Languages.IndexOf(sCurLanguage);
+71: 
+72:             // 回退只是本次临时显示（例如语种包在按需资源里、启动时还没下载）：不能把回退语种写进玩家设置，
+73:             // 否则玩家选的语种被永久覆盖成英文（2025-10 语言分包回滚 b5c3512257433 的根因）。
+74:             // 想要的语种记到 LL_PENDING_PLAYERPREFS_KEY，热更阶段 Boot 只读这个 PlayerPrefs 键补下并切换——
+75:             // 热更侧不调用本类新增的任何成员，旧安装包（没有本段逻辑、从不写这个键）上那段热更代码是空操作。
+76: #if UNITY_EDITOR
+77:             if (Application.isPlaying)
+78: #endif
+79:             {
+80:                 if (usedFallback)
+81:                 {
+82:                     PlayerPrefs.SetString(LL_PENDING_PLAYERPREFS_KEY, language);
+83:                 }
+84:                 else
+85:                 {
+86:                     PlayerPrefs.DeleteKey(LL_PENDING_PLAYERPREFS_KEY);
+87:                     PlayerPrefs.SetString(LL_PLAYERPREFS_KEY, sCurLanguage);
+88:                     PlayerPrefs.SetString("INIT_TIPS", Get("Text_Game_Initializing"));
+89:                 }
+90: 
+91:                 PlayerPrefs.Save();
+92:             }
+93: 
+94:             OnLanguageChanged?.Invoke(sCurLanguage);
+95:         }
+96: 
+97:         /// <summary>
+98:         /// 加载并缓存在内存中
+99:         /// </summary>
+100:         private static bool Load(string language, bool updateLanguage)
+101:         {
+102:             if (string.IsNullOrEmpty(language))
+103:             {
+104:                 D.I?.Error("Load localization failed. language is null or empty.");
+105:                 return false;
+106:             }
+107: 
+108:             if (!sLocalizationDic.ContainsKey(language) || updateLanguage)
+109:             {
+110:                 var sw = System.Diagnostics.Stopwatch.StartNew();
+111:                 var path = $"{LL_ASSETS_PATH}{language}.bytes";
+112:                 using var fileStream = ResourceMgr.LoadTextUnmanagedStream(path);
+113:                 if (fileStream == null)
+114:                 {
+115:                     D.I?.Error($"Load localization file failed. path:{path}");
+116:                     return false;
+117:                 }
+118: 
+119:                 var readMs = sw.ElapsedMilliseconds;
+120:                 sw.Restart();
+121:                 using var rems = new MemoryStream();
+122:                 fileStream.CopyTo(rems);
+123:                 rems.Position = 0;
+124:                 var copyMs = sw.ElapsedMilliseconds;
+125:                 sw.Restart();
+126:                 var codedInputStream = new CodedInputStream(rems, true);
+127:                 var msg = new LocalizationInnerDictMessage();
+128:                 msg.Decode(codedInputStream);
+129: 
+130:                 LastLoadStats = $"lang={language},bytes={rems.Length},read_ms={readMs},copy_ms={copyMs},decode_ms={sw.ElapsedMilliseconds},entries={msg.Vals.Count}";
+131:                 D.I?.Info($"LocalizationMgr Load {LastLoadStats}");
+132: 
+133:                 sLocalizationDic[language] = msg;
+134:                 sCurLangDict = msg;
+135:             }
+136: 
+137:             return true;
+138:         }
+139: 
+140:         /// <summary>
+141:         /// 最近一次语言包加载的分段耗时（本程序集不依赖 SDK 层，由调用方拾取上报 BI）
+142:         /// </summary>
+143:         public static string LastLoadStats { get; private set; } = string.Empty;
+144: 
+145:         #endregion
+146: 
+147:         /// <summary>
+148:         /// Web 版：Init 之前先算出要加载的语种（与 Init 同一套判定），只预载该语种的文本包。
+149:         /// 需要 LangInfo.json 已可同步读取（其所在小包在预载清单内）。
+150:         /// </summary>
+151:         public static string PeekLanguage(string assetPath)
+152:         {
+153:             LL_ASSETS_PATH = string.IsNullOrEmpty(assetPath) ? LL_DEFAULT_ASSERT_PATH : assetPath;
+154:             InitSupportedLanguages();
+155:             return CorrectLanguage(PlayerPrefs.GetString(LL_PLAYERPREFS_KEY));
+156:         }
+157: 
+158:         /// <summary>
+159:         /// 初始化 读取本地保存语种，否则就加载默认语种本地化
+160:         /// </summary>
+161:         public static void Init(string assetPath, bool updateLanguage = true)
+162:         {
+163:             D.I?.Info("LocalizationMgr Init");
+164: 
+165:             LL_ASSETS_PATH = string.IsNullOrEmpty(assetPath) ? LL_DEFAULT_ASSERT_PATH : assetPath;
+166:             InitSupportedLanguages();
+167:             // 读取本地设置语种
+168:             var language = PlayerPrefs.GetString(LL_PLAYERPREFS_KEY);
+169:             language = CorrectLanguage(language);
+170:             UpdateCurLanguage(language, updateLanguage, LANGUAGE_ENGLISH);
+171: 
+172:             D.I?.Info("LocalizationMgr Over");
+173:         }
+174: 
+175:         /// <summary>
+176:         /// 获得本地化
+177:         /// </summary>
+178:         /// <param name="key">本地化key</param>
+179:         /// <returns>本地化</returns>
+180:         public static string Get(string key)
+181:         {
+182:             if (string.IsNullOrEmpty(key))
+183:             {
+184:                 return string.Empty;
+185:             }
+186: 
+187:             // 多语言 Key 使用情况 上报统计
+188:             // UIAssetNetHandler.I?.UploadI18TextKey(key);
+189: #if UNITY_EDITOR
+190:             if (sCurLangDict == null)
+191:             {
+192:                 if (Application.isPlaying)
+193:                 {
+194:                     D.I?.Error("LocalizationMgr not init.");
+195:                 }
+196:                 else
+197:                 {
+198:                     Init(null);
+199:                 }
+200:             }
+201: #endif
+202: 
+203:             if (sCurLangDict == null)
+204:             {
+205:                 return key;
+206:             }
+207: 
+208:             if (sCurLangDict.TryGetValue(key, out var value))
+209:             {
+210:                 return value;
+211:             }
+212:             else
+213:             {
+214:                 if (IsTxtPrefix(key))
+215:                 {
+216:                     sCurLangDict.TryAdd(key, string.Empty);
+217:                     return string.Empty;
+218:                 }
+219:                 else
+220:                 {
+221:                     return key;
+222:                 }
+223:             }
+224:         }
+225: 
+226: 
+227:         public static bool IsTxtPrefix(string str)
+228:         {
+229:             const string PREFIX = "TXT_";
+230:             if (str == null || str.Length < PREFIX.Length)
+231:             {
+232:                 return false;
+233:             }
+234: 
+235:             return str.AsSpan(0, PREFIX.Length).SequenceEqual(PREFIX);
+236:         }
+237: 
+238:         /// <summary>
+239:         /// 本地化 Format
+240:         /// </summary>
+241:         /// <param name="key"></param>
+242:         /// <param name="args"></param>
+243:         /// <returns></returns>
+244:         public static string Format(string key, params object[] args)
+245:         {
+246:             if (string.IsNullOrEmpty(key))
+247:             {
+248:                 return key;
+249:             }
+250: 
+251:             var formatKey = Get(key);
+252: 
+253:             try
+254:             {
+255:                 return string.Format(formatKey, args);
+256:             }
+257:             catch (Exception e)
+258:             {
+259:                 D.I?.Error($"Failed format. key:{key}, args.Length = {args.Length}. {e.Message}");
+260:             }
+261: 
+262:             return key;
+263:         }
+264: 
+265:         /// <summary>
+266:         /// 解析本地化 Map
+267:         /// </summary>
+268:         /// <param name="src">map json字符串</param>
+269:         /// <returns>解析后的本地化</returns>
+270:         public static string Parse(string src)
+271:         {
+272:             // 简单兼容直接填key的 LC_XXX_xxx
+273:             if (src.StartsWith("LC_"))
+274:             {
+275:                 return Get(src);
+276:             }
+277: 
+278:             return LocalizationParse.InitParseLanguage()?.Invoke(src);
+279:         }
+280: 

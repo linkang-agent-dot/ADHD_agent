@@ -1,0 +1,1 @@
+11-20 21:13 leader linkang-25验收通过LW16027同ID媒体替换，唯一源D:/CompetitorRender/LWLight_01a1f6a7_20261120/报审_修复原霓虹16027/manifest.json，冻结SHAf754e3f5afbba5be2b68b514c84312355002359933b89f2117e360a753ae8f3c。按此最新精确批准接库，原ID/标签及旧媒体保留，新增0；已收齐尾批1一次发布，已按推荐执行，可调。

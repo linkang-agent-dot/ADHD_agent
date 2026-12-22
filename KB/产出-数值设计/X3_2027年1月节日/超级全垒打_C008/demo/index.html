@@ -1,0 +1,4114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>超级全垒打 · X3 原生 UI 皮肤强化与多交互方案 Demo（C008 第 3 轮）</title>
+<style>
+@font-face {
+  font-family: "X3Puhui";
+  src: url("assets/x3ui/puhui.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --bg-page: #131116;
+  --bg-panel: #1b171e;
+  --bg-card: #241e27;
+  --border-gold: rgba(217, 173, 102, 0.35);
+  --text-main: #f3eadc;
+  --text-sub: #c6b8a1;
+  --accent-gold: #f5cd79;
+  --accent-warn: #f0944d;
+  --z-stage: 10;
+  --z-interact: 16;
+  --z-hud: 20;
+  --z-cutin: 28;
+  --z-bar: 30;
+  --z-modal: 40;
+  --z-video: 50;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: radial-gradient(circle at 25% 18%, #281f2d, #110f14 70%);
+  color: var(--text-main);
+  font-family: "X3Puhui", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled { cursor: default; opacity: 0.72; }
+button:active:not(:disabled) { transform: scale(0.96); }
+img { max-width: 100%; display: block; }
+
+/* ====== Mobile View Switcher (< 920px) ====== */
+.mob-bar {
+  display: none;
+  position: sticky;
+  top: 0;
+  z-index: var(--z-bar);
+  background: #1b161e;
+  border-bottom: 1px solid var(--border-gold);
+  padding: 8px 12px;
+  gap: 8px;
+}
+.mob-bar button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--border-gold);
+  color: var(--text-sub);
+  font-size: 14px;
+}
+.mob-bar button.active {
+  background: linear-gradient(180deg, #5d3d1f, #39220e);
+  color: #ffe9b8;
+  border-color: #e6b868;
+}
+
+/* ====== Outer Shell ====== */
+.shell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 14px 20px;
+  align-items: start;
+}
+body.clean-mode {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: #0d0b0f;
+}
+body.clean-mode .shell { display: block; padding: 0; margin: 0; }
+body.clean-mode .review-pane,
+body.clean-mode .mob-bar,
+body.clean-mode .mode-shell-bar { display: none !important; }
+
+/* ====== Phone Frame (Strict 9:16 X3 Viewport) ====== */
+.phone-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  position: sticky;
+  top: 12px;
+}
+body.clean-mode .phone-wrap { position: static; gap: 0; }
+
+/* External Interaction Mode Switcher (Outside 9:16 Game Viewport) */
+.mode-shell-bar {
+  width: min(432px, calc((100dvh - 82px) * 9 / 16));
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: rgba(29, 23, 33, 0.92);
+  border: 1px solid var(--border-gold);
+  border-radius: 10px;
+  padding: 5px;
+}
+.mode-shell-btn {
+  padding: 6px 4px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-sub);
+  border: 1px solid transparent;
+  text-align: center;
+  line-height: 1.25;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.mode-shell-btn b { display: block; font-weight: 400; font-size: 12.5px; }
+.mode-shell-btn small { display: block; font-size: 10.5px; opacity: 0.85; }
+.mode-shell-btn.active {
+  background: linear-gradient(180deg, #69451e, #3f260e);
+  color: #ffefc4;
+  border-color: #eab967;
+}
+
+#phone {
+  width: min(432px, calc((100dvh - 86px) * 9 / 16));
+  aspect-ratio: 9 / 16;
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(235, 193, 120, 0.25);
+  background: #141928;
+  container-type: size;
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+}
+body.clean-mode #phone {
+  width: min(540px, 100vw, calc(100dvh * 9 / 16));
+  height: auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 0;
+  box-shadow: none;
+}
+.phone-hint {
+  font-size: 12px;
+  color: var(--text-sub);
+  text-align: center;
+}
+body.clean-mode .phone-hint { display: none; }
+
+/* ====== Layer 1: Scene Stage & Canvas ====== */
+#stage {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-stage);
+  background: #1b2238 url("assets/art/stage0.jpg") center / cover no-repeat;
+  transition: filter 0.35s ease;
+}
+#phone.closeup-mode #stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 42%, rgba(255, 212, 130, 0.08) 0%, rgba(16, 12, 22, 0.56) 72%);
+  pointer-events: none;
+}
+#fxCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ====== Interactive Stage Overlay (Touch Hero / Speech / Emote / Mode Prompts) ====== */
+.stage-hit-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-interact);
+  pointer-events: none;
+}
+.hero-touch-zone {
+  position: absolute;
+  left: 22%;
+  top: 23%;
+  width: 56%;
+  height: 45%;
+  pointer-events: auto;
+  cursor: pointer;
+  background: transparent;
+}
+#phone.flying .hero-touch-zone,
+#phone.closeup-mode .hero-touch-zone {
+  pointer-events: none;
+}
+/* Full-stage interactive click catcher during Mode B cheer/sweetspot or Mode C fireworks */
+.stage-action-catcher {
+  position: absolute;
+  inset: 12% 0 28% 0;
+  z-index: 2;
+  display: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#phone.stage-action-open .stage-action-catcher { display: block; }
+
+/* Speech Bubble & Emote Pop on Marina */
+.hero-bubble {
+  position: absolute;
+  left: 52%;
+  top: 16.5%;
+  transform: translate(-50%, 6px) scale(0.92);
+  max-width: 66%;
+  padding: 1.3cqw 3.2cqw;
+  border-radius: 999px;
+  background: rgba(34, 19, 11, 0.88);
+  border: 1.5px solid #f0c26b;
+  color: #fff3d1;
+  font-size: 2.75cqw;
+  line-height: 1.25;
+  text-shadow: 0 1px 2px #1a0b04;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.22s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+#phone.closeup-mode .hero-bubble {
+  top: 7.2%;
+  left: 58%;
+}
+.hero-bubble.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.hero-emote-pop {
+  position: absolute;
+  left: 69.5%;
+  top: 21.5%;
+  width: 14cqw;
+  height: 14cqw;
+  transform: scale(0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1.4, 0.36, 1);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+#phone.celebrating .hero-emote-pop {
+  left: 70.5%;
+  top: 20.5%;
+}
+.hero-emote-pop.show {
+  opacity: 1;
+  transform: scale(1);
+}
+.hero-emote-pop img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Mode A: Subtle Touch Hint Pill neatly below Marina's feet shadow */
+.hero-touch-hint {
+  position: absolute;
+  left: 52%;
+  top: 66.8%;
+  transform: translateX(-50%);
+  padding: 0.45cqw 2.4cqw;
+  border-radius: 999px;
+  background: rgba(24, 14, 9, 0.64);
+  border: 1px solid rgba(245, 205, 121, 0.48);
+  color: #ffebc0;
+  font-size: 2.15cqw;
+  text-shadow: 0 1px 2px #1a0b04;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0.88;
+  transition: opacity 0.25s ease;
+}
+#phone.flying .hero-bubble,
+#phone.flying .hero-emote-pop,
+#phone.charging .hero-bubble,
+#phone.charging .hero-emote-pop {
+  opacity: 0 !important;
+}
+#phone.flying .hero-touch-hint,
+#phone.charging .hero-touch-hint,
+#phone.launching .hero-touch-hint,
+#phone.closeup-mode .hero-touch-hint,
+#phone.celebrating .hero-touch-hint { opacity: 0; }
+
+/* Mode A: Post-hit High-Five Celebrate CTA (Placed below Marina's feet so full pose stays 100% unobstructed) */
+.highfive-bar {
+  position: absolute;
+  left: 50%;
+  top: 73.5%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5cqw;
+  pointer-events: auto;
+}
+#phone.celebrating .highfive-bar { display: flex; }
+.highfive-btn {
+  border-image: url("assets/x3ui/img_cm_anniu_gold.png") 0 36 0 36 fill / 0 16px 0 16px stretch;
+  min-width: 50cqw;
+  height: 10.4cqw;
+  padding: 0 4.5cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6cqw;
+  font-size: 3.8cqw;
+  color: #54280c;
+  text-shadow: 0 1px 0 rgba(255, 246, 198, 0.92);
+  animation: glowGold 1.1s ease-in-out infinite;
+}
+@keyframes glowGold {
+  0%, 100% { filter: drop-shadow(0 4px 10px rgba(255, 196, 86, 0.55)); }
+  50% { filter: drop-shadow(0 6px 20px rgba(255, 224, 120, 0.95)); }
+}
+.highfive-sub {
+  padding: 0.7cqw 2.8cqw;
+  border-radius: 999px;
+  background: rgba(20, 12, 8, 0.78);
+  border: 1px solid rgba(246, 206, 122, 0.5);
+  color: #ffe9b8;
+  font-size: 2.55cqw;
+  white-space: nowrap;
+}
+
+/* Mode B / C: Mid-Action Interactive Prompt Pill (Sits cleanly below Marina's raised/planted feet) */
+.action-prompt-pill {
+  position: absolute;
+  left: 50%;
+  top: 64.6%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: none;
+  align-items: center;
+  gap: 1.6cqw;
+  padding: 1.1cqw 3.6cqw;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(130, 62, 16, 0.94), rgba(74, 30, 10, 0.98));
+  border: 1.5px solid #ffd678;
+  color: #fff3c8;
+  font-size: 3cqw;
+  text-shadow: 0 1px 2px #260f04;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(255, 178, 62, 0.55);
+  pointer-events: none;
+}
+.action-prompt-pill.show { display: inline-flex; animation: glowGold 0.8s ease-in-out infinite; }
+#phone.flying .action-prompt-pill { top: 76.5%; }
+.action-prompt-pill.sweet {
+  background: linear-gradient(180deg, rgba(196, 40, 26, 0.96), rgba(112, 14, 12, 0.98));
+  border-color: #fff0a8;
+  font-size: 3.3cqw;
+}
+
+/* Close-up Skin Showcase Controls (Cleanly below clipped 63.5% close-up portrait, zero foot overlap - B2) */
+.closeup-panel {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  bottom: 24.4%;
+  z-index: 5;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5cqw;
+  pointer-events: auto;
+}
+#phone.closeup-mode .closeup-panel { display: flex; }
+#phone.closeup-mode .charge-panel { display: none; }
+.closeup-name-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.4cqw;
+  padding: 0.9cqw 3.6cqw;
+  border-image: url("assets/x3ui/Common_frame_blackBg.png") 16 16 15 16 fill / 6px stretch;
+  color: #ffe9b2;
+  font-size: 3.3cqw;
+  text-shadow: 0 1px 2px #1c0b04;
+}
+.closeup-name-plate img { width: 4.2cqw; height: 4.2cqw; object-fit: contain; }
+.closeup-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 1.4cqw;
+  width: 100%;
+}
+.closeup-chip {
+  flex: 1;
+  min-height: 8.2cqw;
+  padding: 0 1.4cqw;
+  background: url("assets/x3ui/img_cm_anniu1_blue.png") center / 100% 100% no-repeat;
+  color: #f6f8fc;
+  font-size: 2.55cqw;
+  text-shadow: 0 1px 2px #1a2a3d;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.closeup-chip.gold {
+  background: none;
+  border-image: url("assets/x3ui/img_cm_anniu_gold.png") 0 36 0 36 fill / 0 14px 0 14px stretch;
+  color: #54280c;
+  text-shadow: 0 1px 0 rgba(255, 245, 195, 0.9);
+}
+
+/* Skin Impact Cut-In Banner (Opaque warm-gold gradient, hides side/top HUD while active - B4) */
+.skin-cutin {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 26%;
+  height: 22%;
+  z-index: var(--z-cutin);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-12%) skewY(-3deg);
+  transition: opacity 0.14s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+  border-top: 2px solid #ffe494;
+  border-bottom: 2px solid #ffe494;
+  background: linear-gradient(95deg, #240e06 0%, #6d2d0d 48%, #c9862a 86%, #f0c05e 100%);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.72);
+}
+#phone.cutin-open .ms-rail,
+#phone.cutin-open .skin-side-tools,
+#phone.cutin-open .sub-header {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.skin-cutin.show {
+  opacity: 1;
+  transform: translateX(0) skewY(-3deg);
+}
+.skin-cutin .cutin-halo {
+  position: absolute;
+  right: 4%;
+  top: 50%;
+  width: 58cqw;
+  height: 58cqw;
+  transform: translateY(-50%);
+  opacity: 0.5;
+  animation: spinAura 6s linear infinite;
+}
+.skin-cutin .cutin-art {
+  position: absolute;
+  right: 2%;
+  top: -12%;
+  height: 165%;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(-4px 2px 10px rgba(24, 10, 4, 0.7));
+}
+.skin-cutin .cutin-txt {
+  position: absolute;
+  left: 5.5%;
+  top: 50%;
+  transform: translateY(-50%) skewY(3deg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.8cqw;
+}
+.skin-cutin .cutin-kicker {
+  font-size: 2.8cqw;
+  color: #ffe39e;
+  letter-spacing: 0.3cqw;
+  text-shadow: 0 1px 2px #260f04;
+}
+.skin-cutin .cutin-main {
+  font-size: 6.4cqw;
+  line-height: 1.05;
+}
+
+/* ====== Native Warm-Gold Gradient Title (Mistake #2) ====== */
+.grad-title {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+  color: #3f200d;
+  text-shadow:
+    0 2px 0 #3a1c0b,
+    0 3px 5px rgba(16, 7, 3, 0.9),
+    -1.2px -1.2px 0 #3f200d,
+    1.2px -1.2px 0 #3f200d,
+    -1.2px 1.2px 0 #3f200d,
+    1.2px 1.2px 0 #3f200d;
+}
+.grad-title::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: none;
+  background: linear-gradient(180deg, #fffef5 0%, #fff0b8 50%, #f5b942 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ====== Layer 2: X3 Native UIActvMainPanel Top Bar ====== */
+.x3-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5.6%;
+  z-index: var(--z-bar);
+  background: url("assets/x3ui/img_cm_bg_1.png") center bottom / 100% 100% no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 3.2% 0.5%;
+}
+.x3-fest-title {
+  font-size: 4.8cqw;
+  line-height: 1.1;
+  letter-spacing: 0.2cqw;
+}
+.x3-res-group {
+  display: flex;
+  align-items: center;
+  gap: 2.2cqw;
+}
+.x3-res-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 5.6cqw;
+  min-width: 22cqw;
+  padding: 0 6.2cqw 0 5.6cqw;
+  border-image: url("assets/x3ui/img_Main_bg_12.png") 17 fill / 6px stretch;
+  font-size: 3.05cqw;
+  color: #efdcc1;
+  text-shadow: 0 1px 2px #1c0c05;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.x3-res-pill .res-ic {
+  position: absolute;
+  left: -1.4cqw;
+  width: 6.2cqw;
+  height: 6.2cqw;
+  object-fit: contain;
+}
+.x3-res-pill .res-plus {
+  position: absolute;
+  right: 0.4cqw;
+  width: 4.6cqw;
+  height: 4.6cqw;
+  background: url("assets/x3ui/img_dtc_btn_+.png") center / contain no-repeat;
+}
+
+/* ====== Sub-Page Header (R18 Style) ====== */
+.sub-header {
+  position: absolute;
+  top: 6.0%;
+  left: 0;
+  right: 0;
+  z-index: var(--z-hud);
+  padding: 0 3.2%;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+#phone.flying .sub-header { display: none; }
+.sub-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7cqw;
+  max-width: 62%;
+}
+.sub-title {
+  font-size: 6.4cqw;
+  line-height: 1.08;
+}
+.sub-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.2cqw;
+  width: fit-content;
+  padding: 0.45cqw 2.4cqw 0.45cqw 1.3cqw;
+  border-radius: 999px;
+  background: rgba(24, 15, 10, 0.58);
+  border: 1px solid rgba(224, 179, 106, 0.35);
+  font-size: 2.85cqw;
+  color: #f8e54c;
+  text-shadow: 0 1px 2px #261207;
+  font-variant-numeric: tabular-nums;
+}
+.sub-timer img {
+  width: 3.5cqw;
+  height: 3.5cqw;
+  object-fit: contain;
+}
+.sub-tools {
+  display: flex;
+  align-items: flex-start;
+  gap: 2cqw;
+  pointer-events: auto;
+}
+.tool-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45cqw;
+}
+.tool-btn .ic-box {
+  width: 8.2cqw;
+  height: 8.2cqw;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.tool-btn.round .ic-box {
+  background: url("assets/x3ui/Hud_btn_BtnBg.png") center / contain no-repeat;
+}
+.tool-btn.round .ic-box img {
+  width: 64%;
+  height: 64%;
+  object-fit: contain;
+}
+.tool-btn.square .ic-box img {
+  width: 86%;
+  height: 86%;
+  object-fit: contain;
+}
+.tool-btn span {
+  font-size: 2.5cqw;
+  color: #fff3d6;
+  text-shadow: 0 1px 2px #261106, -1px 0 0 #3a1d0c, 1px 0 0 #3a1d0c;
+  line-height: 1;
+}
+
+/* ====== Left Vertical Milestone Rail (Frees ~12% bottom stage height for Marina!) ====== */
+.ms-rail {
+  position: absolute;
+  left: 2.0%;
+  top: 29.8%;
+  width: 15.6cqw;
+  z-index: var(--z-hud);
+  border-image: url("assets/x3ui/Common_frame_blackBg.png") 16 16 15 16 fill / 7px stretch;
+  padding: 1.2cqw 1cqw 1.3cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1cqw;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+#phone.flying .ms-rail,
+#phone.closeup-mode .ms-rail,
+#phone.celebrating .ms-rail {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-8px);
+}
+.ms-rail-head {
+  text-align: center;
+  font-size: 2.25cqw;
+  color: #f8e5b0;
+  line-height: 1.15;
+  text-shadow: 0 1px 2px #1a0b04;
+}
+.ms-rail-head strong {
+  display: block;
+  font-size: 3.1cqw;
+  color: #ffd55d;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.ms-rail-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25cqw;
+  width: 100%;
+}
+.ms-vbar-bg {
+  position: absolute;
+  top: 6%;
+  bottom: 8%;
+  left: 50%;
+  width: 1.4cqw;
+  transform: translateX(-50%);
+  border-image: url("assets/x3ui/img_VIP_bg_jindutiao_1.png") 12 fill / 3px stretch;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.ms-vbar-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: top center;
+  transform: scaleY(0);
+  background: url("assets/x3ui/img_TXDS_jindutiao1.png") center / 100% 100% no-repeat;
+  transition: transform 0.35s ease;
+}
+.ms-node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25cqw;
+}
+.ms-slot {
+  position: relative;
+  width: 9.4cqw;
+  height: 9.4cqw;
+  display: grid;
+  place-items: center;
+}
+.ms-slot .qframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.ms-slot .aura {
+  position: absolute;
+  inset: -16%;
+  width: 132%;
+  height: 132%;
+  object-fit: contain;
+  opacity: 0;
+  pointer-events: none;
+}
+.ms-node.ready .ms-slot .aura {
+  opacity: 0.95;
+  animation: spinAura 6s linear infinite;
+}
+@keyframes spinAura {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.ms-slot .art-crop {
+  position: relative;
+  width: 80%;
+  height: 80%;
+  overflow: hidden;
+  border-radius: 10%;
+  display: grid;
+  place-items: center;
+}
+.ms-slot .art-crop img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ms-slot .art-crop.skin-crop img {
+  width: 126%;
+  height: 126%;
+  object-fit: cover;
+  object-position: center 12%;
+}
+.ms-slot .art-crop.token-crop img {
+  width: 178%;
+  height: 178%;
+  object-fit: cover;
+  object-position: center 45%;
+}
+.ms-slot .skin-badge {
+  position: absolute;
+  top: -0.6cqw;
+  left: -0.6cqw;
+  width: 3.4cqw;
+  height: 3.4cqw;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgba(45, 20, 8, 0.95));
+}
+.ms-slot .check-mark {
+  position: absolute;
+  right: 0.2cqw;
+  bottom: 0.2cqw;
+  width: 4.3cqw;
+  height: 4.3cqw;
+  object-fit: contain;
+  display: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+.ms-node.claimed .ms-slot .art-crop { filter: brightness(0.68); }
+.ms-node.claimed .ms-slot .check-mark { display: block; }
+.ms-node.locked .ms-slot .art-crop { filter: brightness(0.88) saturate(0.94); }
+.ms-slot .red-dot {
+  position: absolute;
+  top: -0.8cqw;
+  right: -0.8cqw;
+  width: 2.5cqw;
+  height: 2.5cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff6b57, #d61c1c);
+  border: 1.5px solid #fff0b8;
+  display: none;
+}
+.ms-node.ready .ms-slot .red-dot { display: block; }
+.ms-label {
+  position: relative;
+  z-index: 2;
+  font-size: 2.1cqw;
+  color: #f8ecd2;
+  background: rgba(24, 13, 7, 0.92);
+  border-radius: 3px;
+  padding: 0.25cqw 0.75cqw;
+  text-shadow: 0 1px 2px #1c0b04;
+  line-height: 1.05;
+  text-align: center;
+  white-space: nowrap;
+}
+.ms-node.ready .ms-label { color: #ffe169; }
+.ms-node.claimed .ms-label { color: #d8ffba; }
+
+/* ====== Right Skin Showcase & Pose Controls (Clear of sky targets) ====== */
+.skin-side-tools {
+  position: absolute;
+  right: 2.2%;
+  top: 41.5%;
+  z-index: var(--z-hud);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2cqw;
+  transition: opacity 0.25s ease;
+}
+#phone.flying .skin-side-tools,
+#phone.celebrating .skin-side-tools {
+  opacity: 0;
+  pointer-events: none;
+}
+.skin-side-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4cqw;
+}
+.skin-side-btn .ic-ring {
+  width: 9.2cqw;
+  height: 9.2cqw;
+  background: url("assets/x3ui/Hud_btn_BtnBg.png") center / contain no-repeat;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.skin-side-btn .ic-ring img {
+  width: 58%;
+  height: 58%;
+  object-fit: contain;
+}
+.skin-side-btn .ic-ring .play-tri {
+  width: 0;
+  height: 0;
+  margin-left: 0.6cqw;
+  border-style: solid;
+  border-width: 1.9cqw 0 1.9cqw 3.1cqw;
+  border-color: transparent transparent transparent #ffe8a8;
+  filter: drop-shadow(0 1px 2px #261005);
+}
+.skin-side-btn.active .ic-ring {
+  filter: drop-shadow(0 0 6px #ffd46a);
+}
+.skin-side-btn span {
+  font-size: 2.25cqw;
+  color: #fff3d6;
+  text-shadow: 0 1px 2px #261106, -1px 0 0 #3a1d0c, 1px 0 0 #3a1d0c;
+  white-space: nowrap;
+}
+
+/* Mode C: Stance Selector Group inside Right Column (X3 Native img_cm_anniu1_blue / img_cm_anniu_gold) */
+#phone.mode-C .skin-side-tools {
+  top: 32.5%;
+  gap: 1.25cqw;
+}
+.pose-selector {
+  display: none;
+  flex-direction: column;
+  gap: 1.0cqw;
+  padding: 1.1cqw 0.95cqw;
+  border-image: url("assets/x3ui/Common_frame_blackBg.png") 16 16 15 16 fill / 6px stretch;
+}
+#phone.mode-C .pose-selector { display: flex; }
+#phone.closeup-mode .pose-selector { display: none; }
+.pose-btn {
+  min-width: 22.5cqw;
+  min-height: 9.8cqw;
+  padding: 0 2.0cqw;
+  background: url("assets/x3ui/img_cm_anniu1_blue.png") center / 100% 100% no-repeat;
+  font-size: 2.45cqw;
+  color: #f6f8fc;
+  text-shadow: 0 1px 2px #1a2a3d;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pose-btn.active {
+  background: none;
+  border-image: url("assets/x3ui/img_cm_anniu_gold.png") 0 36 0 36 fill / 0 12px 0 12px stretch;
+  color: #54280c;
+  text-shadow: 0 1px 0 rgba(255, 245, 195, 0.9);
+}
+
+/* ====== Bottom Native Dock (Compact! Top edge at ~70.8% H -> huge stage for Marina!) ====== */
+.x3-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7.4%;
+  z-index: var(--z-hud);
+  padding: 0.7cqw 2.4% 0.55%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65cqw;
+  background: linear-gradient(180deg, rgba(28, 16, 10, 0) 0%, rgba(28, 16, 10, 0.86) 9%, rgba(36, 21, 13, 0.97) 100%);
+}
+#phone.flying .x3-dock,
+#phone.celebrating .x3-dock { background: none; }
+#phone.flying .x3-dock .charge-panel,
+#phone.flying .x3-dock .r18-dual-tray,
+#phone.flying .x3-dock .r18-foot-row,
+#phone.celebrating .x3-dock .charge-panel,
+#phone.celebrating .x3-dock .r18-dual-tray,
+#phone.celebrating .x3-dock .r18-foot-row,
+#phone.celebrating .x3-dock .buy-row { display: none; }
+#phone.flying .x3-dock .r18-box,
+#phone.celebrating .x3-dock .r18-box {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 0 0 1cqw;
+}
+
+/* 1. Compact Random Auto-Charge Bar + Pity Counter */
+.charge-panel {
+  border-image: url("assets/x3ui/Common_frame_blackBg.png") 16 16 15 16 fill / 6px stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38cqw;
+  padding: 0.7cqw 1.8cqw 0.55cqw;
+}
+.pity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 2.55cqw;
+  text-shadow: 0 1px 2px #1c0b04;
+}
+.pity-text { color: #ffe6a3; }
+.pity-text.due { color: #ffa67d; }
+.charge-sub { font-size: 2.3cqw; color: #efe0c5; }
+.charge-track {
+  position: relative;
+  height: 2.85cqw;
+  border-radius: 6px;
+  border: 1.5px solid #c99750;
+  background: linear-gradient(180deg, #102a49, #245787 52%, #133154);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.45);
+  overflow: visible;
+}
+.charge-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(126, 212, 114, 0.65), rgba(255, 207, 89, 0.72));
+  clip-path: inset(0 var(--cut, 100%) 0 0);
+  opacity: 0;
+}
+.charge-track.active .charge-fill { opacity: 1; }
+.charge-gold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 59.5%;
+  width: 25%;
+  background: linear-gradient(180deg, #fff5a8, #f2a924 65%, #c77610);
+  box-shadow: 0 0 8px rgba(255, 216, 102, 0.55);
+}
+.charge-red {
+  position: absolute;
+  top: -1.5px;
+  bottom: -1.5px;
+  left: 37.5%;
+  width: 25%;
+  background: linear-gradient(180deg, #ff7056, #e01b24 58%, #9e0b16);
+  box-shadow: 0 0 0 1px #ffdfa8, 0 0 10px rgba(255, 50, 42, 0.85);
+}
+.charge-track.due .charge-red {
+  box-shadow: 0 0 0 1.5px #fff5b8, 0 0 16px #ff3324;
+}
+.charge-pin {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 0%;
+  width: 1.2cqw;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 5px rgba(0, 0, 0, 0.85), 0 0 6px #fff3b0;
+  transform: translateX(-50%);
+  opacity: 0;
+}
+.charge-track.active .charge-pin { opacity: 1; }
+.charge-tags {
+  position: relative;
+  height: 2.8cqw;
+  font-size: 2.25cqw;
+  color: #f4e6cf;
+  text-shadow: 0 1px 2px #1a0c04;
+}
+.charge-tags span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.charge-tags .z-blue { left: 28%; color: #eef2fa; }
+.charge-tags .z-gold { left: 61%; color: #ffe48f; }
+.charge-tags .z-red { left: 78%; color: #ffa696; }
+
+/* 2. R18 Style Bottom Purchase Box (Single compact dual-tray with R18 native item cells for Extra Bonus - S2!) */
+.r18-box {
+  background: linear-gradient(180deg, rgba(72, 44, 24, 0.94), rgba(45, 26, 14, 0.98));
+  border: 1.5px solid #c5944f;
+  border-radius: 8px;
+  padding: 0.85cqw 1.7cqw 0.75cqw;
+  box-shadow: inset 0 1px 0 rgba(255, 226, 162, 0.35), 0 4px 12px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 0.72cqw;
+}
+.r18-dual-tray {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) 1px minmax(0, 1fr);
+  align-items: center;
+  gap: 1.5cqw;
+  border-image: url("assets/x3ui/img_cm_bg_tanchukuang.png") 20 fill / 6px stretch;
+  background: #f5e6c5 padding-box;
+  border-radius: 4px;
+  padding: 0.6cqw 1.4cqw;
+}
+.r18-tray-part {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.1cqw;
+  min-width: 0;
+}
+.r18-tray-vdiv {
+  width: 1px;
+  height: 7.4cqw;
+  background: rgba(138, 96, 52, 0.36);
+}
+.r18-tray-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1cqw;
+}
+.r18-tray-title { font-size: 2.55cqw; color: #4d2912; white-space: nowrap; }
+.r18-tray-sub { font-size: 2.0cqw; color: #7a4c24; white-space: nowrap; }
+.r18-items { display: flex; align-items: center; gap: 1.05cqw; }
+
+/* Native UIItemTemplate Cell (Mistake #1 compliant) */
+.x3-item {
+  position: relative;
+  width: 7.6cqw;
+  height: 7.6cqw;
+  flex-shrink: 0;
+}
+.x3-item .qbg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.x3-item .icon { position: absolute; inset: 12%; width: 76%; height: 76%; object-fit: contain; }
+.x3-item .qty {
+  position: absolute;
+  right: 6%;
+  bottom: 4%;
+  font-size: 2.2cqw;
+  line-height: 1;
+  color: #fff6e0;
+  font-weight: 400;
+  text-shadow: 0 1px 2px #2b1305, 1px 0 0 #3a1a08, -1px 0 0 #3a1a08, 0 -1px 0 #3a1a08;
+  font-variant-numeric: tabular-nums;
+}
+.x3-item.sm { width: 7.3cqw; height: 7.3cqw; }
+.x3-item.sm .qty { font-size: 2.1cqw; }
+.x3-item.md { width: 10.6cqw; height: 10.6cqw; }
+.x3-item.md .qty { font-size: 2.6cqw; }
+.x3-item.lg { width: 14.8cqw; height: 14.8cqw; }
+.x3-item.lg .qty { font-size: 3.1cqw; }
+
+.buy-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.x3-btn-buy {
+  position: relative;
+  width: 68%;
+  height: 9.4cqw;
+  border-image: url("assets/x3ui/img_cm_anniu_gold.png") 0 36 0 36 fill / 0 16px 0 16px stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8cqw;
+  color: #54280c;
+  text-shadow: 0 1px 0 rgba(255, 245, 190, 0.9);
+  font-size: 3.85cqw;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.x3-btn-buy:hover:not(:disabled) { filter: brightness(1.06); }
+.x3-btn-buy .price-now { font-size: 4.5cqw; font-variant-numeric: tabular-nums; }
+.x3-btn-buy .price-old {
+  position: relative;
+  font-size: 2.95cqw;
+  color: #7d4a20;
+  opacity: 0.92;
+  font-variant-numeric: tabular-nums;
+}
+.x3-btn-buy .price-old::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: 52%;
+  height: 2px;
+  background: url("assets/x3ui/img_gift_line.png") center / 100% 100% no-repeat;
+}
+.x3-btn-buy .price-old[hidden],
+.x3-btn-buy .price-now[hidden] { display: none; }
+.discount-tag {
+  position: absolute;
+  left: -3.2cqw;
+  top: -2.2cqw;
+  width: 9.2cqw;
+  height: 9.2cqw;
+  background: url("assets/x3ui/img_gift_bg_Discount.png") center / contain no-repeat;
+  display: grid;
+  place-items: center;
+  font-size: 2.45cqw;
+  color: #efe39c;
+  text-shadow: 0 1px 2px #5e1d14;
+  transform: rotate(-10deg);
+  pointer-events: none;
+}
+.discount-tag[hidden] { display: none; }
+.r18-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.2cqw;
+}
+.r18-vip-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+  min-width: 19cqw;
+  padding: 0.3cqw 2.4cqw;
+  border-image: url("assets/x3ui/img_cm_bg_tanchukuang.png") 20 fill / 5px stretch;
+  background: #f5e6c5 padding-box;
+  border-radius: 3px;
+  font-size: 2.5cqw;
+  color: #4d2912;
+  font-variant-numeric: tabular-nums;
+}
+.r18-vip-pill img {
+  width: 3.5cqw;
+  height: 3.5cqw;
+  object-fit: contain;
+}
+.buy-note {
+  text-align: center;
+  font-size: 2.3cqw;
+  color: #f0e1c6;
+  text-shadow: 0 1px 2px #1c0c05;
+  line-height: 1.15;
+}
+
+/* ====== Layer 3: X3 Native UIActvMainPanel Bottom Bar ====== */
+.x3-bottom-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7.5%;
+  z-index: var(--z-bar);
+  background: url("assets/x3ui/img_cm_bg_2.png") center top / 100% 100% no-repeat;
+  display: flex;
+  align-items: center;
+  padding: 0 2.2%;
+  gap: 2.4cqw;
+}
+.x3-return-btn {
+  width: 15.6cqw;
+  height: 11.2cqw;
+  background: url("assets/x3ui/img_cm_anniu_return.png") center / contain no-repeat;
+  flex-shrink: 0;
+  margin-left: -1.5cqw;
+}
+.x3-actv-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2cqw;
+  height: 100%;
+  padding-bottom: 0.7cqw;
+}
+.x3-actv-tab {
+  width: 19.5cqw;
+  height: 12.4cqw;
+  background: url("assets/x3ui/img_gift_btn_1.png") center / 100% 100% no-repeat;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35cqw;
+  color: #fff8e2;
+  font-size: 2.6cqw;
+  text-shadow: 0 1px 2px #2c1406, -1px 0 0 #3f1f0c, 1px 0 0 #3f1f0c, 0 -1px 0 #3f1f0c;
+  transform: translateY(-1.4cqw);
+}
+.x3-actv-tab img {
+  width: 5.8cqw;
+  height: 5.8cqw;
+  object-fit: contain;
+}
+
+/* ====== Toast Banner Inside Phone ====== */
+.x3-toast {
+  position: absolute;
+  left: 50%;
+  top: 14.5%;
+  transform: translateX(-50%) translateY(-8px);
+  z-index: var(--z-modal);
+  background: url("assets/x3ui/img_gift_bg_32.png") center / 100% 100% no-repeat;
+  padding: 2.2cqw 8cqw;
+  font-size: 3.3cqw;
+  color: #ffea9c;
+  text-shadow: 0 1px 3px #220d05;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.x3-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ====== X3 Native Parchment Modal (Fixed 2.5x DPR 9-slice hairline seam - S1!) ====== */
+.x3-modal-mask {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: rgba(12, 8, 14, 0.72);
+  display: none;
+  place-items: center;
+  padding: 5.5cqw 4.5cqw;
+}
+.x3-modal-mask.open { display: grid; }
+.x3-modal {
+  position: relative;
+  width: 100%;
+  max-height: 86%;
+  background: linear-gradient(180deg, #f9e9c1 0%, #f7e4bb 100%);
+  border-radius: 10px;
+  border-image: url("assets/x3ui/img_cm_bg_tanchu.png") 120 240 120 240 fill / 32px 44px 32px 44px stretch;
+  padding: 10.5cqw 5.5cqw 6.2cqw;
+  color: #4a2912;
+  display: flex;
+  flex-direction: column;
+  gap: 2.4cqw;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.75));
+}
+.x3-modal-title {
+  position: absolute;
+  top: -2.4cqw;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68%;
+  height: 10.2cqw;
+  background: url("assets/x3ui/img_cm_biaoti.png") center / 100% 100% no-repeat;
+  display: grid;
+  place-items: center;
+  font-size: 4.3cqw;
+  color: #fff3c4;
+  text-shadow: 0 2px 3px #281105, -1px -1px 0 #381a08, 1px 1px 0 #381a08;
+}
+.x3-modal-title .grad-title {
+  font-size: 4.35cqw;
+  line-height: 1.1;
+}
+.x3-modal-close {
+  position: absolute;
+  top: -1.8cqw;
+  right: -1.6cqw;
+  width: 9.8cqw;
+  height: 9.8cqw;
+  background: url("assets/x3ui/img_cm_zhizuo_guanbianniu.png") center / contain no-repeat;
+  z-index: 3;
+}
+
+/* R18 Full-Height History / Probability Dialog */
+.x3-modal.r18-tall {
+  height: 82%;
+  max-height: 84%;
+  padding: 13.5cqw 4.2cqw 4.5cqw;
+  gap: 2cqw;
+}
+.x3-modal.r18-tall::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 11.4cqw;
+  background: url("assets/x3ui/img_cm_bg_2.png") center top / 100% 100% no-repeat;
+  border-radius: 6px 6px 0 0;
+  z-index: 1;
+}
+.x3-modal.r18-tall .x3-modal-title {
+  top: 1.8cqw;
+  width: 56%;
+  height: 7.6cqw;
+  background: #f5e6c5;
+  border-radius: 4px;
+  border-image: url("assets/x3ui/img_cm_bg_tanchukuang.png") 20 fill / 8px stretch;
+  color: #4a240b;
+  text-shadow: none;
+  font-size: 4.1cqw;
+  z-index: 2;
+}
+.x3-modal.r18-tall .x3-modal-close {
+  top: 1.1cqw;
+  right: 1.6cqw;
+  width: 8.6cqw;
+  height: 8.6cqw;
+}
+.x3-modal.r18-tall .x3-modal-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 0.4cqw 0.4cqw;
+}
+.x3-modal-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2cqw;
+  padding: 0.4cqw 0.4cqw 0.6cqw;
+  text-align: center;
+}
+.x3-divider {
+  width: 100%;
+  height: 1.3cqw;
+  background: url("assets/x3ui/img_TXDS_bg_fenggexian.png") center / 100% 100% no-repeat;
+  opacity: 0.85;
+}
+.x3-card-row {
+  background: #f4e2bc;
+  border-radius: 6px;
+  border-image: url("assets/x3ui/img_ledger_bg_taizhangliebiao.png") 47 51 45 51 fill / 12px stretch;
+  padding: 2.2cqw 3cqw;
+  text-align: left;
+  font-size: 3.05cqw;
+  color: #4d2b16;
+  line-height: 1.5;
+}
+.x3-btn-row {
+  display: flex;
+  gap: 2.6cqw;
+  justify-content: center;
+  margin-top: 0.6cqw;
+}
+/* Proportional buttons respecting 204x84 sprite aspect ratio (S4 fix) */
+.x3-btn-gold-sm,
+.x3-btn-blue-sm,
+.x3-btn-green-sm {
+  flex: 0 1 auto;
+  min-width: 40%;
+  max-width: 48%;
+  min-height: 9.8cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4cqw;
+  font-size: 3.55cqw;
+  padding: 0 3.4cqw;
+  white-space: nowrap;
+}
+.x3-btn-gold-sm {
+  max-width: 62%;
+  border-image: url("assets/x3ui/img_cm_anniu_gold.png") 0 36 0 36 fill / 0 16px 0 16px stretch;
+  color: #54280c;
+  text-shadow: 0 1px 0 rgba(255, 246, 198, 0.9);
+}
+.x3-btn-blue-sm {
+  border-image: url("assets/x3ui/img_cm_anniu1_blue.png") 0 42 0 42 fill / 0 18px 0 18px stretch;
+  color: #f6f8fc;
+  text-shadow: 0 1px 2px #1c2c40;
+}
+.x3-btn-green-sm {
+  border-image: url("assets/x3ui/img_cm_anniu1_geen.png") 0 42 0 42 fill / 0 18px 0 18px stretch;
+  color: #f6fce8;
+  text-shadow: 0 1px 2px #1d3c13;
+}
+
+/* Settlement Hero Banner (Integer-pixel offscreen merged mirror of Common_Bg_Rewardtitle.png) */
+.settle-banner {
+  position: relative;
+  width: 96%;
+  height: 11.5cqw;
+  margin: -0.6cqw auto 0;
+  display: grid;
+  place-items: center;
+  font-size: 4.6cqw;
+  color: #fff6c2;
+  text-shadow: 0 2px 3px #3b1c0a, -1px -1px 0 #3b1c0a, 1px 1px 0 #3b1c0a;
+  overflow: hidden;
+  transform: translateZ(0);
+}
+.settle-banner::before,
+.settle-banner::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: url("assets/x3ui/Common_Bg_Rewardtitle.png") right center / 100% 100% no-repeat;
+  z-index: 0;
+}
+.settle-banner::before { left: 0; }
+.settle-banner::after { left: 50%; transform: scaleX(-1); }
+body.banner-merged .settle-banner {
+  background: var(--reward-banner-merged) center / 100% 100% no-repeat;
+}
+body.banner-merged .settle-banner::before,
+body.banner-merged .settle-banner::after {
+  display: none;
+}
+.settle-banner > span { position: relative; z-index: 1; }
+.settle-hero {
+  position: relative;
+  height: 38cqw;
+  margin: -0.8cqw auto 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at 50% 80%, rgba(255, 198, 92, 0.42), rgba(246, 229, 191, 0) 70%);
+}
+.settle-hero .halo {
+  position: absolute;
+  width: 50cqw;
+  height: 50cqw;
+  opacity: 0.46;
+  animation: spinAura 10s linear infinite;
+}
+.settle-hero .portrait {
+  position: relative;
+  height: 100%;
+  object-fit: contain;
+  -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 78%, transparent 100%);
+}
+.settle-dist {
+  font-size: 6.2cqw;
+  color: #b44312;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.loot-grid {
+  display: flex;
+  justify-content: center;
+  gap: 4.2cqw;
+  padding: 1.6cqw 0 0.8cqw;
+}
+.loot-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9cqw;
+  font-size: 2.75cqw;
+  color: #5b3315;
+}
+
+/* Reward Preview Stage */
+.preview-stage {
+  position: relative;
+  height: 52cqw;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at 50% 65%, rgba(255, 207, 114, 0.35), rgba(43, 25, 14, 0.14) 75%);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.preview-stage img { max-height: 94%; max-width: 90%; object-fit: contain; }
+.preview-play-btn {
+  position: absolute;
+  right: 2.6cqw;
+  bottom: 2.6cqw;
+  background: rgba(34, 20, 12, 0.88);
+  border: 1.5px solid #f0be67;
+  color: #ffebb8;
+  border-radius: 999px;
+  padding: 1.4cqw 3.4cqw;
+  font-size: 3cqw;
+}
+.preview-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.4cqw;
+}
+.preview-tab {
+  padding: 1.4cqw 0.6cqw;
+  border-radius: 6px;
+  border: 1px solid #c39a62;
+  background: rgba(124, 78, 35, 0.1);
+  font-size: 2.65cqw;
+  color: #593318;
+}
+.preview-tab.active {
+  background: linear-gradient(180deg, #ffe399, #ebb24e);
+  border-color: #9e5a16;
+  color: #441f08;
+}
+
+/* Record & Probability Modal */
+.rec-meta-bar {
+  background: #f5e6c5;
+  border-radius: 4px;
+  border-image: url("assets/x3ui/img_cm_bg_tanchukuang.png") 20 fill / 7px stretch;
+  padding: 1.6cqw 2.8cqw;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 2.75cqw;
+  color: #4e3119;
+  flex-shrink: 0;
+}
+.rec-meta-bar.center {
+  justify-content: center;
+  font-size: 3cqw;
+  color: #5a3418;
+}
+.rec-meta-bar b { color: #b2321e; font-weight: 400; font-size: 3.1cqw; }
+.empty-box {
+  flex: 1;
+  padding: 20cqw 4cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  color: #6b4322;
+}
+.empty-box p { margin: 0; font-size: 3.4cqw; line-height: 1.6; }
+.rec-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.8cqw;
+  padding-right: 0.4cqw;
+}
+.r18-rec-row {
+  background: #f4e2bc;
+  border-radius: 6px;
+  border-image: url("assets/x3ui/img_ledger_bg_taizhangliebiao.png") 47 51 45 51 fill / 12px stretch;
+  padding: 2.2cqw 2.4cqw;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 1px auto;
+  align-items: center;
+  gap: 2cqw;
+  text-align: left;
+}
+.r18-rec-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9cqw;
+  min-width: 0;
+}
+.r18-rec-top {
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+  font-size: 2.8cqw;
+  color: #3f1f0c;
+  font-variant-numeric: tabular-nums;
+}
+.r18-tag-chip {
+  display: inline-block;
+  padding: 0.25cqw 1.5cqw;
+  border-radius: 4px;
+  background: #d8c29d;
+  border: 1px solid #ae8e60;
+  font-size: 2.3cqw;
+  color: #4f2d14;
+  white-space: nowrap;
+}
+.r18-tag-chip.pity {
+  background: #e9c2b2;
+  border-color: #b2321e;
+  color: #8f1d0d;
+}
+.r18-rec-sub {
+  font-size: 2.55cqw;
+  color: #6b4322;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.r18-rec-total {
+  font-size: 3.15cqw;
+  color: #b2321e;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.r18-rec-vdiv {
+  width: 1px;
+  height: 8.6cqw;
+  background: rgba(138, 96, 52, 0.35);
+}
+.r18-rec-items {
+  display: flex;
+  align-items: center;
+  gap: 1.1cqw;
+}
+.r18-prob-row {
+  background: #f4e2bc;
+  border-radius: 6px;
+  border-image: url("assets/x3ui/img_ledger_bg_taizhangliebiao.png") 47 51 45 51 fill / 12px stretch;
+  padding: 2cqw 2.8cqw;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2.4cqw;
+  text-align: left;
+}
+.r18-prob-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7cqw;
+  min-width: 0;
+}
+.r18-prob-name {
+  font-size: 3.15cqw;
+  color: #4d2810;
+  white-space: nowrap;
+}
+.r18-prob-row.grand .r18-prob-name { color: #b2321e; }
+.r18-prob-sub {
+  font-size: 2.45cqw;
+  color: #7d4a21;
+  font-variant-numeric: tabular-nums;
+}
+.r18-prob-row.grand .r18-prob-sub { color: #b2321e; }
+.r18-prob-rate {
+  font-size: 3.55cqw;
+  color: #3a1c08;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.r18-prob-row.grand .r18-prob-rate { color: #b2321e; }
+.r18-prob-foot {
+  font-size: 2.55cqw;
+  color: #6b4322;
+  text-align: center;
+  line-height: 1.5;
+  padding: 1cqw 1.6cqw 0.4cqw;
+  flex-shrink: 0;
+}
+
+/* Fullscreen Video Showcase Overlay */
+.x3-video-mask {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-video);
+  background: #0a0c14;
+  display: none;
+  flex-direction: column;
+}
+.x3-video-mask.open { display: flex; }
+.x3-video-mask video { width: 100%; height: 100%; object-fit: cover; }
+.x3-video-top {
+  position: absolute;
+  top: 3cqw;
+  left: 3.5cqw;
+  right: 3.5cqw;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 2;
+}
+.x3-video-badge {
+  background: rgba(20, 14, 18, 0.72);
+  border: 1px solid rgba(235, 193, 118, 0.65);
+  border-radius: 999px;
+  padding: 1.2cqw 3cqw;
+  font-size: 3cqw;
+  color: #ffe8b0;
+}
+.x3-video-skip {
+  background: rgba(20, 14, 18, 0.8);
+  border: 1px solid #e7b96b;
+  border-radius: 999px;
+  padding: 1.3cqw 3.8cqw;
+  font-size: 3.2cqw;
+  color: #fff2cc;
+}
+.x3-video-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12cqw 4cqw 5cqw;
+  background: linear-gradient(180deg, transparent, rgba(12, 9, 16, 0.92));
+  text-align: center;
+  color: #ffe5a3;
+  font-size: 4.5cqw;
+  text-shadow: 0 2px 4px #000;
+  pointer-events: none;
+}
+
+/* ====== Right Column: Review / Spec / Comparison Drawer ====== */
+.review-pane {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-gold);
+  border-radius: 14px;
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.rv-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  border-bottom: 1px solid rgba(217, 173, 102, 0.2);
+  padding-bottom: 10px;
+}
+.rv-head h1 { margin: 0; font-size: 20px; color: #ffe5a3; font-weight: 400; }
+.rv-meta { font-size: 12.5px; color: var(--text-sub); }
+.rv-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.rv-tabs button {
+  padding: 8px 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 173, 102, 0.28);
+  background: #231d26;
+  color: var(--text-sub);
+  font-size: 13px;
+}
+.rv-tabs button.active {
+  background: linear-gradient(180deg, #5e3e1f, #3b2410);
+  border-color: #e8ba68;
+  color: #ffebc0;
+}
+.rv-sec { display: none; flex-direction: column; gap: 12px; }
+.rv-sec.active { display: flex; }
+
+.rv-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(217, 173, 102, 0.22);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.rv-card h2 { margin: 0 0 8px; font-size: 15px; color: var(--accent-gold); font-weight: 400; }
+.rv-card p { margin: 6px 0; font-size: 13.5px; line-height: 1.6; color: var(--text-main); max-width: 74ch; }
+.rv-card .sub { color: var(--text-sub); font-size: 12.5px; }
+.badge-pill {
+  display: inline-block;
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-right: 6px;
+  border: 1px solid rgba(245, 205, 121, 0.5);
+  color: #ffe4a3;
+  background: rgba(112, 71, 24, 0.35);
+}
+.badge-pill.warn {
+  border-color: rgba(240, 148, 77, 0.6);
+  color: #ffc291;
+  background: rgba(128, 60, 19, 0.35);
+}
+
+/* 3-Option Interactive Scheme Cards */
+.scheme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.scheme-card {
+  background: #2b2330;
+  border: 1px solid rgba(217, 173, 102, 0.28);
+  border-radius: 10px;
+  padding: 10px 11px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.scheme-card.active {
+  background: linear-gradient(180deg, rgba(102, 66, 26, 0.65), rgba(56, 35, 16, 0.8));
+  border-color: #f3c46b;
+}
+.scheme-card h3 { margin: 0; font-size: 14px; color: #ffe7a8; font-weight: 400; }
+.scheme-card p { margin: 0; font-size: 12.2px; line-height: 1.5; color: #e8dcc8; }
+.scheme-tag {
+  align-self: flex-start;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(245, 205, 121, 0.18);
+  border: 1px solid rgba(245, 205, 121, 0.45);
+  color: #ffe29e;
+}
+
+.sim-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.sim-btn {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: #2f2634;
+  border: 1px solid rgba(217, 173, 102, 0.32);
+  color: #f6ead4;
+  font-size: 12.5px;
+  text-align: center;
+  transition: background 0.15s ease;
+}
+.sim-btn:hover { background: #3f3145; border-color: #f0c26b; }
+.sim-btn.gold {
+  background: linear-gradient(180deg, #6b461f, #472b11);
+  border-color: #e6b663;
+  color: #ffebb6;
+}
+
+.tbl-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 173, 102, 0.22);
+}
+.rv-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  min-width: 560px;
+}
+.rv-tbl th, .rv-tbl td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(217, 173, 102, 0.16);
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.5;
+}
+.rv-tbl th {
+  background: rgba(74, 49, 25, 0.55);
+  color: #ffe39e;
+  font-weight: 400;
+}
+.rv-tbl td { color: var(--text-main); }
+.rv-tbl th:first-child, .rv-tbl td:first-child { min-width: 108px; }
+.cmp-thumb {
+  width: 104px;
+  border-radius: 6px;
+  border: 1px solid rgba(217, 173, 102, 0.3);
+  margin-bottom: 4px;
+}
+
+@media (max-width: 1120px) {
+  .scheme-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 920px) {
+  .mob-bar { display: flex; }
+  .shell { grid-template-columns: 1fr; padding: 10px 10px 24px; }
+  .phone-wrap { position: static; }
+  .mode-shell-bar, #phone { width: min(100%, 420px); }
+  body.mob-show-game .review-pane { display: none; }
+  body.mob-show-review .phone-wrap { display: none; }
+}
+@media (max-height: 540px) and (min-width: 720px) {
+  .shell { padding: 6px 12px; gap: 12px; }
+  .phone-wrap { top: 6px; gap: 4px; }
+  .mode-shell-bar {
+    width: min(330px, 38vw);
+    padding: 3px;
+    gap: 4px;
+  }
+  .mode-shell-btn { padding: 4px 3px; }
+  .mode-shell-btn b { font-size: 11px; white-space: nowrap; }
+  .mode-shell-btn small { display: none; }
+  #phone { width: min(432px, calc((100dvh - 56px) * 9 / 16)); }
+  .phone-hint { display: none; }
+}
+</style>
+</head>
+<body class="mob-show-game">
+
+<div class="mob-bar">
+  <button id="mobGameBtn" class="active" type="button">试玩画面</button>
+  <button id="mobRevBtn" type="button">方案对比与裁决</button>
+</div>
+
+<div class="shell">
+  <!-- ====== LEFT: Pure 9:16 X3 Native UI Game Viewport ====== -->
+  <div class="phone-wrap">
+    <!-- External 3-Scheme Switcher (Outside 9:16 viewport; auto-hidden in ?clean=1) -->
+    <div class="mode-shell-bar" role="tablist" aria-label="交互方案切换">
+      <button class="mode-shell-btn active" data-mode="A" type="button">
+        <b>方案 A · 轻触击掌</b>
+        <small>推荐 · 皮肤陪伴</small>
+      </button>
+      <button class="mode-shell-btn" data-mode="B" type="button">
+        <b>方案 B · 蓄力应援</b>
+        <small>连点助威+甜点</small>
+      </button>
+      <button class="mode-shell-btn" data-mode="C" type="button">
+        <b>方案 C · 选姿烟花</b>
+        <small>赛前换姿+追击</small>
+      </button>
+    </div>
+
+    <div id="phone" class="mode-A" aria-label="超级全垒打 X3 竖屏界面">
+      <div id="stage">
+        <canvas id="fxCanvas"></canvas>
+      </div>
+
+      <!-- Interactive Stage Overlay -->
+      <div class="stage-hit-layer">
+        <button id="heroTouchZone" class="hero-touch-zone" type="button" aria-label="与玛琳娜互动"></button>
+        <div id="stageActionCatcher" class="stage-action-catcher" aria-label="互动区域"></div>
+        <div id="heroBubble" class="hero-bubble"></div>
+        <div id="heroEmotePop" class="hero-emote-pop"><img src="assets/art/emote.apng" alt="动态表情"></div>
+        <div id="heroTouchHint" class="hero-touch-hint">轻触玛琳娜互动 · 右侧可切近景欣赏</div>
+
+        <div id="highFiveBar" class="highfive-bar">
+          <button id="btnHighFive" class="highfive-btn" type="button">与玛琳娜击掌</button>
+          <span id="highFiveTimer" class="highfive-sub">轻触击掌庆祝（2.4秒后自动结算）</span>
+        </div>
+
+        <div id="actionPromptPill" class="action-prompt-pill">点击屏幕为玛琳娜蓄力应援！</div>
+
+        <div class="closeup-panel" id="closeupPanel">
+          <div class="closeup-name-plate">
+            <img src="assets/x3ui/img_cm_tag_heroskin.png" alt="皮肤">
+            <span>玛琳娜 · 王牌击球手</span>
+          </div>
+          <div class="closeup-actions">
+            <button id="btnCloseupPose" class="closeup-chip" type="button">切换姿态</button>
+            <button id="btnCloseupEntry" class="closeup-chip gold" type="button">入场演出</button>
+            <button id="btnCloseupWhisper" class="closeup-chip" type="button">耳语互动</button>
+            <button id="btnCloseupCap" class="closeup-chip" type="button">赠帽互动</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- High-Multiplier / Sweet-Spot Skin Cut-In -->
+      <div id="skinCutin" class="skin-cutin" aria-hidden="true">
+        <img class="cutin-halo" src="assets/x3ui/Common_Decorate_QualityLight_Legendary.png" alt="">
+        <img id="cutinArt" class="cutin-art" src="assets/art/cheer.png" alt="玛琳娜特写">
+        <div class="cutin-txt">
+          <span id="cutinKicker" class="cutin-kicker">玛琳娜 · 王牌击球手</span>
+          <span id="cutinMain" class="cutin-main grad-title" data-text="王牌全垒打！">王牌全垒打！</span>
+        </div>
+      </div>
+
+      <!-- X3 UIActvMainPanel Top Bar -->
+      <header class="x3-top-bar">
+        <div class="x3-fest-title grad-title" data-text="一月嘉年华">一月嘉年华</div>
+        <div class="x3-res-group">
+          <div class="x3-res-pill" title="钻石余额">
+            <img class="res-ic" src="assets/x3ui/icon_global_gem.png" alt="钻石">
+            <span id="topGem">2,400</span>
+            <span class="res-plus" aria-hidden="true"></span>
+          </div>
+          <div class="x3-res-pill" title="金砖余额">
+            <img class="res-ic" src="assets/x3ui/icon_global_gold1.png" alt="金砖">
+            <span id="topGold">1,280</span>
+            <span class="res-plus" aria-hidden="true"></span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Sub-Page Header (R18 Style) -->
+      <div class="sub-header">
+        <div class="sub-title-block">
+          <span class="sub-title grad-title" data-text="超级全垒打">超级全垒打</span>
+          <div class="sub-timer">
+            <img src="assets/x3ui/img_gift_time.png" alt="倒计时">
+            <span id="actvTimer">6天 23:45:12</span>
+          </div>
+        </div>
+        <div class="sub-tools">
+          <button id="btnRecord" class="tool-btn round" type="button" aria-label="结果记录" title="结果记录">
+            <span class="ic-box"><img src="assets/x3ui/Activity_icon_historyReward.png" alt="记录"></span>
+            <span>记录</span>
+          </button>
+          <button id="btnProb" class="tool-btn square" type="button" aria-label="倍率概率" title="倍率概率">
+            <span class="ic-box"><img src="assets/x3ui/img_cm_anniu_Probability.png" alt="倍率概率"></span>
+          </button>
+          <button id="btnRule" class="tool-btn square" type="button" aria-label="活动规则" title="活动规则">
+            <span class="ic-box"><img src="assets/x3ui/img_cm_anniu_guize.png" alt="活动规则"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Left Vertical Cumulative Skin Milestone Rail (3 / 5 / 8 / 11) -->
+      <nav class="ms-rail" aria-label="累计击球奖励">
+        <div class="ms-rail-head">累计击球<strong id="hitCountTxt">0 棒</strong></div>
+        <div class="ms-rail-track">
+          <div class="ms-vbar-bg"><div class="ms-vbar-fill" id="msBarFill"></div></div>
+          <button class="ms-node locked" data-idx="0" type="button">
+            <span class="ms-slot">
+              <img class="aura" src="assets/x3ui/HUD_light.png" alt="">
+              <img class="qframe" src="assets/x3ui/img_cm_bg_Purple.png" alt="">
+              <span class="art-crop"><img src="assets/art/emote0.png" alt="动态表情"></span>
+              <img class="check-mark" src="assets/x3ui/img_TXDS_icon_gou.png" alt="已领">
+              <span class="red-dot"></span>
+            </span>
+            <span class="ms-label" data-lbl="0">3棒·表情</span>
+          </button>
+          <button class="ms-node locked" data-idx="1" type="button">
+            <span class="ms-slot">
+              <img class="aura" src="assets/x3ui/HUD_light.png" alt="">
+              <img class="qframe" src="assets/x3ui/img_cm_bg_iconkuang_gold.png" alt="">
+              <span class="art-crop skin-crop"><img src="assets/art/cover.png" alt="玛琳娜皮肤"></span>
+              <img class="skin-badge" src="assets/x3ui/img_cm_tag_heroskin.png" alt="皮肤">
+              <img class="check-mark" src="assets/x3ui/img_TXDS_icon_gou.png" alt="已领">
+              <span class="red-dot"></span>
+            </span>
+            <span class="ms-label" data-lbl="1">5棒·皮肤</span>
+          </button>
+          <button class="ms-node locked" data-idx="2" type="button">
+            <span class="ms-slot">
+              <img class="aura" src="assets/x3ui/HUD_light.png" alt="">
+              <img class="qframe" src="assets/x3ui/img_cm_bg_iconkuang_gold.png" alt="">
+              <span class="art-crop token-crop"><img src="assets/art/ear.png" alt="互动信物Ⅰ"></span>
+              <img class="check-mark" src="assets/x3ui/img_TXDS_icon_gou.png" alt="已领">
+              <span class="red-dot"></span>
+            </span>
+            <span class="ms-label" data-lbl="2">8棒·信物Ⅰ</span>
+          </button>
+          <button class="ms-node locked" data-idx="3" type="button">
+            <span class="ms-slot">
+              <img class="aura" src="assets/x3ui/HUD_light.png" alt="">
+              <img class="qframe" src="assets/x3ui/img_cm_bg_iconkuang_gold.png" alt="">
+              <span class="art-crop token-crop"><img src="assets/art/heart.png" alt="互动信物Ⅱ"></span>
+              <img class="check-mark" src="assets/x3ui/img_TXDS_icon_gou.png" alt="已领">
+              <span class="red-dot"></span>
+            </span>
+            <span class="ms-label" data-lbl="3">11棒·信物Ⅱ</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Right Skin Showcase Tools (Close-up / Direct Video / Mode C Stance Selector) -->
+      <div class="skin-side-tools">
+        <button id="btnCloseup" class="skin-side-btn" type="button" title="切换近景欣赏皮肤细节">
+          <span class="ic-ring"><img id="closeupBtnImg" src="assets/x3ui/img_cm_tag_heroskin.png" alt="近景"></span>
+          <span id="closeupBtnLbl">近景欣赏</span>
+        </button>
+        <button id="btnDirectEntry" class="skin-side-btn" type="button" title="播放玛琳娜入场演出视频">
+          <span class="ic-ring"><span class="play-tri" aria-hidden="true"></span></span>
+          <span>皮肤演出</span>
+        </button>
+        <div class="pose-selector" aria-label="击球姿势选择">
+          <button class="pose-btn active" data-pose="0" type="button">王牌平挥</button>
+          <button class="pose-btn" data-pose="1" type="button">高抬蓄势</button>
+          <button class="pose-btn" data-pose="2" type="button">飒爽扛棒</button>
+        </div>
+      </div>
+
+      <!-- Bottom Native UI Dock (Compact R18 Purchase Box + Charge Bar) -->
+      <div class="x3-dock">
+        <!-- Random Auto-Charge Bar + Red Zone Pity -->
+        <div class="charge-panel">
+          <div class="pity-row">
+            <span class="pity-text" id="pityText">再击 10 棒内必出月球 ×10</span>
+            <span class="charge-sub" id="chargeSubLbl">自动随机蓄力</span>
+          </div>
+          <div class="charge-track" id="chargeTrack">
+            <div class="charge-fill"></div>
+            <div class="charge-gold"><div class="charge-red"></div></div>
+            <div class="charge-pin" id="chargePin"></div>
+          </div>
+          <div class="charge-tags">
+            <span class="z-blue">蓝区 ×1/×2</span>
+            <span class="z-gold">金区 ×3/×5</span>
+            <span class="z-red">红区 ×10</span>
+          </div>
+        </div>
+
+        <!-- R18 Style Bottom Purchase Box (Single Compact Dual-Tray with Native Item Cells for Extra Bonus - S2) -->
+        <div class="r18-box">
+          <div class="r18-dual-tray">
+            <div class="r18-tray-part" id="trayBtn" role="button" tabindex="0" title="查看结果记录">
+              <div class="r18-tray-left">
+                <span class="r18-tray-title">每棒必得</span>
+                <span class="r18-tray-sub">按倍率放大</span>
+              </div>
+              <div class="r18-items">
+                <div class="x3-item">
+                  <img class="qbg" src="assets/x3ui/img_cm_bg_iconkuang_gold.png" alt="">
+                  <img class="icon" src="assets/x3ui/icon_global_gold1.png" alt="金砖">
+                  <span class="qty">×10</span>
+                </div>
+                <div class="x3-item">
+                  <img class="qbg" src="assets/x3ui/img_cm_bg_Purple.png" alt="">
+                  <img class="icon" src="assets/art/chest.png" alt="补给箱">
+                  <span class="qty">×2</span>
+                </div>
+                <div class="x3-item">
+                  <img class="qbg" src="assets/x3ui/img_cm_bg_blue.png" alt="">
+                  <img class="icon" src="assets/art/parcel.png" alt="节日礼盒">
+                  <span class="qty">×1</span>
+                </div>
+              </div>
+            </div>
+            <div class="r18-tray-vdiv"></div>
+            <div class="r18-tray-part" title="购买额外赠送（占位）">
+              <div class="r18-tray-left">
+                <span class="r18-tray-title">额外赠送</span>
+                <span class="r18-tray-sub">单棒附赠</span>
+              </div>
+              <div class="r18-items">
+                <div class="x3-item" title="钻石">
+                  <img class="qbg" src="assets/x3ui/img_cm_bg_blue.png" alt="">
+                  <img class="icon" src="assets/x3ui/icon_global_gem.png" alt="钻石">
+                  <span class="qty" id="bonusGemQty">×100</span>
+                </div>
+                <div class="x3-item" title="VIP点数">
+                  <img class="qbg" src="assets/x3ui/img_cm_bg_iconkuang_gold.png" alt="">
+                  <img class="icon" src="assets/x3ui/icon_global_vip.png" alt="VIP点数">
+                  <span class="qty" id="bonusVipQty">×100</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="buy-row">
+            <button id="btnBuy" class="x3-btn-buy" type="button">
+              <span id="discountTag" class="discount-tag">-50%</span>
+              <span id="buyLabel">首购半价</span>
+              <span id="buyPrice" class="price-now">$4.99</span>
+              <span id="buyOld" class="price-old">$9.99</span>
+            </button>
+          </div>
+          <div class="r18-foot-row">
+            <span class="r18-vip-pill" id="vipPill" title="VIP积分"><img src="assets/x3ui/icon_global_vip.png" alt="积分"><span id="vipPillNum">100</span></span>
+            <span class="buy-note" id="buyNote">首棒专享五折优惠</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- X3 UIActvMainPanel Bottom Navigation Bar -->
+      <footer class="x3-bottom-bar">
+        <button id="btnReturn" class="x3-return-btn" type="button" aria-label="返回"></button>
+        <div class="x3-actv-tabs">
+          <button class="x3-actv-tab" type="button">
+            <img src="assets/art/emote0.png" alt="">
+            <span>超级全垒打</span>
+          </button>
+        </div>
+      </footer>
+
+      <!-- In-Game Toast -->
+      <div id="x3Toast" class="x3-toast"></div>
+
+      <!-- X3 Native Parchment Dialog -->
+      <div id="modalMask" class="x3-modal-mask" role="dialog" aria-modal="true">
+        <div id="modalBox" class="x3-modal">
+          <div id="modalTitle" class="x3-modal-title">提示</div>
+          <button id="modalClose" class="x3-modal-close" type="button" aria-label="关闭"></button>
+          <div id="modalBody" class="x3-modal-body"></div>
+        </div>
+      </div>
+
+      <!-- Fullscreen Video Showcase Overlay -->
+      <div id="videoMask" class="x3-video-mask">
+        <div class="x3-video-top">
+          <span id="videoBadge" class="x3-video-badge">皮肤入场演出</span>
+          <button id="videoSkip" class="x3-video-skip" type="button">跳过 ›</button>
+        </div>
+        <video id="showcaseVideo" playsinline muted preload="none"></video>
+        <div id="videoCap" class="x3-video-cap">玛琳娜 · 王牌击球手</div>
+      </div>
+    </div>
+    <div class="phone-hint">9:16 X3 原生活动子页 · 名称暂定 · 价格/概率/掉落数量均为占位</div>
+  </div>
+
+  <!-- ====== RIGHT: Clean Planner Review, 3-Scheme Comparison & Simulator ====== -->
+  <aside class="review-pane" aria-label="方案对比与裁决面板">
+    <div class="rv-head">
+      <h1>C008 超级全垒打（名称暂定）· 第 3 轮方案对比</h1>
+      <span class="rv-meta">2026-12-21 · 仅本机预览 · 全部价格与掉落数量占位</span>
+    </div>
+
+    <div class="rv-tabs" role="tablist">
+      <button class="active" data-rv="sim" type="button">皮肤强化与交互方案</button>
+      <button data-rv="decide" type="button">待你裁决 (5)</button>
+      <button data-rv="compare" type="button">原件对照表</button>
+      <button data-rv="assets" type="button">X3 原件清单</button>
+    </div>
+
+    <!-- Tab 1: Skin Comparison + 3 Interactive Schemes + Quick Simulator (No internal workflow terms - S5) -->
+    <section class="rv-sec active" id="rv-sim">
+      <div class="rv-card">
+        <h2>皮肤表现对比：为什么上轮变弱，本轮如何做强</h2>
+        <div class="tbl-wrap">
+          <table class="rv-tbl" style="min-width:460px">
+            <thead>
+              <tr>
+                <th>版本</th>
+                <th>玛琳娜占屏高</th>
+                <th>站位与层次</th>
+                <th>皮肤演出可见度</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>前作 H5 / R1</td>
+                <td>39.5% ~ 41.5%</td>
+                <td>居中踩本垒板，无游戏 UI 框</td>
+                <td>静态 4 帧切图，无互动反馈</td>
+              </tr>
+              <tr>
+                <td>第 2 轮（上版）</td>
+                <td><b style="color:#f0944d">退化至 28.5%</b></td>
+                <td>底部 7 层控件抬高至 48.6%，人物缩到草皮边缘</td>
+                <td>3 段视频藏在二级弹窗，点人物无反应</td>
+              </tr>
+              <tr>
+                <td><b style="color:#ffe292">第 3 轮（本版）</b></td>
+                <td><b style="color:#ffe292">42.2%（面积 ×2.19）</b></td>
+                <td>累计轨改左侧竖排 + 购买区收紧至 16%，脚稳踩本垒红土</td>
+                <td>呼吸动效 + 一键半身高清近景欣赏 + 主屏直播视频 + 高倍率特写闪切 + 3 套扩展交互</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="rv-card">
+        <h2>3 套扩展交互方案（点击下方卡片或手机顶栏即时切换试玩）</h2>
+        <p class="sub">均严格保持纯小额随机付费底层与保底规则，不改倍率权重，全部围绕放大玛琳娜皮肤魅力设计：</p>
+        <div class="scheme-grid">
+          <button class="scheme-card active" data-mode="A" type="button">
+            <span class="scheme-tag">推荐 · 轻互动</span>
+            <h3>方案 A · 轻触互动 + 击掌庆祝</h3>
+            <p>① 主屏直接点玛琳娜帽檐/球棒/球衣触发专属动作、动态表情与台词气泡，连点 3 次激活士气金光；② 命中落地后玛琳娜面向镜头伸手，限时「与玛琳娜击掌」爆星光庆祝再结算（2.4秒不点自动进结算）。</p>
+          </button>
+          <button class="scheme-card" data-mode="B" type="button">
+            <span class="scheme-tag">节奏参与感</span>
+            <h3>方案 B · 蓄力应援 + 甜点特写</h3>
+            <p>① 自动蓄力期可连点为玛琳娜助威，蓄力光翼从蓝→金→绯红逐级升温；② 来球瞬间出现 1.1 秒金色甜点环，踩中触发「完美一击」皮肤半身斜切特写（不点自动完美挥出，零失败惩罚）。</p>
+          </button>
+          <button class="scheme-card" data-mode="C" type="button">
+            <span class="scheme-tag">卖动作定制</span>
+            <h3>方案 C · 自选姿势 + 追击烟花</h3>
+            <p>① 击球前右侧可切换 3 种玛琳娜专属姿势（王牌平挥 / 高抬蓄势 / 飒爽扛棒），球场实时换姿与光弧配色；② 追球飞行时点击球场触发双层星焰加速与夜空烟花。</p>
+          </button>
+        </div>
+      </div>
+
+      <div class="rv-card">
+        <h2>快捷演练器（预览皮肤近景 / 空中倍率 / 累计外显）</h2>
+        <div class="sim-grid">
+          <button class="sim-btn gold" id="simCloseup" type="button">切换近景欣赏</button>
+          <button class="sim-btn" id="simTouchHero" type="button">触发轻触互动</button>
+          <button class="sim-btn" data-demo-tier="0" type="button">彩球 ×1</button>
+          <button class="sim-btn" data-demo-tier="2" type="button">特技飞机 ×3（含特写）</button>
+          <button class="sim-btn" data-demo-tier="3" type="button">飞艇 ×5（含特写）</button>
+          <button class="sim-btn gold" data-demo-tier="4" type="button">月球 ×10（全垒打）</button>
+          <button class="sim-btn" data-jump-hits="0" type="button">重置 · 首购 $4.99</button>
+          <button class="sim-btn" data-jump-hits="3" type="button">第 3 棒 · 领表情</button>
+          <button class="sim-btn gold" data-jump-hits="5" type="button">第 5 棒 · 领皮肤</button>
+          <button class="sim-btn" data-jump-hits="8" type="button">第 8 棒 · 领耳语</button>
+          <button class="sim-btn gold" data-jump-hits="9pity" type="button">保底满层 · 下棒×10</button>
+          <button class="sim-btn" data-jump-hits="11" type="button">第 11 棒 · 领赠帽</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Pending Decisions -->
+    <section class="rv-sec" id="rv-decide">
+      <div class="rv-card">
+        <h2><span class="badge-pill warn">待拍 1</span>3 套扩展交互方案选用哪一套（或组合）？</h2>
+        <p><strong>现状：</strong>本轮已在左侧 9:16 试玩框内置方案 A（轻触互动+击中击掌）、方案 B（蓄力应援+甜点特写）、方案 C（赛前选姿+追球烟花），并均保留一键近景欣赏与高倍率皮肤特写闪切。</p>
+        <p><strong>推荐：</strong>优先选<strong>方案 A + 方案 C 的姿态切换</strong>（保持纯小额零门槛定位、研发复用现有立绘/视频成本最低，又能随时把玩皮肤动作与亲密击掌）；若希望花钱按下瞬间更有手操爽感，则选方案 B。</p>
+      </div>
+
+      <div class="rv-card">
+        <h2><span class="badge-pill warn">待拍 2</span>包装题材：保留「棒球 / 全垒打」还是换新题材？</h2>
+        <p><strong>现状：</strong>棒球/全垒打在 X3 文本表命中 0 次（未使用过），玛琳娜 · 王牌击球手与 3 段演出视频已成型；但棒球属于 P2 原包装，与 12-16「X3 不建议用老包装」存在张力。前作工作名「星光」在 X3 已出现 68 次，现暂用「超级全垒打（名称暂定）」。</p>
+        <p><strong>推荐：</strong>保留「棒球」玩法包装，换掉 P2 场景与角色，正式名另起（如「王牌全垒打」）。</p>
+      </div>
+
+      <div class="rv-card">
+        <h2><span class="badge-pill warn">待拍 3</span>定价算式闭合与红区保底次数</h2>
+        <p><strong>现状：</strong>原话「49.99 获取皮肤」与「首次 4.99 + 后面 9.99、抽 5 次」算式差 $5.04（4.99 + 9.99×4 = 44.95）；红区保底只说了「再抽 x 次必有红区」，当前暂按 10 棒占位（具体概率与掉落价值未定）。</p>
+        <p><strong>推荐：</strong>按棒计价（首购 $4.99 / 常规 $9.99，5 棒拿皮肤合计 $44.95），保底暂按 10 棒交下游数值岗确认。</p>
+      </div>
+
+      <div class="rv-card">
+        <h2><span class="badge-pill warn">待拍 4</span>球场与球衣上的航海意象是否保留？</h2>
+        <p><strong>现状：</strong>当前球场旗面有舵轮、球衣上有船锚、背景港口有帆船与灯塔、气球有舵轮纹。这些元素并非旧节日残留，而是前作按 X3 航海世界观做的融合；但也可能被视为航海意象过重。</p>
+        <p><strong>推荐：</strong>若定位为 X3 海港棒球场世界观则保留；若希望题材更纯粹，则交后续美术岗替换为纯棒球徽章与运动旗帜。</p>
+      </div>
+
+      <div class="rv-card">
+        <h2><span class="badge-pill warn">待拍 5</span>动作对标与语义确认</h2>
+        <p><strong>现状：</strong>① 当前仅有明昊 H5 原型录屏，缺 P2 线上实机；② 原话「弱点」（#11）暂按空中倍率目标处理，未做角色多阶换装；③ 原话「看看竞品/Steam」（#3）本轮仅引用已有皮肤交互竞品卡，未另查外网。</p>
+        <p><strong>推荐：</strong>先以本轮皮肤强化版确认方向，若认为空中反馈仍不够，再补查 P2 线上实机或外网竞品。</p>
+      </div>
+    </section>
+
+    <!-- Tab 3: Reference Comparison Table (No self-approval; factual diff notes for independent reviewer) -->
+    <section class="rv-sec" id="rv-compare">
+      <div class="rv-card">
+        <h2>原件 / 对标参照与当前页面对照（待独立验收岗复核）</h2>
+        <p class="sub">仅列同功能原件对照与已知差异说明；最终差异结论由独立验收岗复核判定，本表不做自评。</p>
+        <div class="tbl-wrap">
+          <table class="rv-tbl">
+            <thead>
+              <tr>
+                <th>页面 / 模块</th>
+                <th>同功能原件（有数据）</th>
+                <th>当前 Demo 实现</th>
+                <th>已知差异 / 待复核点</th>
+              </tr>
+            </thead>
+            <tbody id="cmpTbody">
+              <tr>
+                <td>活动主屏与直接购买</td>
+                <td><img class="cmp-thumb" src="assets/ref/ref_r18_main.jpg" alt="X3 R18 主界面">X3 圣诞幸运转盘 R18（<code>UIActvSmallRandomPack</code>）</td>
+                <td>顶栏/底栏/返回钮、右上记录+概率+规则、左侧竖向累计轨释放 42.2% 屏高超大玛琳娜舞台、右侧近景/演出圆钮、紧凑蓄力条、单行整合「每棒必得」与 R18 道具格版「额外赠送」、金色价格钮无确认窗直购 + VIP 积分牌</td>
+                <td>蓄力条为无原件自绘；累计轨改左侧竖排以释放皮肤占屏；「每棒必得」与「额外赠送」并排单行整合；场景航海意象列待拍 4；待验收岗复核</td>
+              </tr>
+              <tr>
+                <td>皮肤表现与 3 套扩展交互</td>
+                <td><img class="cmp-thumb" src="assets/ref/ref_r1_idle.jpg" alt="前作 R1 主屏">前作 R1 / H5 人物占比与皮肤交互竞品卡</td>
+                <td>玛琳娜占屏 42.2% 居中踩本垒板 + 呼吸动效 + 半身高清近景欣赏 + 高倍率皮肤半身特写闪切 + 方案 A/B/C 三套可切换交互（轻触击掌 / 蓄力应援甜点 / 自选姿势烟花）</td>
+                <td>方案切换栏在 9:16 视口外（<code>?clean=1</code> 隐藏）；特写光带与气泡提示为无原件 CSS/Canvas 演出；三套交互待本人选定其一；待验收岗复核</td>
+              </tr>
+              <tr>
+                <td>击球蓄力与空中追球</td>
+                <td><img class="cmp-thumb" src="assets/ref/ref_p2_flight.jpg" alt="明昊原型飞行">P2 明昊 H5 原型追球</td>
+                <td>点击购买钮直接开始自动蓄力（蓄力中不提前改余额/棒数）；右上画中画追球穿云、命中顿帧爆光与倍率跳字</td>
+                <td>追球画中画边框为无原件自绘；缺 P2 线上实机录屏（列待拍 5）；待验收岗复核</td>
+              </tr>
+              <tr>
+                <td>单棒击球结算弹窗</td>
+                <td><img class="cmp-thumb" src="assets/ref/ref_r18_receive.jpg" alt="X3 R18 收到物品">X3 通用 <code>UIItemReceive</code>（R18 实机「收到物品！」）</td>
+                <td>原生羊皮纸底板（补同色衬底）/标题带/关闭钮、暖金渐变标题、<code>Common_Bg_Rewardtitle</code> 整数像素对称拼合横幅、分档副标题（蓝区命中/金区强击/红区全垒打）、玛琳娜庆祝立绘、3 格原生道具与额外赠送钻/VIP入账明细</td>
+                <td>保留玛琳娜庆祝半身立绘以承接击球反馈（与纯道具 <code>UIItemReceive</code> 有结构区别）；待验收岗复核</td>
+              </tr>
+              <tr>
+                <td>结果记录弹窗（空态 / 有数据）</td>
+                <td><img class="cmp-thumb" src="assets/ref/ref_r18_record_data.jpg" alt="X3 R18 有数据记录">X3 R18 结果记录（<code>UIActvSmallRandomHistory</code>）</td>
+                <td>R18 整高面板 + 深棕顶带与浅色标题牌 + 顶部摘要条；空态纯净文字无按钮；有数据行含「首购/常规 + 价格 / 目标与距离 / 共得 ×N / 竖线 / 3 格原生道具」，无底部按钮</td>
+                <td>因本活动无 5 类分池，省去 R18 顶部 6 个分类筛选页签；单棒产出 3 种基础道具故行右侧并排 3 格；待验收岗复核</td>
+              </tr>
+              <tr>
+                <td>倍率概率弹窗</td>
+                <td><img class="cmp-thumb" src="assets/ref/ref_r18_prob.jpg" alt="X3 R18 倍率概率">X3 R18 倍率概率（<code>UIActvSmallRandomHistory</code>）</td>
+                <td>R18 整高面板 + 浅色标题牌 +「随机获取其中之一」表头 + 5 行独立卡片（道具格 + 互斥区/目标名 + 总得明细 + 右对齐百分比）+ 底部保底条款，无底部按钮</td>
+                <td>概率数值与保底 10 棒均为占位（交数值岗确认）；待验收岗复核</td>
+              </tr>
+              <tr>
+                <td>活动规则弹窗</td>
+                <td><img class="cmp-thumb" src="assets/ref/ref_x3_rule.jpg" alt="X3 活动规则原件">X3 原生规则弹窗（<code>img_cm_bg_tanchu</code> + <code>img_cm_biaoti</code>）</td>
+                <td>羊皮纸弹窗 + 4 条玩家可见玩法条款（无设计备注与暂定字样）</td>
+                <td>具体价格/保底次数待数值岗确认后随文本表更新；待验收岗复核</td>
+              </tr>
+              <tr>
+                <td>累计奖励预览与演出视频</td>
+                <td>无同功能原件（按台账 #41~#46：3/5/8/11 棒）</td>
+                <td>3 棒 APNG 表情、5 棒玛琳娜 · 王牌击球手、8/11 棒互动信物；弹窗蓝/绿按钮收窄至 ≤48% 宽匹配 204×84 原图比例；整屏不透明 MP4 演出可从主屏与弹窗直播</td>
+                <td>8/11 棒信物外圈沿用同款勋章边框，缩略图已放大主体区分；待验收岗复核</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: X3 Asset Mapping -->
+    <section class="rv-sec" id="rv-assets">
+      <div class="rv-card">
+        <h2>X3 原生 UI 素材映射（实际引用 37 件 X3 真原件 + 无原件 CSS/Canvas 辅助绘制清单）</h2>
+        <div class="tbl-wrap">
+          <table class="rv-tbl">
+            <thead>
+              <tr>
+                <th>Demo 元素</th>
+                <th>来源 Prefab / 路径</th>
+                <th>X3 原图文件名</th>
+                <th>九宫与实现方式</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>顶栏 / 底栏 / 返回钮</td><td><code>UIActvMainPanel</code></td><td><code>img_cm_bg_1</code> / <code>img_cm_bg_2</code> / <code>img_cm_anniu_return</code></td><td>X3 原图直用（<code>bg_2</code> L0,B14,R0,T33）</td></tr>
+              <tr><td>底部活动页签</td><td><code>UIActvMainPanel</code></td><td><code>img_gift_btn_1</code></td><td>X3 原图直用</td></tr>
+              <tr><td>顶栏资源条 / 钻石 / 金砖 / VIP图标</td><td><code>RssNode</code> / <code>ItemIcons</code></td><td><code>img_Main_bg_12</code> / <code>img_dtc_btn_+</code> / <code>icon_global_gem</code> / <code>icon_global_gold1</code> / <code>icon_global_vip</code></td><td>X3 原图直用（<code>bg_12</code> L17,B17,R17,T17）</td></tr>
+              <tr><td>记录 / 概率 / 规则 / 倒计时 / 皮肤侧栏圆钮</td><td><code>CoinPusher</code> / <code>SmallRandomPack</code></td><td><code>Hud_btn_BtnBg</code> / <code>Activity_icon_historyReward</code> / <code>img_cm_anniu_Probability</code> / <code>img_cm_anniu_guize</code> / <code>img_gift_time</code></td><td>X3 原图直用（皮肤演出圆钮内播放三角为 CSS 绘制）</td></tr>
+              <tr><td>累计进度槽 / 填充 / 面板框</td><td><code>UIActvCumRecharge</code></td><td><code>Common_frame_blackBg</code> / <code>img_VIP_bg_jindutiao_1</code> / <code>img_TXDS_jindutiao1</code></td><td>X3 九宫原图（竖向累计轨、蓄力底框与选姿底框）</td></tr>
+              <tr><td>道具品质框 / 皮肤标 / 打勾 / 光晕</td><td><code>UIItemTemplate</code> / <code>TextureNew/Common/</code></td><td><code>img_cm_bg_iconkuang_gold</code> / <code>img_cm_bg_Purple</code> / <code>img_cm_bg_blue</code> / <code>img_cm_tag_heroskin</code> / <code>img_TXDS_icon_gou</code> / <code>HUD_light</code> / <code>Common_Decorate_QualityLight_Legendary</code></td><td>X3 原图直用（额外赠送钻石/VIP点数亦采用原生品质框）</td></tr>
+              <tr><td>结算倍率横幅</td><td><code>TextureNew/Common/</code></td><td><code>Common_Bg_Rewardtitle</code></td><td>X3 原图在内存 Canvas 按整数像素 50%/50% 对称拼合成单图</td></tr>
+              <tr><td>金色购买钮 / 折扣标 / 划线 / 方案 C 选姿选中态</td><td><code>UIBtnPurchase</code> / <code>UIMultiTierPack</code></td><td><code>img_cm_anniu_gold</code> / <code>img_gift_bg_Discount</code> / <code>img_gift_line</code></td><td>X3 原图（<code>gold</code> .meta 九宫 L36,R36；同用于近景高亮钮、击掌钮、跳过钮与方案 C 选姿选中态）</td></tr>
+              <tr><td>次级蓝 / 绿弹窗按钮 & 方案 C 选姿未选态</td><td><code>Common/Shared</code></td><td><code>img_cm_anniu1_blue</code> / <code>img_cm_anniu1_geen</code></td><td>X3 原图 204×84（.meta <code>spriteBorder=0</code>，弹窗限宽 ≤48% 保比例；<code>blue</code> 同用于近景操作钮与方案 C 选姿未选态）</td></tr>
+              <tr><td>R18 弹窗底板 / 浅色标题牌 / 列表行 / 关闭钮 / 分隔线 / 提示条</td><td><code>UIActvSmallRandomHistory</code> / <code>UIActvWinRecord</code></td><td><code>img_cm_bg_tanchu</code> / <code>img_cm_bg_tanchukuang</code> / <code>img_cm_biaoti</code> / <code>img_cm_zhizuo_guanbianniu</code> / <code>img_ledger_bg_taizhangliebiao</code> / <code>img_TXDS_bg_fenggexian</code> / <code>img_gift_bg_32</code></td><td>X3 九宫原图 + 同色羊皮纸衬底</td></tr>
+              <tr><td>蓄力条 / 追球框 / 特写条 / 提示胶囊与辅助底框</td><td>无对应现成原件</td><td>无原件自绘（CSS 渐变/圆角容器与 Canvas 粒子演出）</td><td>如实标注非 X3 原图：蓄力条、追球画中画边框、特写斜切条、互动气泡与提示胶囊（<code>.hero-touch-hint</code> / <code>.action-prompt-pill</code> / <code>.highfive-sub</code>）、倒计时胶囊（<code>.sub-timer</code>）、购买区外框（<code>.r18-box</code>）、记录标签（<code>.r18-tag-chip</code>）、累计弹窗页签/播放胶囊（<code>.preview-tabs</code> / <code>.preview-play-btn</code>）、演出播放三角</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<script>
+(() => {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('clean') === '1') document.body.classList.add('clean-mode');
+
+  const $ = id => document.getElementById(id);
+  const phone = $('phone');
+  const canvas = $('fxCanvas');
+  const ctx = canvas.getContext('2d');
+  const PI = Math.PI;
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const easeOut = t => t * (2 - t);
+  const fmt = n => Math.floor(n).toLocaleString('en-US');
+
+  // ====== Assets Preload ======
+  const loadImg = src => { const im = new Image(); im.src = src; return im; };
+  const stages = [0, 1, 2, 3, 4].map(i => loadImg(`assets/art/stage${i}.jpg`));
+  const impacts = [0, 1, 2, 3].map(i => loadImg(`assets/art/impact${i}.jpg`));
+  const bats = [0, 1, 2, 3].map(i => loadImg(`assets/art/bat${i}.png`));
+  const heroCover = loadImg('assets/art/cover.png');
+  const heroCheer = loadImg('assets/art/cheer.png');
+  const haloImg = loadImg('assets/x3ui/HUD_light.png');
+  const legHaloImg = loadImg('assets/x3ui/Common_Decorate_QualityLight_Legendary.png');
+
+  // Pre-merge Common_Bg_Rewardtitle.png in integer-pixel offscreen canvas so 2.5x DPR never shows a subpixel center seam
+  const rewardBannerSrc = new Image();
+  rewardBannerSrc.onload = () => {
+    try {
+      const bw = rewardBannerSrc.naturalWidth;
+      const bh = rewardBannerSrc.naturalHeight;
+      if (!bw || !bh) return;
+      const bc = document.createElement('canvas');
+      bc.width = bw * 2;
+      bc.height = bh;
+      const bctx = bc.getContext('2d');
+      bctx.drawImage(rewardBannerSrc, 0, 0, bw, bh);
+      bctx.save();
+      bctx.translate(bw * 2, 0);
+      bctx.scale(-1, 1);
+      bctx.drawImage(rewardBannerSrc, 0, 0, bw, bh);
+      bctx.restore();
+      document.documentElement.style.setProperty('--reward-banner-merged', `url("${bc.toDataURL('image/png')}")`);
+      document.body.classList.add('banner-merged');
+    } catch {}
+  };
+  rewardBannerSrc.src = 'assets/x3ui/Common_Bg_Rewardtitle.png';
+
+  // Offscreen canvas for true alpha-feathered close-up portrait
+  const closeupOff = document.createElement('canvas');
+  const closeupCtx = closeupOff.getContext('2d');
+
+  // ====== Unified Config ======
+  const MULT = [1, 2, 3, 5, 10];
+  const GATES = [150, 1000, 5000, 100000, 360000000, 405500001];
+  const TARGET_NAMES = ['彩球', '热气球', '特技飞机', '飞艇', '月球'];
+  const ZONE_NAMES = ['蓝区', '蓝区', '金区', '金区', '红区'];
+  const PROBS = ['45%', '30%', '15%', '8%', '2%'];
+  const PITY_LIMIT = 10;
+  const BASE_LOOT = [
+    { key: 'ingot', name: '金砖', base: 10, icon: 'assets/x3ui/icon_global_gold1.png', qbg: 'assets/x3ui/img_cm_bg_iconkuang_gold.png' },
+    { key: 'chest', name: '补给箱', base: 2, icon: 'assets/art/chest.png', qbg: 'assets/x3ui/img_cm_bg_Purple.png' },
+    { key: 'parcel', name: '节日礼盒', base: 1, icon: 'assets/art/parcel.png', qbg: 'assets/x3ui/img_cm_bg_blue.png' },
+  ];
+  const AWARDS = [
+    { need: 3, kind: '动态表情', short: '表情', name: '全垒打！', art: 'assets/art/emote.apng', clip: '', badge: '动态表情', desc: '累计击球 3 棒解锁，可在聊天与活动中使用。' },
+    { need: 5, kind: '玛琳娜 · 王牌击球手', short: '皮肤', name: '玛琳娜 · 王牌击球手', art: 'assets/art/cover.png', clip: 'assets/clips/entry.mp4', badge: '皮肤入场演出', desc: '累计击球 5 棒解锁玛琳娜 · 王牌击球手及完整入场演出。' },
+    { need: 8, kind: '皮肤互动信物Ⅰ', short: '信物Ⅰ', name: '队友暗号 · 耳语', art: 'assets/art/ear.png', clip: 'assets/clips/whisper.mp4', badge: '互动信物Ⅰ · 耳语', desc: '累计击球 8 棒解锁近景耳语互动演出（未达标可提前预览）。' },
+    { need: 11, kind: '皮肤互动信物Ⅱ', short: '信物Ⅱ', name: '胜利时刻 · 赠帽', art: 'assets/art/heart.png', clip: 'assets/clips/cap.mp4', badge: '互动信物Ⅱ · 赠帽', desc: '累计击球 11 棒解锁摘帽与赠帽互动演出（未达标可提前预览）。' },
+  ];
+
+  // Adjusted ×1 balloon badge slightly higher so Marina's tall 43.5% silhouette never collides with it
+  const LANDMARKS = [
+    [[0, 0.50, 0.292, 0.236], [1, 0.747, 0.282, 0.244], [2, 0.235, 0.260, 0.235], [3, 0.855, 0.204, 0.189]],
+    [[1, 0.50, 0.355, 0.210], [2, 0.191, 0.134, 0.116], [3, 0.836, 0.130, 0.113]],
+    [[2, 0.525, 0.450, 0.355], [3, 0.80, 0.196, 0.170]],
+    [[3, 0.562, 0.395, 0.278]],
+    []
+  ];
+
+  const MODE_META = {
+    A: {
+      chargeSub: '自动随机蓄力',
+      hint: '轻触玛琳娜互动 · 击中可击掌庆祝'
+    },
+    B: {
+      chargeSub: '蓄力可点屏应援',
+      hint: '轻触互动 · 蓄力连点助威+甜点特写'
+    },
+    C: {
+      chargeSub: '可先选击球姿势',
+      hint: '右侧切换击球姿势 · 追球可点放烟花'
+    }
+  };
+
+  const POSE_CFG = [
+    { name: '王牌平挥', line: '标准强击站位，下一棒轰出本垒！', arcColor: '#ffab36', arcCore: '#fff0cf' },
+    { name: '高抬蓄势', line: '重心蓄满啦，准备好飞向高空了吗？', arcColor: '#56c2ff', arcCore: '#e6f8ff' },
+    { name: '飒爽扛棒', line: '王牌击球手玛琳娜，看我的帅气一击！', arcColor: '#ff5d7a', arcCore: '#fff0f3' }
+  ];
+
+  // ====== Persistent Local State ======
+  const STORE_KEY = 'x3-c008-homerun-r3-v2';
+  let state = { hits: 0, misses: 0, gemBal: 2400, goldBal: 1280, claimed: [], history: [] };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (saved && typeof saved.hits === 'number') state = Object.assign(state, saved);
+  } catch {}
+  const saveState = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {} };
+
+  // ====== Runtime State ======
+  let W = 432, H = 768;
+  let mode = (qs.get('mode') || 'A').toUpperCase();
+  if (!MODE_META[mode]) mode = 'A';
+  let poseIdx = 0; // Mode C stance selector (0: bat0, 1: bat1, 2: cover)
+  let closeup = false;
+  let closeupCheer = false;
+  let cutinOpen = false;
+  let spin = null;
+  let sweet = null; // Mode B sweet-spot timing window
+  let shot = null;
+  let celebrate = null; // Mode A high-five window before settlement
+  let audioCtx = null;
+  let toastTimer = null;
+  let bubbleTimer = null;
+  let emoteTimer = null;
+  let cutinTimer = null;
+  let cutinEndTimer = null;
+
+  // Interactive hero touch / particles / cheer state
+  let morale = 0; // 0..3 warmup touch morale
+  let heroReact = null; // { kind: 'head'|'bat'|'body'|'pose'|'highfive', start: ms, dur: ms }
+  let particles = []; // floating sparkles / hearts / cheer bursts / fireworks
+  let ambientDust = Array.from({ length: 18 }, (_, i) => ({
+    x: (i * 0.173) % 1,
+    y: 0.20 + ((i * 0.291) % 0.48),
+    r: 1.2 + (i % 3) * 0.8,
+    sp: 0.008 + (i % 4) * 0.004,
+    ph: i * 1.1
+  }));
+
+  const isBusy = () => !!(spin || sweet || shot || celebrate);
+  const isFirst = () => state.hits === 0;
+  const curPrice = () => (isFirst() ? 4.99 : 9.99);
+  const curBonus = () => (isFirst() ? 100 : 200);
+  const leftToRed = () => Math.max(1, PITY_LIMIT - state.misses);
+  const canClaim = idx => state.hits >= AWARDS[idx].need && !state.claimed.includes(idx);
+
+  function tone(freq, dur = 0.14) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.055, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+      o.start();
+      o.stop(audioCtx.currentTime + dur);
+    } catch {}
+  }
+
+  function showToast(msg) {
+    const el = $('x3Toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+  }
+
+  function showBubble(msg, dur = 2400) {
+    const el = $('heroBubble');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => el.classList.remove('show'), dur);
+  }
+
+  function popEmote(dur = 1800) {
+    const el = $('heroEmotePop');
+    el.classList.add('show');
+    clearTimeout(emoteTimer);
+    emoteTimer = setTimeout(() => el.classList.remove('show'), dur);
+  }
+
+  function triggerCutin(kicker, mainText, useCheer = true, dur = 680) {
+    $('cutinKicker').textContent = kicker;
+    const m = $('cutinMain');
+    m.textContent = mainText;
+    m.dataset.text = mainText;
+    $('cutinArt').src = useCheer ? 'assets/art/cheer.png' : 'assets/art/cover.png';
+    cutinOpen = true;
+    phone.classList.add('cutin-open');
+    $('skinCutin').classList.add('show');
+    clearTimeout(cutinTimer);
+    clearTimeout(cutinEndTimer);
+    cutinTimer = setTimeout(() => {
+      $('skinCutin').classList.remove('show');
+    }, dur);
+    cutinEndTimer = setTimeout(() => {
+      cutinOpen = false;
+      phone.classList.remove('cutin-open');
+    }, dur + 160);
+  }
+
+  function spawnParticles(x, y, count, kind = 'spark') {
+    const colors = kind === 'heart'
+      ? ['#ff7ea2', '#ffd97a', '#fff0c4']
+      : kind === 'firework'
+        ? ['#ffdf6e', '#ff7066', '#67d4ff', '#fff6cc', '#ff9ae0']
+        : ['#ffe48f', '#fff8d4', '#ffae42'];
+    for (let i = 0; i < count; i++) {
+      const a = (PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const spd = (kind === 'firework' ? 1.8 : 1.1) + Math.random() * 2.8;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - (kind === 'heart' ? 1.4 : 0.6),
+        life: 0,
+        max: 420 + Math.random() * 420,
+        size: (kind === 'heart' ? 6 : 3.2) + Math.random() * 4.5,
+        color: colors[i % colors.length],
+        kind
+      });
+    }
+  }
+
+  // Countdown Timer
+  let remainSec = 6 * 86400 + 23 * 3600 + 45 * 60 + 12;
+  function tickTimer() {
+    const d = Math.floor(remainSec / 86400);
+    const h = String(Math.floor((remainSec % 86400) / 3600)).padStart(2, '0');
+    const m = String(Math.floor((remainSec % 3600) / 60)).padStart(2, '0');
+    const s = String(remainSec % 60).padStart(2, '0');
+    $('actvTimer').textContent = `${d}天 ${h}:${m}:${s}`;
+    if (remainSec > 0) remainSec--;
+  }
+  tickTimer();
+  setInterval(tickTimer, 1000);
+
+  function resizeCanvas() {
+    const rect = phone.getBoundingClientRect();
+    W = Math.max(300, rect.width);
+    H = Math.max(533, rect.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function setMeter(v, show = true) {
+    const track = $('chargeTrack');
+    track.classList.toggle('active', show);
+    const pct = clamp(v) * 100;
+    $('chargePin').style.left = pct + '%';
+    track.style.setProperty('--cut', (100 - pct) + '%');
+  }
+
+  function setMode(nextMode, silent = false) {
+    if (!MODE_META[nextMode]) return;
+    if (isBusy()) {
+      showToast('当前击球演出结束后可切换方案');
+      return;
+    }
+    mode = nextMode;
+    phone.classList.remove('mode-A', 'mode-B', 'mode-C');
+    phone.classList.add('mode-' + mode);
+    document.querySelectorAll('.mode-shell-btn, .scheme-card').forEach(el => {
+      el.classList.toggle('active', el.dataset.mode === mode);
+    });
+    $('chargeSubLbl').textContent = MODE_META[mode].chargeSub;
+    $('heroTouchHint').textContent = MODE_META[mode].hint;
+    if (!silent) {
+      const names = { A: '方案 A · 轻触击掌', B: '方案 B · 蓄力应援', C: '方案 C · 选姿烟花' };
+      showToast(`已切换：${names[mode]}`);
+      showBubble(mode === 'A' ? '点我互动吧，击中后记得和我击掌！' : mode === 'B' ? '蓄力时点屏给我加油，瞄准甜点一击！' : '右边可以挑我用哪个姿势挥棒哦！');
+    }
+  }
+
+  function setCloseup(on) {
+    if (isBusy()) return;
+    closeup = !!on;
+    phone.classList.toggle('closeup-mode', closeup);
+    $('btnCloseup').classList.toggle('active', closeup);
+    $('closeupBtnLbl').textContent = closeup ? '返回球场' : '近景欣赏';
+    $('closeupBtnImg').src = closeup ? 'assets/x3ui/img_cm_anniu_return.png' : 'assets/x3ui/img_cm_tag_heroskin.png';
+    if (closeup) {
+      $('heroBubble').classList.remove('show');
+      $('heroEmotePop').classList.remove('show');
+      spawnParticles(W * 0.5, H * 0.42, 14, 'spark');
+    }
+  }
+
+  // ====== Hero Touch Interaction (All modes, strongest in A) ======
+  function touchHero(zoneName = 'auto') {
+    if (isBusy() || closeup) return;
+    const now = performance.now();
+    morale = Math.min(3, morale + 1);
+    const zones = {
+      head: { line: '扶正帽檐，送你一记全垒打~', emote: true, kind: 'heart', freq: 660 },
+      bat: { line: '手感火热，随时准备轰飞它！', emote: false, kind: 'spark', freq: 520 },
+      body: { line: '33号王牌击球手，状态拉满！', emote: true, kind: 'spark', freq: 580 }
+    };
+    const key = zoneName === 'auto' ? ['head', 'bat', 'body'][morale % 3] : zoneName;
+    const cfg = zones[key] || zones.head;
+    heroReact = { kind: key, start: now, dur: 620 };
+    tone(cfg.freq, 0.12);
+    const px = W * 0.52;
+    const py = key === 'head' ? H * 0.31 : key === 'bat' ? H * 0.39 : H * 0.49;
+    spawnParticles(px, py, morale >= 3 ? 20 : 12, cfg.kind);
+    if (cfg.emote || morale >= 3) popEmote(1700);
+    showBubble(morale >= 3 ? '热身士气拉满！这棒一定超远！' : cfg.line, 2400);
+  }
+
+  // ====== Refresh All HUD UI ======
+  function refreshUI() {
+    $('topGem').textContent = fmt(state.gemBal);
+    $('topGold').textContent = fmt(state.goldBal);
+    $('hitCountTxt').textContent = `${state.hits} 棒`;
+    const bVal = curBonus();
+    $('bonusGemQty').textContent = `×${bVal}`;
+    $('bonusVipQty').textContent = `×${bVal}`;
+    $('vipPillNum').textContent = String(bVal);
+
+    // Vertical progress bar aligned to 4 milestone nodes
+    const nodes = [0, 3, 5, 8, 11];
+    const anchors = [0, 0.14, 0.42, 0.72, 1.0];
+    let ratio = 0;
+    if (state.hits >= 11) {
+      ratio = 1;
+    } else if (state.hits > 0) {
+      for (let i = 0; i < 4; i++) {
+        if (state.hits <= nodes[i + 1]) {
+          const frac = (state.hits - nodes[i]) / (nodes[i + 1] - nodes[i]);
+          ratio = anchors[i] + frac * (anchors[i + 1] - anchors[i]);
+          break;
+        }
+      }
+      ratio = Math.max(ratio, 0.08);
+    }
+    $('msBarFill').style.transform = `scaleY(${clamp(ratio)})`;
+
+    document.querySelectorAll('.ms-node').forEach(btn => {
+      const i = Number(btn.dataset.idx);
+      const claimed = state.claimed.includes(i);
+      const ready = canClaim(i);
+      btn.classList.toggle('claimed', claimed);
+      btn.classList.toggle('ready', ready);
+      btn.classList.toggle('locked', !claimed && !ready);
+      const lbl = btn.querySelector('[data-lbl]');
+      lbl.textContent = claimed ? `${AWARDS[i].short}·已领` : ready ? `可领·${AWARDS[i].short}` : `${AWARDS[i].need}棒·${AWARDS[i].short}`;
+    });
+
+    const left = leftToRed();
+    const due = left === 1;
+    $('pityText').textContent = due ? '下一棒必出月球 ×10！' : `再击 ${left} 棒内必出月球 ×10`;
+    $('pityText').classList.toggle('due', due);
+    $('chargeTrack').classList.toggle('due', due);
+
+    phone.classList.toggle('charging', !!(spin || sweet));
+    phone.classList.toggle('launching', !!shot);
+
+    const buyBtn = $('btnBuy');
+    if (spin) {
+      buyBtn.disabled = true;
+      $('discountTag').hidden = true;
+      $('buyLabel').textContent = mode === 'B' ? '点屏应援蓄力中…' : '自动蓄力中…';
+      $('buyPrice').hidden = true;
+      $('buyOld').hidden = true;
+      $('buyNote').textContent = mode === 'B' ? '点击上方球场为玛琳娜助威！' : '自动蓄力挥棒中…';
+    } else if (sweet) {
+      buyBtn.disabled = true;
+      $('discountTag').hidden = true;
+      $('buyLabel').textContent = '瞄准甜点挥棒！';
+      $('buyPrice').hidden = true;
+      $('buyOld').hidden = true;
+    } else if (celebrate) {
+      buyBtn.disabled = true;
+    } else if (shot) {
+      buyBtn.disabled = !shot.canSkip;
+      $('discountTag').hidden = true;
+      $('buyLabel').textContent = shot.canSkip ? '跳过追球演出 ›' : '击球升空！';
+      $('buyPrice').hidden = true;
+      $('buyOld').hidden = true;
+      $('buyNote').textContent = shot.canSkip ? '追球演出中…' : '棒球破空飞起！';
+    } else {
+      buyBtn.disabled = false;
+      $('buyPrice').hidden = false;
+      if (isFirst()) {
+        $('discountTag').hidden = false;
+        $('buyLabel').textContent = '首购半价';
+        $('buyPrice').textContent = '$4.99';
+        $('buyOld').hidden = false;
+        $('buyOld').textContent = '$9.99';
+        $('buyNote').textContent = '首棒专享五折优惠';
+      } else {
+        $('discountTag').hidden = true;
+        $('buyLabel').textContent = '购买一棒';
+        $('buyPrice').textContent = '$9.99';
+        $('buyOld').hidden = true;
+        $('buyNote').textContent = `第 ${state.hits + 1} 棒 · 祝你好运`;
+      }
+    }
+  }
+
+  // ====== Modal Helpers ======
+  function openModal(title, html, opts = {}) {
+    const box = $('modalBox');
+    box.classList.toggle('r18-tall', !!opts.r18Tall);
+    const titleEl = $('modalTitle');
+    if (opts.goldTitle) {
+      titleEl.innerHTML = `<span class="grad-title" data-text="${title}">${title}</span>`;
+    } else {
+      titleEl.textContent = title;
+    }
+    $('modalBody').innerHTML = html;
+    $('modalMask').classList.add('open');
+  }
+  function closeModal() {
+    $('modalMask').classList.remove('open');
+    $('modalBox').classList.remove('r18-tall');
+  }
+  $('modalClose').onclick = closeModal;
+  $('modalMask').addEventListener('click', e => { if (e.target === $('modalMask')) closeModal(); });
+
+  // ====== Video Showcase Helpers ======
+  const videoMask = $('videoMask');
+  const videoEl = $('showcaseVideo');
+  function playShowcase(idx) {
+    const a = AWARDS[idx];
+    if (!a || !a.clip) return;
+    $('videoBadge').textContent = a.badge;
+    $('videoCap').textContent = a.name;
+    videoEl.src = a.clip;
+    videoMask.classList.add('open');
+    videoEl.play().catch(() => {});
+  }
+  function stopShowcase() {
+    videoEl.pause();
+    videoEl.removeAttribute('src');
+    videoEl.load();
+    videoMask.classList.remove('open');
+  }
+  $('videoSkip').onclick = stopShowcase;
+  videoEl.onended = stopShowcase;
+
+  // ====== Modals Content ======
+  function lootHtml(multVal, lg = false) {
+    return `<div class="loot-grid">${BASE_LOOT.map(item => `
+      <div class="loot-cell">
+        <div class="x3-item ${lg ? 'lg' : ''}">
+          <img class="qbg" src="${item.qbg}" alt="">
+          <img class="icon" src="${item.icon}" alt="${item.name}">
+          <span class="qty">×${fmt(item.base * multVal)}</span>
+        </div>
+        <span>${item.name}</span>
+      </div>`).join('')}</div>`;
+  }
+
+  function itemCellHtml(item, qty, sizeCls = 'sm') {
+    return `<div class="x3-item ${sizeCls}" title="${item.name}">
+      <img class="qbg" src="${item.qbg}" alt="">
+      <img class="icon" src="${item.icon}" alt="${item.name}">
+      <span class="qty">×${fmt(qty)}</span>
+    </div>`;
+  }
+
+  function openRecordModal() {
+    if (isBusy()) return;
+    const metaBar = `<div class="rec-meta-bar"><span>已击球：<b>${state.history.length} 棒</b></span><span>仅保留本期活动记录</span></div>`;
+    if (!state.history.length) {
+      openModal('结果记录', `
+        ${metaBar}
+        <div class="empty-box"><p>本期暂无击球记录</p></div>
+      `, { r18Tall: true });
+      return;
+    }
+    const rows = state.history.slice().reverse().map((r, i) => {
+      const idx = state.history.length - i;
+      const tag = r.paid <= 5 ? '首购' : '常规';
+      const bonusAmt = r.bonus || (r.paid <= 5 ? 100 : 200);
+      const cells = BASE_LOOT.map(it => itemCellHtml(it, it.base * r.mult, 'sm')).join('');
+      return `
+      <div class="r18-rec-row">
+        <div class="r18-rec-left">
+          <div class="r18-rec-top">
+            <span class="r18-tag-chip">${tag}</span>
+            ${r.pity ? '<span class="r18-tag-chip pity">保底</span>' : ''}
+            <span>$${r.paid.toFixed(2)}</span>
+          </div>
+          <div class="r18-rec-sub">第 ${idx} 棒 · ${r.stage} · 另赠钻×${bonusAmt}</div>
+        </div>
+        <div class="r18-rec-total">共得 ×${r.mult}</div>
+        <div class="r18-rec-vdiv"></div>
+        <div class="r18-rec-items">${cells}</div>
+      </div>`;
+    }).join('');
+    openModal('结果记录', `${metaBar}<div class="rec-list">${rows}</div>`, { r18Tall: true });
+  }
+
+  function openProbModal() {
+    if (isBusy()) return;
+    const rows = MULT.map((m, i) => {
+      const grand = i === 4;
+      const mainCell = itemCellHtml(BASE_LOOT[0], BASE_LOOT[0].base * m, 'md');
+      const totalDesc = `总得 金砖×${fmt(10 * m)} · 补给箱×${fmt(2 * m)} · 节日礼盒×${fmt(1 * m)}`;
+      return `
+      <div class="r18-prob-row${grand ? ' grand' : ''}">
+        ${mainCell}
+        <div class="r18-prob-info">
+          <div class="r18-prob-name">${ZONE_NAMES[i]} · ${TARGET_NAMES[i]} ×${m}</div>
+          <div class="r18-prob-sub">${totalDesc}</div>
+        </div>
+        <div class="r18-prob-rate">${PROBS[i]}</div>
+      </div>`;
+    }).join('');
+    openModal('倍率概率', `
+      <div class="rec-meta-bar center">随机获取其中之一</div>
+      <div class="rec-list">${rows}</div>
+      <div class="r18-prob-foot">连续 ${PITY_LIMIT - 1} 棒未命中月球 ×10 时，第 ${PITY_LIMIT} 棒必出月球 ×10，提前命中后计数重置。</div>
+    `, { r18Tall: true });
+  }
+
+  function openRuleModal() {
+    if (isBusy()) return;
+    openModal('活动规则', `
+      <div class="x3-card-row">
+        1. 购买击球棒后自动蓄力挥棒，首棒享半价优惠。<br>
+        2. 棒球命中空中目标后，按命中目标倍率放大当棒基础奖励。<br>
+        3. 连续 ${PITY_LIMIT - 1} 棒未命中月球 ×10 时，第 ${PITY_LIMIT} 棒必出月球 ×10；提前命中后保底计数重置。<br>
+        4. 累计击球达 3 / 5 / 8 / 11 棒，可领取玛琳娜动态表情、玛琳娜 · 王牌击球手及两件皮肤互动信物。
+      </div>
+    `);
+  }
+
+  function openAwardPreview(idx = 1) {
+    if (isBusy()) return;
+    const a = AWARDS[idx];
+    const claimed = state.claimed.includes(idx);
+    const ready = canClaim(idx);
+    const remain = Math.max(0, a.need - state.hits);
+    const tabsHtml = AWARDS.map((it, i) => `
+      <button class="preview-tab ${i === idx ? 'active' : ''}" data-ptab="${i}" type="button">${it.need}棒·${it.short}</button>`).join('');
+    const actionLabel = ready ? `领取${a.short}` : claimed ? '已领取' : `还差 ${remain} 棒`;
+    const actionCls = ready ? 'x3-btn-green-sm' : 'x3-btn-blue-sm';
+
+    openModal(idx === 1 ? a.name : `累计奖励 · ${a.kind}`, `
+      <div class="preview-tabs">${tabsHtml}</div>
+      <div class="preview-stage">
+        <img src="${a.art}" alt="${a.name}">
+        ${a.clip ? `<button id="btnPlayClip" class="preview-play-btn" type="button">${claimed ? '▶ 重播演出' : '▶ 预览演出'}</button>` : ''}
+      </div>
+      <div style="font-size:4cqw;color:#4a240b">${a.name}</div>
+      <div class="x3-card-row">${a.desc}<br>当前累计：<b>${state.hits} / ${a.need} 棒</b>（${claimed ? '已领取，重播不重复发奖' : ready ? '已达标，可立即领取' : `还差 ${remain} 棒`}）</div>
+      <div class="x3-btn-row">
+        <button id="btnAwardAct" class="${actionCls}" type="button">${actionLabel}</button>
+      </div>
+    `);
+
+    document.querySelectorAll('[data-ptab]').forEach(b => {
+      b.onclick = () => openAwardPreview(Number(b.dataset.ptab));
+    });
+    if ($('btnPlayClip')) $('btnPlayClip').onclick = () => playShowcase(idx);
+    $('btnAwardAct').onclick = () => {
+      if (ready) {
+        state.claimed.push(idx);
+        saveState();
+        refreshUI();
+        tone(880, 0.2);
+        openAwardPreview(idx);
+        showToast(`已领取：${a.name}`);
+        if (a.clip) playShowcase(idx);
+      } else {
+        closeModal();
+      }
+    };
+  }
+
+  function settleAndShowModal(s) {
+    // Commit rewards ONLY upon settlement (never spoiler during charge; credits both gold & bonus gems - B7)
+    const bonusAmt = s.bonus || (s.paid <= 5 ? 100 : 200);
+    if (!s.demo && !s.committed) {
+      s.committed = true;
+      state.hits += 1;
+      state.misses = s.tier === 4 ? 0 : state.misses + 1;
+      state.gemBal += bonusAmt;
+      state.goldBal += 10 * MULT[s.tier];
+      state.history.push({
+        tier: s.tier,
+        mult: MULT[s.tier],
+        stage: TARGET_NAMES[s.tier],
+        meters: s.meters,
+        paid: s.paid,
+        bonus: bonusAmt,
+        pity: s.pity
+      });
+      saveState();
+    }
+    setMeter(0, false);
+    refreshUI();
+
+    if (s.demo) {
+      openModal('演出演示结束', `
+        <div class="settle-banner"><span>${TARGET_NAMES[s.tier]} ×${MULT[s.tier]}</span></div>
+        <div class="settle-dist">${fmt(s.meters)} 米</div>
+        <div class="x3-card-row">演示模式用于查看飞行与命中表现，不计入累计棒数，也不消耗首购优惠。</div>
+        <div class="x3-btn-row">
+          <button id="demoBack" class="x3-btn-gold-sm" type="button">返回球场</button>
+        </div>
+      `, { goldTitle: true });
+      $('demoBack').onclick = closeModal;
+      return;
+    }
+
+    const isMoon = s.tier === 4;
+    const readyIdx = AWARDS.findIndex((_, i) => canClaim(i));
+    // Fixed tier subtitle hierarchy (S3): Blue hit / Gold power hit / Red Moon Home Run / Pity Moon Home Run
+    const gradeTitle = s.pity
+      ? '保底命中 · 月球全垒打'
+      : isMoon
+        ? '红区全垒打 · 命中月球'
+        : s.tier >= 2
+          ? '金区强击'
+          : '蓝区命中';
+    const extraNote = s.highFived
+      ? ' · 击掌庆祝达成'
+      : s.sweetPerfect
+        ? ' · 王牌甜点挥击'
+        : s.fireworks > 0
+          ? ` · 燃放烟花 ${s.fireworks} 枚`
+          : '';
+
+    openModal('击球结算', `
+      <div class="settle-banner"><span>${TARGET_NAMES[s.tier]} ×${MULT[s.tier]}</span></div>
+      <div class="settle-hero">
+        <img class="halo" src="assets/x3ui/Common_Decorate_QualityLight_Legendary.png" alt="">
+        <img class="portrait" src="assets/art/cheer.png" alt="玛琳娜庆祝">
+      </div>
+      <div style="font-size:3.05cqw;color:#7a471d">${gradeTitle} · 第 ${state.hits} 棒${extraNote}</div>
+      <div class="settle-dist">${fmt(s.meters)} 米</div>
+      <div style="font-size:2.95cqw;color:#5a3316">本棒获得（基础奖励 ×${MULT[s.tier]}）：</div>
+      ${lootHtml(MULT[s.tier], true)}
+      <div style="font-size:2.65cqw;color:#7a471d">额外赠送：钻石 ×${bonusAmt} · VIP点数 ×${bonusAmt}（已入账）</div>
+      <div class="x3-card-row" style="text-align:center">
+        ${isMoon ? '<b>月球 ×10 已命中 · 保底计数已重置</b>' : `再击 <b>${leftToRed()}</b> 棒内必出月球 ×10`}
+      </div>
+      <div class="x3-btn-row">
+        <button id="settleOk" class="${readyIdx >= 0 ? 'x3-btn-green-sm' : 'x3-btn-gold-sm'}" type="button">${readyIdx >= 0 ? `领取${AWARDS[readyIdx].short}` : '收下奖励'}</button>
+      </div>
+    `, { goldTitle: true });
+    $('settleOk').onclick = () => {
+      closeModal();
+      if (readyIdx >= 0) openAwardPreview(readyIdx);
+    };
+  }
+
+  // ====== Flight Schedule & Roll Logic ======
+  function buildSchedule(tier) {
+    let t = 280;
+    return Array.from({ length: tier + 1 }, (_, j) => {
+      const start = t + 220;
+      const flight = j === 4 ? 1250 : j === 0 ? 820 : j === tier ? 760 : 560;
+      const stop = start + flight;
+      t = stop;
+      return { start, stop, flight };
+    });
+  }
+
+  function launchShot(payload, sweetPerfect = false) {
+    const now = performance.now();
+    // High-multiplier (×3/×5/×10) or Mode B Sweet-Spot triggers Marina Skin Cut-In before PiP enters (zero overlap)
+    let cutinDur = 0;
+    if (sweetPerfect) {
+      cutinDur = 760;
+      if (payload.tier === 4) {
+        triggerCutin('红区全垒打 · 甜点挥击', '王牌全垒打！', true, cutinDur);
+      } else if (payload.tier >= 2) {
+        triggerCutin(`金区强击 · ${TARGET_NAMES[payload.tier]} ×${MULT[payload.tier]}`, '王牌甜点强击！', true, cutinDur);
+      } else {
+        triggerCutin(`蓝区命中 · ${TARGET_NAMES[payload.tier]} ×${MULT[payload.tier]}`, '爽快甜点挥击！', true, cutinDur);
+      }
+    } else if (payload.tier === 4) {
+      cutinDur = 760;
+      triggerCutin('红区全垒打 · 月球 ×10', '王牌全垒打！', true, cutinDur);
+    } else if (payload.tier >= 2) {
+      cutinDur = 640;
+      triggerCutin(`金区强击 · ${TARGET_NAMES[payload.tier]} ×${MULT[payload.tier]}`, '王牌强击！', false, cutinDur);
+    }
+    shot = {
+      ...payload,
+      t: now,
+      pipDelay: cutinDur > 0 ? cutinDur + 200 : 380,
+      times: buildSchedule(payload.tier),
+      canSkip: false,
+      impacted: false,
+      sweetPerfect,
+      highFived: false,
+      fireworks: 0,
+      boostUntil: 0,
+      pose: mode === 'C' ? poseIdx : 0
+    };
+    spin = null;
+    sweet = null;
+    phone.classList.remove('stage-action-open');
+    $('actionPromptPill').classList.remove('show', 'sweet');
+    tone(shot.tier >= 3 || sweetPerfect ? 760 : 480, 0.2);
+    refreshUI();
+  }
+
+  function startRoll(demo, previewTier = 4) {
+    if (isBusy()) return;
+    if (closeup) setCloseup(false);
+    $('heroBubble').classList.remove('show');
+    $('heroEmotePop').classList.remove('show');
+    closeModal();
+    const pity = !demo && leftToRed() === 1;
+    const r = Math.random();
+    const tier = demo ? previewTier : pity ? 4 : r < 0.45 ? 0 : r < 0.75 ? 1 : r < 0.90 ? 2 : r < 0.98 ? 3 : 4;
+    const meters = Math.floor(GATES[tier] * Math.pow(GATES[tier + 1] / GATES[tier], Math.random()));
+    const u = Math.random();
+    // Mutually exclusive charge zones: Red=tier 4, Gold=tier 2/3, Blue=tier 0/1
+    const stopAt = tier === 4
+      ? 0.702 + u * 0.036
+      : (tier === 2 || tier === 3)
+        ? (Math.random() < 0.5 ? 0.61 : 0.765) + Math.random() * 0.062
+        : (u < 0.8 ? 0.08 + Math.random() * 0.46 : 0.875 + Math.random() * 0.085);
+
+    const paid = demo ? 0 : curPrice();
+    const bonus = demo ? 0 : curBonus();
+    const dur = mode === 'B' ? 1350 : 820;
+    spin = { tier, meters, stopAt, demo, pity, paid, bonus, committed: false, start: performance.now(), dur, cheerTaps: 0 };
+    tone(340, 0.14);
+
+    if (mode === 'B') {
+      phone.classList.add('stage-action-open');
+      const pill = $('actionPromptPill');
+      pill.textContent = '点击球场为玛琳娜蓄力应援！';
+      pill.classList.remove('sweet');
+      pill.classList.add('show');
+    }
+    refreshUI();
+  }
+
+  function enterHighFiveCelebrate(doneShot) {
+    if (doneShot.demo || mode !== 'A') {
+      settleAndShowModal(doneShot);
+      return;
+    }
+    celebrate = {
+      shot: doneShot,
+      start: performance.now(),
+      dur: 2400,
+      done: false
+    };
+    phone.classList.add('celebrating');
+    const highFiveBubble = doneShot.tier === 4
+      ? '太棒了！快来击掌庆祝这记全垒打！'
+      : doneShot.tier >= 2
+        ? '漂亮强击！快来击掌庆祝吧！'
+        : '打中啦！来击个掌吧！';
+    showBubble(highFiveBubble, 2200);
+    popEmote(1800);
+    refreshUI();
+  }
+
+  function finishHighFive(tapped) {
+    if (!celebrate || celebrate.done) return;
+    celebrate.done = true;
+    const s = celebrate.shot;
+    if (tapped) {
+      s.highFived = true;
+      heroReact = { kind: 'highfive', start: performance.now(), dur: 700 };
+      tone(880, 0.18);
+      setTimeout(() => tone(1046, 0.2), 90);
+      spawnParticles(W * 0.52, H * 0.36, 26, 'heart');
+      showBubble('击掌！这一棒超漂亮！', 1400);
+      popEmote(1400);
+      $('highFiveBar').style.opacity = '0.2';
+      setTimeout(() => {
+        celebrate = null;
+        phone.classList.remove('celebrating');
+        $('highFiveBar').style.opacity = '';
+        settleAndShowModal(s);
+      }, 650);
+    } else {
+      celebrate = null;
+      phone.classList.remove('celebrating');
+      settleAndShowModal(s);
+    }
+  }
+
+  // ====== Canvas Drawing ======
+  function drawBadge(c, x, y, j, scale = 1) {
+    c.save();
+    c.translate(x, y);
+    const s = (W / 420) * scale;
+    c.scale(s, s);
+    c.font = '400 28px "X3Puhui", "Microsoft YaHei", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    const label = '×' + MULT[j];
+    const grad = c.createLinearGradient(0, -14, 0, 14);
+    grad.addColorStop(0, '#fffce6');
+    grad.addColorStop(0.5, '#ffdf8e');
+    grad.addColorStop(1, j >= 3 ? '#ff8b2c' : '#e0a246');
+    c.shadowColor = 'rgba(18, 9, 4, 0.85)';
+    c.shadowBlur = 6;
+    c.shadowOffsetY = 2;
+    c.strokeStyle = '#361a0b';
+    c.lineWidth = 5;
+    c.strokeText(label, 0, 0);
+    c.shadowBlur = 0;
+    c.shadowOffsetY = 0;
+    c.fillStyle = grad;
+    c.fillText(label, 0, 0);
+    c.restore();
+  }
+
+  function drawBaseball(c, x, y, r) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(-0.45);
+    c.shadowColor = '#ffd86b';
+    c.shadowBlur = 16;
+    c.beginPath();
+    c.arc(0, 0, r, 0, 2 * PI);
+    const g = c.createRadialGradient(-r * 0.35, -r * 0.35, 0, 0, 0, r);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.72, '#fff7e5');
+    g.addColorStop(1, '#b8b6d4');
+    c.fillStyle = g;
+    c.fill();
+    c.shadowBlur = 0;
+    for (const side of [-1, 1]) {
+      c.strokeStyle = '#d93c3e';
+      c.lineWidth = Math.max(1, r * 0.08);
+      c.beginPath();
+      c.arc(side * r * 1.4, 0, r * 1.08, (side < 0 ? 0 : PI) - 0.75, (side < 0 ? 0 : PI) + 0.75);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawSweep(c, t, S, X, Y, pose = 0) {
+    if (t < -105 || t > 155) return;
+    const head = clamp((t + 105) / 105);
+    const tail = clamp((t + 8) / 155);
+    const cfg = POSE_CFG[pose] || POSE_CFG[0];
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let n = 0; n < 5; n++) {
+      c.beginPath();
+      for (let j = 0; j <= 24; j++) {
+        const f = tail + (head - tail) * j / 24;
+        const a = f * PI * 0.5;
+        const x = X - S * (0.72 * (1 - Math.sin(a)));
+        const y = Y - S * (0.35 * Math.cos(a)) + S * (n - 2) * 0.015 * Math.sin(f * PI);
+        if (j === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.lineCap = 'round';
+      c.lineWidth = S * (n === 2 ? 0.018 : 0.007);
+      c.strokeStyle = n === 2 ? cfg.arcCore : cfg.arcColor;
+      c.globalAlpha = (1 - tail) * head * (n === 2 ? 0.96 : 0.56);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawBurst(c, x, y, k, r, moon = false) {
+    c.save();
+    c.translate(x, y);
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = Math.pow(1 - k, 1.8);
+    c.strokeStyle = '#fff3ae';
+    c.lineWidth = 2 + 8 * (1 - k);
+    c.beginPath();
+    c.ellipse(0, 0, r * (0.8 + 8.8 * k), r * (0.8 + 8.8 * k) * (moon ? 0.34 : 0.68), 0, 0, 2 * PI);
+    c.stroke();
+    for (let j = 0; j < 36; j++) {
+      const a = j * 2.399;
+      const d = r * (1 + k * (2.8 + (j * 31) % 16));
+      const u = Math.cos(a);
+      const v = moon ? -Math.abs(Math.sin(a)) * 0.65 + k * 0.45 : Math.sin(a);
+      c.lineWidth = (j % 3) + 1;
+      c.strokeStyle = j % 3 ? '#ffa122' : '#fffdf0';
+      c.beginPath();
+      c.moveTo(u * d, v * d);
+      c.lineTo(u * d * 1.24, v * d * 1.24);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawTrail(c, loc, k, r, tailLen, boosted = false) {
+    c.save();
+    c.lineCap = 'round';
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 12; i > 0; i--) {
+      const a = loc(Math.max(0, k - tailLen * i / 12));
+      const b = loc(Math.max(0, k - tailLen * (i - 1) / 12));
+      c.beginPath();
+      c.moveTo(a[0], a[1]);
+      c.lineTo(b[0], b[1]);
+      c.lineWidth = r * (boosted ? 2.1 - i * 0.13 : 1.55 - i * 0.10);
+      c.globalAlpha = 0.9 * (1 - i / 13);
+      c.strokeStyle = boosted ? '#ff694a' : '#ffae38';
+      c.stroke();
+      c.lineWidth *= 0.48;
+      c.strokeStyle = boosted ? '#fff9d6' : '#fff8c4';
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawPipFlight(c, s, ms, now) {
+    const times = s.times;
+    const final = times[s.tier];
+    const end = ms - final.stop;
+    if (end >= 1950) {
+      const doneShot = shot;
+      shot = null;
+      phone.classList.remove('flying', 'stage-action-open');
+      $('actionPromptPill').classList.remove('show', 'sweet');
+      tone(doneShot.tier === 4 ? 880 : 520, 0.22);
+      enterHighFiveCelebrate(doneShot);
+      return;
+    }
+    if (!s.canSkip) {
+      s.canSkip = true;
+      phone.classList.add('flying');
+      if (mode === 'C') {
+        phone.classList.add('stage-action-open');
+        const pill = $('actionPromptPill');
+        pill.textContent = '点击球场放星焰烟花助推！';
+        pill.classList.remove('sweet');
+        pill.classList.add('show');
+      }
+      refreshUI();
+    }
+
+    const effectiveEnd = end > 0 ? Math.max(0, end - 140) : end;
+    const idx = times.findIndex(st => ms < st.stop + 110);
+    const j = idx < 0 ? s.tier : idx;
+    const step = times[j];
+    const v = clamp((ms - step.start) / step.flight);
+    const last = j === s.tier;
+    const moon = j === 4;
+    const boosted = now < s.boostUntil;
+
+    const enter = easeOut(clamp(ms / 280));
+    const exit = clamp((end - 1720) / 230);
+    const sc = 0.8 + 0.2 * enter - 0.16 * exit;
+
+    const w = Math.min(W * 0.54, H * 0.26);
+    const h = w * 0.94;
+    const foot = w * 0.17;
+    const top = H * 0.082;
+    const right = W * 0.968;
+
+    c.save();
+    c.translate(right, top);
+    c.scale(sc, sc);
+    c.translate(-w, 0);
+    c.globalAlpha = enter * (1 - exit);
+
+    if (end > 0 && end < 380) {
+      const shk = Math.sin(end * 0.11) * w * 0.025 * (1 - clamp(end / 380));
+      c.translate(shk, -shk * 0.5);
+    }
+
+    c.shadowBlur = 20;
+    c.shadowColor = 'rgba(15, 7, 3, 0.78)';
+    c.fillStyle = '#532c11';
+    c.fillRect(-5, -5, w + 10, h + foot + 10);
+    c.strokeStyle = '#ffd97a';
+    c.lineWidth = 3;
+    c.strokeRect(-4, -4, w + 8, h + foot + 8);
+    c.shadowBlur = 0;
+
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, w, h);
+    c.clip();
+
+    const [artIdx, px, py] = moon ? [4, 0.5, 0.653] : LANDMARKS[j][0];
+    const art = effectiveEnd > 40 && !moon && impacts[j].naturalWidth ? impacts[j] : stages[artIdx];
+    const z = moon ? 1.28 - 0.18 * v : (j === 0 ? 1.58 : 1.25) - 0.09 * v;
+    const aw = w * z;
+    const ah = aw * 16 / 9;
+    const tx = w * (last ? (moon ? 0.5 : j === 0 ? 0.6 : 0.54) : 0.76);
+    const ty = h * (moon ? 0.68 : last ? 0.30 + 0.16 * v : 0.28 + 0.36 * v);
+    const ax = Math.max(w - aw, Math.min(0, tx - px * aw));
+    const ay = Math.max(h - ah, Math.min(0, ty - py * ah));
+    const cx = px * aw + ax;
+    const cy = py * ah + ay;
+
+    if (art && art.naturalWidth) c.drawImage(art, ax, ay, aw, ah);
+
+    if (ms >= step.start && end < 0) {
+      const loc = k => moon
+        ? [w * (0.86 - 0.36 * k), h * 0.07 + (cy - h * 0.07) * k * k]
+        : last
+          ? [w * 0.16 + (cx - w * 0.16) * k, h * 1.07 + (cy - h * 1.07) * easeOut(k) - h * 0.055 * Math.sin(k * PI)]
+          : [w * (0.07 + (j === 1 ? 0.30 : 0.42) * k + 0.02 * Math.sin(PI * k)), h * (1.07 - 1.22 * k)];
+      const r = w * (moon ? 0.014 + 0.036 * v * v : 0.04 - 0.005 * v);
+      const [bx, by] = loc(v);
+      drawTrail(c, loc, v, r, boosted ? 0.28 : 0.20, boosted);
+      c.save();
+      c.translate(bx, by);
+      c.rotate(v * 14);
+      drawBaseball(c, 0, 0, r);
+      c.restore();
+    }
+
+    if (end >= 0) {
+      if (!s.impacted) {
+        s.impacted = true;
+        tone(145, 0.24);
+        setTimeout(() => tone(780, 0.2), 110);
+        if (mode === 'C') {
+          spawnParticles(W * 0.28, H * 0.24, 24, 'firework');
+          spawnParticles(W * 0.65, H * 0.20, 24, 'firework');
+        }
+      }
+      const k = clamp(effectiveEnd / 700);
+      if (moon) {
+        c.save();
+        c.translate(cx, cy);
+        const q = easeOut(clamp(effectiveEnd / 260));
+        const glow = c.createRadialGradient(0, 0, 2, 0, 0, w * 0.24 * q);
+        glow.addColorStop(0, 'rgba(255, 245, 200, 0.85)');
+        glow.addColorStop(0.45, 'rgba(255, 195, 110, 0.45)');
+        glow.addColorStop(1, 'rgba(255, 180, 90, 0)');
+        c.fillStyle = glow;
+        c.beginPath();
+        c.ellipse(0, 0, w * 0.24 * q, h * 0.09 * q, 0, 0, 2 * PI);
+        c.fill();
+        c.restore();
+        drawBaseball(c, cx, cy, w * 0.036);
+      }
+      drawBurst(c, cx, cy, k, w * 0.045, moon);
+      c.fillStyle = `rgba(255, 248, 206, ${0.86 * (1 - clamp(effectiveEnd / (moon ? 440 : 300)))})`;
+      c.fillRect(0, 0, w, h);
+
+      if (end > 90) {
+        const popScale = 1 + 0.32 * (1 - easeOut(clamp((end - 90) / 260)));
+        c.save();
+        c.translate(w * 0.5, h * 0.42);
+        c.scale(popScale, popScale);
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.lineJoin = 'round';
+        c.font = `400 ${w * 0.22}px "X3Puhui", sans-serif`;
+        c.lineWidth = w * 0.032;
+        c.strokeStyle = '#3f1907';
+        c.fillStyle = moon ? '#ffdf6e' : '#fff0ad';
+        c.strokeText(`×${MULT[j]}!`, 0, 0);
+        c.fillText(`×${MULT[j]}!`, 0, 0);
+        c.restore();
+
+        c.textAlign = 'center';
+        c.lineJoin = 'round';
+        c.lineWidth = w * 0.022;
+        c.strokeStyle = '#3e1a09';
+        c.fillStyle = '#ffe59c';
+        c.font = `400 ${w * 0.092}px "X3Puhui", sans-serif`;
+        const cap = moon ? '命中月球！' : `命中${TARGET_NAMES[j]}！`;
+        c.strokeText(cap, w * 0.5, h * 0.85);
+        c.fillText(cap, w * 0.5, h * 0.85);
+      }
+    }
+
+    let fade = ms < step.start ? clamp((step.start - ms) / 140) : !last ? clamp((ms - step.stop) / 110) : 0;
+    if (ms < 280) fade = 0;
+    if (fade > 0) {
+      c.fillStyle = `rgba(255, 253, 236, ${0.88 * fade})`;
+      c.fillRect(0, 0, w, h);
+    }
+    c.restore();
+
+    const fromM = j === 0 ? 0 : GATES[j];
+    const toM = last ? s.meters : GATES[j + 1];
+    const curM = last && end >= 0 ? s.meters : Math.floor(fromM + (toM - fromM) * (moon ? easeOut(v) : v));
+    c.fillStyle = '#1b110d';
+    c.fillRect(0, h, w, foot);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#ffdf7e';
+    c.font = `400 ${w * 0.09}px "X3Puhui", sans-serif`;
+    c.fillText(`${fmt(curM)} 米`, w * 0.5, h + foot * 0.5, w * 0.94);
+
+    c.fillStyle = 'rgba(38, 20, 12, 0.85)';
+    c.fillRect(6, 6, w * 0.30, w * 0.092);
+    c.strokeStyle = '#e5b868';
+    c.lineWidth = 1;
+    c.strokeRect(6, 6, w * 0.30, w * 0.092);
+    c.fillStyle = '#ffebc0';
+    c.font = `400 ${w * 0.052}px "X3Puhui", sans-serif`;
+    c.fillText('追球实况', 6 + w * 0.15, 6 + w * 0.048);
+
+    c.restore();
+  }
+
+  function drawParticles(c, now, dtMs) {
+    // Soft ambient sunset stadium dust motes
+    c.save();
+    for (const d of ambientDust) {
+      d.y -= d.sp * (dtMs / 1000);
+      if (d.y < 0.16) d.y = 0.68;
+      const dx = (d.x + Math.sin(now * 0.0008 + d.ph) * 0.015) * W;
+      const dy = d.y * H;
+      c.globalAlpha = 0.25 + 0.2 * Math.sin(now * 0.002 + d.ph);
+      c.fillStyle = '#ffe5a8';
+      c.beginPath();
+      c.arc(dx, dy, d.r, 0, 2 * PI);
+      c.fill();
+    }
+    c.restore();
+
+    // Active interaction particles
+    if (!particles.length) return;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += dtMs;
+      if (p.life >= p.max) { particles.splice(i, 1); continue; }
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += p.kind === 'heart' ? -0.02 : 0.055;
+      const alpha = 1 - p.life / p.max;
+      c.globalAlpha = alpha;
+      c.fillStyle = p.color;
+      if (p.kind === 'heart') {
+        const s = p.size * (0.7 + 0.4 * alpha);
+        c.save();
+        c.translate(p.x, p.y);
+        c.beginPath();
+        c.moveTo(0, s * 0.35);
+        c.bezierCurveTo(-s, -s * 0.4, -s * 0.5, -s * 1.15, 0, -s * 0.45);
+        c.bezierCurveTo(s * 0.5, -s * 1.15, s, -s * 0.4, 0, s * 0.35);
+        c.fill();
+        c.restore();
+      } else {
+        c.beginPath();
+        c.arc(p.x, p.y, p.size * alpha, 0, 2 * PI);
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+
+  // ====== Main Render Loop ======
+  let lastNow = performance.now();
+  function render(now) {
+    const dtMs = Math.min(48, Math.max(8, now - lastNow));
+    lastNow = now;
+    ctx.clearRect(0, 0, W, H);
+
+    // 1. Update Charge / Sweet-spot / High-five timers
+    if (spin) {
+      const t = clamp((now - spin.start) / spin.dur);
+      const ph = (4 + spin.stopAt) * (1 - Math.pow(1 - t, 1.65));
+      setMeter(1 - Math.abs(1 - (ph % 2)), true);
+      if (t >= 1) {
+        if (mode === 'B' && !spin.demo) {
+          sweet = { payload: spin, start: now, dur: 1100 };
+          spin = null;
+          const pill = $('actionPromptPill');
+          pill.textContent = '★ 甜点时机 · 点击挥棒！';
+          pill.classList.add('show', 'sweet');
+          refreshUI();
+        } else {
+          launchShot(spin, false);
+        }
+      }
+    }
+
+    if (sweet) {
+      const st = clamp((now - sweet.start) / sweet.dur);
+      if (st >= 1) {
+        launchShot(sweet.payload, false);
+      }
+    }
+
+    if (celebrate && !celebrate.done) {
+      const rem = Math.max(0, (celebrate.dur - (now - celebrate.start)) / 1000);
+      const tTier = celebrate.shot ? celebrate.shot.tier : 0;
+      const prefix = tTier === 4 ? '轻触庆祝全垒打' : tTier >= 2 ? '轻触庆祝强击' : '轻触击掌庆祝';
+      $('highFiveTimer').textContent = `${prefix}（${rem.toFixed(1)}秒后自动结算）`;
+      if (rem <= 0) finishHighFive(false);
+    }
+
+    const dt = shot ? Math.max(0, now - shot.t) : 0;
+
+    // 2. Sky 5 Targets (Hidden during flight, close-up, celebrate, cut-in, or sweet-spot focus - B3/B4)
+    if (!shot && !closeup && !celebrate && !sweet && !cutinOpen) {
+      const mx = W * 0.555, my = H * 0.145, mr = W * 0.055;
+      ctx.save();
+      const halo = ctx.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 2.3);
+      halo.addColorStop(0, 'rgba(255, 240, 195, 0.42)');
+      halo.addColorStop(0.55, 'rgba(245, 200, 130, 0.14)');
+      halo.addColorStop(1, 'rgba(245, 200, 130, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr * 2.3, 0, 2 * PI);
+      ctx.fill();
+
+      const moonGrad = ctx.createRadialGradient(mx - mr * 0.25, my - mr * 0.25, mr * 0.1, mx, my, mr);
+      moonGrad.addColorStop(0, 'rgba(255, 250, 232, 0.86)');
+      moonGrad.addColorStop(0.75, 'rgba(235, 214, 174, 0.72)');
+      moonGrad.addColorStop(1, 'rgba(182, 164, 146, 0.48)');
+      ctx.fillStyle = moonGrad;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, 2 * PI);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(130, 118, 125, 0.22)';
+      ctx.beginPath(); ctx.arc(mx - mr * 0.22, my + mr * 0.12, mr * 0.24, 0, 2 * PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx + mr * 0.28, my - mr * 0.18, mr * 0.18, 0, 2 * PI); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx + mr * 0.14, my + mr * 0.34, mr * 0.14, 0, 2 * PI); ctx.fill();
+      ctx.restore();
+      drawBadge(ctx, mx, my - mr * 1.15, 4, 0.82);
+
+      for (const [j, x, y, topY] of LANDMARKS[0]) {
+        drawBadge(ctx, x * W, H * (topY - 0.014), j, j ? 0.70 : 0.78);
+      }
+    }
+
+    // 3. Hero Stage (Marina: 43.5% screen height centered on home plate, or 62% close-up!)
+    ctx.save();
+    if (shot && dt < 220) {
+      const shk = (1 - dt / 220) * W * 0.018;
+      ctx.translate(shk * Math.sin(dt * 0.14), shk * Math.cos(dt * 0.17));
+    }
+
+    const breath = Math.sin(now * 0.0026);
+    const breathScaleY = 1 + breath * 0.009;
+    const breathShiftY = breath * H * 0.003;
+
+    let reactBounce = 0;
+    let reactTilt = 0;
+    if (heroReact) {
+      const rk = (now - heroReact.start) / heroReact.dur;
+      if (rk >= 1) {
+        heroReact = null;
+      } else {
+        reactBounce = -Math.sin(rk * PI) * H * 0.018;
+        reactTilt = Math.sin(rk * PI * 2) * (heroReact.kind === 'bat' ? 0.045 : 0.025);
+      }
+    }
+
+    if (closeup) {
+      // High-detail upper-body / 3/4 portrait with true alpha-feathered bottom fade (no dark band or hard edge)
+      const art = closeupCheer ? heroCheer : heroCover;
+      const cx = W * 0.50;
+      const clipTop = H * 0.115;
+      const clipBot = H * 0.652;
+      const boxH = clipBot - clipTop;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const ow = Math.max(1, Math.round(W * dpr));
+      const oh = Math.max(1, Math.round(boxH * dpr));
+      if (closeupOff.width !== ow || closeupOff.height !== oh) {
+        closeupOff.width = ow;
+        closeupOff.height = oh;
+      }
+      closeupCtx.save();
+      closeupCtx.setTransform(ow / W, 0, 0, oh / boxH, 0, 0);
+      closeupCtx.clearRect(0, 0, W, boxH);
+      if (legHaloImg.complete && legHaloImg.naturalWidth) {
+        closeupCtx.save();
+        closeupCtx.translate(cx, H * 0.36 - clipTop);
+        closeupCtx.rotate(now * 0.00035);
+        closeupCtx.globalAlpha = 0.48;
+        const hs = W * 0.92;
+        closeupCtx.drawImage(legHaloImg, -hs / 2, -hs / 2, hs, hs);
+        closeupCtx.restore();
+      }
+      if (art.complete && art.naturalWidth) {
+        const drawH = H * 0.88;
+        const drawW = drawH * (art.naturalWidth / art.naturalHeight);
+        closeupCtx.save();
+        closeupCtx.translate(cx, H * 0.125 - clipTop + breathShiftY);
+        closeupCtx.scale(1, breathScaleY);
+        closeupCtx.drawImage(art, -drawW * 0.5, 0, drawW, drawH);
+        closeupCtx.restore();
+      }
+      // True alpha destination-in gradient fade into stadium background
+      closeupCtx.globalCompositeOperation = 'destination-in';
+      const maskGrad = closeupCtx.createLinearGradient(0, 0, 0, boxH);
+      maskGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+      maskGrad.addColorStop(0.72, 'rgba(0, 0, 0, 1)');
+      maskGrad.addColorStop(0.90, 'rgba(0, 0, 0, 0.32)');
+      maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      closeupCtx.fillStyle = maskGrad;
+      closeupCtx.fillRect(0, 0, W, boxH);
+      closeupCtx.restore();
+      ctx.drawImage(closeupOff, 0, clipTop, W, boxH);
+    } else if (celebrate) {
+      // Mode A Post-hit High-Five Celebrate Pose (Large centered cheer.png)
+      const cx = W * 0.52;
+      const cy = H * 0.46;
+      if (legHaloImg.complete && legHaloImg.naturalWidth) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(now * 0.0008);
+        ctx.globalAlpha = 0.55;
+        const hs = W * 0.78;
+        ctx.drawImage(legHaloImg, -hs / 2, -hs / 2, hs, hs);
+        ctx.restore();
+      }
+      if (heroCheer.complete && heroCheer.naturalWidth) {
+        const drawH = H * 0.50;
+        const drawW = drawH * (heroCheer.naturalWidth / heroCheer.naturalHeight);
+        ctx.save();
+        ctx.translate(cx, H * 0.71 + reactBounce + breathShiftY);
+        ctx.rotate(reactTilt);
+        ctx.scale(1, breathScaleY);
+        ctx.drawImage(heroCheer, -drawW * 0.5, -drawH, drawW, drawH);
+        ctx.restore();
+      }
+    } else {
+      // Standard Field Showcase: Marina at 42.5% H (idle) / 39.5% H (Mode B cheer/sweet above prompt pill - B3) / 45.5% H (flight)
+      const isActiveSwing = !!(spin || sweet || shot);
+      const isModeBPrompt = mode === 'B' && (spin || sweet);
+      const zoomBoost = (spin && !isModeBPrompt) ? 1 + 0.04 * clamp((now - spin.start) / spin.dur) : 1;
+      const S = (shot ? H * 0.455 : isModeBPrompt ? H * 0.395 : H * 0.422) * zoomBoost;
+      const bottomY = shot ? H * 0.735 : isModeBPrompt ? H * 0.625 : H * 0.678;
+      const topY = bottomY - S;
+      const anchorX = shot ? W * 0.34 : W * 0.485;
+
+      // Ground spotlight & morale/skin aura behind Marina
+      ctx.save();
+      const spot = ctx.createRadialGradient(anchorX, bottomY - S * 0.04, S * 0.06, anchorX, bottomY - S * 0.04, S * 0.46);
+      spot.addColorStop(0, morale >= 3 || state.hits >= 5 ? 'rgba(255, 224, 128, 0.38)' : 'rgba(255, 212, 130, 0.22)');
+      spot.addColorStop(1, 'rgba(255, 200, 100, 0)');
+      ctx.fillStyle = spot;
+      ctx.beginPath();
+      ctx.ellipse(anchorX, bottomY - S * 0.03, S * 0.44, S * 0.075, 0, 0, 2 * PI);
+      ctx.fill();
+      ctx.restore();
+
+      // Mode B cheer aura or Unlocked Skin/Max Morale soft halo behind Marina
+      const cheerLvl = spin ? Math.min(3, Math.floor(spin.cheerTaps / 2) + (spin.cheerTaps > 0 ? 1 : 0)) : 0;
+      if ((morale >= 3 || state.hits >= 5 || cheerLvl > 0) && haloImg.complete && haloImg.naturalWidth) {
+        ctx.save();
+        ctx.translate(anchorX, topY + S * 0.46);
+        ctx.rotate(now * (cheerLvl > 0 ? 0.0022 : 0.0005));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = cheerLvl > 0 ? 0.32 + cheerLvl * 0.14 : 0.24;
+        const hs = S * (0.85 + cheerLvl * 0.14);
+        ctx.drawImage(haloImg, -hs / 2, -hs / 2, hs, hs);
+        ctx.restore();
+      }
+
+      // Ground contact shadow
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(anchorX, topY + S * 0.965, S * 0.30, S * 0.036, 0, 0, 2 * PI);
+      ctx.fillStyle = 'rgba(12, 14, 24, 0.48)';
+      ctx.fill();
+      ctx.restore();
+
+      // Determine active Marina artwork (idle supports Mode C stances + touch react)
+      let drawImg = bats[0];
+      let pivot = 0.56;
+      let isPortraitRatio = false;
+      if (shot) {
+        const fi = dt < 165 ? 2 : 3;
+        drawImg = bats[fi];
+        pivot = fi === 2 ? 0.563 : 0.530;
+      } else if (spin || sweet) {
+        drawImg = bats[1];
+        pivot = 0.502;
+      } else if (heroReact && heroReact.kind === 'head') {
+        drawImg = heroCheer;
+        isPortraitRatio = true;
+      } else if (mode === 'C' && poseIdx === 1) {
+        drawImg = bats[1];
+        pivot = 0.49;
+      } else if (mode === 'C' && poseIdx === 2) {
+        drawImg = heroCover;
+        isPortraitRatio = true;
+      } else {
+        drawImg = bats[0];
+        pivot = 0.58;
+      }
+
+      const contactX = anchorX + S * (0.907 - 0.563) * 0.72;
+      const contactY = topY + S * (sweet ? 0.25 : 0.17);
+
+      if (shot || spin || sweet) {
+        drawSweep(ctx, shot ? dt : (spin ? now - spin.start - spin.dur : -40), S, contactX, contactY, mode === 'C' ? poseIdx : 0);
+      }
+
+      // Hide duplicate background Marina while opaque Cut-In portrait is active (B4)
+      if (!cutinOpen && drawImg && drawImg.complete && drawImg.naturalWidth) {
+        ctx.save();
+        ctx.translate(anchorX, bottomY + reactBounce + (isActiveSwing ? 0 : breathShiftY));
+        ctx.rotate(reactTilt);
+        ctx.scale(1, isActiveSwing ? 1 : breathScaleY);
+        if (isPortraitRatio) {
+          const drawH = S * 0.95;
+          const drawW = drawH * (drawImg.naturalWidth / drawImg.naturalHeight);
+          ctx.drawImage(drawImg, -drawW * 0.5, -drawH, drawW, drawH);
+        } else {
+          ctx.drawImage(drawImg, -S * pivot, -S, S, S);
+        }
+        ctx.restore();
+      }
+
+      const rad = Math.min(18, S * 0.046);
+
+      // Pitching ball towards Marina during charge
+      if (spin && now - spin.start >= spin.dur * 0.32) {
+        const k = Math.pow(clamp((now - spin.start - spin.dur * 0.32) / (spin.dur * 0.68)), 2);
+        const sx = W * 0.66;
+        const sy = H * 0.34;
+        if (k < 0.14) drawBurst(ctx, sx, sy, k / 0.14, W * 0.009);
+        drawBaseball(ctx, sx + (contactX - sx) * k, sy + (contactY - sy) * k - H * 0.03 * Math.sin(k * PI), rad * (0.24 + 0.76 * k * k));
+      }
+
+      // Mode B Sweet-Spot shrinking ring around contact point (compact radius, never clips badges - B3)
+      if (sweet) {
+        const st = clamp((now - sweet.start) / sweet.dur);
+        drawBaseball(ctx, contactX, contactY, rad * 1.1);
+        ctx.save();
+        ctx.strokeStyle = '#ffea80';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(contactX, contactY, rad * (2.8 - 1.65 * st), 0, 2 * PI);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 86, 62, 0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(contactX, contactY, rad * 1.38, 0, 2 * PI);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Launch ball + Pip Flight (strictly after Cut-In completely fades out)
+      if (shot) {
+        const pipStart = shot.pipDelay || 380;
+        if (dt < 380) {
+          const k = clamp(dt / 380);
+          const path = z => [contactX - (contactX - W * 0.56) * easeOut(z), contactY - (contactY + H * 0.05) * easeOut(z)];
+          const [bx, by] = path(k);
+          drawTrail(ctx, path, k, rad, 0.24, shot.sweetPerfect);
+          ctx.fillStyle = `rgba(255, 250, 224, ${0.48 * (1 - clamp(dt / 170))})`;
+          ctx.fillRect(0, 0, W, H);
+          drawBurst(ctx, contactX, contactY, clamp(dt / 380), rad * 0.95);
+          drawBaseball(ctx, bx, by, rad * (1 - 0.78 * easeOut(k)));
+        } else if (dt >= pipStart && !cutinOpen) {
+          drawPipFlight(ctx, shot, dt - pipStart, now);
+        }
+      }
+    }
+
+    ctx.restore();
+    drawParticles(ctx, now, dtMs);
+    requestAnimationFrame(render);
+  }
+
+  // ====== Event Bindings ======
+  $('btnBuy').onclick = () => {
+    if (shot && shot.canSkip) {
+      const finalStop = shot.times[shot.tier].stop;
+      shot.t = Math.min(shot.t, performance.now() - (shot.pipDelay || 380) - finalStop - 450);
+      return;
+    }
+    // Direct purchase into auto-charge swing (no confirm modal)
+    startRoll(false);
+  };
+
+  $('heroTouchZone').onclick = e => {
+    const rect = $('heroTouchZone').getBoundingClientRect();
+    const ry = (e.clientY - rect.top) / Math.max(1, rect.height);
+    const rx = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const zone = ry < 0.30 ? 'head' : (ry < 0.52 && rx < 0.48) ? 'bat' : 'body';
+    touchHero(zone);
+  };
+
+  // Mode B cheer & sweet-spot / Mode C flight fireworks
+  $('stageActionCatcher').onclick = e => {
+    const rect = phone.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    if (spin && mode === 'B') {
+      spin.cheerTaps += 1;
+      tone(420 + Math.min(spin.cheerTaps, 8) * 55, 0.1);
+      spawnParticles(px, py, 14, 'spark');
+      const lv = spin.cheerTaps >= 5 ? '绯红王牌光翼' : spin.cheerTaps >= 3 ? '炽金气场' : '蔚蓝助威';
+      $('actionPromptPill').textContent = `已应援 ${spin.cheerTaps} 次 · ${lv}！`;
+    } else if (sweet && mode === 'B') {
+      spawnParticles(px, py, 24, 'spark');
+      launchShot(sweet.payload, true);
+    } else if (shot && mode === 'C') {
+      shot.fireworks += 1;
+      shot.boostUntil = performance.now() + 900;
+      tone(620 + (shot.fireworks % 4) * 90, 0.13);
+      spawnParticles(px, py, 22, 'firework');
+      $('actionPromptPill').textContent = `已燃放 ${shot.fireworks} 枚星焰烟花！`;
+    }
+  };
+
+  $('btnHighFive').onclick = () => finishHighFive(true);
+  $('btnCloseup').onclick = () => setCloseup(!closeup);
+  $('btnDirectEntry').onclick = () => { if (!isBusy()) playShowcase(1); };
+  $('btnCloseupPose').onclick = () => {
+    closeupCheer = !closeupCheer;
+    $('btnCloseupPose').textContent = closeupCheer ? '扛棒姿态' : '庆祝姿态';
+    spawnParticles(W * 0.5, H * 0.44, 14, 'spark');
+  };
+  $('btnCloseupEntry').onclick = () => playShowcase(1);
+  $('btnCloseupWhisper').onclick = () => playShowcase(2);
+  $('btnCloseupCap').onclick = () => playShowcase(3);
+
+  document.querySelectorAll('.pose-btn').forEach(btn => {
+    btn.onclick = () => {
+      if (isBusy()) return;
+      poseIdx = Number(btn.dataset.pose);
+      document.querySelectorAll('.pose-btn').forEach(b => b.classList.toggle('active', b === btn));
+      heroReact = { kind: 'pose', start: performance.now(), dur: 450 };
+      tone(540 + poseIdx * 70, 0.1);
+      spawnParticles(W * 0.52, H * 0.44, 14, 'spark');
+      showBubble(POSE_CFG[poseIdx].line, 2200);
+    };
+  });
+
+  document.querySelectorAll('.mode-shell-btn, .scheme-card').forEach(btn => {
+    btn.onclick = () => setMode(btn.dataset.mode);
+  });
+
+  $('btnRecord').onclick = openRecordModal;
+  $('trayBtn').onclick = openRecordModal;
+  $('trayBtn').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') openRecordModal(); };
+  $('btnProb').onclick = openProbModal;
+  $('btnRule').onclick = openRuleModal;
+  $('btnReturn').onclick = () => {
+    if (closeup) setCloseup(false);
+    else showToast('返回活动主页');
+  };
+
+  document.querySelectorAll('.ms-node').forEach(btn => {
+    btn.onclick = () => openAwardPreview(Number(btn.dataset.idx));
+  });
+
+  document.querySelectorAll('.rv-tabs button').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.rv-tabs button').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.rv-sec').forEach(s => s.classList.toggle('active', s.id === 'rv-' + btn.dataset.rv));
+    };
+  });
+
+  $('mobGameBtn').onclick = () => {
+    document.body.classList.add('mob-show-game');
+    document.body.classList.remove('mob-show-review');
+    $('mobGameBtn').classList.add('active');
+    $('mobRevBtn').classList.remove('active');
+    setTimeout(resizeCanvas, 30);
+  };
+  $('mobRevBtn').onclick = () => {
+    document.body.classList.remove('mob-show-game');
+    document.body.classList.add('mob-show-review');
+    $('mobRevBtn').classList.add('active');
+    $('mobGameBtn').classList.remove('active');
+  };
+
+  $('simCloseup').onclick = () => setCloseup(!closeup);
+  $('simTouchHero').onclick = () => { if (closeup) setCloseup(false); touchHero('head'); };
+
+  document.querySelectorAll('[data-demo-tier]').forEach(btn => {
+    btn.onclick = () => startRoll(true, Number(btn.dataset.demoTier));
+  });
+  document.querySelectorAll('[data-jump-hits]').forEach(btn => {
+    btn.onclick = () => {
+      if (isBusy()) return;
+      if (closeup) setCloseup(false);
+      closeModal();
+      const v = btn.dataset.jumpHits;
+      if (v === '0') {
+        state = { hits: 0, misses: 0, gemBal: 2400, goldBal: 1280, claimed: [], history: [] };
+      } else if (v === '9pity') {
+        state.hits = 9;
+        state.misses = 9;
+        state.gemBal = 2400 + 100 + 8 * 200;
+        state.claimed = [0, 1];
+        if (state.history.length < 9) {
+          state.history = Array.from({ length: 9 }, (_, k) => ({
+            tier: k % 3, mult: MULT[k % 3], stage: TARGET_NAMES[k % 3], meters: 600 + k * 420, paid: k === 0 ? 4.99 : 9.99, bonus: k === 0 ? 100 : 200, pity: false
+          }));
+        }
+      } else {
+        const n = Number(v);
+        state.hits = n;
+        state.misses = Math.min(n, 4);
+        state.gemBal = 2400 + (n > 0 ? 100 + (n - 1) * 200 : 0);
+        state.claimed = AWARDS.map((a, i) => (a.need < n ? i : -1)).filter(i => i >= 0);
+        state.history = Array.from({ length: n }, (_, k) => ({
+          tier: k === 4 ? 3 : k % 3, mult: MULT[k === 4 ? 3 : k % 3], stage: TARGET_NAMES[k === 4 ? 3 : k % 3], meters: 800 + k * 750, paid: k === 0 ? 4.99 : 9.99, bonus: k === 0 ? 100 : 200, pity: false
+        }));
+      }
+      saveState();
+      setMeter(0, false);
+      refreshUI();
+      showToast(`已切换至累计 ${state.hits} 棒`);
+    };
+  });
+
+  // Debug API for Playwright Smoke & Comparison Scripts
+  window.__homerun = {
+    state: () => state,
+    mode: () => mode,
+    setMode,
+    setCloseup,
+    touchHero,
+    startRoll,
+    finishHighFive,
+    openRecordModal,
+    openProbModal,
+    openRuleModal,
+    openAwardPreview,
+    playShowcase,
+    stopShowcase,
+    closeModal,
+    setState: (patch) => { Object.assign(state, patch); saveState(); setMeter(0, false); refreshUI(); },
+    triggerCutin,
+    enterHighFiveDemo: (tier = 4, opts = {}) => {
+      spin = null; sweet = null; shot = null;
+      const isPity = typeof opts.pity === 'boolean' ? opts.pity : (leftToRed() === 1 && tier === 4);
+      const fake = { tier, meters: [428, 2860, 24680, 1284600, 386420150][tier], demo: false, pity: isPity, paid: curPrice(), bonus: curBonus(), committed: false };
+      enterHighFiveCelebrate(fake);
+    },
+    freezeFlightAt: (tier, pipMs) => {
+      spin = null; sweet = null; celebrate = null;
+      $('heroBubble').classList.remove('show');
+      $('heroEmotePop').classList.remove('show');
+      const times = buildSchedule(tier);
+      const validMeters = [428, 2860, 24680, 1284600, 386420150][tier];
+      shot = { tier, meters: validMeters, demo: true, pity: tier === 4, paid: 0, committed: true, t: performance.now() - 380 - pipMs, pipDelay: 380, times, canSkip: true, impacted: false, fireworks: 0, boostUntil: 0, pose: poseIdx };
+      phone.classList.add('flying');
+      if (mode === 'C') {
+        phone.classList.add('stage-action-open');
+        const pill = $('actionPromptPill');
+        pill.textContent = '点击球场放星焰烟花助推！';
+        pill.classList.remove('sweet');
+        pill.classList.add('show');
+      }
+      refreshUI();
+    }
+  };
+
+  setMode(mode, true);
+  setMeter(0, false);
+  refreshUI();
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+SELECT server_id,activity_id,count(distinct user_id) players FROM v1090.ods_user_activity o WHERE o.partition_date BETWEEN '2026-11-24' AND '2026-11-27' AND o.created_at >= TIMESTAMP '2026-11-25 08:00:00' AND o.created_at < TIMESTAMP '2026-11-26 08:00:00' AND activity_type='0' AND try(json_extract_scalar(o.attribute1,'$.activityCfgID'))='10072106' GROUP BY 1,2 ORDER BY 2,1

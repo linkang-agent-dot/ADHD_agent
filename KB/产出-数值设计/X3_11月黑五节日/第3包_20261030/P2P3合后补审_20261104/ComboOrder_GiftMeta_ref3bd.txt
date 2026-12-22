@@ -1,0 +1,64 @@
+2562:                 var buyAllCfg = CPack.I(cfgID);
+2563:                 if (buyAllCfg == null)
+2564:                 {
+2565:                     Logger.ErrorFormat("HandleGiftReward BuyAll cfg not found, cfgID: {0}", cfgID);
+2566:                     return ErrCode.ErrCodeGiftCfgNotFound;
+2567:                 }
+2568: 
+2569:                 // 充值积分
+2570:                 if (!string.IsNullOrEmpty(buyAllCfg.Price))
+2571:                 {
+2572:                     GetMeta<TriggerMeta>().TriggerRechargePointCount(buyAllCfg.Price, cfgID);
+2573:                 }
+2574: 
+2575:                 using var _ = ListPool<EndowItemData>.Get(out var allEndowItems);
+2576:                 var reason = GetGiftReason(cfgID, isFree: isFree);
+2577: 
+2578:                 // 回忆卡阶梯礼包(mode 6)语义:BuyAll = 一键买完所有档,免费档也顺带发放并标记已领,
+2579:                 // 否则免费档 purchaseNums 恒为 0,CheckChainPackFullyExhaustedForShop 永远返回 false,
+2580:                 // 商店页签不消失、玩家可再次进入界面。其它 chain mode 保留原有"跳过免费档"策略。
+2581:                 var isMemoryCardTiered = chainCfg.CustomParameters?.Count > 0
+2582:                     && chainCfg.CustomParameters[0] == GiftConst.CHAIN_PACK_MODE_MEMORY_CARD_TIERED;
+2583: 
+2584:                 foreach (var packID in chainCfg.PackList)
+2585:                 {
+2586:                     var packCfg = CPack.I(packID);
+2587:                     if (packCfg == null)
+
+2608:                     }
+2609: 
+2610:                     if (packCfg.OpenActv > 0)
+2611:                     {
+2612:                         GetMeta<ActivityMeta>().TriggerPackActivity(giftID, packID, packCfg.OpenActv);
+2613:                     }
+2614: 
+2615:                     // 标记已购：累加而非重置为 1，支持多购链（BuyCount>1）重复全购后计数正确
+2616:                     giftInfo.extraInfo.chainInfo.purchaseNums[packID] = giftInfo.GetBuyChainCount(packID) + 1;
+2617:                 }
+2618: 
+2619:                 // 邮件
+2620:                 if (!buyAllCfg.UseGem)
+2621:                 {
+2622:                     var detailInfo = new MailExtraDetailInfo();
+2623:                     detailInfo.contentArgs.Add(buyAllCfg.Name);
+2624: 
+2625:                     if (allEndowItems.Count > 0)
+2626:                     {
+2627:                         detailInfo.extraInfo = new MailTypeExtraInfo();
+2628:                         detailInfo.extraInfo.endowItems.AddRange(allEndowItems);
+2629:                     }
+2630: 
+2631:                     GetMeta<MailMeta>().SendMailToSelf(TableConst.MAIL_BUY_GIFT, SysOpReason.ItemOPBuyGift, detailInfo: detailInfo);
+2632:                 }
+2633: 
+2634:                 // 客户端离线（web 支付切后台）则暂存全购合并明细，重连补发
+2635:                 StashOfflineGiftEndow(reason, allEndowItems);
+2636: 
+2637:                 Data.ChangeGiftBuyInfo(giftID, cfgID);
+2638:                 Event.FireEvent(TEventType.OnBuyGift, cfgID);
+2639:                 Event.FireEvent(TEventType.OnBuyGiftForGiftId, giftID, cfgID);
+2640:                 return ErrCodeCommon.ErrCodeSuccess;
+2641:             }
+2642: 
+2643:             if (extraInfo?.subChainPackID > 0)
+2644:             {

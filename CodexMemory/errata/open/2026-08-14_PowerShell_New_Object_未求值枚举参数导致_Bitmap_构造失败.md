@@ -11,3 +11,9 @@
 - 再犯 2026-08-21：用 New-Object System.Drawing.Bitmap 传 PixelFormat 静态枚举时被当作字符串，导致整段图像后处理失败。
 
 - 再犯 2026-08-25：Add-Type编译使用System.Drawing.Bitmap失败，提示类型转发到System.Drawing.Common
+
+- 再犯 2026-08-28：用 New-Object System.Drawing.Bitmap 540,960,[PixelFormat]::Format32bppArgb 时把枚举表达式当字符串，导致 Bitmap 创建失败并连锁空对象错误。
+
+- 再犯 2026-08-31：用New-Object System.Drawing.Bitmap传PixelFormat静态枚举时被当成字符串，导致后续图像后处理全链路空对象报错
+
+- 再犯 2026-08-31：New-Object System.Drawing.Bitmap 1080,1920,[PixelFormat]::Format32bppArgb 将枚举表达式当字符串，导致画布创建失败

@@ -154,3 +154,21 @@ client.py invoke --type "UI.UIActvFlashSale" --member "EditorBuyFlashSaleGift" -
 | 限购 | 再买报 `1010005「超過禮包購買次數限制」` |
 | 每场重置 | 换场日志出现"移除旧 gift 重建"，`giftId` 变新、`purchaseNum=0`，又能买一次 |
 | 售罄表现 | `personalBought >= 限购数` ⇒ 购买钮置灰 + 「已售罄」（置灰用 `UIHelper.SetGray`，不用换 prefab 件）|
+
+
+## 每日付费任务901的价格门槛与文案（2026-11-04）
+
+- T39每日任务链是 `ActvOnline.ContentID → CActvKvkTask.GroupIds → TaskType901/Parameter1 → PackPrice.Id`，不是累充902白名单，也不是903“单笔只落最高一档”。
+- 不要看到 `CommonTaskUpdater.cs` 按 `Parameter1 == param` 接收事件，就把条件误判成“付款价格等于此档”。发事件端 `server/GameServer.Hotfix/PlayerMeta/TriggerMeta.cs:967` 在 `cfg.Dollar > dollar` 才退出，`:972` 为已经达到的901档位加1；一般购买由 `GiftMeta.cs:2699` 调用，全买由`:2572`调用（行号冻结df11@627e772，后续按方法名定位）。
+- 本案七AO的105已核为$4.99及以上：`PackPrice105.Dollar=499`美分，访问105前的101~104分别99/199/299/399，不会提前break。其他价点仍须现核遍历顺序；ID不随金额递增，不能把本例结论扩大成所有高档都已验。
+- 只修文案时：源ActvDesc与16语同时补价格条件，保留原奖励名/次日刷新句，不修改Task/Price/Reward。多key打包行只改一部分时，先拆目标key；103904/103908实证中，103908必须保持原有效译文。
+- 验收证据应包括真实7条任务bytes、112语格bytes、目标key唯一、全key集合与非目标有效译文不变；重新序列化造成的空尾列格式告警需证明表头以外全空，不凭导表exit0概括语言正确。
+
+案例唯一入口：`KB/产出-数值设计/X3_11月黑五节日/第3包_20261030/每日礼包同类门槛文案_20261104/README.md`；带行号完整代码证据=`Task901_服务端价格判定.md`。本案为离线配置修复，运行支付/领奖/排版仍需另验。
+
+## 支付后置事件的持久幂等（3740，2026-11-09）
+
+- 资产订单账本只防本单扣发，不自动使PayOrder资格事件幂等。outbox不能先执行事件、再独立清pending；订单消费key必须与本地资格结果同玩家快照保存，重载用该key去重。
+- EventMgr.FireEvent会吞订阅者异常，返回不代表所有消费者完成。3740显式调用活动资格、礼包资格、联盟邀请intent三个现役消费者，异常交真实FishingMutationJournal回滚；异步联盟邀请拆独立待办，重试自动入盟先查权威成员索引。普通支付事件路径不改。
+- RPC移出支付gate，冻结payload并在Ack后核同待办再清；超时不表示远端取消，邮件reqId/联盟orderKey接收端仍要幂等。限时等待还要保证Prepare/Cancel忙超时明确Ack、未取得gate不Release。存盘调用方超时能否安全，须先核实体写串行与快照取得时序，不能仅加WaitAsync。
+- 证据：!5316提交2c05770fe7f，21个单测覆盖持久快照崩溃重载、真实库存原语券净-1/奖一次、消费者异常、联盟Ack丢失；未代替真实Mongo/SDK故障或实机。唯一修复入口=`KB/产出-数值设计/X3_11月黑五节日/第3包_20261030/双倍礼包专页_20261109/新SKU配置代码方案_20261109/实施_20261109/server/审查修复_20261109/README.md`。

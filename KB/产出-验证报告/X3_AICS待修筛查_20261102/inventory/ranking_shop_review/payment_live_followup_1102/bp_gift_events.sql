@@ -1,0 +1,1 @@
+SELECT created_at_str,server_id,user_id,event_name,event_paramter FROM v1090.ods_user_event WHERE partition_date BETWEEN '2026-10-29' AND '2026-11-02' AND user_id IN ('2167197','2625964') AND event_name IN ('create_gift','remove_gift') AND json_extract_scalar(event_paramter,'$.giftCfgId') IN ('130190','130191') ORDER BY created_at LIMIT 100

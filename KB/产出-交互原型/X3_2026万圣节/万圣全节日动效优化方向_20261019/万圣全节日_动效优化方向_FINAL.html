@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>万圣全节日 · 动效优化方向</title>
+<style>
+:root{--bg:#14100f;--card:#1e1816;--line:#3a2e2a;--txt:#f1e9e2;--mute:#b8a79c;--gold:#e8b45c;--red:#c3463f;--green:#5fb27a;--blue:#6fa6d6;--grey:#6b6058}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+header.top{padding:36px 0 10px}h1{font-size:28px;margin:0 0 8px;color:var(--gold)}
+.lede{color:var(--mute);margin:0;font-size:15px}
+nav.toc{position:sticky;top:0;background:rgba(20,16,15,.95);border-bottom:1px solid var(--line);padding:8px 0;z-index:5;backdrop-filter:blur(4px)}
+nav.toc a{color:var(--txt);text-decoration:none;margin-right:14px;font-size:13px;white-space:nowrap}nav.toc a:hover{color:var(--gold)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:16px 0}
+.rule{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}.rule b{display:block;color:var(--gold);margin-bottom:2px}.rule span{color:var(--mute)}
+.blk{border-top:1px solid var(--line);margin-top:26px;padding-top:14px}
+.bh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.bh h2{font-size:20px;margin:0;color:var(--gold)}.sub{color:var(--mute);font-size:13px}
+.lede2{color:var(--mute);font-size:14px;margin:6px 0 10px}
+.tw{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}th{background:#2a211e;color:var(--gold);font-weight:600}
+td.pri{white-space:nowrap;font-weight:600}
+.ids{color:var(--mute);font-size:12px}
+.pp{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;margin:0 4px 4px 0;border:1px solid}
+.pp.done{color:var(--blue);border-color:var(--blue)}.pp.go{color:var(--green);border-color:var(--green)}.pp.ask{color:var(--gold);border-color:var(--gold)}.pp.nodo{color:var(--grey);border-color:var(--grey)}.pp.warn{color:var(--red);border-color:var(--red)}
+code{background:#2a211e;border-radius:4px;padding:0 5px;font-size:12.5px;color:#f3d9a4}
+.note{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13.5px;color:var(--mute);margin-top:10px}
+.note b{color:var(--txt)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:10px}
+.fact{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13.5px}.fact h4{margin:0 0 4px;color:var(--gold);font-size:14px}
+.foot{color:var(--mute);font-size:12px;margin:24px 0 40px}
+@media(max-width:700px){nav.toc a{margin-right:10px}}
+</style></head><body>
+
+<header class="wrap top">
+<h1>万圣 22 天全部活动 · 动效优化方向</h1>
+<p class="lede">只写一类东西：<b>玩家做了一个动作、或者等到了一个时刻，界面有没有给他反馈</b>（领取、到账、解锁、开卖、结果揭晓、进度变化）。纯装饰的动效（常驻呼吸、浮动、发光）一律不写。猜酒杯由另一位负责，不在本文。</p>
+</header>
+<nav class="toc"><div class="wrap">
+<a href="#sum">一页结论</a><a href="#done">第一周已有方案</a><a href="#seg3">段3 弹珠</a><a href="#thru">贯穿 · 大富翁四期</a><a href="#entry">节日入口 · 抢购</a><a href="#plan">排序与拍板</a>
+</div></nav>
+<div class="wrap">
+
+<section class="blk" id="sum"><div class="bh"><h2>一页结论</h2>
+</div>
+<p class="lede2">万圣全部活动里，<b>玩家动作后没反馈</b>的集中在四处：领取列表（领完瞬间跳走）、活动入口页签（新活动 / 可领没提示）、限时抢购（开卖 / 售罄 / 买完全是硬切）、纪念卡（翻面 / 私密揭示硬切）。机台类（棋盘、弹珠、扭蛋）和挚礼累充本身反馈已经够，不碰。</p>
+<div class="tw"><table><tr><th style="width:17%">活动 · 界面</th><th style="width:9%">状态</th><th style="width:30%">现在在动的 / 静止的</th><th style="width:34%">可做的动效方向</th><th style="width:10%">优先</th></tr>
+<tr><td><b>改一处覆盖多个的两个通用件</b><br><span class="ids"></span></td><td><span class="pp go">可做</span></td><td>累充 ×8 领完瞬间排序跳走；所有「领取」按钮可领时和不可领时长一样。</td><td>① 领取列表「原位打勾 → 压暗 → 收起 → 补位」（第一周方案第 1 项，落在 <code>UIActvTaskTemplate</code>）；② 可领按钮扫光一次 + 领取后按钮缩回，做成和 <code>UIBtnPurchase</code> 对称的 <code>UIBtnClaim</code>。</td><td class="pri">P0</td></tr>
+<tr><td><b>整界面零反馈、独立要做</b><br><span class="ids"></span></td><td><span class="pp go">可做</span></td><td>活动入口页签、限时抢购、纪念卡、预购连锁到点解锁、大富翁大奖宝箱条。</td><td>见各节。</td><td class="pri">P0/P1</td></tr>
+<tr><td><b>需拍板</b><br><span class="ids"></span></td><td><span class="pp ask">需拍板</span></td><td>连续领取弹窗合并、抢购开箱动画要不要、扭蛋结果加一拍、纪念卡私密揭示做多重。</td><td>见文末。</td><td class="pri">—</td></tr>
+</table></div>
+</section>
+<section class="blk" id="done"><div class="bh"><h2>第一周已有方案的（只列状态，按本文口径删了装饰项）</h2>
+<span class="sub">10-15 方案</span>
+</div>
+<div class="tw"><table><tr><th style="width:17%">活动 · 界面</th><th style="width:9%">状态</th><th style="width:30%">现在在动的 / 静止的</th><th style="width:34%">可做的动效方向</th><th style="width:10%">优先</th></tr>
+<tr><td><b>签到 期1 / 期2</b><br><span class="ids">101410 / 101411 · UIActvResignLogin</span></td><td><span class="pp done">已有方案</span></td><td>领取只多个绿勾。</td><td>领取瞬间今天格子亮一下、勾砸下。<b>代码已写</b>（本地分支 feature/hw-motion-signin-bp-20261015，未 push）。第 7 天扫光属装饰，可去掉。</td><td class="pri">已写</td></tr>
+<tr><td><b>通行证 ×6</b><br><span class="ids">102262~102266 · UIActvBattlePassScore</span></td><td><span class="pp done">已有方案</span></td><td>一键领取静止；经验条直显。</td><td>有可领时一键领取扫光；进页经验条 0→当前。<b>代码已写</b>（同上分支）。</td><td class="pri">已写</td></tr>
+<tr><td><b>累充 / 罗盘累充 / 酒馆阶段奖 / 福箱礼包窗</b><br><span class="ids">100614 / 100646 / 10071707 / 链 716</span></td><td><span class="pp done">已有方案</span></td><td>领完瞬间沉底或跳走，玩家看不到发生了什么。</td><td>打勾收起补位（通用件 ①）。同一件直接套到弹珠累充 100650、大富翁 P2~P4 罗盘累充、每日豪礼 ×3。</td><td class="pri">P0</td></tr>
+<tr><td><b>福箱 · 额外奖励进度条</b><br><span class="ids">101041 · UIActvCrafting</span></td><td><span class="pp done">已有方案</span></td><td>开箱动画已全；进度条开完箱数字直接变。</td><td>道具飞完后进度条走到新值，到节点跳一下。光效换色属装饰，不做。</td><td class="pri">P1</td></tr>
+<tr><td><b>巡游拼图 ×4</b><br><span class="ids">101837~101840</span></td><td><span class="pp done">已有方案</span><span class="pp ask">需拍板</span></td><td>每点亮一格弹一次收到物品窗，连弹 20 次。</td><td>点亮格子闪 + 飘字，大奖才弹窗。改的是领取反馈方式，要拍板。</td><td class="pri">P1</td></tr>
+<tr><td><b>去掉的</b><br><span class="ids">每日礼包主奖浮动 · 许愿池泡泡 · 酒馆页签发光 · 第 7 天扫光</span></td><td><span class="pp nodo">不做</span></td><td>都是装饰，和玩家动作无关。</td><td>不做。每日礼包 / 许愿池只吃购买按钮和收到物品窗两个共用件。</td><td class="pri">—</td></tr>
+</table></div>
+</section>
+<section class="blk" id="seg3"><div class="bh"><h2>段3 · 弹珠 阿迪娜（10-31 ~ 11-06）</h2>
+<span class="sub">机台都在动；围着机台的「领取 / 榜 / 进度」没反馈</span>
+</div>
+<div class="tw"><table><tr><th style="width:17%">活动 · 界面</th><th style="width:9%">状态</th><th style="width:30%">现在在动的 / 静止的</th><th style="width:34%">可做的动效方向</th><th style="width:10%">优先</th></tr>
+<tr><td><b>弹弹乐 · 机台</b><br><span class="ids">101042 · UIActvMarble</span></td><td><span class="pp nodo">已在动</span></td><td>撞环粒子 + 飘字、落槽特效、任务图标获得、任务进度条渐涨、切福利关横幅。</td><td>不加。</td><td class="pri">不做</td></tr>
+<tr><td><b>弹弹乐 · 任务梯领取 / 幸运环进度</b><br><span class="ids">组 85114</span></td><td><span class="pp go">可做</span></td><td>可领档只有红点；领完无过渡（:1735-1760）。幸运环进度常规刷新直接写 fillAmount（:1197）。</td><td>领取走通用件 ①②；幸运环每次发射后从旧值走到新值，到节点跳一下。</td><td class="pri">P1</td></tr>
+<tr><td><b>弹弹乐 · 至尊跨服榜 2032 / 本服榜 2033</b><br><span class="ids">通用 ActvRank</span></td><td><span class="pp go">可做</span></td><td>通用榜单零动效；这段的头部付费目标（1-20 至尊组件 / 1-3 月蚀猎装）。</td><td>只做一拍：打开榜单时「我的名次」行滑入；名次比上次高时飘「↑N」。改在通用 ActvRank 上，福箱榜 / 酒馆榜一起生效。</td><td class="pri">P1</td></tr>
+<tr><td><b>弹珠累充 / 每日豪礼 / 直购连锁 861 / 高级店 1722</b><br><span class="ids">100650 · 103909 · UIChainPack · UIActvExchange</span></td><td><span class="pp done">已有方案</span></td><td>同段1 同类界面。</td><td>吃通用件 ① + 购买按钮 + 收到物品窗；兑换成功该格闪一下。</td><td class="pri">共用</td></tr>
+<tr><td><b>扭蛋机 · 机身</b><br><span class="ids">101043 · UIActvCircusGacha</span></td><td><span class="pp nodo">已在动</span></td><td>投币 → 扭蛋球物理晃动 → 机身晃动，可跳过。</td><td>不加。</td><td class="pri">不做</td></tr>
+<tr><td><b>扭蛋机 · 结果揭晓</b><br><span class="ids">UIActvRewardList</span></td><td><span class="pp go">可做</span><span class="pp ask">需拍板</span></td><td>机身晃完直接弹奖励列表（:629），没有「蛋打开」那一拍；用的是 UIActvRewardList 不是 UIItemReceive，礼包方案 P0 不会自动覆盖。</td><td>晃完掉出一颗蛋、蛋壳裂开 0.4s 再弹列表（用现有扭蛋球贴图缩放淡出，不要新美术）。加时长，要拍板。</td><td class="pri">P1</td></tr>
+<tr><td><b>庆功积分轨</b><br><span class="ids">101044 · ScoreTrack</span></td><td><span class="pp go">可做</span></td><td>可领节点有发光（已在动）；轨道填充瞬间设置（:167）。</td><td>抽完回到页面轨道从旧值走到新值，经过的节点依次亮。</td><td class="pri">P2</td></tr>
+<tr><td><b>星光集结（跨服）</b><br><span class="ids">108204 · UIActvBattlePassFund</span></td><td><span class="pp go">可做</span></td><td>积分进度条收到事件直接写 Slider.value（:88-95）；全服人数条直接写 fillAmount（Pop.cs:96）；档位到达只开关 Reached。</td><td>积分条 tween + 数字滚动；全服人数到达里程碑时该行闪一下；档位到达时格子跳一下。周年复用内容 820002，下次复用也带上。</td><td class="pri">P1</td></tr>
+<tr><td><b>签到期2 / 每日礼包段3 / 许愿池第2次 / 抢购 B</b><br><span class="ids">101411 / 103014 / 105016 / 101046</span></td><td><span class="pp done">已有方案</span></td><td>和段1 同界面。</td><td>签到已写；抢购 B 见入口一节；其余只吃共用件。</td><td class="pri">共用</td></tr>
+</table></div>
+</section>
+<section class="blk" id="thru"><div class="bh"><h2>贯穿 · 大富翁四期 + 预购</h2>
+<span class="sub">四期共用同一套界面，改一次吃四期（10-19 ~ 11-06）</span>
+</div>
+<div class="tw"><table><tr><th style="width:17%">活动 · 界面</th><th style="width:9%">状态</th><th style="width:30%">现在在动的 / 静止的</th><th style="width:34%">可做的动效方向</th><th style="width:10%">优先</th></tr>
+<tr><td><b>大富翁 · 棋盘</b><br><span class="ids">102811~102814 · UIActvVoyage</span></td><td><span class="pp nodo">已在动</span></td><td>指针转、走格、落地粒子 + 奖励飞背包、珍珠贝进度条、跑马灯、纪念卡预览视频。</td><td>不加。</td><td class="pri">不做</td></tr>
+<tr><td><b>大富翁 · 本期大奖 / 累计次数宝箱条</b><br><span class="ids">UIBoxItem · mSliderSlider</span></td><td><span class="pp go">可做</span></td><td>宝箱条只有红点 + 已领标记（UIBoxItem.cs:41-56）；累计次数进度条直接赋值（:837/851）。四期的头部目标。</td><td>每次掷骰后进度条走到新值，到宝箱节点时宝箱抖一下；领取走通用件 ②。</td><td class="pri">P0</td></tr>
+<tr><td><b>大富翁 · 罗盘累充 ×4 / 集市 ×4 / 拼图 ×4 / 通行证 ×4</b><br><span class="ids">UIActvTaskTemplate · UIActvExchange · ActvPuzzle · UIActvBattlePassScore</span></td><td><span class="pp done">已有方案</span></td><td>累充三按钮只 SetActive；集市零动效；拼图连弹窗；通行证已写。</td><td>累充吃通用件 ①；集市兑换成功该格闪；拼图按第一周方案拍板；通行证已写。</td><td class="pri">共用</td></tr>
+<tr><td><b>航海 HUD（主城左侧入口组 172）</b><br><span class="ids">UIGiftPack</span></td><td><span class="pp go">可做</span></td><td>入口只有图标 + 倒计时 + 红点（UIGiftPack.cs:241-256）。</td><td>有可领 / 新一期开启时图标弹一下（一次，不常驻）。改在 UIGiftPack，所有节日 HUD 组入口一起生效。</td><td class="pri">P1</td></tr>
+<tr><td><b>纪念卡 · 翻面 / 私密揭示 / 获得新卡</b><br><span class="ids">UIMemorialCard · ContentUnlockFeedback · UIMemorialCardNew</span></td><td><span class="pp go">可做</span><span class="pp ask">需拍板</span></td><td>正面 / 私密面切换直接换 sprite（ContentActions.cs:423-438）；私密揭示面板等 650ms 后硬切（UnlockFeedback.cs:189）；获得新卡无入场；升级特效和动态卡面已在动。</td><td>① 翻面 rotateY 0.4s；② 私密揭示：暗场 + 卡面从模糊到清晰再出面板（要拍板做多重）；③ 新卡入场缩放 + 一道扫光。四期纪念卡 + 周年共用。</td><td class="pri">P0</td></tr>
+<tr><td><b>预购连锁礼包</b><br><span class="ids">106910 · UIActvPreorderPack · 10-19 开</span></td><td><span class="pp go">可做</span></td><td>整界面零动效（代码 + prefab 计数全 0）。三个免费档按小时解锁（10-22 / 10-26 / 10-31），到点只是刷新。</td><td>到点解锁那一刻：锁碎开 + 卡片从暗到亮 + 领取按钮扫光。玩家按时间回来看，这一拍是预购唯一的回访反馈。</td><td class="pri">P1</td></tr>
+<tr><td><b>挚礼总累充 1 / 2 期 · 俱乐部互动 · 皮肤获得 CG</b><br><span class="ids">100661 / 100660 · UIHeroClub · HeroSkinCGPlayer</span></td><td><span class="pp nodo">已在动</span></td><td>飞币 + 进度条 + 淡入；互动视频 + 飞心 + 好感条；全屏 CG。</td><td>不加。俱乐部「耳语 / 亲昵」解锁那一拍（锁环裂开再进视频）可做，排 P2。</td><td class="pri">P2</td></tr>
+</table></div>
+</section>
+<section class="blk" id="entry"><div class="bh"><h2>节日入口 · 限时抢购</h2>
+<span class="sub">每个玩家每天经过、整界面零反馈</span>
+</div>
+<div class="tw"><table><tr><th style="width:17%">活动 · 界面</th><th style="width:9%">状态</th><th style="width:30%">现在在动的 / 静止的</th><th style="width:34%">可做的动效方向</th><th style="width:10%">优先</th></tr>
+<tr><td><b>活动中心 / 节日页签</b><br><span class="ids">UIActvMainPanel · UIActvMainSlotItem</span></td><td><span class="pp go">可做</span></td><td>页签 = 亮 / 暗图 + 红点，没有「新活动」标记；切页签硬切。万圣 22 天页签增减十几次。</td><td>① 当天新开的页签进入时滑入一次；② 可领页签红点跳一下；③ 切页签内容横滑 0.25s。改一处 22 天 + 以后所有节日都吃。</td><td class="pri">P0</td></tr>
+<tr><td><b>限时抢购 A（10-24）/ B（10-31）</b><br><span class="ids">101045 / 101046 · UIActvFlashSale</span></td><td><span class="pp go">可做</span><span class="pp ask">需拍板</span></td><td>整界面零动效：倒计时归零只 RefreshView；售罄 = 换字 + SetGray；库存纯文本；购买后 BoxAnim 空壳（:322-328 TODO 阶段3）。</td><td>① 开卖一刻货架格子从左到右依次翻出价格按钮；② 库存减少数字跳、售罄盖章砸下；③ 购买后开箱：补 0.6s 还是不要，要拍板，A 场 10-24 前定。</td><td class="pri">P1</td></tr>
+</table></div>
+</section>
+<section class="blk" id="plan"><div class="bh"><h2>排序与拍板</h2>
+</div>
+<p class="lede2">先把签到 + 通行证那笔已写未推的代码推上去，再按下面顺序。全部客户端改动不动配置。</p>
+<div class="tw"><table><tr><th style="width:17%">活动 · 界面</th><th style="width:9%">状态</th><th style="width:30%">现在在动的 / 静止的</th><th style="width:34%">可做的动效方向</th><th style="width:10%">优先</th></tr>
+<tr><td><b>0 · 已写未推</b><br><span class="ids">feature/hw-motion-signin-bp-20261015</span></td><td><span class="pp done">已有方案</span></td><td>在本地分支。</td><td>实机验 → push → MR 到 dev_festival。</td><td class="pri">先做</td></tr>
+<tr><td><b>1 · 两个通用件 + 页签</b><br><span class="ids">UIActvTaskTemplate 打勾收起 · UIBtnClaim · UIActvMainPanel</span></td><td><span class="pp go">可做</span></td><td>覆盖累充 ×8、所有领取按钮、22 天全部页签。</td><td>各 ≈0.5~1d，低风险。</td><td class="pri">P0</td></tr>
+<tr><td><b>2 · 大富翁线</b><br><span class="ids">宝箱条 · 纪念卡 · HUD</span></td><td><span class="pp go">可做</span></td><td>四期 19 天，10-19 开。</td><td>宝箱条 0.5d、纪念卡 1.5d、HUD 0.3d。</td><td class="pri">P0/P1</td></tr>
+<tr><td><b>3 · 段3 开场</b><br><span class="ids">抢购 · 预购解锁 · 弹弹乐榜 + 幸运环 · 扭蛋揭晓 · 星光集结进度</span></td><td><span class="pp go">可做</span></td><td>10-24 抢购 A；10-31 弹珠段。</td><td>抢购 1d、预购 0.5d、弹弹乐 0.8d、扭蛋 0.8d、星光 0.5d。</td><td class="pri">P1</td></tr>
+<tr><td><b>4 · 俱乐部解锁一拍 / 庆功积分轨</b><br><span class="ids"></span></td><td><span class="pp go">可做</span></td><td>频次低。</td><td>≈0.8d。</td><td class="pri">P2</td></tr>
+</table></div>
+<div class="note"><b>要你定的（5 项）</b><br>① 连续领取（拼图）要不要改成飘字不弹窗？（第一周遗留）<br>② 限时抢购购买后的开箱动画：10-24 前补，还是确认不要？<br>③ 扭蛋机结果加「蛋壳裂开」一拍（+0.4s），还是保持直接弹列表？<br>④ 纪念卡私密揭示：做「暗场 + 模糊到清晰」，还是只做翻面？<br>⑤ 顺序：先做第 1、2 项，行不行？<br><br><b>没核到的</b>：prefab 上挂的自动播放动画没查（扭蛋 / 弹弹乐 prefab 里的 DOTweenAnimation）；关卡 BP 没录屏；万圣之约 IsOn=0 不在范围。</div>
+</section>
+
+<p class="foot">依据：万圣 iGame 提单排期（10-14 现行，22 天 10+5+7）· 第一周活动动效方案（10-15）· 礼包动效方案（demo x3-pack-motion_16aa）· origin/dev_festival 只读核对（10-19，只读了 C#，prefab 自动播放动画没查）· 本地服 3080 全活动录屏（10-13~14）。只定方向，不落地。</p>
+</div>
+
+</body></html>

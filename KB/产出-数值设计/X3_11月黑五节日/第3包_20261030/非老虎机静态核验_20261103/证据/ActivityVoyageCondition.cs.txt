@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using cspb;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameEvent;
+using Play;
+#if _CLIENTLOGIC_
+using UI;
+#endif
+
+namespace GameCommon.Activity
+{
+    [ActivityTriggerCondition(ActivityConst.TRIGGER_TYPE_VOYAGE)]
+    public class ActivityVoyageCondition : ActivityTriggerConditionBase
+    {
+        protected override void OnInit()
+        {
+#if !_CLIENTLOGIC_
+            var eventMgr = GetEventMgr();
+            eventMgr.RegisterEvent(TEventType.OnUpdateActivityTotalCount, OnUpdateActivityTotalCount, this);
+#endif
+        }
+
+        protected override void OnStart(long now)
+        {
+#if !_CLIENTLOGIC_
+            RefreshActivities(now);
+#endif
+        }
+
+        /// <summary>
+        /// 当新活动开启时，检查是否有活动可以领取
+        /// </summary>
+        /// <param name="activityIds"></param>
+        public override void OnActivityStart(IList<long> activityIds, long now)
+        {
+#if !_CLIENTLOGIC_
+            RefreshActivities(now);
+#endif
+        }
+
+
+#if !_CLIENTLOGIC_
+        public void RefreshActivities(long now)
+        {
+            foreach (var activityId in ActivityIds)
+            {
+                if (!Master.CheckIsCanStartTaskCount(activityId, now))
+                {
+                    continue;
+                }
+
+                var activityData = Master.GetActivityData(activityId);
+
+                if (activityData == null)
+                {
+                    continue;
+                }
+
+                activityData.voyageData ??= new ActivityVoyageData() { landIndex = 1 };
+
+                if (activityData.voyageData.treasureIndex <= 0)
+                {
+                    Master.RandomTreasureIndex(activityId);
+                }
+
+                Master.InitPearlShellsIfNeeded(activityId);
+            }
+        }
+#endif
+
+        public override int GetTotalSubActivityCount(int cfgId)
+        {
+            var contentId = CActvOnline.I(cfgId)?.ContentID ?? 0;
+
+            if (contentId == 0)
+            {
+                return 0;
+            }
+
+            if (!CActvVoyageOtherReward.Instance.ContentIndexIds.TryGetValue(contentId, out var subActivityMsg))
+            {
+                return 0;
+            }
+
+            return subActivityMsg.Vals.Count;
+        }
+
+#if _SERVERLOGIC_
+        private void OnUpdateActivityTotalCount(long activityId, int count)
+        {
+            var activityCfg = Master.GetActivityCfg(activityId);
+
+            if (activityCfg.ActvType != ActivityConst.TRIGGER_TYPE_VOYAGE)
+            {
+                return;
+            }
+
+            if (Master.CheckAllSubActivityFinished(activityId))
+            {
+                return;
+            }
+
+            var activityData = Master.GetActivityData(activityId);
+
+            if (activityData == null)
+            {
+                return;
+            }
+
+            var contentId = GetContentId(activityId);
+            var groupID = CActvVoyage.I(contentId).OtherReward;
+
+            if (!CActvVoyageOtherReward.Instance.ContentIndexIds.TryGetValue(groupID, out var subActivityIdMsg))
+            {
+                return;
+            }
+
+            var finishSubItems = activityData.finishSubItems;
+            var subActivityIds = subActivityIdMsg.Vals;
+            var eventMgr = GetEventMgr();
+
+            foreach (var subActivityId in subActivityIds)
+            {
+                var cfg = CActvVoyageOtherReward.I(subActivityId);
+
+                if (count < cfg.NeedTime)
+                {
+                    break;
+                }
+
+                if (finishSubItems.ContainsKey(subActivityId))
+                {
+                    continue;
+                }
+
+                eventMgr.FireEvent(TEventType.OnUpdateSubActivityFinished, activityId, subActivityId);
+            }
+        }
+
+        public override void OnAddActivity(ActivityItem activityItem, ServerActivityBaseInfo serverActivityBaseInfo = null, long relationActivityId = 0)
+        {
+            // 大富翁成就礼包: TriggerType=14 关联 ActvOnline.ID, 活动启动时创建 gift 实例
+            if (!CAchievePack.Instance.TriggerType2GroupIds.TryGetValue(
+                ActivityConst.ACHIEVE_PACK_TRIGGER_TYPE_ACTIVITY, out var groupListMsg))
+            {
+                return;
+            }
+
+            var actvCfgID = activityItem.cfgID;
+            var giftMeta = GetMeta<GiftMeta>();
+
+            foreach (var groupCfgID in groupListMsg.Vals)
+            {
+                var groupCfg = CAchievePack.I(groupCfgID);
+                if (groupCfg == null)
+                {
+                    continue;
+                }
+
+                if (groupCfg.TriggerParamVals == null || groupCfg.TriggerParamVals.Count == 0
+                    || groupCfg.TriggerParamVals[0] != actvCfgID)
+                {
+                    continue;
+                }
+
+                giftMeta.CreateAchievementPackGift(groupCfgID, activityItem.startTime, activityItem.endTime);
+            }
+        }
+#endif
+
+        public override IReadOnlyList<int> GetReward(long activityId, int subActivityId)
+        {
+            var cfg = CActvVoyageOtherReward.I(subActivityId);
+            return cfg != null ? new List<int>() { cfg.RewardID } : null;
+        }
+
+        public override bool CheckAllSubActivityFinished(long activityId)
+        {
+            var contentId = GetContentId(activityId);
+            var groupId = CActvVoyage.I(contentId).OtherReward;
+
+            if (!CActvVoyageOtherReward.Instance.ContentIndexIds.TryGetValue(groupId, out var subActivityMsg))
+            {
+                return true;
+            }
+
+            return CheckAllSubActivityFinishedBase(activityId, subActivityMsg.Vals.Count);
+
+        }
+
+#if _CLIENTLOGIC_
+        public override Type GetActivityUIType() => typeof(UIActvVoyage);
+
+        public override void GetSubActivityData(long activityId, ref List<UISubActivityData> allSubActivityDatas)
+        {
+
+        }
+
+        public override IReadOnlyList<int> GetPreviewRewardIds(int contentId, out IReadOnlyList<int> itemIds)
+        {
+            
+            var newItemIds = new List<int>();
+            var voyageCfg = CActvVoyage.I(contentId);
+            itemIds = null;
+            if (voyageCfg == null)
+            {
+                return null;
+            }
+
+            newItemIds.Add(voyageCfg.TreasureItemID);
+            var rewardIds = new List<int>();
+            if (CActvVoyageOtherReward.Instance.ContentIndexIds.TryGetValue(voyageCfg.OtherReward, out var otherRewardCfgs))
+            {
+                foreach (var cfgId in otherRewardCfgs.Vals)
+                {
+                    var otherRewardCfg = CActvVoyageOtherReward.I(cfgId);
+                    if (otherRewardCfg == null)
+                    {
+                        continue;
+                    }
+                    if (otherRewardCfg.RewardID != 0 && !rewardIds.Contains(otherRewardCfg.RewardID))
+                    {
+                        rewardIds.Add(otherRewardCfg.RewardID);
+                    }
+                }
+            }
+
+            if (CActvVoyageIsland.Instance.Group2Ids.TryGetValue(voyageCfg.IslandGroup, out var group2Ids))
+            {
+                foreach (var cfgId in group2Ids.Vals)
+                {
+                    var islandCfg = CActvVoyageIsland.I(cfgId);
+                    if (islandCfg == null)
+                    {
+                        continue;
+                    }
+
+                    if (CActvVoyageEvent.Instance.EventGroup2Ids.TryGetValue(islandCfg.EventGroupID, out var group2EventIds))
+                    {
+                        foreach (var eventId in group2EventIds.Vals)
+                        {
+                            var eventCfg = CActvVoyageEvent.I(eventId);
+                            if (eventCfg == null || eventCfg.EventType != ActivityConst.ACTIVITY_VOYAGE_EVENT_TYPE_REWARD)
+                            {
+                                continue;
+                            }       
+                            if (!newItemIds.Contains(eventCfg.EventParameter1))
+                            {
+                                newItemIds.Add(eventCfg.EventParameter1);
+                            }
+                        }
+                    }
+                }
+            }
+
+
+            itemIds = newItemIds;
+            return rewardIds;
+        }
+#endif
+    }
+}

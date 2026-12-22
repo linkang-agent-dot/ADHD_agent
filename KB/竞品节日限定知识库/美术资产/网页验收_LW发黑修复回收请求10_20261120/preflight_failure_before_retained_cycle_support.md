@@ -1,0 +1,1 @@
+原预检未apply：16041旧PNG档案不存在，固定diagnostic_probe.json路径缺失。只读盘点确认原accepted manifest.original_evidence_directory内保留完整probe.json/done.json及原request；其他4款相同。新增显式retained_old_evidence_ids分支，核原接受manifest/原root与bundle请求SHA、保留原MP4实际帧数/12fps、完整probe组件计数和done时钟；旧ZIP仍available=false，不冒称重核。原诊断分支保持。

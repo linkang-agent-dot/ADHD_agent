@@ -1,0 +1,134 @@
+{
+  "checked_at": "2026-11-02T11:54:41.268103+08:00",
+  "phase": "read_only_diagnosis_complete",
+  "cases": [
+    {
+      "ticketId": "6ae783e8f46a0266109d58a7",
+      "user_id": 1859440,
+      "server_id": 2110,
+      "classification": "CONFIRMED_CURRENT_MASTER_CLIENT_ROUTING_BUG",
+      "needs_fix": true,
+      "conclusion": "Sea Ranking入口传入本服2033，活动条件基类丢弃参数，最终仍打开主榜2032；真实方法已复现。",
+      "production_boundary": "玩家重复原话+截图与缺陷一致；未核玩家安装程序集等同当前master，不冒充线上热修验收。当前master本身缺陷确定，足够给程序修复。",
+      "fixed_ref": "4cdbb11f1114365b904bd557a05d15209e4e597b",
+      "source_chain": [
+        "AO101042/Content8511/MainRank2032",
+        "ActvMarble8511.ServerRank2033",
+        "UIActvMarble.RefreshRanks→mDailyRankWidget.ShowRank(activityId,2033)",
+        "ActvRank.OnBtnBtnRankTrigger→UIHelper.ShowActivityRank(activityId,mRankType)",
+        "ActivityMeta.GetActivityRank→ActivityMarbleCondition inherits default",
+        "ActivityMarbleCondition未覆盖GetActivityRank",
+        "base.GetActivityRank choosescfg.MainRankID, ignores2033 forUIWorldTrendRank",
+        "UIWorldTrendRank receives2032"
+      ],
+      "config_fact": "2032世界榜入榜150000；2033海域榜80000。截图实际150000且131600未入榜。",
+      "probe": {
+        "fixedRef": "4cdbb11f1114365b904bd557a05d15209e4e597b",
+        "result": "BUG_REPRODUCED_REAL_METHODS",
+        "scenarios": [
+          {
+            "clickedRank": 2032,
+            "openedRank": 2032,
+            "ui": "UIWorldTrendRank"
+          },
+          {
+            "clickedRank": 2033,
+            "openedRank": 2032,
+            "ui": "UIWorldTrendRank"
+          }
+        ],
+        "method_scope": "real click, UIHelper routing, ActivityMeta dispatch, base rank routing and complete actual ActivityMarbleCondition compiled with client define; fake config/player/window plumbing only",
+        "production_equivalence_not_verified": true
+      },
+      "minimal_fix_direction": "只给ActivityMarbleCondition补明确榜ID处理（可参照ActivityLuckyWheelCondition.GetActivityRank），使默认主榜2032、指定ServerRank2033分别传入UIRankData；不要改通用基类或榜分/发奖配置。复测两个入口和两榜奖励/门槛。",
+      "actual_product_change": false,
+      "raw_player_messages_file": "C:\\ADHD_agent\\KB\\产出-验证报告\\X3_AICS待修筛查_20261102\\inventory\\messages\\6ae783e8f46a0266109d58a7.json",
+      "direct_image_evidence": "images_direct_review.json"
+    },
+    {
+      "ticketId": "6ae6f654f46a0266109b85b4",
+      "ai_key": "AI-43974",
+      "user_id": 2716328,
+      "server_id": 2790,
+      "classification": "PLAYER_WITHDREW_PURCHASE_MISUNDERSTANDING",
+      "needs_fix": false,
+      "conclusion": "玩家后续明确承认之前已买过打折英雄，自己搞错并请忽略工单；本单应从待修候选移出。",
+      "decisive_quote": {
+        "messageId": "E77BE3D6-D8BB-43D3-9D91-3F04EDFC9B54",
+        "at_bjt": "2026-11-01T16:39:19.356000+08:00",
+        "createdAt_epoch_ms": 1793522359356,
+        "sender": "PLAYER",
+        "messageType": "CHAT_MESSAGE",
+        "original": "Nevermind i realised i made a mistake. It was heroine purchases on sale i already bought so just forget my ticket :)",
+        "plain_original": "Nevermind i realised i made a mistake. It was heroine purchases on sale i already bought so just forget my ticket :)",
+        "official_translations": [
+          {
+            "success": true,
+            "lang": "cn",
+            "translateContent": "没事，我发现自己搞错了。是我之前已经买过的打折英雄，那我的票就不用了哈 :)",
+            "fieldName": ""
+          }
+        ],
+        "files": []
+      },
+      "quote_at_bjt": "2026-11-01T16:39:19.356+08:00",
+      "latest_followup": "11/2仅问服务器100日在哪里看，非商店复发。",
+      "boundary": "这是玩家主动撤回个案，不外推所有商店刷新/限购均无BUG；不需要无商品ID继续猜重置机制。",
+      "raw_player_messages_file": "C:\\ADHD_agent\\KB\\产出-验证报告\\X3_AICS待修筛查_20261102\\inventory\\messages\\6ae6f654f46a0266109b85b4.json",
+      "actual_product_change": false
+    }
+  ],
+  "verification": {
+    "probe_exit": 0,
+    "real_methods_extracted": true,
+    "entire_actual_marble_condition_compiled": true,
+    "image_count_directly_viewed": 2,
+    "no_new_api_or_player_state_queries": true,
+    "production_changes": 0,
+    "jira_changes": 0,
+    "messages_sent": 0
+  },
+  "next_step": "root将SeaRanking列为明确客户端待修并安排修复/验收；AI43974移出待修。保留本轮原件，不覆盖inventory旧快照。",
+  "evidence_files": [
+    {
+      "file": "source_manifest.json",
+      "sha256": "6b1832917f53c5685db7476b253d08b487f6ad3e17918b4416d10166a7a8df85"
+    },
+    {
+      "file": "source_anchors.json",
+      "sha256": "e3b4754edc07cb399946f73e7dcadf9cb35071cc21ecdcafec84f00c1a2852fb"
+    },
+    {
+      "file": "config_chain.json",
+      "sha256": "2c944c86a9328ed522d00f4ceb845315233c8cff2c5870b7f3161d192eff0f80"
+    },
+    {
+      "file": "images_direct_review.json",
+      "sha256": "cae5e9d65d3b38169430db375dd28e76a62f200daf0f48963c3733eba2de2e85"
+    },
+    {
+      "file": "probe_results.json",
+      "sha256": "c4c31d1a7e8f7149c9a16c6c519c935f6bbf941b90ce55eed63c5ffeab7e6d5f"
+    },
+    {
+      "file": "validation.json",
+      "sha256": "d5d615fa67ffe38d3be1f658bbb848161e870a772f135c80e8fc4663b85d3b4f"
+    },
+    {
+      "file": "Program.cs",
+      "sha256": "96c5f833a3bbeef9734be0be3260e56a0e584a95d29d2aee62bf03a47dc35d26"
+    },
+    {
+      "file": "fixture.cs.txt",
+      "sha256": "f7fe7398c24b0ea3b0ac07ac08b79d9859c06ccb97d53a28b79996c966fee39c"
+    },
+    {
+      "file": "extracted_probe_fixture.cs.txt",
+      "sha256": "d418f6857061bf625cf1fc2235f8f8b9928847121f6f1b6a7400784d7efad453"
+    },
+    {
+      "file": "probe_run.log",
+      "sha256": "d126e411102abb7e181b17560f96df4e0aee63f38eeca64f270a533cc98ec379"
+    }
+  ]
+}

@@ -1,0 +1,851 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using P2.Editor;
+using UnityEngine;
+using UnityEngine.Pool;
+using UnityEngine.Video;
+using TFWConfig;
+using UnityEditor;
+using TFW;
+using TFWEditor.Build;
+
+namespace TFWEditor.AssetBundleCollect
+{
+    public static partial class AssetBundleCollect
+    {
+        public static IReadOnlyCollection<string> CannotEditBuildMarkFolders { get; } = new List<string>
+        {
+            CAMERA_PATH,
+            CONFIG_PATH,
+            KING_OF_SEAS_PATH,
+            LOGO_PATH,
+            MAP_COMMON_PATH,
+            SCENE_PATH,
+            SHADER_PATH,
+            TEXT_MESH_PRO_PATH,
+            UNIVERSAL_RENDER_PIPELINE_PATH,
+            GlobalAssetReferences.FOLDER_PATH,
+        };
+
+        public static bool IsCannotEditBuildMarkFolder(string folderPath)
+        {
+            foreach (var folder in CannotEditBuildMarkFolders)
+            {
+                if (folderPath.StartsWith(folder, StringComparison.Ordinal) && (
+                        folderPath.Length == folder.Length ||
+                        folderPath[folder.Length] == '/' || folderPath[folder.Length] == '\\'))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static void UpdateBuildConfig()
+        {
+            var context = Collect();
+            // 在 Flush 之前做 iOS 图片切换校验：拿得到完整 Context，且失败可阻断打包。
+            IosImageDisplayKeyChecker.CheckWithContext(context);
+            context.FlushToBuildConfig();
+        }
+
+        public static Context Collect(bool readKeepBuildBundleManifest = true)
+        {
+            return CollectCore(readKeepBuildBundleManifest, true);
+        }
+
+        // 正常构建始终收集 Domain 并校验所有主资源；只有资源专项 review 可跳过这两项，不能用于构建/Flush。
+        private static Context CollectCore(bool readKeepBuildBundleManifest, bool collectDomain, bool validateAllMainAssets = true)
+        {
+            CheckMemorialCardResources();
+            CustomBuildSettings.Instance.TryGetBuildTargetConfig(EditorUserBuildSettings.activeBuildTarget, out var buildTargetConfig);
+            DisplayKeySetting.Instance.SetRuntimeGroup(buildTargetConfig?.displayKeyGroups ?? Array.Empty<string>());
+
+            var context = new Context();
+            context.Begin(readKeepBuildBundleManifest && BuildHelper.SyncDlc);
+
+            if (collectDomain)
+            {
+                CollectDomain(context);
+            }
+            CollectHealingJourney(context);
+            CollectConfigs(context);
+            CollectProjectSettings(context);
+            CollectMapCommon(context);
+            CollectShader(context);
+            CollectTextMeshPro(context);
+            CollectUniversalRenderPipelineAssets(context);
+            CollectGlobalAssets(context);
+            CollectCamera(context);
+            CollectKingOfSeas(context);
+            CollectEnvironment(context);
+            CollectUIMixAssets(context);
+            CollectAudios(context);
+            CollectHeroClubQteTimelines(context);
+            CollectFlavorLoadingVideos(context);
+            CollectVideos(context);
+            CollectSirenBathStaticImages(context);
+            CollectSpriteAtlases(context);
+            CollectExcludePrefab(GameConfig.EffectResRoot, "effect", context);
+            CollectExcludePrefab(GameConfig.FurnitureResRoot, "furniture", context);
+            CollectExcludePrefab(GameConfig.UnitResRoot, "unit", context);
+            CollectQuarantineUnitImages(context);
+            CollectQuarantineVideoAlphaMaterials(context);
+
+            CreateBuildMap(context);
+            CollectMeteorLandingNativeImpact(context);
+            CheckOnDemandFoldersNotPulledIntoMain(context);
+
+            if (validateAllMainAssets)
+            {
+                context.End();
+            }
+            return context;
+        }
+
+        // 活动卡面不能回到Resources：否则所有玩家启动都要下载，即使从未打开该活动。
+        private static void CheckMemorialCardResources()
+        {
+            const string LEGACY_FOLDER = "Assets/Resources/MemorialCardUpgrade";
+            if (Directory.Exists(LEGACY_FOLDER) &&
+                Directory.EnumerateFiles(LEGACY_FOLDER, "*", SearchOption.AllDirectories)
+                    .Any(path => !path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new Exception("纪念卡活动资源不能放在Resources，请放到Assets/Res/UI/Spirits/MemorialCardUpgrade并标记DOWNLOAD");
+            }
+        }
+
+        // 为缩小安装包而从 Main 挪到按需的目录（2026-11-17 包容量优化）。这些目录里的资源一旦被驻包资源静态引用，
+        // 依赖传播会把它们静默提升回 Main（HeroStoryOverview 就曾因此回到安装包）。命中即中止，提示改成按路径/DK 加载。
+        private static readonly string[] SlimmedOnDemandFolders =
+        {
+            "Assets/Res/UI/Spirits/Role/HeroStoryOverview",
+            "Assets/Res/UI/Spirits/Role/HeartMomentCG",
+            "Assets/Res/Video/Memory",
+            "Assets/Res/Video/MealOrder",
+            "Assets/Res/Video/BlackGoldSkinPack",
+            "Assets/Res/Video/ActvWineCup",
+        };
+
+        private static void CheckOnDemandFoldersNotPulledIntoMain(Context context)
+        {
+            var mainSource = BundleSource.Main.name;
+            var errors = new List<string>();
+            foreach (var folder in SlimmedOnDemandFolders)
+            {
+                // 非正式 DLC 构建里 DOWNLOAD 本来就映射成 Main，此时无从判断，跳过。
+                var marked = context.MarkedFolder.Find(folder);
+                if (marked == null || marked.Source == mainSource)
+                {
+                    continue;
+                }
+
+                var prefix = folder + "/";
+                foreach (var (assetPath, info) in context.CollectAssetInfos)
+                {
+                    if (!assetPath.StartsWith(prefix, StringComparison.Ordinal) || info.Sources.Count == 0 ||
+                        info.Sources[0] != mainSource)
+                    {
+                        continue;
+                    }
+
+                    var referrers = ReferenceFinder.GetAssetReferences(assetPath)
+                        .Where(r => context.CollectAssetInfos.TryGetValue(r, out var refInfo) &&
+                                    refInfo.Sources.Count > 0 && refInfo.Sources[0] == mainSource)
+                        .ToList();
+                    errors.Add($"{assetPath} <- {(referrers.Count > 0 ? string.Join(", ", referrers) : "(未找到直接引用方)")}");
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                throw new Exception("以下按需资源被驻包资源引用，会被提升回安装包；请去掉静态引用、改为按路径/DisplayKey 异步加载：\n" +
+                                    string.Join("\n", errors));
+            }
+        }
+
+        private static void CollectAudios(Context context)
+        {
+            var files = new List<string>(context.GetCollectAssetInfosWithAssetType(typeof(AudioClip)).Select(ca => ca.AssetInfo.AssetPath));
+            var dict = Tools.GroupFilesBySource(files, context);
+            const string AB_NAME_PREFIX = "x3.audio";
+
+            foreach (var (source, audios) in dict)
+            {
+                // 一段语音不再牵连同目录的整组音频；原生与Web使用同一规则。
+                CollectPerFileAuxiliaryAssets(context.GetCanBundleAssets(audios), AB_NAME_PREFIX, source, context);
+            }
+        }
+
+        /// <summary>
+        /// 按所在目录打包：同目录、同源的 VideoClip 进入一个 Streamed Bundle（BuildAssetsWithFilename + StreamedAssets）。
+        /// HeroClubVideo 目录特殊处理：按文件名「第 2 个下划线之前的前缀」再细分 AB，命名 x3.video.{prefix}.ab。
+        /// </summary>
+        private static void CollectVideos(Context context)
+        {
+            // Journey 仅按 Catalog 精确白名单收集，禁止通用目录 filter 顺带收入历史视频。
+            var files = new List<string>(context.GetCollectAssetInfosWithAssetType(typeof(VideoClip)).Select(ca => ca.AssetInfo.AssetPath)
+                .Where(path => !IsHealingJourneyVideoPath(path)));
+            if (files.Count == 0)
+            {
+                return;
+            }
+
+            var dict = Tools.GroupFilesBySource(files, context);
+            const string AB_NAME_PREFIX = "x3.video";
+            const string HERO_CLUB_VIDEO_FOLDER = "Assets/Res/Video/HeroClubVideo";
+            // 拼图动化视频与 NPC 交互 sbs 视频同套分包策略：按文件名前缀细分，每个英雄一个 bundle 独立按需下载
+            const string HERO_CLUB_PUZZLE_VIDEO_FOLDER = "Assets/Res/Video/HeroClubPuzzleVideo";
+            List<string> separatedFolders = null;
+            foreach (var (source, videos) in dict)
+            {
+                var groups = Tools.GroupAssetsByFolder(videos, f => f);
+                foreach (var (folderPath, range) in groups)
+                {
+                    var normalizedFolder = folderPath.Replace('\\', '/');
+                    if (context.IsOnDemandSource(source) &&
+                        normalizedFolder == "Assets/Res/Video/DownloadVideo/HealBathVideo")
+                    {
+                        CollectSirenBathVideos(range, source, AB_NAME_PREFIX, normalizedFolder, context);
+                        continue;
+                    }
+
+                    if (normalizedFolder.Equals(HERO_CLUB_VIDEO_FOLDER, StringComparison.Ordinal)
+                        || normalizedFolder.Equals(HERO_CLUB_PUZZLE_VIDEO_FOLDER, StringComparison.Ordinal))
+                    {
+                        CollectHeroClubVideosByPrefix(range, source, AB_NAME_PREFIX, context);
+                        continue;
+                    }
+
+                    if (context.IsOnDemandSource(source) && SeparateOnDemandVideoFolders.Contains(normalizedFolder))
+                    {
+                        CollectVideosSeparately(range, source, AB_NAME_PREFIX, normalizedFolder, context);
+                        (separatedFolders ??= new List<string>()).Add(normalizedFolder);
+                        continue;
+                    }
+
+                    var filter = new BuildAssetFilter
+                    {
+                        path = normalizedFolder,
+                        filter = Tools.GetFilter(range),
+                        subdirs = true,
+                        assetType = AssetType.StreamedAssets,
+                        abname = GetDirectoryBundleName(AB_NAME_PREFIX, GameConfig.VideoResRoot, normalizedFolder, source),
+                        source = source,
+                        groups = context.GetGroup(source)
+                    };
+                    context.AddFilter(filter);
+                    foreach (var videoPath in range)
+                    {
+                        var normalizedPath = videoPath.Replace('\\', '/');
+                        using var __ = ListPool<string>.Get(out var deps);
+                        ReferenceFinder.GetDependencies(normalizedPath, deps);
+                        context.BundledAssetPaths.UnionWith(deps);
+                    }
+                }
+            }
+
+            if (separatedFolders != null)
+            {
+                CollectUncoveredVideoSubFolders(separatedFolders, dict, AB_NAME_PREFIX, context);
+            }
+
+            // Quarantine CG 末帧 PNG（与视频同目录，ResourceMgr.LoadImage 硬编码路径加载，*.mp4 filter 不覆盖）
+            const string QUARANTINE_VIDEO_PATH = "Assets/Res/Video/VideoRes/Quarantine";
+            if (Directory.Exists(QUARANTINE_VIDEO_PATH))
+            {
+                var pngSource = BundleSource.Main.name;
+                var pngFilter = new BuildAssetFilter
+                {
+                    path = QUARANTINE_VIDEO_PATH,
+                    filter = "*.png",
+                    subdirs = false,
+                    assetType = AssetType.Other,
+                    abname = $"{AB_NAME_PREFIX}.quarantine_png_{pngSource.ToLowerInvariant()}.ab",
+                    source = pngSource,
+                    groups = context.GetGroup(pngSource),
+                };
+                context.AddFilter(pngFilter);
+            }
+        }
+
+        private static void CollectSirenBathStaticImages(Context context)
+        {
+            if (EditorUserBuildSettings.activeBuildTarget is not (BuildTarget.Android or BuildTarget.iOS))
+            {
+                return;
+            }
+
+            // UIHeroHealing resolves these sprites by path while a Siren video is unavailable.
+            // Keep the fallback in the installed player even when the media bundle is still cold.
+            var source = BundleSource.Main.name;
+            context.AddFilter(new BuildAssetFilter
+            {
+                path = "Assets/Res/UI/TextureNew/Heal",
+                filter = "siren_bath_static_*.png",
+                subdirs = false,
+                assetType = AssetType.Other,
+                abname = "x3.ui_siren_bath_static_main.ab",
+                source = source,
+                groups = context.GetGroup(source),
+            });
+        }
+
+        private static void CollectSirenBathVideos(List<string> videos, string source, string abNamePrefix, string folder, Context context)
+        {
+            var prefix = GetDirectoryBundleNamePrefix(abNamePrefix, GameConfig.VideoResRoot, folder);
+            var extensions = new HashSet<string>(videos.Select(Path.GetExtension), StringComparer.OrdinalIgnoreCase);
+            var heroVideos = new List<string>();
+            foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly)
+                         .Where(file => extensions.Contains(Path.GetExtension(file)))
+                         .Select(file => file.Replace('\\', '/'))
+                         .OrderBy(file => file, StringComparer.Ordinal))
+            {
+                if (context.BundledAssetPaths.Contains(path))
+                {
+                    continue;
+                }
+
+                if (Path.GetFileName(path).StartsWith("siren_bath_video_", StringComparison.OrdinalIgnoreCase) &&
+                    path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.AddScatterFilter(new BuildAssetFilter
+                    {
+                        path = path,
+                        filter = Tools.GetFilter(new[] { path }),
+                        assetType = AssetType.StreamedAssets,
+                        abname = GetSeparatelyBundleName(prefix, path, source),
+                        source = source,
+                        groups = context.GetGroup(source),
+                    });
+                }
+                else
+                {
+                    heroVideos.Add(path);
+                }
+            }
+
+            // 保留英雄药浴的组和原包名；显式清单避免目录通配再次收录海妖片。
+            if (heroVideos.Count > 0)
+            {
+                context.AddScatterFilter(new BuildAssetFilter
+                {
+                    path = string.Join(';', heroVideos),
+                    filter = Tools.GetFilter(heroVideos),
+                    assetType = AssetType.StreamedAssets,
+                    abname = GetDirectoryBundleName(abNamePrefix, GameConfig.VideoResRoot, folder, source),
+                    source = source,
+                    groups = context.GetGroup(source),
+                });
+            }
+        }
+
+        // HeroClubVideo 按「第 2 个下划线之前的前缀」分组，每组一个 Streamed Scatter bundle：x3.video.{prefix}.ab。
+        // 走 ScatterFilter 是为了让同目录下多个 abname 的 filter 不撞 Context.AddFilter 的 path 唯一检查
+        // —— Scatter 的 path 用 ';' 拼接该组文件清单，天然唯一。
+        private static void CollectHeroClubVideosByPrefix(List<string> videos, string source, string abNamePrefix, Context context)
+        {
+            var groupedByPrefix = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (var videoPath in videos)
+            {
+                var normalizedPath = videoPath.Replace('\\', '/');
+                var prefix = GetPrefixBeforeNthSeparator(Path.GetFileNameWithoutExtension(normalizedPath), '_', 2);
+                if (string.IsNullOrEmpty(prefix))
+                {
+                    D.I?.WarnFormat("[CollectHeroClubVideosByPrefix] 无法提取前缀，跳过: {0}", normalizedPath);
+                    continue;
+                }
+
+                if (!groupedByPrefix.TryGetValue(prefix, out var list))
+                {
+                    list = new List<string>();
+                    groupedByPrefix[prefix] = list;
+                }
+
+                list.Add(normalizedPath);
+            }
+
+            foreach (var (prefix, group) in groupedByPrefix)
+            {
+                group.Sort(StringComparer.Ordinal);
+                var filter = new BuildAssetFilter
+                {
+                    path = string.Join(';', group),
+                    filter = Tools.GetFilter(group),
+                    subdirs = false,
+                    assetType = AssetType.StreamedAssets,
+                    abname = $"{abNamePrefix}.{prefix.ToLowerInvariant()}_{source}.ab",
+                    source = source,
+                    // 不再打 hero 组标签：主包 StreamingSettings 会把 hero 组整组后台自动下载（不可热更），英雄视频改由
+                    // OnDemandAssetsMgr 按「已拥有 + 前期英雄」预下、获得新英雄时补下（2026-11-17 包容量优化）。
+                    groups = context.GetGroup(source)
+                };
+                context.AddScatterFilter(filter);
+                foreach (var videoPath in group)
+                {
+                    using var __ = ListPool<string>.Get(out var deps);
+                    ReferenceFinder.GetDependencies(videoPath, deps);
+                    context.BundledAssetPaths.UnionWith(deps);
+                }
+            }
+        }
+
+        // 按目录合包时，首次播放其中任一视频都会在后台把整个目录的 bundle 下完（HeroSkin 约 100MB），故按需目录改为一个视频一个 bundle
+        private static readonly HashSet<string> SeparateOnDemandVideoFolders = new(StringComparer.Ordinal)
+        {
+            "Assets/Res/Video/DownloadVideo/AbyssVideo",
+            "Assets/Res/Video/VideoRes",
+            "Assets/Res/Video/VideoRes/HeroSkin",
+            "Assets/Res/Video/DownloadVideo/SirenDungeonVideo",
+            "Assets/Res/Video/DownloadVideo/TradeHarborVideo",
+            "Assets/Res/Video/DownloadVideo/TradeHarborVideo/Lv2",
+        };
+
+        // 按磁盘文件而非 videos 拆：原目录 filter 是通配，没登记 DK、只被代码硬编码路径播放的视频也靠它进包
+        private static void CollectVideosSeparately(List<string> videos, string source, string abNamePrefix, string folder, Context context)
+        {
+            var bundleNamePrefix = GetDirectoryBundleNamePrefix(abNamePrefix, GameConfig.VideoResRoot, folder);
+            var extensions = new HashSet<string>(videos.Select(Path.GetExtension), StringComparer.OrdinalIgnoreCase);
+            // 已被先收集的 scatter 占用的（如 Flavor 启动视频 mecha_unlock_video1）跳过，否则同一文件被两次 ProcessStreamedAssets
+            var files = Directory.GetFiles(folder, "*", SearchOption.TopDirectoryOnly)
+                .Where(f => extensions.Contains(Path.GetExtension(f)))
+                .Select(f => f.Replace('\\', '/'))
+                .Where(f => !context.BundledAssetPaths.Contains(f))
+                .OrderBy(f => f, StringComparer.Ordinal);
+            foreach (var normalizedPath in files)
+            {
+                var filter = new BuildAssetFilter
+                {
+                    path = normalizedPath,
+                    filter = Tools.GetFilter(new[] { normalizedPath }),
+                    subdirs = false,
+                    assetType = AssetType.StreamedAssets,
+                    abname = GetSeparatelyBundleName(bundleNamePrefix, normalizedPath, source),
+                    source = source,
+                    groups = context.GetGroup(source)
+                };
+                context.AddScatterFilter(filter);
+                using var __ = ListPool<string>.Get(out var deps);
+                ReferenceFinder.GetDependencies(normalizedPath, deps);
+                context.BundledAssetPaths.UnionWith(deps);
+            }
+        }
+
+        // 拆包目录不再有递归目录 filter，原先被它顺带收走、自身又没有 filter 的子目录（如 Quarantine）按各自标记补一个目录 bundle
+        private static void CollectUncoveredVideoSubFolders(List<string> separatedFolders, Dictionary<string, List<string>> videosBySource, string abNamePrefix,
+            Context context)
+        {
+            var coveredFolders = new HashSet<string>(
+                videosBySource.Values.SelectMany(videos => videos).Select(v => Tools.GetDirectoryName(v).Replace('\\', '/')), StringComparer.Ordinal);
+            foreach (var folder in separatedFolders)
+            {
+                foreach (var subFolder in Directory.GetDirectories(folder).Select(d => d.Replace('\\', '/')))
+                {
+                    if (coveredFolders.Contains(subFolder))
+                    {
+                        continue;
+                    }
+
+                    var coveredDescendants = coveredFolders.Where(c => c.StartsWith(subFolder + "/", StringComparison.Ordinal)).ToList();
+                    var files = Directory.GetFiles(subFolder, "*", SearchOption.AllDirectories)
+                        .Where(f => Path.GetExtension(f).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+                        .Select(f => f.Replace('\\', '/'))
+                        .Where(f => !coveredDescendants.Any(c => f.StartsWith(c + "/", StringComparison.Ordinal)))
+                        .Where(f => !context.BundledAssetPaths.Contains(f))
+                        .OrderBy(f => f, StringComparer.Ordinal)
+                        .ToList();
+                    if (files.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var source = context.MarkedFolder.Find(subFolder).Source;
+                    var filter = new BuildAssetFilter
+                    {
+                        path = string.Join(';', files),
+                        filter = Tools.GetFilter(files),
+                        subdirs = false,
+                        assetType = AssetType.StreamedAssets,
+                        abname = GetDirectoryBundleName(abNamePrefix, GameConfig.VideoResRoot, subFolder, source),
+                        source = source,
+                        groups = context.GetGroup(source)
+                    };
+                    context.AddScatterFilter(filter);
+                    foreach (var videoPath in files)
+                    {
+                        using var __ = ListPool<string>.Get(out var deps);
+                        ReferenceFinder.GetDependencies(videoPath, deps);
+                        context.BundledAssetPaths.UnionWith(deps);
+                    }
+                }
+            }
+        }
+
+        private static void CollectSpriteAtlases(Context context)
+        {
+            var files = AssetDatabase.FindAssets("t:spriteatlas", new[] { context.MarkedFolder.FolderPath }).Select(AssetDatabase.GUIDToAssetPath).ToArray();
+            foreach (var file in files)
+            {
+                var directory = Tools.GetDirectoryName(file);
+                var source = Context.GetSource(directory);
+                var filter = new BuildAssetFilter()
+                {
+                    path = directory,
+                    // 按文件名而不是 *.spriteatlas：拆页的图标库同一目录放多本图集，要各自成包才能分别卸载
+                    filter = Path.GetFileName(file),
+                    assetType = AssetType.SpriteAtlas,
+                    abname = $"x3.spriteatlas.{Path.GetFileNameWithoutExtension(file).ToLowerInvariant()}.ab",
+                    source = source,
+                    groups = context.GetGroup(source),
+                };
+                context.AddScatterFilter(filter);
+                context.AddBundledFolder(directory);
+            }
+
+            CheckSplitAtlasFolders(files);
+        }
+
+        // 同一目录放多本图集的是拆页图库，成员靠显式列出或按子目录收录，没被任何图集收录的图打不进包，打包时直接报出来
+        private static void CheckSplitAtlasFolders(string[] atlasFiles)
+        {
+            var packed = new HashSet<string>(StringComparer.Ordinal);
+            var dependencies = new List<string>();
+            foreach (var file in atlasFiles)
+            {
+                dependencies.Clear();
+                BuildAssetsSpriteAtlas.GetDependencies(file, dependencies);
+                packed.UnionWith(dependencies);
+            }
+
+            foreach (var group in atlasFiles.GroupBy(Tools.GetDirectoryName).Where(g => g.Count() > 1))
+            {
+                var missing = AssetDatabase.FindAssets("t:Sprite", new[] { group.Key })
+                    .Select(AssetDatabase.GUIDToAssetPath)
+                    .Distinct()
+                    .Where(p => !packed.Contains(p))
+                    .ToList();
+                if (missing.Count > 0)
+                {
+                    throw new Exception($"{group.Key} 下有 {missing.Count} 张图没被任何图集收录，打不进包。" +
+                                        $"平铺图库的新图放进 New/ 子目录，按品类分目录的图库要把新目录加进某本分页图集：{Environment.NewLine}" +
+                                        string.Join(Environment.NewLine, missing));
+                }
+            }
+        }
+
+        private static void CollectExcludePrefab(string folderPath, string catalog, Context context)
+        {
+            var files = new List<string>(context.GetCollectAssetInfosWithoutExtension(folderPath, ".prefab").Select(ca => ca.AssetInfo.AssetPath));
+            var assets = context.GetCanBundleAssets(files);
+            if (assets.Count == 0)
+            {
+                return;
+            }
+
+            var source = BundleSource.Main.name;
+            if (catalog == "unit" && EditorUserBuildSettings.activeBuildTarget == BuildTarget.WebGL)
+            {
+                assets = SplitQuarantineUnitAssetsForWebGL(assets, source, context);
+                if (assets.Count == 0)
+                {
+                    return;
+                }
+            }
+
+            var filter = new BuildAssetFilter
+            {
+                path = string.Join(';', assets),
+                filter = Tools.GetFilter(assets),
+                assetType = AssetType.Other,
+                abname = $"x3.{catalog}_other_{source.ToLowerInvariant()}.ab",
+                source = source,
+                groups = context.GetGroup(source),
+            };
+
+            context.AddScatterFilter(filter);
+        }
+
+        /// <summary>
+        /// Web 版：x3.unit_other_main.ab 里检疫目录（Assets/Res/Unit/Role/Quarantine 第一层）的图按文件各成一包，其余照旧留在兜底包。
+        /// 这个兜底包被检疫 HUD 依赖，开场就整包下载（2026-11-17 线上 2026111401：br 传输 3.47MB），而开场只用到
+        /// Quarantine_Background、NPC_1、NPC_1_card；同包的 NPC_2~5 立绘、4 张换景背景、其余卡片，以及大地图黑金 LOD、行军线、
+        /// 船只材质都不用。拆开后 HUD 只依赖它用到的那几张图，兜底包移出开场。
+        /// 这里的零散规则排在 CollectQuarantineUnitImages 之前，NPC_* 不会再被那边的分组收走（零散规则先登记的先占）。
+        /// 这些图都按资源路径加载，分包不改变加载方式。其他平台不变。
+        /// </summary>
+        internal static List<string> SplitQuarantineUnitAssetsForWebGL(List<string> assets, string source, Context context)
+        {
+            const string QUARANTINE_UNIT_DIR = "Assets/Res/Unit/Role/Quarantine/";
+            var rest = new List<string>(assets.Count);
+            foreach (var asset in assets)
+            {
+                if (!asset.StartsWith(QUARANTINE_UNIT_DIR, StringComparison.Ordinal) || asset.IndexOf('/', QUARANTINE_UNIT_DIR.Length) >= 0)
+                {
+                    rest.Add(asset);
+                    continue;
+                }
+
+                context.AddScatterFilter(new BuildAssetFilter
+                {
+                    path = asset,
+                    filter = Tools.GetFilter(new[] { asset }),
+                    assetType = AssetType.Other,
+                    abname = $"x3.unit_other_{QuarantineUnitAssetBundleKey(asset)}_{source.ToLowerInvariant()}.ab",
+                    source = source,
+                    groups = context.GetGroup(source),
+                });
+            }
+
+            return rest;
+        }
+
+        /// <summary>
+        /// 检疫目录单图的包名片段：Quarantine_Background_AwningDay.png → quarantine_background_awningday，NPC_1_card.png → quarantine_npc_1_card。
+        /// 小写，字母数字以外的字符换成下划线；文件名本身不以 quarantine_ 开头时补上这个前缀。
+        /// </summary>
+        internal static string QuarantineUnitAssetBundleKey(string path)
+        {
+            var name = new string(Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
+                .Select(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9' ? ch : '_').ToArray());
+            return name.StartsWith("quarantine_", StringComparison.Ordinal) ? name : "quarantine_" + name;
+        }
+
+        private const string CAMERA_PATH = "Assets/Res/Camera";
+        private const string CONFIG_PATH = "Assets/Res/Config";
+        private const string KING_OF_SEAS_PATH = "Assets/Res/KingOfSeas";
+        private const string LOGO_PATH = "Assets/Res/Logo";
+        private const string MAP_COMMON_PATH = "Assets/Res/MapCommon";
+        private const string SCENE_PATH = "Assets/Res/Scene";
+        private const string SHADER_PATH = "Assets/Res/Shader";
+        private const string TEXT_MESH_PRO_PATH = "Assets/Res/TextMesh Pro";
+        private const string UNIVERSAL_RENDER_PIPELINE_PATH = "Assets/Res/UniversalRP";
+        private const string WATER_SYSTEM_PATH = "Assets/Res/WaterSystem";
+
+        /// <summary>
+        /// Quarantine NPC 头像/图标（ResourceMgr.LoadImage 硬编码路径加载，不被任何主资源依赖，需显式收集）。
+        /// </summary>
+        private static void CollectQuarantineUnitImages(Context context)
+        {
+            const string QUARANTINE_UNIT_DIR = "Assets/Res/Unit/Role/Quarantine";
+            if (!Directory.Exists(QUARANTINE_UNIT_DIR))
+            {
+                return;
+            }
+
+            var source = Context.GetSource(QUARANTINE_UNIT_DIR);
+            if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.WebGL)
+            {
+                // Web 版：下载的包整包常驻 wasm 堆，而这个目录后来加进了各检疫小游戏的美术（冲洗的帘子 / 水花序列帧、熔炉火焰图集等），
+                // 和开场就要用的 NPC 卡片同包（2026-11-13 实测 0.61MiB → 13.57MiB，首句对白前全部下载）。
+                // 按文件名的用途前缀分组：NPC_* 留在原包名，其余每组一个包（同一套序列帧在同一组），用到时再下。
+                // 这些图都由 ResourceMgr.LoadSprite 按路径异步加载，分包不改变加载方式。其他平台不变。
+                CollectQuarantineUnitImagesForWebGL(QUARANTINE_UNIT_DIR, source, context);
+                return;
+            }
+
+            var filter = new BuildAssetFilter
+            {
+                path = QUARANTINE_UNIT_DIR,
+                filter = "*.png",
+                subdirs = false,
+                assetType = AssetType.Other,
+                abname = $"x3.quarantine_unit_role_{source.ToLowerInvariant()}.ab",
+                source = source,
+                groups = context.GetGroup(source),
+            };
+            context.AddFilter(filter);
+        }
+
+        private static void CollectQuarantineUnitImagesForWebGL(string directory, string source, Context context)
+        {
+            // 前面零散规则已认领的图（网页上 unit 兜底包里的检疫图按文件各成一包）跳过：零散规则先登记的先占，
+            // 这些图本来也进不了这里的分组包；不跳过的话，单文件成组时路径与按文件的规则相同，会触发重复路径检查
+            var claimed = new HashSet<string>(context.CollectedScatterFilters.SelectMany(f => f.path.Split(';')), StringComparer.Ordinal);
+            var files = Directory.GetFiles(directory, "*.png", SearchOption.TopDirectoryOnly).Select(f => f.Replace('\\', '/'))
+                .Where(f => !claimed.Contains(f));
+            foreach (var group in files.GroupBy(QuarantineUnitImageGroup).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var assets = group.OrderBy(f => f, StringComparer.Ordinal).ToList();
+                var suffix = group.Key.Length == 0 ? string.Empty : group.Key + "_";
+                context.AddScatterFilter(new BuildAssetFilter
+                {
+                    path = string.Join(';', assets),
+                    filter = Tools.GetFilter(assets),
+                    abname = $"x3.quarantine_unit_role_{suffix}{source.ToLowerInvariant()}.ab",
+                    subdirs = true,
+                    assetType = AssetType.Other,
+                    source = source,
+                    groups = context.GetGroup(source),
+                });
+            }
+        }
+
+        /// <summary>
+        /// 检疫角色图片的分组名：NPC_* 返回空串（留在原包）；Quarantine_wash_curtain_3 → wash_curtain，
+        /// Quarantine_wash_curtain_3_honey → wash_curtain_honey，Quarantine_icon_Item2 → icon_item，Quarantine_wash_star → wash_star。
+        /// 取文件名第 2、3 段，去掉数字；以 _honey 结尾的另成一组。
+        /// </summary>
+        internal static string QuarantineUnitImageGroup(string path)
+        {
+            var tokens = Path.GetFileNameWithoutExtension(path).Split('_');
+            if (tokens[0] == "NPC")
+            {
+                return string.Empty;
+            }
+
+            var parts = new List<string>();
+            for (var i = tokens[0] == "Quarantine" ? 1 : 0; i < tokens.Length && parts.Count < 2; i++)
+            {
+                var part = new string(tokens[i].ToLowerInvariant().Where(ch => ch >= 'a' && ch <= 'z').ToArray());
+                if (part.Length == 0)
+                {
+                    break;
+                }
+
+                parts.Add(part);
+            }
+
+            var name = parts.Count == 0 ? "misc" : string.Join("_", parts);
+            // 蜂蜜版是同一套序列帧的换皮，一个 NPC 只用其中一套：单独成组，不和普通版一起下
+            var honey = tokens.Length > 2 && tokens[tokens.Length - 1] == "honey" && !name.EndsWith("_honey", StringComparison.Ordinal);
+            return honey ? name + "_honey" : name;
+        }
+
+        /// <summary>
+        /// QuickPlayer / UIQuarantineGameHud 通过 ResourceMgr.LoadMaterial 硬编码路径加载的透明视频材质，
+        /// 不被任何主资源依赖（ui_mix.ab 不会扫到 UIVideoAlphaMat），需显式收集。
+        /// </summary>
+        private static void CollectQuarantineVideoAlphaMaterials(Context context)
+        {
+            var paths = new[]
+            {
+                "Assets/Res/UI/Materials/Quarantine/UIVideoAlphaHoleMat.mat",
+                "Assets/Res/UI/Materials/Quarantine/UIVideoAlphaHoleMatBottom.mat",
+                "Assets/Res/UI/Materials/Quarantine/UIVideoAlphaWashMat.mat",
+                "Assets/Res/UI/Materials/Quarantine/UIVideoAlphaWashMatBottom.mat",
+                "Assets/Res/UI/Materials/Quarantine/UIWashSheetMat.mat",
+                "Assets/Res/Video/Mat/UIVideoAlphaMat.mat",
+            };
+
+            var existing = paths.Where(File.Exists).ToList();
+            if (existing.Count == 0)
+            {
+                return;
+            }
+
+            var assets = context.GetCanBundleAssets(existing);
+            if (assets.Count == 0)
+            {
+                return;
+            }
+
+            var source = BundleSource.Main.name;
+            var filter = new BuildAssetFilter
+            {
+                path = string.Join(';', assets),
+                filter = Tools.GetFilter(assets),
+                assetType = AssetType.Other,
+                abname = $"x3.quarantine_video_alpha_mat_{source.ToLowerInvariant()}.ab",
+                source = source,
+                groups = context.GetGroup(source),
+            };
+            context.AddScatterFilter(filter);
+        }
+
+        /// <summary>
+        /// 收集当前打包目标平台对应 Flavor 的 Loading 热更视频，单独打成 streamed Bundle 并标记 "Loading" group，
+        /// 供运行时按 ChannelIdentifier 选取对应视频热更替换。
+        /// </summary>
+        private static void CollectFlavorLoadingVideos(Context context)
+        {
+            var paths = new HashSet<string>(StringComparer.Ordinal);
+            switch (EditorUserBuildSettings.activeBuildTarget)
+            {
+                case BuildTarget.Android:
+                    CollectFlavorLoadingPaths(AndroidProductFlavorSettings.Instance, paths);
+                    break;
+                case BuildTarget.iOS:
+                    CollectFlavorLoadingPaths(XcodeProductFlavorSettings.Instance, paths);
+                    break;
+                default:
+                    return;
+            }
+
+            if (paths.Count == 0)
+            {
+                return;
+            }
+
+            var existing = paths.Where(File.Exists).ToList();
+            if (existing.Count == 0)
+            {
+                return;
+            }
+
+            var assets = context.GetCanBundleAssets(existing, includeDependencies: false);
+            if (assets.Count == 0)
+            {
+                return;
+            }
+
+            var source = BundleSource.Main.name;
+            var filter = new BuildAssetFilter
+            {
+                path = string.Join(';', assets),
+                filter = Tools.GetFilter(assets),
+                assetType = AssetType.StreamedAssets,
+                abname = $"x3.video.loading_flavor_{source.ToLowerInvariant()}.ab",
+                source = source,
+                groups = "Loading",
+            };
+            context.AddScatterFilter(filter);
+        }
+
+        private static void CollectFlavorLoadingPaths(AndroidProductFlavorSettings settings, HashSet<string> bag)
+        {
+            if (settings == null)
+            {
+                return;
+            }
+
+            foreach (var kv in settings.productFlavors)
+            {
+                if (kv.Value.loadingVideo == null)
+                {
+                    continue;
+                }
+
+                var path = AssetDatabase.GetAssetPath(kv.Value.loadingVideo);
+                if (!string.IsNullOrEmpty(path))
+                {
+                    bag.Add(path);
+                }
+            }
+        }
+
+        private static void CollectFlavorLoadingPaths(P2.Editor.XcodeProductFlavorSettings settings, HashSet<string> bag)
+        {
+            if (settings == null)
+            {
+                return;
+            }
+
+            foreach (var kv in settings.productFlavors)
+            {
+                if (kv.Value.loadingVideo == null)
+                {
+                    continue;
+                }
+
+                var path = AssetDatabase.GetAssetPath(kv.Value.loadingVideo);
+                if (!string.IsNullOrEmpty(path))
+                {
+                    bag.Add(path);
+                }
+            }
+        }
+    }
+}

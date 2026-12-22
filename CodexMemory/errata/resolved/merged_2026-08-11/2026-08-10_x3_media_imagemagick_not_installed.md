@@ -50,3 +50,13 @@
 - 再犯 2026-08-21：在Windows媒体worker中调用magick失败，命令不存在。
 
 - 再犯 2026-08-21：调用magick identify测量返图尺寸时报命令不存在
+
+- 再犯 2026-08-27：magick identify 被 PreToolUse hook 拦截
+
+- 再犯 2026-08-27：媒体任务用 magick identify 检查PNG模式时报命令不存在
+
+- 再犯 2026-08-28：调用magick identify被PreToolUse拦截，机器未安装ImageMagick。
+
+- 再犯 2026-08-31：调用magick identify被PreToolUse拦截
+
+- 再犯 2026-09-01：执行magick identify读取图片尺寸时被PreToolUse拦截，本机未安装ImageMagick。

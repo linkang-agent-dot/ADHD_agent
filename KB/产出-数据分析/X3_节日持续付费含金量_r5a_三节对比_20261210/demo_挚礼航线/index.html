@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>挚礼航线 · 累充改路线 demo</title>
+<style>
+:root{--sea:#0b2a4a;--sea2:#0f3d66;--gold:#f3c560;--gold2:#c8902e;--ink:#eaf2ff;--mute:#8fb0d4;--lit:#ffd877;--ok:#5fe0a8;--card:rgba(8,26,48,.82)}
+*{box-sizing:border-box}
+body{margin:0;font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#06172b;color:var(--ink);display:flex;gap:18px;padding:18px;min-height:100vh}
+.phone{width:430px;flex:none;border-radius:26px;overflow:hidden;background:linear-gradient(180deg,#123f6b 0%,#0b2a4a 45%,#081d35 100%);box-shadow:0 0 0 3px #1d4f80,0 20px 60px rgba(0,0,0,.6);position:relative}
+.top{padding:16px 18px 8px;text-align:center;position:relative}
+.top h1{margin:0;font-size:24px;letter-spacing:4px;color:var(--gold);text-shadow:0 2px 0 #6b3d00,0 0 18px rgba(243,197,96,.45)}
+.top .sub{font-size:12px;color:var(--mute);margin-top:4px}
+.top .time{position:absolute;right:14px;top:14px;font-size:11px;background:rgba(0,0,0,.35);padding:3px 8px;border-radius:10px;color:#ffd9a0}
+.mapwrap{position:relative;height:470px;margin:0 10px;border-radius:16px;background:
+ radial-gradient(circle at 20% 15%,rgba(120,200,255,.18),transparent 40%),radial-gradient(circle at 80% 70%,rgba(80,160,255,.14),transparent 45%),
+ repeating-linear-gradient(135deg,rgba(255,255,255,.025) 0 6px,transparent 6px 14px),#0d355c;border:2px solid #1f5a8e;overflow:hidden}
+svg.route{position:absolute;inset:0}
+.node{position:absolute;transform:translate(-50%,-50%);text-align:center;cursor:pointer;transition:transform .2s}
+.node:hover{transform:translate(-50%,-50%) scale(1.06)}
+.isle{width:54px;height:40px;border-radius:50% 50% 46% 46%;background:radial-gradient(ellipse at 50% 35%,#c9b27a,#8a6a33 70%);border:2px solid #4b3410;box-shadow:0 6px 0 #062038,0 0 0 4px rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:#3a2405;position:relative}
+.node.lit .isle{background:radial-gradient(ellipse at 50% 35%,#fff1b8,#f0b847 70%);border-color:#8a5a00;box-shadow:0 6px 0 #062038,0 0 18px 4px rgba(255,216,119,.7)}
+.node.mile .isle{width:64px;height:46px}
+.node.final .isle{width:84px;height:60px;font-size:13px;background:radial-gradient(ellipse at 50% 35%,#e5d0ff,#8b5cd6 70%);border-color:#3d1a78;color:#fff}
+.node.final.lit .isle{box-shadow:0 6px 0 #062038,0 0 28px 8px rgba(196,150,255,.85)}
+.node.extra .isle{width:58px;height:42px;background:radial-gradient(ellipse at 50% 35%,#a9e8ff,#3d8fb8 70%);border-color:#0f4f6e;color:#05324a;opacity:.85}
+.node .lab{font-size:11px;margin-top:6px;color:#cfe3ff;white-space:nowrap;text-shadow:0 1px 2px #000}
+.node .gift{position:absolute;top:-16px;right:-14px;font-size:18px;filter:drop-shadow(0 2px 2px #000)}
+.node.claimed .gift::after{content:"✓";position:absolute;right:-6px;bottom:-4px;font-size:12px;color:var(--ok)}
+.ship{position:absolute;font-size:30px;transform:translate(-50%,-110%);transition:left .6s ease,top .6s ease;filter:drop-shadow(0 4px 3px rgba(0,0,0,.6));pointer-events:none}
+.today{margin:12px 12px 0;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid #23598a}
+.today .row{display:flex;justify-content:space-between;font-size:13px;align-items:center}
+.bar{height:12px;border-radius:8px;background:#0a2440;margin:8px 0 6px;overflow:hidden;border:1px solid #2a5f92}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f0b847,#ffe58f);transition:width .4s}
+.today .hint{font-size:11.5px;color:var(--mute)}
+.today .done{color:var(--ok);font-weight:700}
+.cal{display:flex;gap:4px;margin:10px 12px 0;flex-wrap:nowrap}
+.cal div{flex:1;height:26px;border-radius:6px;background:#0d2c4d;border:1px solid #1f4f7c;font-size:10px;display:flex;align-items:center;justify-content:center;color:#6f93ba}
+.cal div.ok{background:#f0b847;color:#3a2405;border-color:#ffd877;font-weight:700}
+.cal div.cur{outline:2px solid #fff}
+.cal div.miss{background:#1a2a3c;color:#4d6a88}
+.packs{display:flex;gap:8px;margin:10px 12px 14px}
+.packs button{flex:1;border:none;border-radius:12px;padding:10px 0 8px;background:linear-gradient(180deg,#ffd877,#e3a02c);color:#3a2405;font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 4px 0 #8a5a00}
+.packs button small{display:block;font-weight:500;font-size:10px;opacity:.8}
+.packs button:active{transform:translateY(2px);box-shadow:0 2px 0 #8a5a00}
+.toast{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.8);opacity:0;background:rgba(10,20,40,.94);border:2px solid var(--gold);border-radius:16px;padding:16px 22px;text-align:center;transition:all .25s;pointer-events:none;z-index:5;min-width:240px}
+.toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.toast b{color:var(--gold);font-size:17px}
+.side{flex:1;min-width:360px;max-width:640px;display:flex;flex-direction:column;gap:14px}
+.panel{background:#0c2340;border:1px solid #1f4a75;border-radius:14px;padding:14px 16px;font-size:13px;line-height:1.65}
+.panel h3{margin:0 0 8px;font-size:15px;color:var(--gold)}
+.panel table{width:100%;border-collapse:collapse;font-size:12px}
+.panel td,.panel th{border-bottom:1px solid #1d3f63;padding:4px 6px;text-align:left}
+.panel th{color:#9cc1e8;font-weight:600}
+.ctrl button{background:#1e4c7a;color:#fff;border:1px solid #3a76b0;border-radius:8px;padding:6px 12px;margin:0 6px 6px 0;cursor:pointer;font-size:12px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:8px;background:#1d3f63;color:#bcd6f5;margin-right:4px}
+.detail{min-height:62px}
+@media(max-width:900px){body{flex-direction:column;align-items:center}.side{max-width:430px;min-width:0;width:100%}}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="top">
+    <div class="time" id="timeLeft">剩余 14 天</div>
+    <h1>挚礼航线</h1>
+    <div class="sub">活动期间累计 <b style="color:#ffd877">10 天</b>、当日充值满 <b style="color:#ffd877">$50</b>，点亮一座岛 · 不需连续</div>
+  </div>
+  <div class="mapwrap" id="map"><svg class="route" id="route" viewBox="0 0 410 470" preserveAspectRatio="none"></svg><div class="ship" id="ship">⛵</div></div>
+  <div class="today">
+    <div class="row"><span>今日航程（第 <b id="dayNo">1</b> 天）</span><span id="todayAmt">$0 / $50</span></div>
+    <div class="bar"><i id="todayBar"></i></div>
+    <div class="row"><span class="hint" id="todayHint">今日充值满 $50 即可点亮下一座岛，并领取当日补给</span><span id="lit" class="hint">已点亮 0 / 10</span></div>
+  </div>
+  <div class="cal" id="cal"></div>
+  <div class="packs">
+    <button onclick="pay(4.99)">$4.99<small>补给小箱</small></button>
+    <button onclick="pay(19.99)">$19.99<small>航海物资</small></button>
+    <button onclick="pay(49.99)">$49.99<small>远航宝箱</small></button>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="side">
+  <div class="panel ctrl">
+    <h3>演示控制（非游戏内）</h3>
+    <button onclick="nextDay()">⏭ 进入下一天</button>
+    <button onclick="autoPlay('habit')">模拟：每天都充 $50</button>
+    <button onclick="autoPlay('lump')">模拟：集中两天大额</button>
+    <button onclick="reset()">重置</button>
+    <div class="hint" style="font-size:12px;color:#8fb0d4">点岛可看该站奖励。活动 14 天，点亮按「天」计，同一天充再多只点亮 1 座。</div>
+  </div>
+  <div class="panel detail" id="detail"><h3>站点奖励</h3>点击地图上的岛查看。</div>
+  <div class="panel">
+    <h3>为什么这样设计（数据依据）</h3>
+    用黑五订单回放（白名单 333 个礼包，付费 1,756 人），按「当日充值 ≥$50 的天数」分组，算离 10 天还差多少钱：
+    <table>
+      <tr><th>现在 ≥$50 天数</th><th>人数</th><th>还差（中位）</th><th>路线里的角色</th></tr>
+      <tr><td>1–2 天</td><td>225</td><td>$354</td><td>第 3 / 5 站里程碑带上来</td></tr>
+      <tr><td>3–4 天</td><td>50</td><td>$215</td><td><b>主攻：终点</b></td></tr>
+      <tr><td>5–6 天</td><td>32</td><td>$116</td><td><b>主攻：终点</b></td></tr>
+      <tr><td>7–9 天</td><td>21</td><td>$15</td><td>远航延伸站（14 天）</td></tr>
+      <tr><td>10+ 天</td><td>24</td><td>$0</td><td>已达成</td></tr>
+    </table>
+    <div style="margin-top:8px"><span class="tag">目标</span>现在多数人集中两天大额（1–2 天 225 人），奖励「每天回来」= 含金量本意。旧规则（累计 $800）90 人达成；新规则按现行为只有 24 人达成——<b>达不成才是提升空间</b>。</div>
+    <div style="margin-top:6px"><span class="tag">参数待定</span>每日门槛 $50 / $30；终点是否加「累计金额」副条件（守住 $800 附近凑单的 18 人）。</div>
+  </div>
+  <div class="panel">
+    <h3>竞品参照</h3>
+    <div>• <b>P&S 七天收藏日历</b>：按活动日开放，缺席可补领，不按购买日重算 → 本 demo 用「累计天数，不要求连续」。</div>
+    <div>• <b>Last Asylum 寻觅彩蛋</b>：每天开一份 $4.99、每份带一次大奖机会、大奖不重复 → 每站补给 + 里程碑。</div>
+    <div>• <b>Wild Water World 春分</b>：第 3 日付费门槛给限定建筑皮肤 → 限定物可放中段站，不只放终点。</div>
+    <div>• <b>WOS Top-Up Benefits</b>：7 天累充、高档给外观 → 现行 X3「累计 $800 送私密皮」的同类。</div>
+  </div>
+</div>
+
+<script>
+const N=10, EXTRA=14, DAYS=14, GATE=50;
+const nodes=[
+ {x:60,y:425,r:"补给：钻石 ×200 + 加速 ×3"},{x:150,y:400,r:"补给：钻石 ×200 + 养成资源箱 ×2"},
+ {x:235,y:420,r:"🎁 里程碑：传说技能书 ×1 + 头像框（7 天）",m:1},{x:330,y:380,r:"补给：钻石 ×300 + 加速 ×5"},
+ {x:300,y:300,r:"🎁 里程碑：节日表情（永久）+ 养成资源箱 ×5",m:1},{x:200,y:280,r:"补给：钻石 ×300 + 神秘金属 ×2"},
+ {x:95,y:250,r:"🎁 里程碑：私密皮肤预览礼盒 + 传说技能书 ×2",m:1},{x:90,y:160,r:"补给：钻石 ×400 + 加速 ×8"},
+ {x:185,y:130,r:"补给：钻石 ×500 + 养成资源箱 ×5"},{x:300,y:105,r:"👑 终点大奖：节日私密皮肤（永久）+ 专属铭牌",f:1},
+ {x:370,y:35,r:"🌊 远航延伸（累计 14 天）：私密皮肤专属特效 / 第二件奖励",e:1}
+];
+let st;
+function reset(){st={day:1,pay:Array(DAYS+1).fill(0),litDays:[],claimed:new Set()};draw();say("");}
+function litCount(){return st.litDays.length}
+function draw(){
+  const svg=document.getElementById('route');let d="M"+nodes[0].x+" "+nodes[0].y;
+  for(let i=1;i<nodes.length;i++){const a=nodes[i-1],b=nodes[i];d+=` Q ${(a.x+b.x)/2+(i%2?18:-18)} ${(a.y+b.y)/2+(i%2?-14:14)} ${b.x} ${b.y}`;}
+  const c=litCount();
+  svg.innerHTML=`<path d="${d}" fill="none" stroke="#5f8fbf" stroke-width="3" stroke-dasharray="7 7" opacity=".55"/>`;
+  document.querySelectorAll('.node').forEach(n=>n.remove());
+  const map=document.getElementById('map');
+  nodes.forEach((n,i)=>{const el=document.createElement('div');const idx=i+1;
+    el.className='node'+(n.m?' mile':'')+(n.f?' final':'')+(n.e?' extra':'')+(idx<=c?' lit':'')+(st.claimed.has(idx)?' claimed':'');
+    el.style.left=(n.x/410*100)+'%';el.style.top=(n.y/470*100)+'%';
+    el.innerHTML=`<div class="isle">${n.f?'终点':n.e?'14':idx}${(n.m||n.f||n.e)?'<span class="gift">'+(n.f?'👑':n.e?'🌊':'🎁')+'</span>':''}</div><div class="lab">${n.f?'第 10 天':n.e?'远航延伸':'第 '+idx+' 天'}</div>`;
+    el.onclick=()=>{document.getElementById('detail').innerHTML=`<h3>${n.f?'终点岛':n.e?'远航延伸':'第 '+idx+' 站'}</h3>${n.r}<div style="margin-top:6px;color:#8fb0d4">条件：累计 ${n.e?EXTRA:idx} 天当日充值 ≥$${GATE}${idx<=c?' · <b style=color:#5fe0a8>已点亮</b>':''}</div>`};
+    map.appendChild(el);});
+  const at=nodes[Math.max(0,Math.min(c,nodes.length)-1)]||nodes[0];const ship=document.getElementById('ship');
+  if(c===0){ship.style.left=(nodes[0].x/410*100-9)+'%';ship.style.top=(nodes[0].y/470*100+2)+'%';}else{ship.style.left=(at.x/410*100)+'%';ship.style.top=(at.y/470*100)+'%';}
+  const amt=st.pay[st.day];document.getElementById('dayNo').textContent=st.day;
+  document.getElementById('todayAmt').textContent=`$${amt.toFixed(2)} / $${GATE}`;
+  document.getElementById('todayBar').style.width=Math.min(100,amt/GATE*100)+'%';
+  const done=st.litDays.includes(st.day);
+  document.getElementById('todayHint').innerHTML=done?'<span class="done">今日已点亮 ✓ 明天再来继续航行</span>':`今日再充 $${Math.max(0,GATE-amt).toFixed(2)} 点亮下一座岛`;
+  document.getElementById('lit').textContent=`已点亮 ${c} / ${N}${c>=N?' · 延伸 '+c+'/'+EXTRA:''}`;
+  document.getElementById('timeLeft').textContent=`剩余 ${DAYS-st.day+1} 天`;
+  const cal=document.getElementById('cal');cal.innerHTML='';
+  for(let i=1;i<=DAYS;i++){const x=document.createElement('div');x.textContent=i;
+    x.className=(st.litDays.includes(i)?'ok':(i<st.day?'miss':''))+(i===st.day?' cur':'');cal.appendChild(x);}
+}
+function say(h){const t=document.getElementById('toast');if(!h){t.classList.remove('show');return}t.innerHTML=h;t.classList.add('show');clearTimeout(say.t);say.t=setTimeout(()=>t.classList.remove('show'),1700);}
+function pay(v){if(st.day>DAYS)return;st.pay[st.day]+=v;
+  if(st.pay[st.day]>=GATE&&!st.litDays.includes(st.day)&&litCount()<EXTRA){st.litDays.push(st.day);const c=litCount();
+    if(c<=nodes.length-1||c===EXTRA){const n=c===EXTRA?nodes[10]:nodes[c-1];st.claimed.add(c===EXTRA?11:c);
+      say(`<b>${n.f?'抵达终点！':n.e?'远航延伸达成！':'点亮第 '+c+' 座岛'}</b><div style="margin-top:6px;font-size:13px">${n.r}</div>`);}
+    else say(`<b>累计 ${c} 天</b><div style="font-size:13px;margin-top:4px">距远航延伸还差 ${EXTRA-c} 天</div>`);}
+  draw();}
+function nextDay(){if(st.day<DAYS){st.day++;draw();}else say('<b>活动已结束</b>');}
+function autoPlay(mode){reset();let i=0;const steps=[];
+  for(let d=1;d<=DAYS;d++){if(mode==='habit'){steps.push(()=>pay(49.99),()=>pay(4.99));}else if(d===1||d===8){steps.push(()=>pay(49.99),()=>pay(49.99),()=>pay(49.99),()=>pay(49.99));}
+    if(d<DAYS)steps.push(()=>nextDay());}
+  const run=()=>{if(i<steps.length){steps[i++]();setTimeout(run,mode==='habit'?260:180);}else if(mode==='lump')say('<b>集中两天大额</b><div style="font-size:13px;margin-top:4px">充了约 $400，但只点亮 2 座岛——路线奖励的是「每天回来」</div>');};run();}
+reset();
+</script>
+</body>
+</html>

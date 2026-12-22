@@ -1,0 +1,1 @@
+SELECT created_at_str,server_id,app_version,attribute4,to_hex(sha256(to_utf8(coalesce(open_udid,'')))) open_udid_sha256,to_hex(sha256(to_utf8(coalesce(device_id,'')))) device_id_sha256 FROM v1090.ods_user_login WHERE partition_date BETWEEN '2026-11-01' AND '2026-11-02' AND user_id='2599280' ORDER BY created_at

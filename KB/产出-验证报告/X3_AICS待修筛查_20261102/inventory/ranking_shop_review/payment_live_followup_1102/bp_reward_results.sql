@@ -1,0 +1,1 @@
+SELECT created_at_str,user_id,activity_id,activity_start_time,activity_end_time,reward,attribute1 FROM v1090.ods_user_activity_result WHERE partition_date BETWEEN '2026-10-29' AND '2026-11-02' AND user_id IN ('2167197','2625964') AND activity_id='102290' ORDER BY created_at LIMIT 100

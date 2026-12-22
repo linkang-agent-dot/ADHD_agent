@@ -1,0 +1,201 @@
+using System.Collections;
+using System.Collections.Generic;
+using TFW;
+using TFW.Localization;
+using TFW.UI;
+using GameEvent;
+using Logic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI.Extensions;
+
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public class UIRechargeDailyPackChangeData : UIData
+    {
+        public List<int> HeroIDs;
+        public int SelectedHeroID;
+        public int Slot; // 0=每日特惠（照旧）；1/2=月卡 / 登录好礼自选英雄（EndowHelper.TRAIN_HERO_SLOT_*），各选各的
+    }
+
+    public partial class UIRechargeDailyPackChange : UIBase<UIRechargeDailyPackChangeData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mUIHeroName = new UIHeroName(mGoUIHeroName);
+            mSelectScrollView.Create<UIHeroCardUnit>(null, ProvideData, OnSelectUnit);
+        }
+
+
+        protected override void OnShown()
+        {
+            base.OnShown();
+
+            var giftMeta = G.Player.GetMeta<GiftMeta>();
+            // 「已选择」拿打开这一处自己的英雄比：月卡 / 登录好礼没选过 = 保底英雄（不能拿每日特惠的海瑟比）
+            mDailyPackSelectedHeroID = Data.Slot == 0 ? giftMeta.DailyPackSelectedHeroID : giftMeta.GetTrainHeroShowID(Data.Slot);
+            RefreshTips();
+            mSelectedHeroID = Data.SelectedHeroID;
+            mIndex = Data.HeroIDs.IndexOf(mSelectedHeroID);
+            ShowHeroInfo();
+            mSelectScrollView.RefreshChildCount(Data.HeroIDs.Count);
+            mSelectScrollView.Select(mIndex);
+        }
+        
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.DailyPackSelectedHeroIDChanged, OnDailyPackSelectedHeroIDChanged, this);
+            EventMgr.I.RegisterEvent(TEventType.TrainHeroChanged, OnTrainHeroChanged, this);
+        }
+
+        protected override void UnregisterEvent()
+        {
+            base.UnregisterEvent();
+            EventMgr.I.UnregisterEvent(this);
+        }
+
+        private void OnSelectUnit(int selectIndex)
+        {
+            mIndex = selectIndex;
+            mSelectedHeroID = Data.HeroIDs[mIndex];
+            ShowHeroInfo();
+        }
+
+        private void ShowHeroInfo()
+        {
+            mUIHeroName.Show(mSelectedHeroID);
+            UIHelper.SetHeroBasicInfo(mSelectedHeroID, heroHeadImage: mTFWImageIcon, heroBodyImage: mTFWImageHerorPortrait, spine: mEffectDisplayHeroSpine);
+            ShowBtnInfo();
+        }
+
+        private void OnBtnLeftTrigger(GameObject go, PointerEventData data)
+        {
+            mIndex--;
+            if (mIndex < 0)
+            {
+                mIndex = Data.HeroIDs.Count - 1;
+            }
+
+            mSelectedHeroID = Data.HeroIDs[mIndex];
+            ShowHeroInfo();
+            mSelectScrollView.Select(mIndex);
+        }
+
+        private void OnDailyPackSelectedHeroIDChanged(int dailyPackSelectedHeroID)
+        {
+            if (Data.Slot != 0)
+            {
+                return;
+            }
+
+            mDailyPackSelectedHeroID = dailyPackSelectedHeroID;
+            ShowBtnInfo();
+        }
+
+        private void OnTrainHeroChanged(int slot)
+        {
+            if (slot != Data.Slot)
+            {
+                return;
+            }
+
+            mDailyPackSelectedHeroID = G.Player.GetMeta<GiftMeta>().GetTrainHeroShowID(slot);
+            ShowBtnInfo();
+        }
+
+        /// <summary>底部说明：每日特惠用 prefab 原文案；月卡 / 登录好礼各换自己的一句（窗口复用，每次打开都写一遍）</summary>
+        private void RefreshTips()
+        {
+            var tips = GameObject.transform.Find("Root/Tips")?.GetComponent<TFWText>();
+
+            if (tips == null)
+            {
+                return;
+            }
+
+            var key = Data.Slot switch
+            {
+                GameCommon.Endow.EndowHelper.TRAIN_HERO_SLOT_MONTH_CARD => "Text_TrainHero_Panel_Tip_MonthCard",
+                GameCommon.Endow.EndowHelper.TRAIN_HERO_SLOT_LOGIN_GIFT => "Text_TrainHero_Panel_Tip_LoginGift",
+                _ => "Text_Daily_Pack_Change_Tip",
+            };
+            tips.text = LocalizationMgr.Get(key);
+        }
+
+        private void ShowBtnInfo()
+        {
+            var isSelected = mSelectedHeroID == mDailyPackSelectedHeroID;
+            mGoUIBtnUse.SetActive(!isSelected);
+            mGoSelected.SetActive(isSelected);
+        }
+
+        private void OnBtnRightTrigger(GameObject go, PointerEventData data)
+        {
+            mIndex++;
+            if (mIndex >= Data.HeroIDs.Count)
+            {
+                mIndex = 0;
+            }
+
+            mSelectedHeroID = Data.HeroIDs[mIndex];
+            ShowHeroInfo();
+            mSelectScrollView.Select(mIndex);
+        }
+
+
+        private void OnBtnHeroBtnTrigger(GameObject go, PointerEventData data)
+        {
+            UIHelper.ShowHeroPreview(mSelectedHeroID);
+        }
+
+
+        private void OnBtnUIBtnUseTrigger(GameObject go, PointerEventData data)
+        {
+            var giftMeta = G.Player.GetMeta<GiftMeta>();
+            var errCode = Data.Slot == 0 ? giftMeta.ReqChangeDailyPackHero(mSelectedHeroID) : giftMeta.ReqChangeTrainHero(Data.Slot, mSelectedHeroID);
+            if (!errCode)
+            {
+                UIHelper.PopErrCodeTips(errCode);
+                return;
+            }
+        }
+
+
+        private void OnBtnBtnCloseTrigger(GameObject go, PointerEventData data)
+        {
+            CloseSelf();
+        }
+
+        private void ProvideData(UIHeroCardUnit unit, int index)
+        {
+            if (index >= Data.HeroIDs.Count || index < 0)
+            {
+                return;
+            }
+
+            unit.Refresh(Data.HeroIDs[index], false, false);
+            unit.onClick = OnClickHeroCardUnit;
+        }
+
+        private void OnClickHeroCardUnit(UIHeroCardUnit unit)
+        {
+            mIndex = Data.HeroIDs.IndexOf(unit.HeroCfgID);
+            if (mIndex < 0)
+            {
+                mIndex = 0;
+            }
+
+            mSelectedHeroID = Data.HeroIDs[mIndex];
+            ShowHeroInfo();
+            mSelectScrollView.Select(mIndex);
+        }
+
+        private int mSelectedHeroID;
+        private UIHeroName mUIHeroName;
+        private int mIndex;
+        private int mDailyPackSelectedHeroID;
+    }
+}

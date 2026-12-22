@@ -1,0 +1,123 @@
+{
+ "task": "大富翁集市纪念卡满级卡点",
+ "exported_from": "origin/dev_festival@2c66318b406 UIActvExchange.prefab blob 7b5c74d2 (与主仓工作区同 blob)；prefab YAML 解析，不改 prefab",
+ "existing_case": "复用现役『已拥有』禁用样式：GoodsItem/Mask(半透明黑+红字) + btn_locked(置灰材质)，皮肤/家具已拥有同一套；不新造样式",
+ "references": [
+  "C:/x3-project/client/Assets/Res/UI/Prefab/Activity/UIActvExchange.prefab",
+  "C:/x3p-wt-mcard-max-df-20261105/client/Assets/Scripts/UI/Gen/Auto_UIActvExchange.ExchangeItem.cs",
+  "C:/x3p-wt-mcard-max-df-20261105/client/Assets/Scripts/UI/Tools/UIHelper.Shop.cs"
+ ],
+ "targets": [
+  "C:/x3p-wt-mcard-max-df-20261105/client/Assets/Scripts/UI/Actv/UIActvExchange.ExchangeItem.cs",
+  "C:/x3p-wt-mcard-max-df-20261105/client/Assets/Scripts/Entity/Player/Activity/ActivityMeta.Exchange.cs",
+  "C:/x3p-wt-mcard-max-df-20261105/client/Assets/Scripts/Entity/Player/MemorialCardMeta.cs",
+  "C:/x3p-wt-mcard-max-df-20261105/server/GameServer.Hotfix/PlayerMeta/MemorialCardMeta.cs",
+  "C:/x3p-wt-mcard-max-df-20261105/server/GameServer.Hotfix/PlayerMeta/Activity/ActivityMeta.Exchange.cs",
+  "C:/x3p-wt-mcard-max-df-20261105/gdconfig/tsv/i18n/Text__Text.tsv"
+ ],
+ "nodes": [
+  {
+   "path": "ActvTaskTemplate/GoodsItem/Mask",
+   "parent_chain": [
+    "UIActvExchange",
+    "Root",
+    "Animation",
+    "Page",
+    "List",
+    "View",
+    "ActvTaskTemplate",
+    "GoodsItem"
+   ],
+   "layout_owner": "GoodsItem(220x220,无LayoutGroup) 居中锚点；Mask 本身 anchor 0.5 固定 220x220 盖住商品格",
+   "layout": {
+    "anchorMin": "0.5,0.5",
+    "anchorMax": "0.5,0.5",
+    "sizeDelta": "220,220",
+    "pivot": "0.5,0.5",
+    "active_in_prefab": false,
+    "color": "rgba(0,0,0,0.588)",
+    "raycastTarget": false
+   },
+   "binding_review": "Auto_UIActvExchange.ExchangeItem.cs:71 mGoMask=GoodsItem/Mask；UIActvExchange.ExchangeItem.RefreshView 按 CheckItemHas!=Success 显隐(现役「已拥有」样式)。本次加 isCardMaxLevel 也显示，不改节点/布局"
+  },
+  {
+   "path": "ActvTaskTemplate/GoodsItem/Mask/Txt",
+   "parent_chain": [
+    "UIActvExchange",
+    "Root",
+    "Animation",
+    "Page",
+    "List",
+    "View",
+    "ActvTaskTemplate",
+    "GoodsItem",
+    "Mask"
+   ],
+   "layout_owner": "Mask 拉满(anchor 0-1)",
+   "layout": {
+    "anchorMin": "0,0",
+    "anchorMax": "1,1",
+    "sizeDelta": "0,0",
+    "fontSize": 28,
+    "color": "rgb(1,0.216,0.014) 红",
+    "languageKey": "Text_Furniture_UI_Have_Item"
+   },
+   "binding_review": "原无代码绑定，靠 prefab languageKey 显示「已拥有」。本次在 ExchangeItem.OnLoad 手工绑 TFWText，RefreshView 每次显式写 key（满级=Text_ActvExchange_MemorialCard_MaxLevel，否则写回 Text_Furniture_UI_Have_Item），避免列表复用时串文案。文本长度：已满级/Max level 与 已拥有/Owned 同量级，220 宽 28 号字单行可容"
+  },
+  {
+   "path": "ActvTaskTemplate/btn_locked",
+   "parent_chain": [
+    "UIActvExchange",
+    "Root",
+    "Animation",
+    "Page",
+    "List",
+    "View",
+    "ActvTaskTemplate"
+   ],
+   "layout_owner": "ActvTaskTemplate 拉满(anchor 0-1)覆盖整张兑换卡",
+   "layout": {
+    "anchorMin": "0,0",
+    "anchorMax": "1,1",
+    "sizeDelta": "0,0",
+    "material": "5b39d5b6(置灰材质)",
+    "raycastTarget": true,
+    "active_in_prefab": false
+   },
+   "binding_review": "Auto_ 绑定 mBtnLocked=btn_locked，OnBtnLockedTrigger 现役弹「兑换次数不足」。本次满级时显示它(置灰)，点击改弹「已满级」，不进 UIItemShopPop"
+  },
+  {
+   "path": "ActvTaskTemplate/btn_Claim",
+   "parent_chain": [
+    "UIActvExchange",
+    "Root",
+    "Animation",
+    "Page",
+    "List",
+    "View",
+    "ActvTaskTemplate"
+   ],
+   "layout_owner": "ActvTaskTemplate 拉满(anchor 0-1)透明整卡按钮",
+   "layout": {
+    "anchorMin": "0,0",
+    "anchorMax": "1,1",
+    "sizeDelta": "0,0",
+    "material": "none",
+    "raycastTarget": true,
+    "active_in_prefab": true
+   },
+   "binding_review": "Auto_ 绑定 mBtnClaim=btn_Claim，OnBtnClaimTrigger 打开 UIItemShopPop 兑换框。本次满级时隐藏，所以点了不会发兑换请求；ActivityMeta.CheckCanActivityExchange 另加同判据兜底"
+  }
+ ],
+ "success_conditions": [
+  "满级号：集市里该纪念卡兑换格显示遮罩「已满级」、整卡置灰，点击只弹「已满级」提示、不弹兑换框、不发请求",
+  "强发 ActivityExchangeReq 服务端回 1043004，兑换币不扣，限购次数不变",
+  "未满级号：同一格正常可点、可兑、扣币到账",
+  "其他非纪念卡商品(皮肤已拥有/普通道具)表现不变"
+ ],
+ "affected_views": [
+  "集市兑换格-卡已满级",
+  "集市兑换格-卡未满级"
+ ],
+ "note_20261105_1600": "共享判定从 CSShared/MemorialCardUtils 挪进两端 MemorialCardMeta（服务端 CSShared 编进 GameServer.dll，放那边不能纯 Hotfix），MemorialCardUtils 不再改动"
+}

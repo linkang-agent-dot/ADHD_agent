@@ -1,0 +1,30 @@
+// 万圣 Skin13：南瓜雕刻脸透橙光（呼吸 + 轻微闪烁）+ 墙纸蝙蝠发紫光（呼吸）（X3/Tavern/FX_Glow 叠加层）；Fx_Furniture_Door_Skin13 只留顶部火星。参数 __PK_INT__ __BAT_INT__
+var TD = "Assets/Res/Effect/Prefab/Furniture/Textures/"; var MD = "Assets/Res/Effect/Prefab/Furniture/Materials/";
+foreach (var n in new[] { "Fx_Glow_Mask_Pumpkin_Skin13.png", "Fx_Glow_Mask_Bat_Wallpaper13.png" }) { UnityEditor.AssetDatabase.ImportAsset(TD + n); var ti = (UnityEditor.TextureImporter)UnityEditor.AssetImporter.GetAtPath(TD + n); ti.wrapMode = UnityEngine.TextureWrapMode.Repeat; ti.sRGBTexture = false; ti.mipmapEnabled = true; ti.SaveAndReimport(); }
+var sh = UnityEngine.Shader.Find("X3/Tavern/FX_Glow");
+System.Func<string, string, UnityEngine.Color, float, float, float, float, UnityEngine.Material> mk = (name, tex, col, inten, flick, breath, bspeed) => {
+  var p = MD + name + ".mat"; var m = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(p);
+  if (m == null) { m = new UnityEngine.Material(sh); UnityEditor.AssetDatabase.CreateAsset(m, p); } else m.shader = sh;
+  m.SetTexture("_MaskTex", UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>(TD + tex)); m.SetColor("_GlowColor", col);
+  m.SetFloat("_Intensity", inten); m.SetFloat("_Flicker", flick); m.SetFloat("_FlickerSpeed", 3f); m.SetFloat("_Breath", breath); m.SetFloat("_BreathSpeed", bspeed); m.SetFloat("_ManualDitherParam", 1f); UnityEditor.EditorUtility.SetDirty(m); return m; };
+var mPk = mk("Fx_Glow_Pumpkin_Skin13", "Fx_Glow_Mask_Pumpkin_Skin13.png", new UnityEngine.Color(1f, 0.62f, 0.15f, 1f), __PK_INT__, 0.08f, 0.95f, 1.25f);
+var mBat = mk("Fx_Glow_Bat_Wallpaper13", "Fx_Glow_Mask_Bat_Wallpaper13.png", new UnityEngine.Color(0.62f, 0.22f, 1f, 1f), __BAT_INT__, 0f, 0.95f, 1.25f);
+UnityEditor.AssetDatabase.SaveAssets();
+var sb = new System.Text.StringBuilder();
+System.Action<string, System.Func<UnityEngine.MeshRenderer, bool>, UnityEngine.Material> overlay = (path, pick, mat) => {
+  var root = UnityEditor.PrefabUtility.LoadPrefabContents(path);
+  foreach (var o in root.GetComponentsInChildren<UnityEngine.Transform>(true).Where(t => t.name == "fx_glow").ToList()) UnityEngine.Object.DestroyImmediate(o.gameObject);
+  int n = 0;
+  foreach (var r in root.GetComponentsInChildren<UnityEngine.MeshRenderer>(true).Where(pick).ToList()) {
+    var mf = r.GetComponent<UnityEngine.MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue;
+    var g = new UnityEngine.GameObject("fx_glow"); g.layer = r.gameObject.layer; g.transform.SetParent(r.transform, false);
+    g.AddComponent<UnityEngine.MeshFilter>().sharedMesh = mf.sharedMesh; var nr = g.AddComponent<UnityEngine.MeshRenderer>(); nr.sharedMaterial = mat;
+    nr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; nr.receiveShadows = false; n++; }
+  foreach (var p in root.GetComponentsInChildren<UnityEngine.Transform>(true).Where(t => t.name == "nangua_guangyun" || t.name == "nangua_lian" || t.name == "zi_menguang").ToList()) { var nm = p.name; UnityEngine.Object.DestroyImmediate(p.gameObject); sb.Append("[rm " + nm + "]"); }
+  UnityEditor.PrefabUtility.SaveAsPrefabAsset(root, path); UnityEditor.PrefabUtility.UnloadPrefabContents(root); sb.Append(System.IO.Path.GetFileName(path) + " glow x" + n + "; "); };
+overlay("Assets/Res/Furniture/Prefabs/Door/Skin13/Furniture_Door_Skin13.prefab", r => r.name == "Furniture_Door_Skin13_Pumpkin", mPk);
+overlay("Assets/Res/Furniture/Prefabs/Wallpaper/Wallpaper_13.prefab", r => r.sharedMaterial != null && r.sharedMaterial.name.StartsWith("Wallpaper013"), mBat);
+var fxp = "Assets/Res/Effect/Prefab/Furniture/Prefabs/Fx_Furniture_Door_Skin13.prefab"; var fx = UnityEditor.PrefabUtility.LoadPrefabContents(fxp);
+foreach (var p in fx.GetComponentsInChildren<UnityEngine.Transform>(true).Where(t => t.name == "nangua_guangyun" || t.name == "nangua_lian" || t.name == "zi_menguang").ToList()) { var nm = p.name; UnityEngine.Object.DestroyImmediate(p.gameObject); sb.Append("[fx rm " + nm + "]"); }
+UnityEditor.PrefabUtility.SaveAsPrefabAsset(fx, fxp); UnityEditor.PrefabUtility.UnloadPrefabContents(fx);
+return sb.ToString() + " shader=" + (sh != null);

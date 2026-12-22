@@ -1,0 +1,5 @@
+"""Persist observed actual GIF review; no new qualification event."""
+import json
+from pathlib import Path
+from datetime import datetime
+D=Path(__file__).resolve().parent.parent/'美术资产/交付暂存/A主城_20261119/SS_后半_01a1f32a';p=D/'自验选择_NexgenR1候选_1041.json';assert not p.exists();r={'reviewed_at':datetime.now().astimezone().isoformat(),'native_job':'20261120-020125-af3551','encode_job':'20261120-022756-648c26','viewed_actual_gif_contact':'E:/CompetitorRender/SSBack_01a1f32a_20261120/导出作业/20261120-022756-648c26/out/cover_decoded_contact.png','viewed_native_contact':'E:/CompetitorRender/SSBack_01a1f32a_20261120/导出作业/20261120-022756-648c26/out/native_contact.png','acceptable_candidates_not_yet_qualified':[{'id':'29201145','visual_note':'蓝色冰城完整可辨，特效可见，背景干净。','warnings':[]},{'id':'29201265','visual_note':'铜色剑城与剑摆动完整可辨，背景干净。','warnings':[]}],'rejected_visual_ids':{'29201147':'裁后主体仍极小，玩家视角不可辨，需重取景；不计合格。','29201564':'裁后主体仍极小、核心建筑不可辨，需重取景；不计合格。'},'new_A_B_C':[0,0,0],'ready_for_gallery':False};p.write_text(json.dumps(r,ensure_ascii=False,indent=2),encoding='utf-8');print(p)

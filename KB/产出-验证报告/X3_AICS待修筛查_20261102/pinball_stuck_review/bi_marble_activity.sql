@@ -1,0 +1,1 @@
+SELECT * FROM v1090.ods_user_activity WHERE partition_date='2026-10-31' AND user_id='2077865' AND created_at>=TIMESTAMP '2026-10-31 08:20:00' AND created_at<TIMESTAMP '2026-10-31 12:40:00' AND activity_type='85' ORDER BY created_at LIMIT 200

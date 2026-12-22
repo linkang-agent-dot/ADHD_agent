@@ -1,0 +1,30 @@
+SHA 1e5d311a9d3cf84b6639e0cfd93aea64f871f442
+server/ServerCommon/Modules/DB/DBModuleBase.API.cs
+312:         public async Task<OpCode> SaveAsync<T>(long id, T obj, string colName = null)
+313:         {
+314:             colName ??= typeof(T).Name;
+315:             var col = mDB.GetCollection<BsonDocument>(colName);
+316: 
+317:             var filter = Builders<BsonDocument>.Filter.Eq("_id", id);
+318: 
+319:             UpdateDefinition<BsonDocument> update = null;
+320: 
+321:             if (obj is not BsonDocument doc)
+322:             {
+323:                 doc = obj.ToDBBsonDocument();
+324:             }
+325: 
+326:             foreach (var item in doc)
+327:             {
+328:                 update = update == null ? Builders<BsonDocument>.Update.Set(item.Name, item.Value) : update.Set(item.Name, item.Value);
+329:             }
+330: 
+331:             var upOpt = new UpdateOptions { IsUpsert = true };
+332: 
+333:             try
+334:             {
+335:                 var upResult = await GetModule<AsyncJobModule>().RunJobAsync(async () => await col.UpdateOneAsync(filter, update, upOpt),
+336:                     $"SaveAsync:{colName}", true);
+337:                 return OpCode.OK;
+338:             }
+339:             catch (MongoWriteException e)

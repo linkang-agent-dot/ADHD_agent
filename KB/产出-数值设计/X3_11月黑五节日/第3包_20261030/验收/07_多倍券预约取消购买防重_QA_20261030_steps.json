@@ -1,0 +1,114 @@
+{
+ "title": "第三周多倍券：预约、取消、购买与防重（QA）",
+ "rules": [
+  "3080服／30978，真实连续录屏",
+  "QA配置与奖品；不作正式投放放行",
+  "步骤与服务端、持久化证据配套查看"
+ ],
+ "steps": [
+  {
+   "t": 0.0,
+   "state": "多倍券本地QA",
+   "note": "普通邀请函1244模拟券，2810005测试礼包，2倍；用测试金砖购买，不调用真钱SDK。",
+   "verdict": "warn",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 0.0,
+   "state": "关闭选券弹窗",
+   "note": "从真实ReqBuyGift入口显示的选券窗关闭，期望不下单、不扣金砖与券。",
+   "verdict": "warn",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 1.13,
+   "state": "关闭未下单",
+   "note": "券、金砖和所有相关资产不变，持久化订单数量不变。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 1.13,
+   "state": "真实Prepare请求",
+   "note": "只准备订单，读取Mongo已落盘凭证；此步不购买、不消费券。",
+   "verdict": "warn",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 1.99,
+   "state": "准备凭证已持久化",
+   "note": "Prepare已落盘；仅占用可用券，不扣券、不发奖。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 1.99,
+   "state": "未知网络错误不能释放预约",
+   "note": "发送network_timeout取消证明；应拒绝并保持预约。",
+   "verdict": "warn",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 4.28,
+   "state": "未知态仍保留预约",
+   "note": "数据库cancelled仍false，券和资产未变；具体错误码以同次日志核对。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 4.28,
+   "state": "SDK确定取消释放预约",
+   "note": "使用IAS_ERROR_PAYMENT_IS_CANCEL证明，期望落盘cancelled且不消费券。",
+   "verdict": "warn",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 4.93,
+   "state": "确定取消已持久化",
+   "note": "cancelled=true并记录确定取消证明；仍未扣券、未发奖。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 5.25,
+   "state": "点击使用券后购买",
+   "note": "走选券窗真实确认按钮，Prepare完成后自动沿原金砖购买链结算。",
+   "verdict": "warn",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 8.73,
+   "state": "支付结算与白名单奖励通过",
+   "note": "扣1券、9999测试金砖；传奇信物+94、阅历+120000；钻石仅原包+50000。VIP用同次服务端到账另核。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 8.73,
+   "state": "同凭证重复购买请求",
+   "note": "绕过客户端限购再发同一BuyGiftReq，期望不重复扣券、扣金砖或发奖。",
+   "verdict": "warn",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 12.04,
+   "state": "重复请求没有多扣多发",
+   "note": "券、金砖、白名单奖励和原包钻石余额全不变；还需同期日志与重登复核。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  }
+ ]
+}

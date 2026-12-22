@@ -1,0 +1,35 @@
+6a1e0600e9c1 (linkang@nibirutech.com 2026-11-17 04:04:54 +0800 444)             var entering = mHookEntryActive || IsRarityWarningPlaying || mFinishingTransition;
+5f2a122b15a0 (linkang@nibirutech.com 2026-11-13 06:39:26 +0800 445)             mContent.SetActive(!locked);
+5f2a122b15a0 (linkang@nibirutech.com 2026-11-13 06:39:26 +0800 446)             mFishContent.SetActive(mFishing && !entering);
+5f2a122b15a0 (linkang@nibirutech.com 2026-11-13 06:39:26 +0800 447)             mContent2FishingBtn.SetActive(mFishing && !entering);
+5f2a122b15a0 (linkang@nibirutech.com 2026-11-13 06:39:26 +0800 448)             RefreshWebVisibility();
+611689ce4edc (zhangli                2026-10-13 20:20:57 +0800 449)             mGoAutoFishing.SetActive(rod.ID == cfg.AutoRodID);
+611689ce4edc (zhangli                2026-10-13 20:20:57 +0800 450)             if (rod.ID != cfg.AutoRodID) mAuto = false;
+611689ce4edc (zhangli                2026-10-13 20:20:57 +0800 451)             mGomark.SetActive(mAuto);
+13740939fa1e (linkang@nibirutech.com 2026-11-10 20:14:48 +0800 452)             mCurLevelValueTxt.text = TFW.Localization.LocalizationMgr.Format("Text_FishingGame_EVENT_actv_fishing_lvl", state?.level ?? 1);
+611689ce4edc (zhangli                2026-10-13 20:20:57 +0800 453)             var level = CActvFishingGameLevel.Instance.Configs.Values.FirstOrDefault(l => l.FarmID == CurrentFarm && l.Level == (state?.level ?? 1));
+611689ce4edc (zhangli                2026-10-13 20:20:57 +0800 454)             var nextLevel = CActvFishingGameLevel.Instance.Configs.Values.Where(l=>l.FarmID==CurrentFarm && l.Level>(state?.level??1)).OrderBy(l=>l.Level).FirstOrDefault();
+
+334b3746b77f (linkang@nibirutech.com 2026-11-10 22:07:55 +0800 540)         private const string SternPosterV7 = DisplayKeyConfig.DK_FishingGame_AminaSternPosterV7;
+066ebed8cbb5 (linkang@nibirutech.com 2026-11-10 22:06:39 +0800 541) 
+713e66e82f66 (zhangli                2026-10-15 14:47:53 +0800 542)         private void PlayFishingVideo(bool fishing)
+713e66e82f66 (zhangli                2026-10-15 14:47:53 +0800 543)         {
+9205b67fdbdb (zhangli                2026-10-16 14:27:46 +0800 544)             if (mLifetime == null || mLifetime.IsCancellationRequested) return;
+9205b67fdbdb (zhangli                2026-10-16 14:27:46 +0800 545)             var farmId = CurrentFarm;
+621ff7489d70 (linkang@nibirutech.com 2026-11-05 21:59:56 +0800 546)             var (idleKey, hookedKey, reelKey, posterKey) = ResolveFishingLook(farmId);
+621ff7489d70 (linkang@nibirutech.com 2026-11-05 21:59:56 +0800 547)             if (mVideoFarmId != farmId || mVideoPosterKey != posterKey)
+9205b67fdbdb (zhangli                2026-10-16 14:27:46 +0800 548)             {
+9205b67fdbdb (zhangli                2026-10-16 14:27:46 +0800 549)                 mVideoFarmId = farmId;
+621ff7489d70 (linkang@nibirutech.com 2026-11-05 21:59:56 +0800 550)                 mVideoPosterKey = posterKey;
+
+621ff7489d70 (linkang@nibirutech.com 2026-11-05 21:59:56 +0800 607)         /// 2026-11：持有配了皮肤形象的竿（最高档，ActvFishingGameRod.Skin* 列）时在 Indigo 渔场换成皮肤形象（用户定只做 Indigo），没配的列沿用默认。
+621ff7489d70 (linkang@nibirutech.com 2026-11-05 21:59:56 +0800 608)         /// </summary>
+621ff7489d70 (linkang@nibirutech.com 2026-11-05 21:59:56 +0800 609)         private (string idle, string hooked, string reel, string poster) ResolveFishingLook(int farmId)
+621ff7489d70 (linkang@nibirutech.com 2026-11-05 21:59:56 +0800 610)         {
+621ff7489d70 (linkang@nibirutech.com 2026-11-05 21:59:56 +0800 611)             var indigo = farmId == INDIGO_FARM_ID;
+7129225e6b53 (linkang@nibirutech.com 2026-11-11 10:11:33 +0800 612)             // 11-11 Indigo 渔场换 1f 的 V7 船尾三段（待机 / 咬钩 / 收线，时长与 V6 一致，海报 = 待机第 0 帧）
+7129225e6b53 (linkang@nibirutech.com 2026-11-11 10:11:33 +0800 613)             var idle = indigo ? DisplayKeyConfig.DK_FishingGame_AminaSternIdleV7Video : DisplayKeyConfig.DK_FishingGame_AminaAzureIdleV5Video;
+1831434388cf (linkang@nibirutech.com 2026-11-16 20:13:02 +0800 614)             var hooked = indigo ? DisplayKeyConfig.DK_FishingGame_AminaEnterReel20261113Video : DisplayKeyConfig.DK_FishingGame_AminaAzureHookedV5Video;
+5f2a122b15a0 (linkang@nibirutech.com 2026-11-13 06:39:26 +0800 615)             var reel = indigo ? DisplayKeyConfig.DK_FishingGame_AminaSternReelLoopV7cVideo : DisplayKeyConfig.DK_FishingGame_AminaAzureReelLoopV5Video;
+066ebed8cbb5 (linkang@nibirutech.com 2026-11-10 22:06:39 +0800 616)             var poster = indigo ? SternPosterV7 : DisplayKeyConfig.DK_FishingGame_AminaAzurePosterV5;
+621ff7489d70 (linkang@nibirutech.com 2026-11-05 21:59:56 +0800 617)             var rod = indigo ? CActvFishingGameRod.I(Meta.GetFishingGameRod(Data.ActivityId)) : null;

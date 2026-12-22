@@ -1,0 +1,75 @@
+{
+  "id": 235105,
+  "iid": 5080,
+  "project_id": 2859,
+  "title": "df11整体合入dev_festival（含海妖阶段奖、每日文案，恢复629拆组）",
+  "description": "把已合入 df11 的黑五功能带到 dev_festival，同时保留目标分支的远航赛、海妖专属累充/每日充值/BP和现役配置。继续使用 !5080，未执行合入，等待 leader 结论。用户已授权 leader 确认后直接合入 dev_festival，无需再次问用户；不 squash。\n\n## 冻结版本与范围\n\n- 当前提交 `7937ab7a243c788117e16952b79b8c98ebceb5ed`，tree `8a051914d57063bae0998fa28f544d10f92baef0`；完整内容与已验证整合 `5b399125fde` 精确相同。\n- 最新来源 df11 `ae67b836e7ebcb83242fe025e1bb83565d832ecc`；最新纳入目标 dev_festival `82fa53e7a13fa47a05e708de0998131263ef8d6d`。均为候选祖先。\n- 全程真实双父 merge：769331 → 9a2d3c（目标69a21远航赛）→ 35d8e358（目标82fa海妖累充/日充/BP）→ 5b399125（来源ae67特惠及标签修复）；没有线性搬提交或批量选边。\n- 已合来源包括 !4878/!4985/!4996/!4994/!5023/!5037/!5042/!5051/!5024/!5063，以及本轮新合 !4997 和其标签修复。!4876 的未合分支不在本次范围。若来源再次合入新内容，须重新核定范围。\n- 七条兄弟活动 103902/3/4/5/6/7/9 的 16 语门槛文案随 !5063 带入，不重复提 MR。103908/103911 不在原指定范围。\n\n## 冲突与保留依据\n\n- 初次整合 `Display_Item.asset`/`Display_Model.asset` 的冲突按 key 融合；本轮新来源仅五个 `RechargePointPackWhitelist` cell 冲突。目标新增现役及海妖付费包，来源新增 3735001~3735009，按明确授权取有序去重并集：100652=226，100653~656各221，三方成员缺失0。保留 13701~13705/2108501、208511~208525 等现役包。\n- !5037 拆组保持：100652→629仅62901~62910；100653→633仅63311~63314。旧62911~14不复活，不改奖励数值。目标远航赛有意删除的24项任务也保持删除。\n- 保留目标成就礼包121绑定108502、HeroSkin104703进阶材料82043、Skin1025日期及远航赛新配置/代码。海妖新累充/日充/BP由82fa原样带入，来源特惠新协议与既有目标协议真三方融合。\n- 本轮没有手改业务 CS；同内容整合5b已通过完整 ProtogenCli 生成一致性比较，3223个msgid零同号不同含义。没有修改/复制 `.unity`，本轮导表产物不入提交。\n\n## 验证和原始告警\n\n- 每次回合先在本人 WT 本地 `python -X utf8 ExportTable.py` exit0，再 commit；最终日志 `sourceae67/ExportTable.log`，SHA256 `397fb61f67b90fe8b3507d2dfe3a1bb020af3588277370cf44b5cc22ad87f1c3`。三签名齐、无Exception/Traceback。\n- L1双向丢行：108表零丢行；补充命名字段/逐key×16语/Reward原组审计：108表0意外，5个白名单并集显式登记。L2 raw1仅五格并集被双侧计为10条“第三值”；资源raw1仅继承4331(rename)/4399(no-rename)个目标删除，四个完整Git树证明零父侧新增/改动文件被吞。L3/L4、未改行和空覆盖均exit0。见audit_runs.json及L2/asset_loss_resolution.json，不把原始告警隐藏为全绿。\n- 实际 protobuf：分组54/54；阶段、白名单、门槛、112条文本及目标关键链190/190。海妖七阶段卡23，原十个通关组0，原四组39，配套总量62；629/633分别10/4档。901代码为购买价格≥档位，105=$4.99，门槛未改。\n- 最后一次 CS 合并后的新冻结 GameMainLogic 7426源离线编译 exit0/errors0。FrameworkConfig8源和Framework606源逐Git源码哈希确认可复用，所有依赖为此前 D 盘冻结快照，无新主仓依赖读取。\n- 初次补充语义工具未处理整张新表，旧失败日志保留；修正后108表通过。一次静态误把来源ae67当目标而报ConstConfig插入：该文件与实际目标82fa逐字节一致，未重排行序；按真实MR目标重跑硬0。\n- Text超宽软警：额外字段全空，190项反查含非空溢出0；没有空译文覆盖。旧整合资源4399个历史删除及旧四行拆组删除的裁决保留于历史目录，不写成原始检查全绿。\n- 独立 task-checker 15/15 适用离线客观项通过，0未决阻断；independent_guard.json绑定整合5b399125。此结论供leader决定合入，不代表运行或部署验证。\n- 机审卡量“少6张”是加法误判，已在note882666给证据；机审“空动画”也已核实：`Fx_zhucheng_Haitun_tiaoyue02.anim` 实际302905字节有效YAML，meta GUID匹配，见robot_animation_nonempty_recheck.json。没有据此补发或修改资源。\n\n## 证据与边界\n\n- 当前证据入口：`KB/产出-数值设计/X3_11月黑五节日/第3包_20261030/df11整体合入dev_festival_20261104/refresh_82fa_ae67/`；父阶段 final_f042_e428、refresh_target_69a21 全部保留并按版本区分。\n- 原文案台账 `每日礼包同类门槛文案_20261104/配置审查/` 416行完整性verify已通过；21运行/部署断言及1发布gate尚未关闭。47项未核断言与5项继承证据仍附 !5042，本纯合并不伪造补验。\n- GUI/Unity运行、付费到账、部署、视频播放、录屏均未在本单验证。稀疏导表跳过会所素材检查的warn保留。不碰共享Unity、主仓工作区、iGame或Jenkins。\n- !5055旧候选已关闭并指向本MR；不取代已合的 !5037。3736/3742/3753按用户本人指示归力总，本窗口不做其数值方案。\n\n\n## coronation_1 AI告警结论（leader18:00核实）\n\n`DK_video_siren_gold_tiamat_coronation_1` 在df11既有Display与Path登记及mp4/meta均存在；AI仅看diff附近而误判，非合并引入。tableResInfo无此key，但现役配置不引用它，传奇版使用coronation_0/2/3/4+idle_v5，因此无业务影响、不阻塞；本MR保留既存登记，不做孤儿清理，清理以后另说。\n\n当前内容与5b整合树完全相同，其全量导表exit0、108表审计、7426源0错和完整协议生成证据继续适用；恢复树新鲜DK门禁exit0/BLOCKING0、独立增量5/5，原两类WARN保留。最新目标f837仅三图集变化，真实三方预览无冲突。补核证据：`df11整体合入dev_festival_20261104/coronation1_nonblocking_restore_20261104/README.md`。尚未合入，等待leader对当前头结论。\n",
+  "state": "opened",
+  "created_at": "2026-11-04T18:46:23.190+08:00",
+  "updated_at": "2026-11-04T20:02:14.103+08:00",
+  "merged_by": null,
+  "merged_at": null,
+  "closed_by": null,
+  "closed_at": null,
+  "target_branch": "dev_festival",
+  "source_branch": "merge/df11-devfestival-final-20261104",
+  "user_notes_count": 5,
+  "upvotes": 0,
+  "downvotes": 0,
+  "assignee": null,
+  "author": {
+    "id": 1021,
+    "name": "linkang",
+    "username": "linkang",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/linkang"
+  },
+  "assignees": [],
+  "source_project_id": 2859,
+  "target_project_id": 2859,
+  "labels": [],
+  "work_in_progress": false,
+  "milestone": null,
+  "merge_when_pipeline_succeeds": false,
+  "merge_status": "can_be_merged",
+  "sha": "7937ab7a243c788117e16952b79b8c98ebceb5ed",
+  "merge_commit_sha": null,
+  "squash_commit_sha": null,
+  "discussion_locked": null,
+  "should_remove_source_branch": null,
+  "force_remove_source_branch": false,
+  "reference": "!5080",
+  "references": {
+    "short": "!5080",
+    "relative": "!5080",
+    "full": "x3/x3-project!5080"
+  },
+  "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/5080",
+  "time_stats": {
+    "time_estimate": 0,
+    "total_time_spent": 0,
+    "human_time_estimate": null,
+    "human_total_time_spent": null
+  },
+  "squash": false,
+  "task_completion_status": {
+    "count": 0,
+    "completed_count": 0
+  },
+  "has_conflicts": false,
+  "blocking_discussions_resolved": true,
+  "subscribed": true,
+  "changes_count": "355",
+  "head_pipeline": null,
+  "diff_refs": {
+    "base_sha": "82fa53e7a13fa47a05e708de0998131263ef8d6d",
+    "head_sha": "7937ab7a243c788117e16952b79b8c98ebceb5ed",
+    "start_sha": "f83797ddd7fed9250663a89b59f5a7f701e415bb"
+  },
+  "merge_error": null,
+  "first_contribution": false,
+  "user": {
+    "can_merge": true
+  }
+}

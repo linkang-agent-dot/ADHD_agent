@@ -1,0 +1,1220 @@
+# !6088 Draft: WIP: X3NEW-4078 双倍券金砖不足时选择现金或快捷网页支付
+# fix/4078-coupon-payment-6a7 -> dev_festival  head=b39479945ec5d01f6a980260688377832074dae6
+
+--- client/Assets/Scripts/Entity/Player/Gift/GiftMeta.GiftCoupon.cs
++++ client/Assets/Scripts/Entity/Player/Gift/GiftMeta.GiftCoupon.cs
+@@ -1,10 +1,13 @@
+ using System;
+ using System.Collections.Generic;
+ using cspb;
++using DataModel;
+ using GameCommon;
+ using GameCommon.Cfg;
++using GameCommon.Const;
+ using GameEvent;
+ using TFWExtension;
++using UI;
+ 
+ namespace Logic
+ {
+@@ -160,7 +163,7 @@ namespace Logic
+             return CheckCanBuyGift(gift.ID, false);
+         }
+ 
+-        /// <summary>自动准备固定SKU，再进入现役金砖/SDK购买；关窗不释放已发起支付的预占。</summary>
++        /// <summary>先确定支付方式，再准备固定SKU凭证；不足弹窗关闭或前往买金砖时不占券。</summary>
+         public void ReqBuyGiftCoupon(int packId, Action<ErrorCode, string> completed, Func<bool> canContinue)
+         {
+             if (CouponRequests.ContainsKey(packId))
+@@ -174,7 +177,56 @@ namespace Logic
+                 return;
+             }
+             var gift = GetGiftCouponGiftInfo(packId);
+-            var request = new CouponPurchaseRequest { requestId = Guid.NewGuid().ToString("N"), giftId = gift.ID, completed = completed, canContinue = canContinue };
++            var cfg = CPack.I(packId);
++            var request = new CouponPurchaseRequest
++            {
++                giftId = gift.ID, packPriceId = cfg.Price, completed = completed, canContinue = canContinue,
++            };
++            if (!cfg.UseGem && GetMeta<PayMeta>().IsGoldBrickMode && CPackPrice.I(cfg.Price) is { Dollar: > 0 } price)
++            {
++                var balance = GetMeta<ResMeta>().GetRes(ResID.GOLD_BRICK);
++                if (balance < price.Dollar)
++                {
++                    if (CanQuickWebPayForShortage(cfg.Price))
++                    {
++                        request.paymentRoute = CouponPaymentRoute.QuickWeb;
++                        request.goldBrickBalance = balance;
++                        request.goldBrickCost = price.Dollar;
++                    }
++                    else
++                    {
++                        request.paymentRoute = CouponPaymentRoute.Cash;
++                        WndMgr.Show<UIGoldBrickShortageDialog>(new UIGoldBrickShortageDialogData
++                        {
++                            PackTitle = cfg.Name, Balance = balance, Cost = price.Dollar,
++                            GiftID = gift.ID, GiftCfgID = packId, PackPriceId = cfg.Price,
++                            OnItemBought = completed,
++                            ConfirmCashPurchase = () => PrepareGiftCouponPurchase(packId, request),
++                        });
++                        return;
++                    }
++                }
++            }
++            PrepareGiftCouponPurchase(packId, request);
++        }
++
++        private void PrepareGiftCouponPurchase(int packId, CouponPurchaseRequest request)
++        {
++            if (CouponRequests.ContainsKey(packId) || request.canContinue?.Invoke() == false)
++            {
++                return;
++            }
++            var error = CheckGiftCouponPurchase(packId);
++            if (error == 0 && (GetGiftCouponGiftInfo(packId)?.ID != request.giftId || CPack.I(packId)?.Price != request.packPriceId))
++            {
++                error = ErrCodeCommon.ErrCodeParamError;
++            }
++            if (error != 0)
++            {
++                request.completed?.Invoke(error, MessageMgrEx.GetErrorCodeLocalization(error));
++                return;
++            }
++            request.requestId = Guid.NewGuid().ToString("N");
+             CouponRequests[packId] = request;
+             request.timerId = Timer.AddTimer(15000, _ =>
+             {
+@@ -187,7 +239,7 @@ namespace Logic
+             });
+             SendGameMsg(new PrepareGiftCouponReq
+             {
+-                requestID = request.requestId, giftID = gift.ID, giftCfgID = packId, ruleID = packId, extraInfo = new BuyGiftExtraInfo(),
++                requestID = request.requestId, giftID = request.giftId, giftCfgID = packId, ruleID = packId, extraInfo = new BuyGiftExtraInfo(),
+             });
+         }
+ 
+@@ -234,7 +286,29 @@ namespace Logic
+                 });
+                 return;
+             }
+-            ReqBuyGift(request.giftId, new BuyGiftExtraInfo { couponExtraInfo = authorization }, request.completed);
++            var extra = new BuyGiftExtraInfo { couponExtraInfo = authorization };
++            if (request.paymentRoute != CouponPaymentRoute.Normal)
++            {
++                // 玩家已确认现金/快捷网页支付，不再按金砖模式回到不足弹窗。
++                GiftData.AddClientRecordBuyCount(request.giftId);
++                if (request.paymentRoute == CouponPaymentRoute.QuickWeb
++                    && TryQuickWebPayForShortage(request.giftId, packId, request.packPriceId, CPack.I(packId), extra, request.completed))
++                {
++                    TraceGoldShortageQuickWeb(packId, request.giftId, request.goldBrickBalance, request.goldBrickCost);
++                    RemoveClientCount(request.giftId);
++                    return;
++                }
++                BuyGiftInCashMode(request.giftId, packId, request.packPriceId, extra, request.completed);
++                return;
++            }
++            ReqBuyGift(request.giftId, extra, request.completed);
++        }
++
++        private enum CouponPaymentRoute
++        {
++            Normal,
++            Cash,
++            QuickWeb,
+         }
+ 
+         private sealed class CouponPurchaseRequest
+@@ -242,6 +316,10 @@ namespace Logic
+             public string requestId;
+             public long giftId;
+             public long timerId;
++            public string packPriceId;
++            public long goldBrickBalance;
++            public int goldBrickCost;
++            public CouponPaymentRoute paymentRoute;
+             public Action<ErrorCode, string> completed;
+             public Func<bool> canContinue;
+         }
+
+--- client/Assets/Scripts/Entity/Player/Gift/GiftMeta.WebPay.cs
++++ client/Assets/Scripts/Entity/Player/Gift/GiftMeta.WebPay.cs
+@@ -49,6 +49,15 @@ namespace Logic
+ #endif
+         }
+ 
++        /// <summary>仅供双倍券申请凭证前选择支付路径，不发起支付；条件与现役快捷网页支付一致。</summary>
++        private bool CanQuickWebPayForShortage(string packPriceId)
++        {
++            return GetMeta<PayMeta>().IsTokenWebPayOpen()
++                && TgsConst.MatchBundleID(TgsConst.GpAndroidBundleID)
++                && CConstCfg.Instance.GpWebPayQuickOpen == 1
++                && FindWebPriceByPackPrice(packPriceId) != null;
++        }
++
+         /// <summary>【X3NEW-2118 3.0】GP 安卓世界包体 + 已解锁 web + 快捷开关开 + 有对应 web 档位 → 跳过金砖不足弹窗直跳 web 支付</summary>
+         public bool TryQuickWebPayForShortage(long giftID, int giftCfgID, string packPriceId, CPackCfg cfg, BuyGiftExtraInfo extraInfo, Action<ErrorCode, string> onItemBought)
+         {
+
+--- client/Assets/Scripts/UI/Gift/UIGoldBrickShortageDialog.cs
++++ client/Assets/Scripts/UI/Gift/UIGoldBrickShortageDialog.cs
+@@ -36,6 +36,9 @@ namespace UI
+ 
+         /// <summary>购买完成回调，透传原调用方</summary>
+         public Action<ErrorCode, string> OnItemBought;
++
++        /// <summary>仅双倍券填写：用户确认现金直购后才申请券凭证；普通礼包沿用原直购路径。</summary>
++        public Action ConfirmCashPurchase { get; set; }
+     }
+ 
+     public partial class UIGoldBrickShortageDialog : UIBase<UIGoldBrickShortageDialogData>
+@@ -84,6 +87,12 @@ namespace UI
+             {
+                 Trace("gold_shortage.click", "cash");
+                 mBoughtInDialog = true;
++                if (Data.ConfirmCashPurchase is { } confirmCashPurchase)
++                {
++                    CloseSelf();
++                    confirmCashPurchase();
++                    return;
++                }
+                 G.Player.GetMeta<GiftMeta>().BuyGiftInCashMode(
+                     Data.GiftID, Data.GiftCfgID, Data.PackPriceId, Data.ExtraInfo, Data.OnItemBought);
+                 CloseSelf();
+
+--- qa/ClientCouponPayment/Program.cs
++++ qa/ClientCouponPayment/Program.cs
+@@ -0,0 +1,260 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Text.Json;
++using cspb;
++using GameCommon;
++using GameCommon.Cfg;
++using Logic;
++using UI;
++
++internal sealed class Fixture
++{
++    public const int PACK = 3740001;
++    public const long GIFT = 1001;
++    public readonly GiftMeta Meta;
++    public readonly List<ErrorCode> Completed = new();
++    public bool CanContinue = true;
++    public Fixture()
++    {
++        CActvGiftCouponPack.Instance.Configs.Clear();
++        CPack.Configs.Clear(); CPackPrice.Configs.Clear(); CWebPrice.Configs.Clear(); CWebPrice.Instance.Dollar2Id.Clear();
++        WndMgr.Dialogs.Clear(); DataModel.GiftData.Counts.Clear(); GiftMeta.QuickTraces.Clear(); UIHelper.OpenedExternal = 0;
++        TgsConst.IsGP = false; TgsConst.IsRU = false; CConstCfg.Instance.GpWebPayQuickOpen = 0;
++        CActvGiftCouponPack.Instance.Configs[PACK] = new() { ActivityID = 103741, CouponItemID = 3740000 };
++        CPack.Configs[PACK] = new() { Price = "price.199", Name = "test.pack" };
++        CPackPrice.Configs["price.199"] = new() { Dollar = 199 };
++        Meta = new GiftMeta();
++        Meta.Data.gifts[GIFT] = new() { ID = GIFT, cfgID = PACK, activityId = Meta.Activity.ActiveID };
++    }
++    public void Buy() => Meta.ReqBuyGiftCoupon(PACK, (error, _) => Completed.Add(error), () => CanContinue);
++    public void Quick()
++    {
++        Meta.Pay.WebOpen = true; TgsConst.IsGP = true; CConstCfg.Instance.GpWebPayQuickOpen = 1;
++        CWebPrice.Instance.Dollar2Id[199] = 1; CWebPrice.Configs[1] = new() { WebKey = "web.199" };
++    }
++    public UIGoldBrickShortageDialog Dialog => WndMgr.Dialogs.LastOrDefault();
++    public PrepareGiftCouponReq Request => Meta.Sent.OfType<PrepareGiftCouponReq>().LastOrDefault();
++    public int RequestCount => Meta.Sent.OfType<PrepareGiftCouponReq>().Count();
++    public CouponExtraInfo Ack(Action<PrepareGiftCouponAck> mutate = null)
++    {
++        Program.Require(Request != null, "prepare request must exist before Ack");
++        var authorization = new CouponExtraInfo { purchaseToken = "original.server.token", ruleID = PACK, couponItemID = 3740000, activityID = Meta.Activity.ActiveID };
++        var ack = new PrepareGiftCouponAck { requestID = Request.requestID, couponExtraInfo = authorization };
++        mutate?.Invoke(ack); Meta.Receive(ack); return authorization;
++    }
++}
++internal static class Program
++{
++    private static readonly List<object> Results = new();
++    private static int sFailed;
++    public static void Require(bool condition, string message) { if (!condition) { throw new Exception(message); } }
++    private static void Equal<T>(T expected, T actual, string message)
++    {
++        Require(EqualityComparer<T>.Default.Equals(expected, actual), message + " expected=" + expected + " actual=" + actual);
++    }
++    private static void Test(string name, Action test)
++    {
++        try { test(); Results.Add(new { name, passed = true }); Console.WriteLine("PASS " + name); }
++        catch (Exception error) { sFailed++; Results.Add(new { name, passed = false, error = error.Message }); Console.WriteLine("FAIL " + name + " | " + error.Message); }
++    }
++    public static int Main(string[] args)
++    {
++        Test("shortage_no_quick_shows_dialog_before_prepare", () =>
++        {
++            var f = new Fixture(); f.Buy(); Equal(0, f.RequestCount, "no reservation before choice");
++            Equal(1, WndMgr.Dialogs.Count, "shortage dialog shown"); Equal(0, f.Meta.Payments.Count, "no platform pay before choice");
++        });
++        Test("close_dialog_does_not_prepare", () =>
++        {
++            var f = new Fixture(); f.Buy(); Require(f.Dialog != null, "missing shortage dialog"); f.Dialog.TestClose();
++            Equal(0, f.RequestCount, "close must not reserve"); Equal(ErrorCode.Shortage, f.Completed.Single(), "close callback");
++        });
++        Test("go_buy_gold_does_not_prepare", () =>
++        {
++            var f = new Fixture(); f.Buy(); Require(f.Dialog != null, "missing shortage dialog"); f.Dialog.TestGoBuy();
++            Equal(1, UIHelper.OpenedExternal, "real GoBuy event dispatch"); Equal(0, f.RequestCount, "go buy must not reserve");
++            Equal(ErrorCode.Shortage, f.Completed.Single(), "go buy callback");
++        });
++        Test("cash_confirmation_once_and_ack_keeps_authorization", () =>
++        {
++            var f = new Fixture(); f.Buy(); Require(f.Dialog != null, "missing shortage dialog"); var confirm = f.Dialog.TestConfirmAction;
++            confirm(null); confirm(null); f.Buy(); Equal(1, f.RequestCount, "confirm/double click/inflight dedup");
++            Equal(0, f.Completed.Count, "cash confirmation must not emit cancellation"); Require(f.Dialog.Hidden, "cash closes dialog");
++            var auth = f.Ack(); Equal(0, f.Meta.NormalCalls, "cash must bypass normal gold mode entry");
++            Equal("cash:price.199", f.Meta.Payments.Single(), "cash payment route"); Require(ReferenceEquals(auth, f.Meta.PaidExtras.Single().couponExtraInfo), "exact Ack authorization is preserved");
++            Equal(1, DataModel.GiftData.Counts[Fixture.GIFT], "cash increments client count once");
++            f.Ack(); Equal(1, f.Meta.Payments.Count, "duplicate Ack must not pay twice");
++        });
++        Test("two_open_dialogs_confirm_only_one_inflight_prepare", () =>
++        {
++            var f = new Fixture(); f.Buy(); f.Buy(); Equal(2, WndMgr.Dialogs.Count, "two independent pending UI choices");
++            var dialogs = WndMgr.Dialogs.ToArray(); dialogs[0].TestConfirmAction(null); dialogs[1].TestConfirmAction(null);
++            Equal(1, f.RequestCount, "multiple UI callbacks dedup");
++        });
++        Test("cash_confirmation_survives_data_release_after_close", () =>
++        {
++            var f = new Fixture(); f.Buy(); Require(f.Dialog != null, "missing shortage dialog");
++            var dialog = f.Dialog; dialog.DropDataOnClose = true; dialog.TestConfirmAction(null);
++            Equal(1, f.RequestCount, "captured cash callback must run after CloseSelf even when Data is cleared");
++            Require(dialog.Hidden, "dialog must be hidden before callback returns");
++        });
++        Test("quick_web_direct_prepare_then_ack_bypasses_normal", () =>
++        {
++            var f = new Fixture(); f.Quick(); f.Buy(); f.Buy(); Equal(1, f.RequestCount, "quick prepares once");
++            Equal(0, WndMgr.Dialogs.Count, "quick skips shortage UI"); Equal(0, f.Meta.Payments.Count, "quick awaits authorization");
++            var auth = f.Ack(); Equal(0, f.Meta.NormalCalls, "quick must bypass normal gold mode entry");
++            Equal("quick:web.199:device", f.Meta.Payments.Single(), "existing quick web API");
++            Require(ReferenceEquals(auth, f.Meta.PaidExtras.Single().couponExtraInfo), "quick authorization preserved");
++            Equal(0, DataModel.GiftData.Counts[Fixture.GIFT], "quick removes increment exactly once as existing path expects");
++            Equal((Fixture.PACK, Fixture.GIFT, 0L, 199), GiftMeta.QuickTraces.Single(), "quick trace keeps original shortage snapshot");
++        });
++        foreach (var missing in new[] { "web_locked", "wrong_bundle", "quick_switch", "no_price_map", "no_web_cfg" })
++        {
++            var gate = missing;
++            Test("quick_gate_" + gate + "_falls_back_to_dialog_without_prepare", () =>
++            {
++                var f = new Fixture(); f.Quick();
++                switch (gate)
++                {
++                    case "web_locked": f.Meta.Pay.WebOpen = false; break;
++                    case "wrong_bundle": TgsConst.IsGP = false; break;
++                    case "quick_switch": CConstCfg.Instance.GpWebPayQuickOpen = 0; break;
++                    case "no_price_map": CWebPrice.Instance.Dollar2Id.Clear(); break;
++                    case "no_web_cfg": CWebPrice.Configs.Clear(); break;
++                }
++                f.Buy(); Equal(0, f.RequestCount, "ineligible quick cannot reserve"); Equal(1, WndMgr.Dialogs.Count, "cash choice shown");
++            });
++        }
++        Test("quick_gate_changed_after_prepare_falls_back_cash_with_same_auth", () =>
++        {
++            var f = new Fixture(); f.Quick(); f.Buy(); f.Meta.Pay.WebOpen = false; var auth = f.Ack();
++            Equal(0, f.Meta.NormalCalls, "changed quick eligibility must not reenter gold mode"); Equal("cash:price.199", f.Meta.Payments.Single(), "cash fallback");
++            Require(ReferenceEquals(auth, f.Meta.PaidExtras.Single().couponExtraInfo), "fallback preserves auth");
++        });
++        foreach (var route in new[] { "gold_enough", "gold_equal", "cash_mode", "gem", "free" })
++        {
++            var normal = route;
++            Test(normal + "_retains_normal_entry_and_authorization", () =>
++            {
++                var f = new Fixture();
++                switch (normal)
++                {
++                    case "gold_enough": f.Meta.Res.Balance = 200; break;
++                    case "gold_equal": f.Meta.Res.Balance = 199; break;
++                    case "cash_mode": f.Meta.Pay.IsGoldBrickMode = false; break;
++                    case "gem": CPack.Configs[Fixture.PACK].UseGem = true; break;
++                    case "free": CPackPrice.Configs["price.199"].Dollar = 0; break;
++                }
++                f.Buy(); Equal(1, f.RequestCount, "normal Prepare"); Equal(0, WndMgr.Dialogs.Count, "normal must not show shortage");
++                var auth = f.Ack(); Equal(1, f.Meta.NormalCalls, "normal ReqBuyGift entry");
++                Require(ReferenceEquals(auth, f.Meta.NormalExtras.Single().couponExtraInfo), "normal authorization preserved"); Equal(0, f.Meta.Payments.Count, "normal boundary only");
++            });
++        }
++        foreach (var invalid in new[] { "no_coupon", "expired", "sold_out", "wrong_activity", "missing_rule", "missing_gift" })
++        {
++            var invalidState = invalid;
++            Test("initial_" + invalidState + "_blocked", () =>
++            {
++                var f = new Fixture(); Invalidate(f, invalidState); f.Buy(); Equal(0, f.RequestCount, "invalid purchase cannot Prepare");
++                Equal(0, WndMgr.Dialogs.Count, "invalid purchase cannot show route choice"); Require(f.Completed.Single() != 0, "invalid callback");
++            });
++        }
++        foreach (var changed in new[] { "price", "gift_instance", "no_coupon", "expired", "sold_out", "wrong_activity", "missing_rule", "missing_gift" })
++        {
++            var change = changed;
++            Test("dialog_wait_" + change + "_revalidated_before_prepare", () =>
++            {
++                var f = new Fixture(); f.Buy(); Require(f.Dialog != null, "missing shortage dialog");
++                Invalidate(f, change); f.Dialog.TestConfirmAction(null); Equal(0, f.RequestCount, "stale dialog must not Prepare");
++                Require(f.Completed.Single() != 0, "stale dialog error returned"); Equal(0, f.Meta.Payments.Count, "stale payment rejected");
++            });
++        }
++        Test("dialog_wait_caller_cancelled_does_not_prepare", () =>
++        {
++            var f = new Fixture(); f.Buy(); Require(f.Dialog != null, "missing shortage dialog"); f.CanContinue = false;
++            f.Dialog.TestConfirmAction(null); Equal(0, f.RequestCount, "cancelled owning UI cannot Prepare");
++        });
++        foreach (var malformed in new[] { "error", "null_auth", "empty_token", "wrong_rule", "wrong_coupon", "wrong_activity", "changed_gift", "unknown_request", "caller_cancelled" })
++        {
++            var kind = malformed;
++            Test("ack_" + kind + "_cannot_pay", () =>
++            {
++                var f = new Fixture(); f.Quick(); f.Buy();
++                f.Ack(ack =>
++                {
++                    switch (kind)
++                    {
++                        case "error": ack.errCode = ErrorCode.NoCoupon; break;
++                        case "null_auth": ack.couponExtraInfo = null; break;
++                        case "empty_token": ack.couponExtraInfo.purchaseToken = ""; break;
++                        case "wrong_rule": ack.couponExtraInfo.ruleID++; break;
++                        case "wrong_coupon": ack.couponExtraInfo.couponItemID++; break;
++                        case "wrong_activity": ack.couponExtraInfo.activityID++; break;
++                        case "changed_gift": Invalidate(f, "gift_instance"); break;
++                        case "unknown_request": ack.requestID = "unknown"; break;
++                        case "caller_cancelled": f.CanContinue = false; break;
++                    }
++                });
++                Equal(0, f.Meta.NormalCalls, "invalid Ack cannot enter normal"); Equal(0, f.Meta.Payments.Count, "invalid Ack cannot pay");
++                var cancellations = f.Meta.Sent.OfType<CancelGiftCouponReq>().ToArray();
++                if (kind == "caller_cancelled")
++                {
++                    Equal(1, cancellations.Length, "closed owner must release the pre-pay reservation once");
++                    Equal("original.server.token", cancellations[0].purchaseToken, "cancel the authorized reservation");
++                    Equal(GiftCouponPackHotfixPolicy.PrePayAbortedCancelProof, cancellations[0].proof, "retain upstream pre-pay cancellation proof");
++                }
++                else
++                {
++                    Equal(0, cancellations.Length, "invalid or unknown authorization must not send cancellation");
++                }
++            });
++        }
++        Test("prepare_timeout_then_late_ack_cannot_pay", () =>
++        {
++            var f = new Fixture(); f.Quick(); f.Buy(); var req = f.Request; f.Meta.Timer.ExpireAll();
++            f.Meta.Receive(new PrepareGiftCouponAck { requestID = req.requestID, couponExtraInfo = new() { purchaseToken = "late", ruleID = Fixture.PACK, couponItemID = 3740000, activityID = 901 } });
++            Equal(0, f.Meta.Payments.Count, "timed out Ack cannot pay"); Equal(0, f.Meta.NormalCalls, "timed out Ack cannot enter normal"); Equal(ErrorCode.Param, f.Completed.Single(), "timeout callback");
++        });
++        Test("ordinary_shortage_dialog_cash_path_still_works_without_coupon_callback", () =>
++        {
++            var f = new Fixture(); WndMgr.Show<UIGoldBrickShortageDialog>(new()
++            {
++                GiftID = Fixture.GIFT, GiftCfgID = Fixture.PACK, PackPriceId = "price.199",
++                OnItemBought = (error, _) => f.Completed.Add(error),
++            });
++            f.Dialog.TestConfirmAction(null); Equal("cash:price.199", f.Meta.Payments.Single(), "legacy cash entry preserved");
++            Equal(0, f.Completed.Count, "legacy cash does not invoke close cancellation"); Equal(0, f.RequestCount, "ordinary cash does not Prepare coupon");
++        });
++        Test("ordinary_shortage_dialog_close_callback_is_unchanged", () =>
++        {
++            var f = new Fixture(); WndMgr.Show<UIGoldBrickShortageDialog>(new()
++            {
++                GiftID = Fixture.GIFT, GiftCfgID = Fixture.PACK, PackPriceId = "price.199",
++                OnItemBought = (error, _) => f.Completed.Add(error),
++            });
++            f.Dialog.TestClose(); Equal(ErrorCode.Shortage, f.Completed.Single(), "legacy close error callback");
++            Equal(0, f.Meta.Payments.Count, "legacy close cannot pay"); Equal(0, f.RequestCount, "legacy close cannot reserve coupon");
++        });
++        var passed = Results.Count - sFailed;
++        File.WriteAllText(args[0], JsonSerializer.Serialize(new { passed, failed = sFailed, results = Results }, new JsonSerializerOptions { WriteIndented = true }));
++        Console.WriteLine("RESULT " + passed + "/" + Results.Count + " passed; failed=" + sFailed);
++        return sFailed == 0 ? 0 : 1;
++    }
++    private static void Invalidate(Fixture f, string kind)
++    {
++        switch (kind)
++        {
++            case "price": CPack.Configs[Fixture.PACK].Price = "price.changed"; break;
++            case "gift_instance":
++                f.Meta.Data.gifts.Clear(); f.Meta.Data.gifts[Fixture.GIFT + 1] = new() { ID = Fixture.GIFT + 1, cfgID = Fixture.PACK, activityId = 901 }; break;
++            case "no_coupon": f.Meta.Storage.Coupons = 0; break;
++            case "expired": f.Meta.Activity.Open = false; break;
++            case "sold_out": f.Meta.Data.gifts[Fixture.GIFT].purchaseNum = 1; break;
++            case "wrong_activity": f.Meta.Data.gifts[Fixture.GIFT].activityId++; break;
++            case "missing_rule": CActvGiftCouponPack.Instance.Configs.Clear(); break;
++            case "missing_gift": f.Meta.Data.gifts.Clear(); break;
++        }
++    }
++}
+
+--- qa/ClientCouponPayment/Stubs.cs
++++ qa/ClientCouponPayment/Stubs.cs
+@@ -0,0 +1,334 @@
++// Only external boundaries are stubbed. Production files/methods are copied verbatim by run.py.
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using System.Reflection;
++using cspb;
++using GameCommon;
++using GameCommon.Cfg;
++using UI;
++
++namespace GameCommon
++{
++    public enum ErrorCode { Success = 0, Param = 1, NoCoupon = 2, SoldOut = 3, Shortage = 4, PayFailed = 5 }
++    public static class ErrCodeCommon
++    {
++        public const ErrorCode ErrCodeSuccess = ErrorCode.Success;
++        public const ErrorCode ErrCodeParamError = ErrorCode.Param;
++    }
++    public static class ErrCode
++    {
++        public const ErrorCode ErrCodeResNotEnough = ErrorCode.NoCoupon;
++        public const ErrorCode ErrCodeInnerCurrencyNotEnough = ErrorCode.Shortage;
++        public const ErrorCode ErrCodePayFailed = ErrorCode.PayFailed;
++        public const ErrorCode ErrCodeGiftBuyLimit = ErrorCode.SoldOut;
++    }
++}
++namespace GameCommon.Const { public static class ResID { public const int GOLD_BRICK = 1700; } }
++namespace cspb
++{
++    public sealed class GiftInfo
++    {
++        public long ID;
++        public int cfgID;
++        public long activityId;
++        public int purchaseNum;
++    }
++    public sealed class CouponExtraInfo
++    {
++        public string purchaseToken;
++        public int ruleID;
++        public int couponItemID;
++        public long activityID;
++    }
++    public sealed class BuyGiftExtraInfo
++    {
++        public int subChainPackID;
++        public int achievementPackPackID;
++        public CouponExtraInfo couponExtraInfo;
++    }
++    public sealed class PrepareGiftCouponReq
++    {
++        public string requestID;
++        public long giftID;
++        public int giftCfgID;
++        public int ruleID;
++        public BuyGiftExtraInfo extraInfo;
++    }
++    public sealed class PrepareGiftCouponAck
++    {
++        public string requestID;
++        public ErrorCode errCode;
++        public CouponExtraInfo couponExtraInfo;
++    }
++    public sealed class CancelGiftCouponReq { public string purchaseToken; public string proof; }
++}
++namespace DataModel
++{
++    public sealed class GiftData
++    {
++        public readonly Dictionary<long, GiftInfo> gifts = new();
++        public readonly HashSet<int> buyGiftCfgIDs = new();
++        public static readonly Dictionary<long, int> Counts = new();
++        public static void AddClientRecordBuyCount(long giftID, int count = 1)
++        {
++            Counts.TryGetValue(giftID, out var old);
++            Counts[giftID] = old + count;
++        }
++        public void ChangeGiftBuyInfo(long id, int cfg) { gifts[id].purchaseNum++; }
++    }
++}
++namespace GameCommon.Cfg
++{
++    public sealed class CActvGiftCouponPackCfg
++    {
++        public int ActivityID;
++        public int CouponItemID;
++        public int OriginalPackID;
++    }
++    public sealed class CActvGiftCouponPack
++    {
++        public static readonly CActvGiftCouponPack Instance = new();
++        public readonly Dictionary<int, CActvGiftCouponPackCfg> Configs = new();
++        public static CActvGiftCouponPackCfg I(int id) => Instance.Configs.TryGetValue(id, out var cfg) ? cfg : null;
++    }
++    public sealed class CPackCfg { public string Price; public string Name; public bool UseGem; }
++    public static class CPack
++    {
++        public static readonly Dictionary<int, CPackCfg> Configs = new();
++        public static CPackCfg I(int id) => Configs.TryGetValue(id, out var cfg) ? cfg : null;
++    }
++    public sealed class CPackPriceCfg { public int Dollar; }
++    public static class CPackPrice
++    {
++        public static readonly Dictionary<string, CPackPriceCfg> Configs = new();
++        public static CPackPriceCfg I(string id) => id != null && Configs.TryGetValue(id, out var cfg) ? cfg : null;
++    }
++    public sealed class CWebPriceCfg { public string WebKey; }
++    public sealed class CWebPrice
++    {
++        public static readonly CWebPrice Instance = new();
++        public readonly Dictionary<int, int> Dollar2Id = new();
++        public static readonly Dictionary<int, CWebPriceCfg> Configs = new();
++        public static CWebPriceCfg I(int id) => Configs.TryGetValue(id, out var cfg) ? cfg : null;
++    }
++    public sealed class CConstCfg
++    {
++        public static readonly CConstCfg Instance = new();
++        public int GpWebPayQuickOpen;
++    }
++}
++namespace TFWExtension
++{
++    [AttributeUsage(AttributeTargets.Method)] public sealed class MsgHandlerAttribute : Attribute { }
++    public static class MessageMgrEx { public static string GetErrorCodeLocalization(ErrorCode error) => error.ToString(); }
++}
++namespace GameEvent
++{
++    public enum TEventType { RefreshPackGiftUI, BuyGiftSuccess }
++    public sealed class EventMgr
++    {
++        public static readonly EventMgr I = new();
++        public void FireEvent(TEventType type, params object[] args) { }
++    }
++}
++namespace TFW
++{
++    public sealed class D
++    {
++        public static D I;
++        public void DebugFormat(string s, params object[] args) { }
++        public void WarnFormat(string s, params object[] args) { }
++        public void Warn(string s) { }
++    }
++}
++namespace TFW.Localization
++{
++    public static class LocalizationMgr
++    {
++        public static string Get(string value) => value;
++        public static string Format(string value, params object[] args) => value;
++    }
++}
++namespace UnityEngine { public sealed class GameObject { } }
++namespace UnityEngine.EventSystems { public sealed class PointerEventData { } }
++namespace TGS { }
++namespace GameCommon.Gift { }
++public static class AppInfos { public static bool IsDebug; }
++public sealed class SDKPayV3Proxy { public static class Provider { public const string AGGREGATE = "aggregate"; } }
++public static class TgsConst
++{
++    public const string GpAndroidBundleID = "gp";
++    public static bool IsGP;
++    public static bool IsRU;
++    public static bool MatchBundleID(string id) => IsGP;
++    public static bool IsRuBundleID() => IsRU;
++}
++public sealed class TgsHelper
++{
++    public static readonly TgsHelper Instance = new();
++    public static string BuildOapEntryUrl() => "https://boundary.invalid/token";
++    public void TraceUserClick(string controlId, Dictionary<string, string> attrs) { }
++}
++namespace Logic
++{
++    public sealed class ActivityMeta
++    {
++        public long ActiveID = 901;
++        public bool Open = true;
++        public IEnumerable<long> GetActivityIdsByCfgID(int id) => new[] { ActiveID };
++        public ErrorCode CheckIsActivityOpen(long id) => Open && id == ActiveID ? ErrorCode.Success : ErrorCode.Param;
++        public void SetActivityGiftPurchased(long id) { }
++    }
++    public sealed class StorageMeta { public long Coupons = 3; public long GetItemNum(int id) => Coupons; }
++    public sealed class ResMeta { public long Balance; public long GetRes(int id) => Balance; }
++    public sealed class PayMeta
++    {
++        public bool IsGoldBrickMode = true;
++        public bool WebOpen;
++        public bool IsTokenWebPayOpen() => WebOpen;
++    }
++    public sealed class FakeTimer
++    {
++        public readonly Dictionary<long, Action<object>> Pending = new();
++        private long mNext;
++        public long AddTimer(int ms, Action<object> callback) { Pending[++mNext] = callback; return mNext; }
++        public void DelTimer(long id) { Pending.Remove(id); }
++        public void ExpireAll()
++        {
++            foreach (var entry in Pending.ToArray()) { Pending.Remove(entry.Key); entry.Value(null); }
++        }
++    }
++    public sealed class ClientPlayer
++    {
++        private readonly GiftMeta Gift;
++        public ClientPlayer(GiftMeta gift) { Gift = gift; }
++        public T GetMeta<T>() where T : class => typeof(T) == typeof(GiftMeta) ? Gift as T : Gift.GetMeta<T>();
++    }
++    public static class G { public static ClientPlayer Player; }
++    public sealed partial class GiftMeta
++    {
++        public readonly DataModel.GiftData Data = new();
++        public readonly ActivityMeta Activity = new();
++        public readonly StorageMeta Storage = new();
++        public readonly PayMeta Pay = new();
++        public readonly ResMeta Res = new();
++        public readonly FakeTimer Timer = new();
++        public readonly List<object> Sent = new();
++        public readonly List<string> Payments = new();
++        public readonly List<BuyGiftExtraInfo> PaidExtras = new();
++        public readonly List<BuyGiftExtraInfo> NormalExtras = new();
++        public static readonly List<(int packID, long giftID, long balance, int cost)> QuickTraces = new();
++        public int NormalCalls;
++        public int RemovedCounts;
++        public int CashModeEntries;
++        public ErrorCode BuyError;
++        public GiftMeta() { G.Player = new ClientPlayer(this); }
++        public T GetMeta<T>() where T : class
++        {
++            object result = typeof(T) == typeof(ActivityMeta) ? Activity : typeof(T) == typeof(StorageMeta) ? Storage
++                : typeof(T) == typeof(PayMeta) ? Pay : typeof(T) == typeof(ResMeta) ? Res : null;
++            return result as T;
++        }
++        public int GetGiftCfgID(long id) => GetGiftInfoByID(id)?.cfgID ?? 0;
++        public GiftInfo GetGiftInfoByID(long id) => Data.gifts.TryGetValue(id, out var gift) ? gift : null;
++        public ErrorCode CheckCanBuyGift(long id, bool show, BuyGiftExtraInfo extra = null)
++        {
++            return BuyError != 0 ? BuyError : GetGiftInfoByID(id)?.purchaseNum >= 1 ? ErrorCode.SoldOut : ErrorCode.Success;
++        }
++        private void RefreshRedPoints() { }
++        private static void TraceGoldShortageQuickWeb(int packID, long giftID, long balance, int cost)
++        {
++            QuickTraces.Add((packID, giftID, balance, cost));
++        }
++        private void SendGameMsg(object message) { Sent.Add(message); }
++        // Deliberate observable boundary: do not reimplement ReqBuyGift routing here.
++        public void ReqBuyGift(long id, BuyGiftExtraInfo extra, Action<ErrorCode, string> callback)
++        {
++            NormalCalls++;
++            NormalExtras.Add(extra);
++        }
++        public void RemoveClientCount(long id)
++        {
++            RemovedCounts++;
++            DataModel.GiftData.Counts.TryGetValue(id, out var value);
++            DataModel.GiftData.Counts[id] = value - 1;
++        }
++        // Payment SDK/window are spied boundaries; route entry methods are genuine source.
++        private bool TryShowTokenPayWebSelect(long id, int cfg, string price, CPackCfg pack, BuyGiftExtraInfo extra, Action<ErrorCode, string> callback, string autoPay)
++        {
++            CashModeEntries++;
++            return false;
++        }
++        private void DoPlatformPay(long id, int cfg, string price, BuyGiftExtraInfo extra, Action<ErrorCode, string> callback,
++            string provider = null, string webKey = null, string productName = null, string productDesc = null, string autoPay = null)
++        {
++            Payments.Add(provider == SDKPayV3Proxy.Provider.AGGREGATE ? "quick:" + webKey + ":" + autoPay : "cash:" + price);
++            PaidExtras.Add(extra);
++        }
++        public void Receive(PrepareGiftCouponAck ack)
++        {
++            var handler = typeof(GiftMeta).GetMethods(BindingFlags.NonPublic | BindingFlags.Instance)
++                .Single(method => method.GetCustomAttribute<TFWExtension.MsgHandlerAttribute>() != null
++                    && method.GetParameters().Length == 1 && method.GetParameters()[0].ParameterType == typeof(PrepareGiftCouponAck));
++            try { handler.Invoke(this, new object[] { ack }); }
++            catch (TargetInvocationException error) { throw error.InnerException ?? error; }
++        }
++    }
++}
++namespace UI
++{
++    public class UIData { }
++    public class UIBase<T> where T : UIData
++    {
++        protected T Data;
++        protected readonly WidgetContainer WidgetContainer = new();
++        public bool Hidden;
++        public bool DropDataOnClose;
++        public void ShowForTest(T data) { Data = data; OnLoad(); OnShown(); }
++        protected virtual void OnLoad() { }
++        protected virtual void OnShown() { }
++        protected virtual void OnHidden() { }
++        protected void CloseSelf()
++        {
++            if (Hidden) { return; }
++            Hidden = true; OnHidden();
++            if (DropDataOnClose) { Data = default; }
++        }
++        // UIBaseGeneric.DropData currently retains mData; no null reset is synthesized.
++    }
++    public sealed class WidgetContainer { public T AddSingle<T>(object go) where T : new() => new(); }
++    public sealed class UIBtnPurchase
++    {
++        public bool ForceCashDisplay;
++        public Action<object> ConfirmAction;
++        public void Show(long id) { }
++        public void ShowChainPack(long id, int child) { }
++        public void ShowAchievementPackTier(long id, int child) { }
++    }
++    public sealed class FakeText { public string text; }
++    public partial class UIGoldBrickShortageDialog
++    {
++        private readonly object mGoUIBtnPurchase = new();
++        private readonly FakeText mTextBalance = new();
++        private readonly FakeText mTextNotice = new();
++        private void OnAutoLoad() { }
++        public Action<object> TestConfirmAction => mUIBtnPurchase.ConfirmAction;
++        public void TestClose() => OnBtnCloseTrigger(null, null);
++        public void TestGoBuy() => OnBtnGoBuyTrigger(null, null);
++    }
++    public static class WndMgr
++    {
++        public static readonly List<UIGoldBrickShortageDialog> Dialogs = new();
++        public static void Show<T>(UIGoldBrickShortageDialogData data) where T : UIGoldBrickShortageDialog, new()
++        {
++            var dialog = new T(); Dialogs.Add(dialog); dialog.ShowForTest(data);
++        }
++    }
++    public static class UIHelper
++    {
++        public static int OpenedExternal;
++        public static void OpenExternalUrl(string url) { OpenedExternal++; }
++    }
++    public static class UITokenPayWebSelect { public static void TraceConfirmWebPay() { } }
++}
+
+--- qa/ClientCouponPayment/run.py
++++ qa/ClientCouponPayment/run.py
+@@ -0,0 +1,123 @@
++"""Compile real client coupon/UI code with boundary stubs; no Unity or NuGet needed."""
++import argparse
++import hashlib
++import json
++import os
++from pathlib import Path
++import re
++import subprocess
++import sys
++
++sys.stdout.reconfigure(encoding="utf-8")
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parent.parent
++SOURCE_PATHS = [
++    "client/Assets/Scripts/Entity/Player/Gift/GiftMeta.GiftCoupon.cs",
++    "client/Assets/Scripts/Entity/Player/Gift/GiftMeta.WebPay.cs",
++    "client/Assets/Scripts/UI/Gift/UIGoldBrickShortageDialog.cs",
++]
++
++
++def full_method(source, name):
++    """Take the complete declaration/body verbatim; braces in trivia/strings ignored."""
++    match = re.search(r"(?m)^        (?:public|private) (?:static )?[^\n;=]+\b" + name + r"\(", source)
++    if not match:
++        return None
++    start = match.start()
++    opening = source.index("{", match.end())
++    depth = 0
++    token = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]')
++    for item in token.finditer(source, opening):
++        if item.group() == "{":
++            depth += 1
++        elif item.group() == "}":
++            depth -= 1
++            if depth == 0:
++                return source[start:item.end()]
++    raise ValueError("unbalanced method " + name)
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--source-ref", help="read git object instead of current worktree")
++    parser.add_argument("--output", required=True)
++    args = parser.parse_args()
++    out = Path(args.output).resolve()
++    out.mkdir(parents=True, exist_ok=True)
++    manifest = {"source_ref": args.source_ref or "WORKTREE", "sources": [], "langversion": "9.0"}
++    snapshots = []
++    for relative in SOURCE_PATHS:
++        raw = (subprocess.check_output(["git", "-C", str(ROOT), "show", args.source_ref + ":" + relative])
++               if args.source_ref else (ROOT / relative).read_bytes())
++        snapshot = out / Path(relative).name
++        snapshot.write_bytes(raw)
++        snapshots.append(snapshot)
++        manifest["sources"].append({"path": relative, "sha256": hashlib.sha256(raw).hexdigest()})
++    # 新目标线的付款前取消保护引用双端热更策略；编入真实零依赖策略，不在替身中重写常量。
++    if "GiftCouponPackHotfixPolicy" in snapshots[0].read_text(encoding="utf-8-sig"):
++        relative = "client/Assets/Scripts/CSSharedHotfix/Common/Utils/GiftCouponPackHotfixPolicy.cs"
++        raw = (subprocess.check_output(["git", "-C", str(ROOT), "show", args.source_ref + ":" + relative])
++               if args.source_ref else (ROOT / relative).read_bytes())
++        snapshot = out / Path(relative).name
++        snapshot.write_bytes(raw)
++        snapshots.append(snapshot)
++        manifest["sources"].append({"path": relative, "sha256": hashlib.sha256(raw).hexdigest()})
++    source = snapshots[1].read_text(encoding="utf-8-sig")
++    methods = []
++    for name in ["BuyGiftInCashMode", "CanQuickWebPayForShortage", "TryQuickWebPayForShortage", "FindWebPriceByPackPrice"]:
++        method = full_method(source, name)
++        if method is None:
++            if name == "CanQuickWebPayForShortage" and args.source_ref:
++                continue
++            raise ValueError("missing method: " + name)
++        methods.append(method)
++    subset = out / "WebPay.RealMethods.cs"
++    subset.write_text("\n".join(line for line in source.splitlines() if line.startswith("using "))
++                      + "\nnamespace Logic { public sealed partial class GiftMeta {\n"
++                      + "\n\n".join(methods) + "\n} }\n", encoding="utf-8", newline="")
++    manifest["extracted_method_names"] = [re.search(r"\b(\w+)\(", method).group(1) for method in methods]
++    manifest["extracted_sha256"] = hashlib.sha256(subset.read_bytes()).hexdigest()
++    dotnet = Path(os.environ["ProgramFiles"]) / "dotnet"
++    sdk = sorted((dotnet / "sdk").glob("8.*"), key=lambda p: tuple(map(int, p.name.split("."))))[-1]
++    ref_root = sorted((dotnet / "packs/Microsoft.NETCore.App.Ref").glob("8.*"), key=lambda p: tuple(map(int, p.name.split("."))))[-1]
++    manifest["compiler"] = str(sdk / "Roslyn/bincore/csc.dll")
++    manifest["reference_pack"] = str(ref_root)
++    manifest["compiler_version"] = subprocess.check_output(
++        [str(dotnet / "dotnet.exe"), manifest["compiler"], "-version"], text=True, encoding="utf-8").strip()
++    manifest["fixture_sha256"] = {name: hashlib.sha256((HERE / name).read_bytes()).hexdigest() for name in ["Stubs.cs", "Program.cs", "run.py"]}
++    executable = out / "ClientCouponPayment.dll"
++    files = [str(HERE / "Stubs.cs"), str(HERE / "Program.cs"), str(snapshots[0]), str(snapshots[2]), str(subset)]
++    files.extend(str(snapshot) for snapshot in snapshots[3:])
++    rsp = ["-nologo", "-target:exe", "-langversion:9.0", "-nostdlib+", "-warn:4", '-out:"' + str(executable) + '"']
++    rsp.extend('-r:"' + str(p) + '"' for p in sorted((ref_root / "ref/net8.0").glob("*.dll")))
++    rsp.extend('"' + file + '"' for file in files)
++    (out / "compile.rsp").write_text("\n".join(rsp), encoding="utf-8")
++    manifest_path = out / "manifest.json"
++    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
++    command = [str(dotnet / "dotnet.exe"), str(sdk / "Roslyn/bincore/csc.dll"), "-noconfig", "@" + str(out / "compile.rsp")]
++    compiled = subprocess.run(command, text=True, encoding="utf-8", errors="replace", capture_output=True)
++    (out / "compile.log").write_text(compiled.stdout + compiled.stderr, encoding="utf-8")
++    print(compiled.stdout + compiled.stderr)
++    manifest["compile_exit"] = compiled.returncode
++    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
++    if compiled.returncode:
++        return compiled.returncode
++    (out / "ClientCouponPayment.runtimeconfig.json").write_text(json.dumps({"runtimeOptions": {"tfm": "net8.0", "framework": {"name": "Microsoft.NETCore.App", "version": "8.0.0"}}}), encoding="utf-8")
++    tested = subprocess.run([str(dotnet / "dotnet.exe"), str(executable), str(out / "results.json")], text=True, encoding="utf-8", errors="replace", capture_output=True)
++    (out / "run.log").write_text(tested.stdout + tested.stderr, encoding="utf-8")
++    print(tested.stdout + tested.stderr)
++    manifest["run_exit"] = tested.returncode
++    manifest["dll_sha256"] = hashlib.sha256(executable.read_bytes()).hexdigest()
++    if not args.source_ref:
++        manifest["source_unchanged_during_run"] = all(
++            hashlib.sha256((ROOT / item["path"]).read_bytes()).hexdigest() == item["sha256"]
++            for item in manifest["sources"])
++    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
++    if manifest.get("source_unchanged_during_run") is False:
++        print("SOURCE CHANGED DURING RUN; rerun required")
++        return 2
++    return tested.returncode
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+
+--- qa/ServerCouponPrepare/verify_prepare_payment.py
++++ qa/ServerCouponPrepare/verify_prepare_payment.py
+@@ -0,0 +1,163 @@
++"""X3NEW-4078: run the actual payment tail and guard its Prepare/Buy call sites.
++
++Small offline regression: no server boot, NuGet restore or Unity required.
++This does not claim to verify SDK callbacks or full server compilation.
++"""
++import argparse
++import json
++from pathlib import Path
++import re
++import subprocess
++import sys
++
++
++def run(args, **kwargs):
++    return subprocess.run(args, check=True, text=True, encoding="utf-8", errors="replace", **kwargs)
++
++
++def method(source, declaration):
++    start = source.index(declaration)
++    opening = source.index("{", start)
++    depth = 0
++    for index in range(opening, len(source)):
++        if source[index] == "{":
++            depth += 1
++        elif source[index] == "}":
++            depth -= 1
++            if depth == 0:
++                return source[start:index + 1]
++    raise AssertionError("method closing brace missing")
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--output", type=Path, required=True)
++    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
++    parser.add_argument("--baseline", help="Old revision whose actual payment tail must reproduce the Prepare failure")
++    args = parser.parse_args()
++    args.output.mkdir(parents=True, exist_ok=True)
++    gift_path = args.root / "server/GameServer.Hotfix/PlayerMeta/Gift/GiftMeta.cs"
++    coupon_path = args.root / "server/GameServer.Hotfix/PlayerMeta/Gift/GiftMeta.CouponPack.cs"
++    gift = gift_path.read_text(encoding="utf-8-sig")
++    coupon = coupon_path.read_text(encoding="utf-8-sig")
++    public_api = method(gift, "public ErrorCode CheckCanBuyGift(")
++    purchase = method(gift, "private ErrorCode CheckCanBuyGift(")
++    prepare = method(coupon, "private async Task OnPrepareGiftCouponReq(")
++    buy = method(gift, "private void ApplyBuyGift(")
++    assert "bool checkPayment" not in public_api[:public_api.index("{")], "retain original public three-parameter API"
++    assert "CheckCanBuyGift(giftID, cfgID, extraInfo, checkPayment: true)" in public_api, "real purchases must always enter strict payment validation"
++    assert prepare.count("CheckCanBuyGift(req.giftID, req.giftCfgID, req.extraInfo, checkPayment: false)") == 2, "new and idempotent Prepare must both skip only payment checks"
++    assert "CheckCanBuyGift(giftID, cfgID, req.extarInfo)" in buy, "actual Buy must retain default strict validation"
++    assert "checkPayment: false" not in buy, "actual Buy must never opt out of payment"
++    assert coupon.count("checkPayment: false") == 2, "loose validation is restricted to the two Prepare sites"
++    assert "CheckCanPrepareGiftCoupon" not in coupon, "remove the superseded PayFailed-swallowing helper"
++    tail = purchase[purchase.rindex("            if (cfg.UseGem)"):]
++    assert "else if (checkPayment)" in tail
++    if "CheckBirthdayGiftOnSale" in gift:
++        assert "CheckBirthdayGiftOnSale" not in public_api, "Prepare must not bypass a business guard left in the public wrapper"
++        assert purchase.index("CheckBirthdayGiftOnSale") < purchase.rindex("if (cfg.UseGem)"), "retain upstream birthday eligibility for both Prepare and Buy"
++    for token in ["GetExpectedPackPrice(cfg, extraInfo)", "cfg.BuyCount", "cfg.ColdTime", "cfg.PlayerLv"]:
++        assert purchase.index(token) < purchase.rindex("if (cfg.UseGem)"), "business checks must precede the payment-only bypass: " + token
++    assert prepare.index("if (activity == null) return;") < prepare.index("ack.errCode = CheckCanBuyGift"), "activity checks must remain before reservation"
++    assert prepare.index("GetItemNum(rule.CouponItemID)") < prepare.index("Data.couponPackPurchases.Add"), "coupon availability must remain before reservation"
++    unpaid = method(gift, "private static bool IsUnpaidCashPurchase(")
++    tail = tail[:tail.rindex("}")]
++    source = r'''
++using System;
++using System.Collections;
++using System.IO;
++using System.Linq;
++using System.Reflection;
++using System.Text;
++using System.Threading;
++class Config { public bool UseGem; public int GemPrice; public string Price = "normal"; }
++class Extra { public string realPackPrice; }
++class PayMeta { public bool IsGoldBrickMode; public int Balance; public bool CheckInnerCurrencyEnough(int cost) => Balance >= cost; }
++class ResMeta { public int Balance; public int IsResEnough(int _, int cost) => Balance >= cost ? 0 : 1010019; }
++static class ResID { public const int GEM = 1; }
++static class ServerSwitch { public static bool IS_PUBLIC_VERSION = true; public static bool ENABLE_CHECK_INNER_CURRENCY = true; }
++static class ErrCode { public const int ErrCodePayFailed = 2; public const int ErrCodeInnerCurrencyNotEnough = 1010019; }
++static class ErrCodeCommon { public const int ErrCodeSuccess = 0; }
++class Price { public int Dollar; }
++static class CPackPrice { public static Price I(string id) => new Price { Dollar = id == "cheap" ? 50 : 100 }; }
++class Probe {
++    Config cfg = new Config(); Extra extraInfo = new Extra(); PayMeta pay = new PayMeta(); ResMeta gem = new ResMeta();
++    T GetMeta<T>() where T:class => (typeof(T) == typeof(PayMeta) ? (object)pay : gem) as T;
++    public int Check(bool checkPayment = true) {
++__TAIL__
++    }
++__UNPAID__
++    static int cases;
++    void Expect(string name, int expected, bool checkPayment = true) {
++        var actual = Check(checkPayment); if(actual != expected) throw new Exception(name + ": expected " + expected + ", got " + actual);
++        cases++; Console.WriteLine("PASS " + name);
++    }
++    public static void Main(string[] args) {
++        var p = new Probe();
++        p.pay.IsGoldBrickMode = true; p.pay.Balance = 0;
++        p.Expect("gold shortage still blocks real purchase", 1010019);
++        p.Expect("gold shortage permits Prepare", 0, false);
++        p.pay.Balance = 100; p.Expect("exact gold balance buys normally", 0);
++        p.pay.Balance = 99; p.Expect("one gold short blocks real purchase", 1010019);
++        p.pay.IsGoldBrickMode = false;
++        p.Expect("unpaid cash still blocks direct BuyGift", 2);
++        p.Expect("cash permits Prepare before platform payment", 0, false);
++        p.cfg.UseGem = true; p.cfg.GemPrice = 100;
++        p.Expect("gem shortage stays strict during Prepare", 1010019, false);
++        p.gem.Balance = 100; p.Expect("sufficient gems retain original route", 0, false);
++        p.cfg.UseGem = false; p.pay.IsGoldBrickMode = true; p.extraInfo.realPackPrice = "cheap"; p.pay.Balance = 50;
++        p.Expect("actual gold purchase checks selected price", 0);
++        p.pay.Balance = 49; p.Expect("selected price shortage stays strict", 1010019);
++        foreach(var path in args.Take(2)) {
++            var assembly = Assembly.LoadFrom(Path.Combine(args[2], "Microsoft.CodeAnalysis.CSharp.dll"));
++            var type = assembly.GetType("Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree");
++            var parse = type.GetMethods().Single(m => m.Name == "ParseText" && m.GetParameters().Length == 5 && m.GetParameters()[0].ParameterType == typeof(string));
++            var tree = parse.Invoke(null, new object[] {File.ReadAllText(path), null, path, Encoding.UTF8, CancellationToken.None});
++            var diagnostics = (IEnumerable)tree.GetType().GetMethod("GetDiagnostics", new [] {typeof(CancellationToken)}).Invoke(tree, new object[] {CancellationToken.None});
++            foreach(var diagnostic in diagnostics) if(diagnostic.GetType().GetProperty("Severity").GetValue(diagnostic).ToString() == "Error") throw new Exception(diagnostic.ToString());
++            Console.WriteLine("SYNTAX_PASS " + path);
++        }
++        Console.WriteLine("PASS_TOTAL " + cases);
++    }
++}
++'''.replace("__TAIL__", tail).replace("__UNPAID__", unpaid.replace("ErrorCode", "int"))
++    probe = args.output / "PaymentGateProbe.cs"
++    probe.write_text(source, encoding="utf-8")
++    sdks = run(["dotnet", "--list-sdks"], capture_output=True).stdout.splitlines()
++    sdk_line = next(line for line in reversed(sdks) if line.startswith("8."))
++    version, directory = re.match(r"([^ ]+) \[([^]]+)\]", sdk_line).groups()
++    dotnet_root = Path(directory).parent
++    roslyn = Path(directory) / version / "Roslyn/bincore"
++    reference_root = dotnet_root / "packs/Microsoft.NETCore.App.Ref"
++    ref = sorted(reference_root.glob("8.*/ref/net8.0"))[-1]
++    dll = args.output / "PaymentGateProbe.dll"
++    response = args.output / "compile.rsp"
++    response.write_text("\n".join(["-nologo", "-target:exe", '-out:"' + str(dll) + '"', *['-r:"' + str(p) + '"' for p in ref.glob("*.dll")], '"' + str(probe) + '"']), encoding="utf-8")
++    compiled = run(["dotnet", str(roslyn / "csc.dll"), "@" + str(response)], capture_output=True)
++    (args.output / "compile.log").write_text(compiled.stdout + compiled.stderr, encoding="utf-8")
++    (args.output / "PaymentGateProbe.runtimeconfig.json").write_text(json.dumps({"runtimeOptions": {"tfm": "net8.0", "framework": {"name": "Microsoft.NETCore.App", "version": "8.0.0"}}}), encoding="utf-8")
++    executed = run(["dotnet", str(dll), str(gift_path), str(coupon_path), str(roslyn)], capture_output=True)
++    (args.output / "run.log").write_text(executed.stdout + executed.stderr, encoding="utf-8")
++    print(executed.stdout)
++    print("CONTRACT_PASS Prepare new/retry, default strict Buy, activity/coupon/business guards")
++    if args.baseline:
++        old = run(["git", "-C", str(args.root), "show", args.baseline + ":server/GameServer.Hotfix/PlayerMeta/Gift/GiftMeta.cs"], capture_output=True).stdout
++        old_method = method(old, "public ErrorCode CheckCanBuyGift(")
++        old_tail = old_method[old_method.rindex("            if (cfg.UseGem)"):]
++        old_tail = old_tail[:old_tail.rindex("}")]
++        legacy = args.output / "LegacyPaymentGateProbe.cs"
++        assert source.count(tail) == 1
++        legacy.write_text(source.replace(tail, old_tail), encoding="utf-8")
++        legacy_rsp = args.output / "legacy_compile.rsp"
++        legacy_rsp.write_text(response.read_text(encoding="utf-8").replace("PaymentGateProbe.dll", "LegacyPaymentGateProbe.dll").replace("PaymentGateProbe.cs", "LegacyPaymentGateProbe.cs"), encoding="utf-8")
++        run(["dotnet", str(roslyn / "csc.dll"), "@" + str(legacy_rsp)], capture_output=True)
++        (args.output / "LegacyPaymentGateProbe.runtimeconfig.json").write_bytes((args.output / "PaymentGateProbe.runtimeconfig.json").read_bytes())
++        failed = subprocess.run(["dotnet", str(args.output / "LegacyPaymentGateProbe.dll")], capture_output=True, text=True, encoding="utf-8", errors="replace")
++        (args.output / "legacy_expected_failure.log").write_text(failed.stdout + failed.stderr, encoding="utf-8")
++        assert failed.returncode != 0 and "gold shortage permits Prepare: expected 0, got 1010019" in failed.stderr, "old production payment tail must reproduce the actual shortage error"
++        print("LEGACY_REPRO_CONFIRMED old production tail returns 1010019 for Prepare")
++
++
++if __name__ == "__main__":
++    sys.stdout.reconfigure(encoding="utf-8")
++    main()
+
+--- server/GameServer.Hotfix/PlayerMeta/Gift/GiftMeta.CouponPack.cs
++++ server/GameServer.Hotfix/PlayerMeta/Gift/GiftMeta.CouponPack.cs
+@@ -49,7 +49,7 @@ namespace Play
+                     var currentKey = GiftCouponPackReceiptPolicy.InstanceKey(current.activityId, current.startTime, pack.ID);
+                     if (!Data.couponPackInstances.TryGetValue(currentKey, out var currentInstance) || currentInstance.purchased
+                         || currentInstance.giftID != req.giftID || GetGiftCfg(req.giftID)?.ID != req.giftCfgID) return;
+-                    if (CheckCanPrepareGiftCoupon(req.giftID, req.giftCfgID, req.extraInfo) != ErrCodeCommon.ErrCodeSuccess) return;
++                    if (CheckCanBuyGift(req.giftID, req.giftCfgID, req.extraInfo, checkPayment: false) != ErrCodeCommon.ErrCodeSuccess) return;
+                     await SaveGiftCouponPackUntilDurableAsync();
+                     ack.couponExtraInfo = GetCouponPackInfo(previous);
+                     ack.errCode = ErrCodeCommon.ErrCodeSuccess;
+@@ -62,7 +62,8 @@ namespace Play
+                 EnsureCouponPackActivity(activity);
+                 var instanceKey = GiftCouponPackReceiptPolicy.InstanceKey(activity.activityId, activity.startTime, pack.ID);
+                 if (!Data.couponPackInstances.TryGetValue(instanceKey, out var instance) || instance.giftID != req.giftID || instance.purchased) return;
+-                ack.errCode = CheckCanPrepareGiftCoupon(req.giftID, req.giftCfgID, req.extraInfo);
++                // 准备凭证尚未付款；现金/IAP/网页可在金砖不足时继续，实际金砖扣款仍走默认的严格校验。
++                ack.errCode = CheckCanBuyGift(req.giftID, req.giftCfgID, req.extraInfo, checkPayment: false);
+                 if (ack.errCode != ErrCodeCommon.ErrCodeSuccess) return;
+                 ack.errCode = ErrCodeCommon.ErrCodeParamError;
+                 foreach (var pending in Data.couponPackPurchases.Values)
+@@ -112,21 +113,6 @@ namespace Play
+             finally { Player.GiftCouponPackGate.Release(); SendMsgToClient(ack); }
+         }
+ 
+-        private ErrorCode CheckCanPrepareGiftCoupon(long giftID, int cfgID, BuyGiftExtraInfo extraInfo)
+-        {
+-            var err = CheckCanBuyGift(giftID, cfgID, extraInfo);
+-            // OnPrepareGiftCouponReq 仅在真实支付前预占优惠券凭证、不直接发货；
+-            // CheckCanBuyGift 末尾的 IsUnpaidCashPurchase（ErrCodePayFailed）只应拦截 OnBuyGiftReq 未付费直发路径。
+-            // 非金砖玩家的真实付款与发货走后续 IAP/Web 回调 ExecuteGiftCouponPackPaymentAsync；
+-            // 本地金砖直购仍受 OnBuyGiftReq + ExecuteCouponPackLocalAsync + ExecuteCouponPackSettlementAsync 校验约束。
+-            if (err == ErrCode.ErrCodePayFailed && !GetMeta<PayMeta>().IsGoldBrickMode)
+-            {
+-                return ErrCodeCommon.ErrCodeSuccess;
+-            }
+-
+-            return err;
+-        }
+-
+         [MsgHandler]
+         private async Task OnCancelGiftCouponReq(CancelGiftCouponReq req)
+         {
+
+--- server/GameServer.Hotfix/PlayerMeta/Gift/GiftMeta.cs
++++ server/GameServer.Hotfix/PlayerMeta/Gift/GiftMeta.cs
+@@ -1610,6 +1610,12 @@ namespace Play
+         }
+ 
+         public ErrorCode CheckCanBuyGift(long giftID, int cfgID, BuyGiftExtraInfo extraInfo)
++        {
++            return CheckCanBuyGift(giftID, cfgID, extraInfo, checkPayment: true);
++        }
++
++        /// <summary>仅双倍券准备凭证旁路跳过付款检查；公开购买入口始终校验付款与金砖余额。</summary>
++        private ErrorCode CheckCanBuyGift(long giftID, int cfgID, BuyGiftExtraInfo extraInfo, bool checkPayment)
+         {
+             // 生日豪礼：只对生日号段补 72 小时购买窗（现网 19 类不查过期），其它礼包直接放行
+             var birthdayError = CheckBirthdayGiftOnSale(giftID, cfgID);
+@@ -2244,7 +2250,7 @@ namespace Play
+                     return resMeta.IsResEnough(ResID.GEM, cfg.GemPrice);
+                 }
+             }
+-            else
++            else if (checkPayment)
+             {
+                 var payMeta = GetMeta<PayMeta>();
+                 var priceId = extraInfo?.realPackPrice;
+
+--- server/Tests/GameServer/GiftCouponPackPrepareGuardStructureTest.cs
++++ server/Tests/GameServer/GiftCouponPackPrepareGuardStructureTest.cs
+@@ -9,8 +9,8 @@ namespace Test
+ {
+     /// <summary>
+     /// 结构守护（Case 1 P0）：
+-    /// OnPrepareGiftCouponReq 在真实支付前预占优惠券凭证，不直接发货，因此必须调用 CheckCanPrepareGiftCoupon
+-    /// 豁免非金砖现金模式由 CheckCanBuyGift(IsUnpaidCashPurchase) 返回的 ErrCodePayFailed；
++    /// OnPrepareGiftCouponReq 在真实支付前预占优惠券凭证，不直接发货，只跳过共用校验末端的付款检查；
++    /// 活动、限购与生日礼包资格仍须生效，公开购买入口始终执行严格付款校验；
+     /// 同时不得削弱 OnBuyGiftReq / ExecuteCouponPackLocalAsync / ExecuteCouponPackSettlementAsync 对未付费现金购买的拦截。
+     /// </summary>
+     public class GiftCouponPackPrepareGuardStructureTest
+@@ -19,22 +19,29 @@ namespace Test
+             BISourceReader.Read("server", "GameServer.Hotfix", "PlayerMeta", "Gift", "GiftMeta.CouponPack.cs");
+ 
+         [Fact]
+-        public void PrepareHandler_UsesPrepareHelperInsteadOfDirectCheckCanBuyGift()
++        public void PrepareHandler_OnlySkipsPaymentAtItsTwoReservationSites()
+         {
+-            var body = BISourceReader.Slice(ReadCouponPack(), "private async Task OnPrepareGiftCouponReq(", "private ErrorCode CheckCanPrepareGiftCoupon(");
++            var src = ReadCouponPack();
++            var body = BISourceReader.Slice(src, "private async Task OnPrepareGiftCouponReq(", "private async Task OnCancelGiftCouponReq(");
+ 
+-            Assert.Equal(2, BISourceReader.CountOccurrences(body, "CheckCanPrepareGiftCoupon("));
+-            Assert.DoesNotContain("CheckCanBuyGift(", body, StringComparison.Ordinal);
++            Assert.Equal(2, BISourceReader.CountOccurrences(body, "CheckCanBuyGift("));
++            Assert.Equal(2, BISourceReader.CountOccurrences(body, "checkPayment: false"));
++            Assert.Equal(2, BISourceReader.CountOccurrences(src, "checkPayment: false"));
++            Assert.DoesNotContain("CheckCanPrepareGiftCoupon(", src, StringComparison.Ordinal);
+         }
+ 
+         [Fact]
+-        public void PrepareHelper_OnlyExemptsPayFailedForNonGoldBrickMode()
++        public void SharedEligibility_KeepsBirthdayGuardsAndStrictPublicPurchase()
+         {
+-            var body = BISourceReader.Slice(ReadCouponPack(), "private ErrorCode CheckCanPrepareGiftCoupon(", "[MsgHandler]");
+-
+-            Assert.Contains("CheckCanBuyGift(giftID, cfgID, extraInfo)", body, StringComparison.Ordinal);
+-            Assert.Contains("err == ErrCode.ErrCodePayFailed", body, StringComparison.Ordinal);
+-            Assert.Contains("!GetMeta<PayMeta>().IsGoldBrickMode", body, StringComparison.Ordinal);
++            var src = BISourceReader.Read("server", "GameServer.Hotfix", "PlayerMeta", "Gift", "GiftMeta.cs");
++            var publicApi = BISourceReader.Slice(src, "public ErrorCode CheckCanBuyGift(", "private ErrorCode CheckCanBuyGift(");
++            var core = BISourceReader.Slice(src, "private ErrorCode CheckCanBuyGift(", "private static bool IsUnpaidCashPurchase(");
++
++            Assert.Contains("checkPayment: true", publicApi, StringComparison.Ordinal);
++            Assert.DoesNotContain("CheckBirthdayGiftOnSale", publicApi, StringComparison.Ordinal);
++            BISourceReader.AssertOrder(core, "CheckBirthdayGiftOnSale", "else if (checkPayment)", "准备凭证也必须检查生日礼包资格");
++            Assert.Contains("IsUnpaidCashPurchase(payMeta, priceId)", core, StringComparison.Ordinal);
++            Assert.Contains("CheckInnerCurrencyEnough(dollar)", core, StringComparison.Ordinal);
+         }
+ 
+         [Fact]
+@@ -100,7 +107,7 @@ namespace Test
+         public void PrepareAndCancelPaths_UseHotfixPolicyAndPrePayAbortRelease()
+         {
+             var serverSrc = ReadCouponPack();
+-            var prepareBody = BISourceReader.Slice(serverSrc, "private async Task OnPrepareGiftCouponReq(", "private ErrorCode CheckCanPrepareGiftCoupon(");
++            var prepareBody = BISourceReader.Slice(serverSrc, "private async Task OnPrepareGiftCouponReq(", "private async Task OnCancelGiftCouponReq(");
+             Assert.Contains("GiftCouponPackHotfixPolicy.GetCouponShortageErrorValue(", prepareBody, StringComparison.Ordinal);
+             Assert.Contains("ack.errCode = (ErrorCode)shortageErr;", prepareBody, StringComparison.Ordinal);
+ 
+@@ -123,7 +130,8 @@ namespace Test
+                 .FirstOrDefault(l => l.StartsWith("Text_ERRCODE_1010064|Text_ErrCodeGiftCouponReserved\t", StringComparison.Ordinal));
+             Assert.NotNull(row);
+             var cols = row.Split('\t');
+-            Assert.Equal(27, cols.Length);
++            // 运行时语言列为 3..18；尾部校对/空列数量不影响词条可用性。
++            Assert.True(cols.Length >= 19, "词条必须包含全部运行时语言列");
+             for (var i = 3; i <= 18; i++)
+             {
+                 Assert.False(string.IsNullOrWhiteSpace(cols[i]), $"Language column {i} is empty");

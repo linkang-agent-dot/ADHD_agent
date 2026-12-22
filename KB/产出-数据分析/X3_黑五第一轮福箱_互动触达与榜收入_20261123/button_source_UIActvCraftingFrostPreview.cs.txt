@@ -1,0 +1,262 @@
+﻿using GameCommon.Cfg;
+using TFW;
+using TFW.Localization;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace UI
+{
+    /// <summary>
+    /// 福箱页传说/至尊双形态预览与至尊套装入口。
+    /// 未配置双视频时保留原活动角色展示，不影响其他期福箱。
+    /// </summary>
+    public partial class UIActvCrafting
+    {
+        private static readonly Color PreviewTabTextSelectedColor = new Color32(48, 26, 6, 255);
+        private static readonly Color PreviewTabTextNormalColor = new Color32(205, 214, 224, 255);
+        private const int SupremeTabIndex = 1;
+        private const int LiuliuSupremeSkinCfgID = 101402;
+        private const int FrostSupremeSkinCfgID = 104303;
+        private const string LiuliuSupremeSetEntryIconDK = "DK_img_hero_supremeset_icon_skin_liuliu";
+        private const string FrostSupremeSetEntryIconDK = "DK_img_hero_supremeset_icon_skin";
+
+        private int mPreviewContentID = -1;
+        private int mPreviewSupremeSkinCfgID;
+        private string mLegendVideoDK = string.Empty;
+        private string mSupremeVideoDK = string.Empty;
+        private bool mPreviewSelectionInitialized;
+        private bool mSupremePreviewSelected;
+
+        // 宣传 CG 按钮（2026-09-16）。节点走 runtime 取而不进 Auto_UIActvCrafting.cs —— 那份由 Unity 的
+        // prefab 工具整份重生成，手写进去会被清掉。prefab 没加节点时整块跳过，代码可以先合、prefab 后补。
+        private const string PromoCGBtnPath = "Root/Animation/FeatureEntries/BtnPlayCG";
+        private GameObject mGoBtnPromoCG;
+        private bool mPromoCGBtnBound;
+        private bool mFeatureEntriesPosCached;
+        private UnityEngine.Vector2 mFeatureEntriesDefaultPos;
+
+        /// <summary>
+        /// 「传说/至尊」切换 + 套装预览 + 宣传CG 这一列（FeatureEntries）紧贴在世界榜下方，是按周年（无本服榜）摆的。
+        /// 配了本服榜（ActvCrafting.ServerRank，万圣 1520=2030）时第二行榜会被切换条盖住 ⇒ 整列下移一行榜的间距。
+        /// 间距取两行榜节点的纵坐标差，不写死；窗口实例会复用，按默认位置重算。
+        /// </summary>
+        private void ApplyFeatureEntriesOffset(bool showLocalRank)
+        {
+            if (mGoFeatureEntries == null || !(mGoFeatureEntries.transform is UnityEngine.RectTransform entries))
+            {
+                return;
+            }
+
+            if (!mFeatureEntriesPosCached)
+            {
+                mFeatureEntriesDefaultPos = entries.anchoredPosition;
+                mFeatureEntriesPosCached = true;
+            }
+
+            var offset = 0f;
+            if (showLocalRank && mGoActvRank != null && mGoActvRankLocal != null
+                && mGoActvRank.transform is UnityEngine.RectTransform rank && mGoActvRankLocal.transform is UnityEngine.RectTransform rankLocal)
+            {
+                offset = rank.anchoredPosition.y - rankLocal.anchoredPosition.y;
+            }
+
+            entries.anchoredPosition = mFeatureEntriesDefaultPos - new UnityEngine.Vector2(0f, offset);
+        }
+
+        private void BindSupremeFeatureEntries()
+        {
+            mPreviewAdvanceTab?.AddAnyButtonClickEvent(OnPreviewAdvanceTabClick);
+            BindPromoCGButton();
+        }
+
+        /// <summary>宣传 CG 按钮绑点击。节点缺失（prefab 还没加）就整块跳过，不报错。</summary>
+        private void BindPromoCGButton()
+        {
+            if (mPromoCGBtnBound)
+            {
+                return;
+            }
+
+            mGoBtnPromoCG = UIHelper.GetChild(GameObject, PromoCGBtnPath);
+            if (mGoBtnPromoCG == null)
+            {
+                return;
+            }
+
+            UIHelper.AddListener(TFW.EventTriggerType.Click, mGoBtnPromoCG, OnBtnPromoCGTrigger);
+            mPromoCGBtnBound = true;
+        }
+
+        private void RefreshSupremeFeatureEntries(CActvCraftingCfg craftingCfg)
+        {
+            if (mGoFeatureEntries == null)
+            {
+                return;
+            }
+
+            var contentID = craftingCfg?.ID ?? 0;
+            if (mPreviewContentID != contentID)
+            {
+                mPreviewContentID = contentID;
+                mPreviewSelectionInitialized = false;
+            }
+
+            mLegendVideoDK = craftingCfg?.DKLegendVideo ?? string.Empty;
+            mSupremeVideoDK = craftingCfg?.DKSupremeVideo ?? string.Empty;
+            mPreviewSupremeSkinCfgID = craftingCfg?.SupremeSkinID ?? 0;
+
+            var hasLegendVideo = !string.IsNullOrEmpty(mLegendVideoDK);
+            var hasSupremeVideo = !string.IsNullOrEmpty(mSupremeVideoDK);
+            var canSwitchForm = hasLegendVideo && hasSupremeVideo;
+            var showSetEntry = mPreviewSupremeSkinCfgID > 0;
+
+            // 宣传 CG 只在「这期福箱挂了至尊皮肤 且 那款皮肤配了 CG」时露出（2026-09-16）
+            var hasPromoCG = HeroSkinCGPlayer.TryGetPromoCGPath(mPreviewSupremeSkinCfgID, out _);
+
+            mGoFeatureEntries.SetActive(canSwitchForm || showSetEntry || hasPromoCG);
+            mGoPreviewAdvanceTab?.SetActive(canSwitchForm);
+            mGoSetEntry?.SetActive(showSetEntry);
+            BindPromoCGButton();
+            mGoBtnPromoCG?.SetActive(hasPromoCG);
+
+            // 这里是圆形套装徽章槽，不能塞 308x420 的英雄卡，否则会露出方形背景并二次裁切。
+            // 每个至尊皮肤显式映射同规格的 256x256 透明半身徽章；切活动时也会恢复对应角色。
+            // 没有专属徽章的至尊皮回落到该皮肤自己的 256 头像：原来回落空串时图片不刷新，
+            // 会残留上一期福箱的徽章（换期后显示成别的角色）。
+            // 2026-10-12：改为读配置——至尊皮 AdvanceCost[0]（「高级皮肤」道具）的图标就是这枚 256 半身徽章
+            // （套装弹窗同一行用的也是它），新至尊皮只要配好道具图标即可，不用再改代码加映射。
+            // 读不到时才回落旧映射 / 皮肤头像。
+            var setEntryIconDK = GetSupremeBadgeDK(mPreviewSupremeSkinCfgID);
+            if (string.IsNullOrEmpty(setEntryIconDK))
+            {
+                setEntryIconDK = mPreviewSupremeSkinCfgID switch
+                {
+                    LiuliuSupremeSkinCfgID => LiuliuSupremeSetEntryIconDK,
+                    FrostSupremeSkinCfgID => FrostSupremeSetEntryIconDK,
+                    _ => CHeroSkin.I(mPreviewSupremeSkinCfgID)?.DKHeadIcon ?? string.Empty,
+                };
+            }
+
+            // 徽章外的金色荆棘圆框（img_hero_supremeset_icon_frame）不要（2026-10-12 用户定）
+            mGoSetEntry?.transform.Find("Frame")?.gameObject.SetActive(false);
+            if (showSetEntry
+                && mGoSetEntry != null
+                && !string.IsNullOrEmpty(setEntryIconDK)
+                && mGoSetEntry.transform.Find("Icon")?.GetComponent<TFWImage>() is { } setEntryIcon)
+            {
+                UIHelper.SetImageWithDisplayKey(setEntryIcon, setEntryIconDK);
+                setEntryIcon.preserveAspect = true;
+            }
+
+            if (showSetEntry && mGoSetEntry != null)
+            {
+                // 圆框统一不显示（见上方 SetActive(false)）；原先这里按「非柳柳」又把它打开，导致万圣仍带框
+                if (mGoSetEntry.transform.Find("Text")?.GetComponent<TFWText>() is { } setEntryText)
+                {
+                    // Text_ 文案需要显式取本地化，避免活动预览入口固定显示英文。
+                    setEntryText.text = LocalizationMgr.Get("Text_HeroClub_Preview");
+                }
+            }
+
+            // 双档首次打开默认至尊；若某档资源缺失则安全回退到存在的那档。
+            if (!mPreviewSelectionInitialized
+                || (mSupremePreviewSelected && !hasSupremeVideo)
+                || (!mSupremePreviewSelected && !hasLegendVideo))
+            {
+                mSupremePreviewSelected = hasSupremeVideo;
+                mPreviewSelectionInitialized = hasLegendVideo || hasSupremeVideo;
+            }
+
+            if (hasLegendVideo || hasSupremeVideo)
+            {
+                ApplySelectedPreviewVideo();
+            }
+
+            RefreshPreviewTabState();
+
+            // 「互动预览」入口（见 UIActvCrafting.InteractPreview.cs）：这期至尊皮配了亲昵层 QTE 才露出
+            RefreshInteractPreviewEntry();
+
+            // 点英雄立绘看英雄（见 UIActvCrafting.TapAssist.cs）：这期配了至尊皮才有热区
+            RefreshHeroTapArea();
+        }
+
+        private void HideSupremeFeatureEntries()
+        {
+            CloseInteractPreview();
+            mGoFeatureEntries?.SetActive(false);
+        }
+
+        private void ApplySelectedPreviewVideo()
+        {
+            if (mEffectDisplayRole == null)
+            {
+                return;
+            }
+
+            var dk = mSupremePreviewSelected ? mSupremeVideoDK : mLegendVideoDK;
+            if (!string.IsNullOrEmpty(dk))
+            {
+                mEffectDisplayRole.VideoDisplayKey = dk;
+            }
+        }
+
+        private void RefreshPreviewTabState()
+        {
+            if (mTextPreviewLegend != null)
+            {
+                mTextPreviewLegend.color = mSupremePreviewSelected
+                    ? PreviewTabTextNormalColor
+                    : PreviewTabTextSelectedColor;
+            }
+
+            if (mTextPreviewSupreme != null)
+            {
+                mTextPreviewSupreme.color = mSupremePreviewSelected
+                    ? PreviewTabTextSelectedColor
+                    : PreviewTabTextNormalColor;
+            }
+
+            // 复用英雄皮肤页同一套 TabGroupController / ButtonState 视觉。
+            // SwitchTab 会回调 OnPreviewAdvanceTabClick，目标已相同会在回调里直接短路。
+            mPreviewAdvanceTab?.SwitchTab(mSupremePreviewSelected ? SupremeTabIndex : 0);
+        }
+
+        private void OnPreviewAdvanceTabClick(int index)
+        {
+            var selectSupreme = index == SupremeTabIndex;
+            var targetVideoDK = selectSupreme ? mSupremeVideoDK : mLegendVideoDK;
+            if (string.IsNullOrEmpty(targetVideoDK) || selectSupreme == mSupremePreviewSelected)
+            {
+                return;
+            }
+
+            mSupremePreviewSelected = selectSupreme;
+            ApplySelectedPreviewVideo();
+            RefreshPreviewTabState();
+        }
+
+        /// <summary>播这期福箱至尊皮肤的宣传 CG（全屏 · 可跳过 · 播完自己收尾，福箱页原样还在）。</summary>
+        private void OnBtnPromoCGTrigger(GameObject go, PointerEventData data)
+        {
+            HeroSkinCGPlayer.PlayPromoCG(mPreviewSupremeSkinCfgID);
+        }
+
+        /// <summary>至尊皮的套装徽章：AdvanceCost[0]（「高级皮肤」道具）的 DKIcon；取不到返回空串。</summary>
+        private static string GetSupremeBadgeDK(int supremeSkinCfgID)
+        {
+            var cost = CHeroSkin.I(supremeSkinCfgID)?.AdvanceCost;
+            var itemCfgID = cost is { Count: > 0 } ? cost[0] : 0;
+            return itemCfgID > 0 ? CItem.I(itemCfgID)?.DKIcon ?? string.Empty : string.Empty;
+        }
+
+        private void OnBtnSetEntryTrigger(GameObject go, PointerEventData data)
+        {
+            if (mPreviewSupremeSkinCfgID > 0)
+            {
+                UIHeroSupremeSetPop.Open(mPreviewSupremeSkinCfgID);
+            }
+        }
+    }
+}

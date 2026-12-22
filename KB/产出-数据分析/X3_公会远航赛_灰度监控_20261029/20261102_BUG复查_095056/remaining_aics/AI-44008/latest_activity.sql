@@ -1,0 +1,1 @@
+SELECT created_at_str,server_id,user_id,activity_id,activity_type,attribute1 FROM v1090.ods_user_activity WHERE partition_date BETWEEN '2026-11-01' AND '2026-11-02' AND user_id='2599280' AND (activity_type='20' OR json_extract_scalar(attribute1,'$.activityCfgID')='109401') ORDER BY created_at

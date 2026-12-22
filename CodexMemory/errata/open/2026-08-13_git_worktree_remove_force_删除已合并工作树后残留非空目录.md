@@ -9,3 +9,13 @@
 - 再犯 2026-08-17：git worktree remove --force 已处理元数据但报 Directory not empty
 
 - 再犯 2026-08-18：移除memorial-runtime worktree时Git返回Directory not empty
+
+- 再犯 2026-08-28：对已确认的x3-local-3080 worktree执行git worktree remove --force时，Git在Windows上报failed to delete: Invalid argument并中止后续删除。
+
+- 再犯 2026-10-29：三个worktree经git remove后登记消失但C盘仍残留约1.59GB目录，先前汇报清理效果偏乐观
+
+- 再犯 2026-11-02：清理已授权regatta工作树，git worktree remove移除登记后报Directory not empty，磁盘仍有server和x3-docs等残留。
+
+- 再犯 2026-11-02：两个隔离官方导表均在protoc阶段报中文输出路径No such file or directory，TSV和业务校验已跑过。
+
+- 再犯 2026-12-01：本次只读代码审查用 Windows rg 读取未物化的目录和参数中的文件通配符，返回路径错误。

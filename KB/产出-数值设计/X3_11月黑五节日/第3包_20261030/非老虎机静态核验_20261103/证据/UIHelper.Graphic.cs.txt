@@ -1,0 +1,586 @@
+// 版权所有[成都创人所爱科技股份有限公司]
+// 根据《保密信息使用许可证》获得许可;
+// 除非符合许可，否则您不得使用此文件。
+// 您可以在以下位置获取许可证副本，链接地址：
+// https://wiki.tap4fun.com/display/MO/Confidentiality
+// 除非适用法律要求或书面同意，否则保密信息按照使用许可证要求使用，不附带任何明示或暗示的保证或条件。
+// 有关管理权限的特定语言，请参阅许可证副本。
+
+using System;
+using Coffee.UIEffects;
+using Game.Config;
+using Cysharp.Threading.Tasks;
+using TFW;
+using TFW.UI;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.UI.Extensions;
+using Utils;
+using Color = UnityEngine.Color;
+
+namespace UI
+{
+    /// <summary>
+    /// UI的公共方法和公共常量，工具类
+    /// @author TL
+    /// @date 2020/02/05 15:00:00
+    /// @ver 1.0
+    /// </summary>
+    public static partial class UIHelper
+    {
+        /// <summary>
+        /// 「出战中」标识的黑色渐变半透底（question.md 2026-08-21 #4：需求方要求渐变由代码控制、底图复用海妖 status 素材）。
+        /// 竖向渐变，<c>color1</c> 是顶、<c>color2</c> 是底（UIGradient 内部 <c>Lerp(color2, color1, normalizedPos.y)</c>），
+        /// 上浅下深压暗底部，保证叠在上面的「出战中」文字可读。<br/>
+        /// 幂等：已挂过 <c>UIGradient</c> 的节点复用同一组件，不重复 AddComponent。<br/>
+        /// <paramref name="enable"/> = false 时只 <c>enabled = false</c> 不移除组件 —— 该底图常被多状态复用
+        /// （海妖卡片的未解锁 / 不可出战 / 空闲都共用同一个 Bg），非出战态必须显式关掉，否则渐变会串到别的状态上。
+        /// </summary>
+        /// <param name="bg">状态条底图</param>
+        /// <param name="enable">true = 套上渐变；false = 关掉（多状态复用同一 Image 时必须调）</param>
+        /// <param name="applyMechaStatusSprite">true = 同时把 sprite 换成海妖 status 底图（英雄卡片复用它，需求方 2026-08-21 指定）</param>
+        public static void SetInBattleBadgeGradient(Image bg, bool enable, bool applyMechaStatusSprite = false)
+        {
+            if (bg == null)
+            {
+                return;
+            }
+
+            var gradient = bg.GetComponent<UIGradient>();
+            if (!enable)
+            {
+                if (gradient != null)
+                {
+                    gradient.enabled = false;
+                }
+
+                return;
+            }
+
+            if (applyMechaStatusSprite)
+            {
+                SetImageWithDisplayKey(bg, DisplayKeyConfig.DK_img_mecha_status_busy_bg);
+            }
+
+            gradient ??= bg.gameObject.AddComponent<UIGradient>();
+            gradient.direction = UIGradient.Direction.Vertical;
+            gradient.color1 = new Color(0f, 0f, 0f, 0.45f);
+            gradient.color2 = new Color(0f, 0f, 0f, 0.85f);
+            gradient.enabled = true;
+        }
+
+        public static void SetImageWithDisplayKey(Image image, string displayKey, bool useNativeSize = false)
+        {
+            if (image == null || string.IsNullOrEmpty(displayKey))
+            {
+                return;
+            }
+
+            var assetPath = displayKey.ToDisplayKeyAssetPath();
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return;
+            }
+
+            if (TryGetResourcesPath(assetPath, out var resourcesPath))
+            {
+                var sprite = Resources.Load<Sprite>(resourcesPath);
+                if (sprite != null)
+                {
+                    image.sprite = sprite;
+                    if (useNativeSize)
+                    {
+                        image.SetNativeSize();
+                    }
+                }
+                else
+                {
+                    D.I?.ErrorFormat("Can't load {0} resource {1}", typeof(Sprite).FullName, resourcesPath);
+                }
+
+                return;
+            }
+
+#if UNITY_EDITOR
+            if (!UnityEditor.EditorApplication.isPlaying)
+            {
+                var sprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+                if (sprite != null)
+                {
+                    image.sprite = sprite;
+                    if (useNativeSize)
+                    {
+                        image.SetNativeSize();
+                    }
+                }
+
+                return;
+            }
+#endif
+
+            ResourceMgr.LoadImage(image, image, assetPath, useNativeSize);
+        }
+
+        /// <summary>
+        /// 带占位兜底的 DisplayKey 贴图：资源未就绪时先贴占位图，真图到位后自动覆盖。
+        ///
+        /// 给走分包下载(OnDemand)的图标用 —— 它们不在母包里，玩家抢在后台预下载完成前打开界面会拿到空图。
+        /// 判定用 <c>ResourceMgr.Exists(path, true)</c>(本地已落盘)：已就绪就完全走原路径、零额外开销、行为不变；
+        /// 未就绪才走兜底。Editor 下 Exists 会尊重
+        /// <c>Framework/Bundle/BuildConfigValidator/模拟 OnDemand 未下载</c>，所以占位表现可以在 Editor 里验。
+        ///
+        /// 不判解锁状态：未下载就显示占位、下载完就显示真图，与解锁与否无关（锁态另有 Mask 遮罩负责）。
+        /// 占位图自身必须随母包，否则兜底也要等下载就失去意义了。
+        /// </summary>
+        /// <param name="fallbackAssetPath">
+        /// 占位图的**资产路径**，不是 DisplayKey。占位图是纯代码消费、无任何配置表引用，进不了
+        /// DisplayKeyChecker 的白名单，走 DK 会在 Editor Play Mode 下被 ToDisplayKeyAssetPath 判空
+        /// (DisplayKeyExtension.cs:239)；而补进白名单要用 Config/Display Key 面板，那个面板 Save 会
+        /// 清空仅存在于运行时表的 key(DisplayKeyGroup.cs:417)。故一律走硬编码路径。
+        /// </param>
+        public static void SetImageWithDisplayKey(Image image, string displayKey, string fallbackAssetPath,
+            bool useNativeSize = false)
+        {
+            if (image == null || string.IsNullOrEmpty(displayKey))
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(fallbackAssetPath))
+            {
+                SetImageWithDisplayKey(image, displayKey, useNativeSize);
+                return;
+            }
+
+            var assetPath = displayKey.ToDisplayKeyAssetPath();
+            if (string.IsNullOrEmpty(assetPath) || ResourceMgr.Exists(assetPath, true))
+            {
+                SetImageWithDisplayKey(image, displayKey, useNativeSize);
+                return;
+            }
+
+            SetImageWithFallbackAsync(image, assetPath, fallbackAssetPath, useNativeSize).Forget();
+        }
+
+        /// <summary>
+        /// 先贴占位再贴真图。两步都按**最终目标路径**登记加载会话：同一个 Image 中途被别的 key 抢占
+        /// (翻页复用格子最常见)时，本次两个结果都会被 ValidateLoadingSession 判废，不会把过期图贴上去。
+        ///
+        /// 刻意不用 <c>ResourceMgr.LoadImage</c> 贴占位：它内部会把会话改成占位图路径，紧接着的真图加载
+        /// 又把会话改回目标路径，占位那一步的 Validate 必然失败 —— 占位图永远贴不上。
+        /// </summary>
+        private static async UniTaskVoid SetImageWithFallbackAsync(Image image, string assetPath,
+            string fallbackAssetPath, bool useNativeSize)
+        {
+            TFW.ResourceManagement.ImageLoadSessionManager.UpdateLoadingSession(image, assetPath);
+
+            var fallback = await ResourceMgr.LoadSpriteAsync(image, fallbackAssetPath,
+                System.Threading.CancellationToken.None);
+            if (image == null
+                || !TFW.ResourceManagement.ImageLoadSessionManager.ValidateLoadingSession(image, assetPath))
+            {
+                return;
+            }
+
+            // LoadSpriteAsync 取不到时会返回 ResourceMgr.DefaultSprite(纯白 1px)，贴上去比保留原图更难看，跳过
+            if (fallback != null && fallback != ResourceMgr.DefaultSprite)
+            {
+                image.sprite = fallback;
+                image.SetMaterialDirty();
+            }
+
+            var real = await ResourceMgr.LoadSpriteAsync(image, assetPath,
+                System.Threading.CancellationToken.None);
+            if (image == null
+                || !TFW.ResourceManagement.ImageLoadSessionManager.ValidateLoadingSession(image, assetPath))
+            {
+                return;
+            }
+
+            if (real == null || real == ResourceMgr.DefaultSprite)
+            {
+                // 真图没拿到(清单缺失 / 下载失败)：保留占位，不要退回白图
+                return;
+            }
+
+            image.sprite = real;
+            image.SetMaterialDirty();
+            if (useNativeSize)
+            {
+                image.SetNativeSize();
+            }
+        }
+
+        public static void SetRawImageWithDisplayKey(RawImage rawImage, string displayKey, bool useNativeSize = false)
+        {
+            if (rawImage == null || string.IsNullOrEmpty(displayKey))
+            {
+                return;
+            }
+
+            var assetPath = displayKey.ToDisplayKeyAssetPath();
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return;
+            }
+
+            if (TryGetResourcesPath(assetPath, out var resourcePath))
+            {
+                var texture = Resources.Load<Texture>(resourcePath);
+                if (texture != null)
+                {
+                    rawImage.texture = texture;
+                    if (useNativeSize)
+                    {
+                        rawImage.SetNativeSize();
+                    }
+                }
+                else
+                {
+                    D.I?.ErrorFormat("Can't load {0} resource {1}", typeof(Texture).FullName, resourcePath);
+                }
+            }
+            else
+            {
+                ResourceMgr.LoadRawImage(rawImage, rawImage, assetPath, useNativeSize);
+            }
+        }
+
+        /// <summary>
+        /// Converts an asset path below a Resources folder to a Resources.Load path.
+        /// </summary>
+        public static bool TryGetResourcesPath(string assetPath, out string resourcesPath)
+        {
+            resourcesPath = null;
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return false;
+            }
+
+            const string RESOURCE_FOLDER = "/Resources/";
+            var resourceIndex = assetPath.LastIndexOf(RESOURCE_FOLDER, StringComparison.Ordinal);
+            if (resourceIndex < 0)
+            {
+                return false;
+            }
+
+            resourcesPath = assetPath[(resourceIndex + RESOURCE_FOLDER.Length)..];
+            var extensionIndex = resourcesPath.LastIndexOf(".", StringComparison.Ordinal);
+            if (extensionIndex >= 0)
+            {
+                resourcesPath = resourcesPath[..extensionIndex];
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 设置gameObject是否响应ui事件
+        /// </summary>
+        /// <param name="go"></param>
+        /// <param name="enable">true:正常模式显示,还原事件响应；false:灰度模式显示,禁用事件响应</param>
+        public static void SetEventEnabled(GameObject go, bool enable)
+        {
+            var graphicGreyModifier = go.GetOrAddComponent<GraphicGreyModifier>();
+
+            if (enable)
+            {
+                graphicGreyModifier.SetToNormal();
+            }
+            else
+            {
+                graphicGreyModifier.SetToGrey();
+            }
+        }
+
+        /// <summary>
+        /// 只设置灰度，不设置事件响应
+        /// </summary>
+        /// <param name="go"></param>
+        /// <param name="enable">false:正常模式显示；true:灰度模式显示</param>
+        public static void SetGray(GameObject go, bool enable)
+        {
+            var graphicGreyModifier = go.GetOrAddComponent<GraphicGreyModifier>();
+
+            if (enable)
+            {
+                graphicGreyModifier.setRaycastTarget = false;
+                graphicGreyModifier.SetToGrey();
+            }
+            else
+            {
+                graphicGreyModifier.SetToNormal();
+            }
+        }
+
+        /// <summary>
+        /// 设置Image变灰
+        /// </summary>
+        /// <param name="image"></param>
+        /// <param name="enable"></param>
+        public static void SetGray(TFWImage image, bool enable)
+        {
+            if (enable)
+            {
+                SetSpriteGrey(image);
+            }
+            else
+            {
+                SetSpriteNormal(image);
+            }
+        }
+
+        /// <summary>
+        /// 设置物体及其子节点透明度
+        /// </summary>
+        /// <param name="go">物体</param>
+        /// <param name="alpha">透明度</param>
+        public static void SetObjectAlpha(GameObject go, float alpha)
+        {
+            if (go.TryGetComponent<CanvasRenderer>(out var cr))
+            {
+                cr.SetAlpha(alpha);
+            }
+
+            var t = go.transform;
+            for (var i = 0; i < go.transform.childCount; i++)
+            {
+                SetObjectAlpha(t.GetChild(i).gameObject, alpha);
+            }
+        }
+
+        public static void SetSpriteGrey(Image sprite)
+        {
+            // 2026-05-28 修：原写法 `temp.Grey = true` 走 TFWImage.Grey property setter，
+            // 内部幂等 guard `if (mGrey == value) return;` 在池化复用 + 外部代码（如 UIHelper.SetItemQuality）
+            // 直接改 Image.m_Material 之后场景下，mGrey cache 与实际 m_Material 不同步 → 第二次 SetGray
+            // 早退不写 material → 灰失效。直接走静态版本 `TFWImage.SetSpriteGrey(sprite)` 强制写 material，
+            // 绕开 Grey property 幂等 guard。详见 X-022 议题。
+            TFWImage.SetSpriteGrey(sprite);
+        }
+
+        public static void SetSpriteNormal(Image sprite)
+        {
+            // 同上 2026-05-28 修：绕开 TFWImage.Grey property 的 mGrey cache 幂等 guard。
+            TFWImage.SetSpriteNormal(sprite);
+        }
+
+        public static void SetGraphicsColor(GameObject go, string htmlColor)
+        {
+            var modifier = go.GetOrAddComponent<GraphicColorModifier>();
+            htmlColor = htmlColor.StartsWith("#") ? htmlColor : $"#{htmlColor}";
+            modifier.SetColor(htmlColor);
+        }
+
+        public static void SetGraphicsColor(GameObject go, Color color)
+        {
+            var modifier = go.GetOrAddComponent<GraphicColorModifier>();
+            modifier.SetColor(color);
+        }
+
+        public static void RestoreGraphicsColor(GameObject go)
+        {
+            if (go.TryGetComponent<GraphicColorModifier>(out var gcm))
+            {
+                gcm.RestoreColor();
+            }
+        }
+
+        /// <summary>
+        /// 只设置事件响应激活/关闭，不做灰度处理
+        /// </summary>
+        /// <param name="go"></param>
+        /// <param name="enabled"></param>
+        public static void SetEventEnabledOnly(GameObject go, bool enabled)
+        {
+            var modifier = enabled ? go.GetComponent<EventEnabledModifier>() : go.GetOrAddComponent<EventEnabledModifier>();
+            if (modifier != null)
+            {
+                modifier.SetEnabled(enabled);
+            }
+        }
+
+        public static void SetColorToWhite(this Graphic graphic)
+        {
+            graphic.color = GameColors.white;
+        }
+
+        public static void SetColorToGreen(this Graphic graphic)
+        {
+            graphic.color = GameColors.green;
+        }
+
+        public static void SetColorToRed(this Graphic graphic)
+        {
+            graphic.color = GameColors.red;
+        }
+
+        public static void SetColor(this Graphic graphic, string htmlColor)
+        {
+            if (string.IsNullOrEmpty(htmlColor))
+            {
+                D.I?.Error("Set color failed, html color is null or empty");
+                return;
+            }
+
+            htmlColor = htmlColor.StartsWith("#") ? htmlColor : $"#{htmlColor}";
+            if (ColorUtility.TryParseHtmlString(htmlColor, out var color))
+            {
+                graphic.color = color;
+            }
+            else
+            {
+                D.I?.ErrorFormat("Set color failed, invalid html color: {0}", htmlColor);
+            }
+        }
+
+        public static void SetColorToWhiteOrRed(this Graphic graphic, bool isWhite)
+        {
+            graphic.color = isWhite ? GameColors.white : GameColors.red;
+        }
+
+        public static void SetColorToWhiteOrGreen(this Graphic graphic, bool isWhite)
+        {
+            graphic.color = isWhite ? GameColors.white : GameColors.green;
+        }
+
+        public static void SetColorToSpecialOrRed(this Graphic graphic, Color specialColor, bool isSpecial)
+        {
+            graphic.color = isSpecial ? specialColor : GameColors.red;
+        }
+
+        /// <summary>
+        /// UI通用规范中的颜色
+        /// </summary>
+        public static GameColor GameColors
+        {
+            get
+            {
+                if (sGameColor == null)
+                {
+                    sGameColor = new GameColor { white = Color.white, black = Color.black, yellow = Color.yellow };
+                    ColorUtility.TryParseHtmlString(GAME_COLOR_RED, out sGameColor.red);
+                    ColorUtility.TryParseHtmlString(GAME_COLOR_GREEN, out sGameColor.green);
+                    ColorUtility.TryParseHtmlString("#4095FF", out sGameColor.blue);
+                    ColorUtility.TryParseHtmlString("#CD54FF", out sGameColor.purple);
+                    ColorUtility.TryParseHtmlString("#FFD231", out sGameColor.golden);
+
+                    ColorUtility.TryParseHtmlString("#5A9E26", out sGameColor.mailGreen);
+                    ColorUtility.TryParseHtmlString("#B52B2E", out sGameColor.mailRed);
+
+                    sGameColor.darkWhite = Color.white;
+                    sGameColor.darkBlack = Color.black;
+                    ColorUtility.TryParseHtmlString("#9BFF96", out sGameColor.darkGreen);
+                    ColorUtility.TryParseHtmlString("#9ECAFF", out sGameColor.darkBlue);
+                    ColorUtility.TryParseHtmlString("#FF96FD", out sGameColor.darkPurple);
+                    ColorUtility.TryParseHtmlString("#FFD231", out sGameColor.darkGolden);
+                    ColorUtility.TryParseHtmlString("#F95F5F", out sGameColor.darkRed);
+
+
+                    ColorUtility.TryParseHtmlString(GAME_COLOR_GREEN, out sGameColor.tipGreen);
+                    ColorUtility.TryParseHtmlString("#39C4FF", out sGameColor.tipBlue);
+                    ColorUtility.TryParseHtmlString("#FF00F6", out sGameColor.tipPurple);
+                    ColorUtility.TryParseHtmlString("#FEA01B", out sGameColor.tipOrange);
+                    ColorUtility.TryParseHtmlString("#FF7BE5", out sGameColor.tipRainbow);
+                    ColorUtility.TryParseHtmlString("#8F96B2", out sGameColor.tipGray);
+                }
+
+                return sGameColor;
+            }
+        }
+
+        public const string GAME_COLOR_GREEN = "#75bb30";
+        public const string GAME_COLOR_RED = "#E71A1A";
+        /// <summary>
+        /// 偏黄的警告色（与 <c>GameColors.tipOrange</c> 同值）。用于「未满编」这类可继续操作的提醒，
+        /// 不用 <see cref="GAME_COLOR_RED"/>：正红是「不足/不可操作」的语义，兵数未满编不是错误，红字过于吓人（需求方 2026-09-10）。
+        /// </summary>
+        public const string GAME_COLOR_WARN = "#FEA01B";
+        public const string ITEM_AMOUNT_ENOUGH_COLOR = "#0C961B";
+        public const string ITEM_AMOUNT_LACK_COLOR = "#DC143C";
+        public const string BAG_ITEM_AMOUNT_ENOUGH_COLOR = "#45A51F";
+
+        public static Color ItemAmountEnoughColor
+        {
+            get
+            {
+                if (sItemAmountEnoughColor == null)
+                {
+                    if (ColorUtility.TryParseHtmlString(ITEM_AMOUNT_ENOUGH_COLOR, out var color))
+                    {
+                        sItemAmountEnoughColor = color;
+                    }
+                    else
+                    {
+                        D.I?.ErrorFormat("Parse html color failed: {0}", ITEM_AMOUNT_ENOUGH_COLOR);
+                        sItemAmountEnoughColor = Color.green;
+                    }
+                }
+
+                return sItemAmountEnoughColor.Value;
+            }
+        }
+        
+        public static Color ItemAmountLackColor
+        {
+            get
+            {
+                if (sItemAmountLackColor == null)
+                {
+                    if (ColorUtility.TryParseHtmlString(ITEM_AMOUNT_LACK_COLOR, out var color))
+                    {
+                        sItemAmountLackColor = color;
+                    }
+                    else
+                    {
+                        D.I?.ErrorFormat("Parse html color failed: {0}", ITEM_AMOUNT_LACK_COLOR);
+                        sItemAmountLackColor = Color.red;
+                    }
+                }
+
+                return sItemAmountLackColor.Value;
+            }
+        }
+
+        private static GameColor sGameColor;
+        private static Color? sItemAmountEnoughColor;
+        private static Color? sItemAmountLackColor;
+
+        #region 辅助类
+
+        /// <summary>
+        /// UI颜色
+        /// </summary>
+        public class GameColor
+        {
+            public Color white;
+            public Color black;
+            public Color red;
+            public Color green;
+            public Color blue;
+            public Color yellow;
+            public Color purple;
+            public Color golden;
+
+            public Color mailGreen;
+            public Color mailRed;
+
+            public Color darkWhite;
+            public Color darkBlack;
+            public Color darkGreen;
+            public Color darkBlue;
+            public Color darkPurple;
+            public Color darkGolden;
+            public Color darkRed;
+
+            public Color tipGreen;
+            public Color tipBlue;
+            public Color tipPurple;
+            public Color tipOrange;
+            public Color tipRainbow;
+            public Color tipGray;
+        }
+
+        #endregion
+    }
+}

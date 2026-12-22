@@ -1,0 +1,1 @@
+SELECT * FROM v1090.dl_active_user_asset_balance_d WHERE user_id='1022870' AND partition_date>='2026-11-18' AND asset_id IN ('Item_1215','Item_1218') ORDER BY partition_date DESC LIMIT 20

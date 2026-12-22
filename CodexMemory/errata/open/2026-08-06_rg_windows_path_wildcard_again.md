@@ -23,3 +23,7 @@
 - 再犯（由 2026-08-11_opencv_unicode_path_memorial_reformat.md 合并，2026-08-11）
 
 - 再犯 2026-08-13：用 rg 搜 Frost/*.meta 导致 os error 123。
+
+- 再犯 2026-09-01：搜索 DisplayKey 源码时在目录路径后拼星号扩展名，命中 LINT-GATE:rg-wildcard-path；随后错误记录正文原样复述该片段又被同一闸门拦截。
+
+- 再犯 2026-09-11：rg 对路径拼接 *.cs 被拦截

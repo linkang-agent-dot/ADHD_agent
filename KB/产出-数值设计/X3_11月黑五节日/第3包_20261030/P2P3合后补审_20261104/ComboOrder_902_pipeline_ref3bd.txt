@@ -1,0 +1,110 @@
+server/GameServer.Hotfix/PlayerMeta/Gift/GiftMeta.cs
+2584:                 foreach (var packID in chainCfg.PackList)
+2585:                 {
+2586:                     var packCfg = CPack.I(packID);
+2587:                     if (packCfg == null)
+2588:                     {
+2589:                         continue;
+2590:                     }
+2591: 
+2592:                     // 跳过免费档(mode 6 例外见上)
+2593:                     if (string.IsNullOrEmpty(packCfg.Price) && packCfg.GemPrice == 0 && !isMemoryCardTiered)
+2594:                     {
+2595:                         continue;
+2596:                     }
+2597: 
+2598:                     // 发放该档奖励
+2599:                     if (packCfg.Content > 0)
+2600:                     {
+2601:                         GetMeta<StorageMeta>().EndowReward(packCfg.Content, true, reason, allEndowItems);
+2602:                     }
+2603: 
+2604:                     // 副作用
+2605:                     if (packCfg.GuildGift > 0)
+2606:                     {
+2607:                         SendUnionGift(packCfg.ID, packCfg.GuildGift);
+2608:                     }
+2609: 
+2610:                     if (packCfg.OpenActv > 0)
+2611:                     {
+2612:                         GetMeta<ActivityMeta>().TriggerPackActivity(giftID, packID, packCfg.OpenActv);
+2613:                     }
+2614: 
+2615:                     // 标记已购：累加而非重置为 1，支持多购链（BuyCount>1）重复全购后计数正确
+2616:                     giftInfo.extraInfo.chainInfo.purchaseNums[packID] = giftInfo.GetBuyChainCount(packID) + 1;
+2617:                 }
+
+server/GameServer.Hotfix/PlayerMeta/TriggerMeta.cs
+956:             {
+957:                 return;
+958:             }
+959: 
+960:             var dollar = price.Dollar;
+961: 
+962:             foreach (var pId in CPackPrice.Instance.IDs)
+963:             {
+964:                 var pidStr = pId.ToString();
+965:                 var cfg = CPackPrice.I(pidStr);
+966: 
+967:                 if (cfg.Dollar > dollar)
+968:                 {
+969:                     break;
+970:                 }
+971: 
+972:                 Handler.AddTriggerData(EventTaskType.RechargeSpecificAmountCount, pId, 1);
+973:             }
+974: 
+975:             if (CConstCfg.Instance.DoNotRechargePoints.Contains(giftCfgId))
+976:             {
+977:                 return;
+978:             }
+979: 
+980:             // 单笔落档（TaskType 903，单笔充值有礼 107701）：一笔只计入它够到的**最高**一档，低档不连带完成
+981:             // 放在 DoNotRechargePoints 之后：不给充值积分的礼包（新手礼包 10000/10001）跟累充一样不计任何档
+982:             var singleTierPriceId = GetRechargeSingleTierPriceId(dollar);
+983: 
+984:             if (singleTierPriceId > 0)
+985:             {
+986:                 Handler.AddTriggerData(EventTaskType.RechargeSingleTierCount, singleTierPriceId, 1);
+987:             }
+988: 
+989:             Handler.AddTriggerData(EventTaskType.RechargePointCount, price.Points);
+990: 
+991:             RechargePointWhitelistUtils.ForeachWhitelistContentId(giftCfgId, contentId =>
+992:             {
+993:                 Handler.AddTriggerData(EventTaskType.ActvRechargePointCount, contentId, price.Points);
+994:             });
+995:         }
+996: 
+997:         /// <summary>
+
+client/Assets/Scripts/Entity/Player/Gift/GiftMeta.cs
+118:             if (errCode == ErrCodeCommon.ErrCodeSuccess)
+119:             {
+120:                 var giftCfgID = GetGiftCfgID(giftID);
+121:                 if (extraInfo?.isBuyAll == true)
+122:                 {
+123:                     // BUY ALL: cfgID 取 CChainPack.CustomParameters[1] (BuyAllPackID)；持权益且配了权益价全买包时换成权益价包（与服务端同口径）
+124:                     var giftInfo = GetGiftInfoByID(giftID);
+125:                     if (giftInfo != null && giftInfo.ChainCfgID > 0)
+126:                     {
+127:                         var buyAllPackID = GiftUtils.ResolveBuyAllPackID(CChainPack.I(giftInfo.ChainCfgID), GetMeta<PrivilegeMeta>().CheckPrivilege);
+128:                         if (buyAllPackID > 0)
+129:                         {
+130:                             giftCfgID = buyAllPackID;
+131:                         }
+132:                     }
+
+client/Assets/Scripts/Entity/Player/Gift/GiftMeta.cs
+215:                     {
+216:                         giftType = BuyType.Gift, giftCfgID = giftCfgID, giftID = giftID, extarInfo = extraInfo,
+217:                     });
+218:                     onItemBought?.Invoke(errCode, "");
+219:                     return;
+220:                 }
+221: 
+222:                 // Cash 模式现金礼包：走 2.0 GP 国际版 web/playstore 选择浮窗（X3NEW-908）或直接平台 IAP，此处 clientBuyCount 已由 line 130 递增，BuyGiftInCashMode 不再重复
+223:                 BuyGiftInCashMode(giftID, giftCfgID, packPriceId, extraInfo, onItemBought);
+224:             }
+225:             else
+226:             {

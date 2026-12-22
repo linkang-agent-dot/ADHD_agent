@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>弹珠 Gacha｜代码配置现状与数值首案 v0.1</title>
+  <style>
+    :root{
+      --ink:#eaf3f0;--muted:#9fb1ad;--faint:#60736f;--base:#07100f;--panel:#0c1816;
+      --panel2:#10211e;--line:#23423c;--mint:#69e6b6;--amber:#ffcb68;--rose:#ff7f9a;
+      --sky:#70c9ff;--acid:#d8ff72;--shadow:0 22px 70px rgba(0,0,0,.36);
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth;background:var(--base)}
+    body{margin:0;color:var(--ink);background:
+      radial-gradient(circle at 12% 7%,rgba(105,230,182,.10),transparent 25rem),
+      radial-gradient(circle at 90% 16%,rgba(255,203,104,.09),transparent 28rem),
+      linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(255,255,255,.014) 1px,transparent 1px),var(--base);
+      background-size:auto,auto,34px 34px,34px 34px,auto;
+      font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;
+      font-size:16px;line-height:1.72;letter-spacing:.01em}
+    body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.18;mix-blend-mode:screen;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.08'/%3E%3C/svg%3E")}
+    a{color:inherit}.wrap{width:min(1180px,calc(100% - 36px));margin:auto}.mono{font-family:Consolas,"Cascadia Mono",monospace}
+    .topbar{position:sticky;top:0;z-index:20;border-bottom:1px solid rgba(105,230,182,.18);background:rgba(7,16,15,.86);backdrop-filter:blur(16px)}
+    .topbar .inner{height:62px;display:flex;align-items:center;gap:14px}.brand{font-weight:900;letter-spacing:.1em}.brand i{color:var(--mint);font-style:normal}
+    nav{display:flex;gap:8px;margin-left:auto;overflow:auto}nav a{text-decoration:none;color:var(--muted);font-size:14px;padding:7px 11px;border:1px solid transparent;border-radius:999px;white-space:nowrap}
+    nav a:hover{color:var(--ink);border-color:var(--line);background:var(--panel2)}
+    .hero{padding:78px 0 46px;position:relative;overflow:hidden}.hero-grid{display:grid;grid-template-columns:1.35fr .65fr;gap:46px;align-items:center}
+    .eyebrow{display:inline-flex;align-items:center;gap:10px;color:var(--mint);font-weight:800;font-size:14px;letter-spacing:.16em;text-transform:uppercase}
+    .eyebrow:before{content:"";width:34px;height:2px;background:var(--mint);box-shadow:0 0 12px var(--mint)}
+    h1{margin:16px 0 14px;font-family:Bahnschrift,"Microsoft YaHei UI",sans-serif;font-size:clamp(44px,7vw,84px);line-height:.96;letter-spacing:-.045em;max-width:830px}
+    h1 span{display:block;color:transparent;-webkit-text-stroke:1px var(--amber);text-shadow:0 0 28px rgba(255,203,104,.10)}
+    .lead{max-width:760px;font-size:19px;color:#bfd0cc;margin:0}.hero-note{margin-top:26px;display:flex;gap:10px;flex-wrap:wrap}
+    .chip{font-size:14px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:7px 12px;background:rgba(16,33,30,.65)}
+    .chip b{color:var(--ink)}
+    .machine{min-height:330px;position:relative;border:1px solid var(--line);border-radius:46px 46px 24px 24px;background:rgba(12,24,22,.72);box-shadow:var(--shadow),inset 0 0 60px rgba(105,230,182,.03);overflow:hidden}
+    .machine:before,.machine:after{content:"";position:absolute;left:11%;right:11%;height:1px;background:var(--line)}.machine:before{top:29%}.machine:after{top:58%}
+    .rail{position:absolute;inset:26px;border:2px solid rgba(105,230,182,.28);border-bottom-color:transparent;border-radius:36px 36px 50% 50%}
+    .ball{position:absolute;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 32% 26%,#fff 0 7%,var(--amber) 18%,#c67d19 67%,#492708 100%);box-shadow:0 0 24px rgba(255,203,104,.55);animation:drop 3.8s cubic-bezier(.6,.02,.38,1) infinite}
+    .ball.b2{left:68%;animation-delay:-1.6s;animation-duration:4.4s}.ball.b3{left:43%;animation-delay:-2.7s;animation-duration:5.1s}
+    @keyframes drop{0%{left:20%;top:8%;transform:translate(0,0)}28%{left:68%;top:31%}54%{left:30%;top:56%}80%{left:61%;top:78%}100%{left:48%;top:93%}}
+    .slots{position:absolute;left:7%;right:7%;bottom:19px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.slot{height:42px;border:1px solid var(--line);border-radius:4px 4px 12px 12px;background:#0b2420;display:grid;place-items:center;color:var(--faint);font:700 12px Consolas}.slot:nth-child(4){color:var(--amber);border-color:rgba(255,203,104,.55);box-shadow:inset 0 -10px 22px rgba(255,203,104,.08)}
+    section{padding:46px 0}.section-head{display:grid;grid-template-columns:82px 1fr;gap:22px;align-items:start;margin-bottom:24px}.num{font:900 56px/1 Bahnschrift;color:var(--line);letter-spacing:-.06em}
+    h2{font:800 clamp(28px,4vw,44px)/1.08 Bahnschrift,"Microsoft YaHei UI";margin:0 0 8px;letter-spacing:-.025em}.section-head p{margin:0;color:var(--muted);max-width:800px}
+    .verdict{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;background:linear-gradient(120deg,rgba(105,230,182,.12),rgba(255,203,104,.04));border:1px solid rgba(105,230,182,.34);border-radius:22px;padding:25px 28px;box-shadow:var(--shadow)}
+    .verdict .big{font-size:27px;font-weight:900;line-height:1.25}.verdict .big em{color:var(--mint);font-style:normal}.verdict ul{margin:0;padding-left:20px;color:#bfd0cc}
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}.kpi{padding:17px;border:1px solid var(--line);background:rgba(12,24,22,.8);border-radius:16px;min-height:122px}
+    .kpi .v{font:900 28px/1.1 Bahnschrift;color:var(--amber);margin:9px 0 4px}.kpi .l{color:var(--muted);font-size:14px}.kpi .s{color:var(--faint);font-size:13px}
+    .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:25px;align-items:stretch}.node{position:relative;border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:18px;min-height:150px}
+    .node:after{content:"→";position:absolute;right:-21px;top:50%;transform:translateY(-50%);color:var(--mint);font-size:22px}.node:last-child:after{display:none}.node .id{font:800 13px Consolas;color:var(--mint);letter-spacing:.06em}.node h3{margin:8px 0 6px;font-size:18px}.node p{margin:0;color:var(--muted);font-size:14px}
+    .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}.card{border:1px solid var(--line);border-radius:20px;background:rgba(12,24,22,.86);padding:22px;box-shadow:0 12px 34px rgba(0,0,0,.18)}
+    .card h3{margin:0 0 8px;font-size:21px}.card p{margin:7px 0;color:#bdcfca}.label{font:800 12px Consolas;color:var(--mint);letter-spacing:.12em;text-transform:uppercase}.warn{border-color:rgba(255,127,154,.42);background:linear-gradient(135deg,rgba(255,127,154,.08),rgba(12,24,22,.9))}.warn .label{color:var(--rose)}
+    .ok{border-color:rgba(105,230,182,.38)}.amber{border-color:rgba(255,203,104,.38)}.amber .label{color:var(--amber)}
+    table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:12px 11px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--muted);font-weight:800}td{font-size:15px}tr:last-child td{border-bottom:0}.r{text-align:right}.good{color:var(--mint)}.hot{color:var(--amber)}.bad{color:var(--rose)}
+    .proposal{display:grid;grid-template-columns:1fr 1fr;gap:18px}.reward-card{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:22px;background:var(--panel);padding:26px}.reward-card:before{content:"";position:absolute;width:180px;height:180px;border-radius:50%;right:-70px;top:-90px;background:rgba(105,230,182,.08);border:1px solid rgba(105,230,182,.17)}
+    .reward-card.rank:before{background:rgba(255,203,104,.09);border-color:rgba(255,203,104,.2)}.reward-card h3{font-size:26px;margin:8px 0}.price{font:900 46px/1 Bahnschrift;color:var(--mint);margin:18px 0 8px}.rank .price{color:var(--amber)}.sub{color:var(--muted);font-size:14px}
+    .ticks{margin:18px 0 0;padding:0;list-style:none}.ticks li{padding:9px 0 9px 26px;position:relative;border-top:1px dashed rgba(159,177,173,.17)}.ticks li:before{content:"●";position:absolute;left:2px;color:var(--mint)}.rank .ticks li:before{color:var(--amber)}
+    .sim{display:grid;grid-template-columns:.78fr 1.22fr;gap:20px;align-items:stretch}.sim-control{border:1px solid var(--line);border-radius:22px;padding:24px;background:var(--panel)}
+    .batch-buttons{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:18px 0}.batch-buttons button,.choice button{border:1px solid var(--line);background:#0b1917;color:var(--muted);padding:11px;border-radius:10px;font:800 15px Bahnschrift;cursor:pointer}.batch-buttons button.active,.batch-buttons button:hover{color:var(--base);background:var(--mint);border-color:var(--mint)}
+    .sim-output{border-radius:18px;background:#091310;padding:22px;border:1px solid rgba(105,230,182,.25)}.sim-output .mega{font:900 45px/1 Bahnschrift;color:var(--mint);margin:8px 0}.sim-output p{margin:4px 0;color:var(--muted)}
+    .bars{border:1px solid var(--line);border-radius:22px;padding:24px;background:var(--panel)}.bar-row{display:grid;grid-template-columns:54px 1fr 78px;gap:12px;align-items:center;margin:15px 0}.track{height:16px;border:1px solid var(--line);border-radius:99px;overflow:hidden;background:#07100f}.fill{height:100%;background:linear-gradient(90deg,var(--mint),var(--sky));border-radius:99px}.bar-row.active .track{box-shadow:0 0 0 1px var(--mint),0 0 20px rgba(105,230,182,.18)}
+    .money-rail{display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin:26px 0 12px}.money-step{position:relative;padding:18px 12px 16px;border-top:2px solid var(--line)}.money-step:before{content:"";position:absolute;top:-8px;left:12px;width:13px;height:13px;border-radius:50%;background:var(--amber);box-shadow:0 0 18px rgba(255,203,104,.55)}.money-step b{font:900 24px Bahnschrift;color:var(--amber)}.money-step span{display:block;color:var(--muted);font-size:13px}
+    .decision{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.decision .card{padding:20px}.decision .q{font-size:18px;font-weight:900;margin-bottom:8px}.decision .rec{display:inline-block;color:var(--base);background:var(--amber);font-size:12px;font-weight:900;padding:4px 8px;border-radius:999px;margin-bottom:8px}
+    .choice{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.choice button.selected{background:var(--amber);border-color:var(--amber);color:var(--base)}
+    .callout{margin-top:18px;border-left:4px solid var(--rose);background:rgba(255,127,154,.07);padding:17px 20px;border-radius:0 14px 14px 0;color:#d8c4c9}.callout b{color:#fff}
+    .source{color:var(--muted);font-size:14px}.source code{color:#c7ddd7;word-break:break-all}.footer{padding:36px 0 70px;color:var(--faint);border-top:1px solid var(--line);margin-top:34px}.footer .stamp{font:900 34px Bahnschrift;color:var(--line)}
+    @media(max-width:900px){.hero-grid,.verdict,.sim{grid-template-columns:1fr}.machine{min-height:280px}.kpis{grid-template-columns:repeat(2,1fr)}.flow{grid-template-columns:1fr 1fr}.node:after{display:none}.proposal,.grid2{grid-template-columns:1fr}.decision{grid-template-columns:1fr}.money-rail{grid-template-columns:1fr 1fr 1fr}.topbar nav{display:none}}
+    @media(max-width:560px){.wrap{width:min(100% - 22px,1180px)}.hero{padding-top:44px}h1{font-size:48px}.section-head{grid-template-columns:54px 1fr}.num{font-size:40px}.kpis,.flow{grid-template-columns:1fr}.money-rail{grid-template-columns:1fr}.proposal{grid-template-columns:1fr}.reward-card{padding:21px}.price{font-size:39px}.batch-buttons{grid-template-columns:repeat(2,1fr)}}
+    @media print{.topbar,.machine,.choice{display:none!important}body{background:#fff;color:#18201e}.card,.node,.reward-card,.sim-control,.bars,.verdict{box-shadow:none;background:#fff;color:#18201e}.muted,.sub,.source,.card p,.node p,.section-head p{color:#42534f!important}.wrap{width:100%}section{break-inside:avoid}}
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="wrap inner"><div class="brand"><i>●</i> MARBLE / NUMERICAL REVIEW</div><nav>
+    <a href="#verdict">结论</a><a href="#chain">配置链</a><a href="#proposal">首案</a><a href="#model">模型</a><a href="#decision">待拍板</a>
+  </nav></div></header>
+
+  <main>
+    <section class="hero"><div class="wrap hero-grid">
+      <div>
+        <div class="eyebrow">X3 · 周年庆 · 只读摸底</div>
+        <h1>弹珠 Gacha<span>数值首案 v0.1</span></h1>
+        <p class="lead">代码壳、双榜、两级商店都已经在；真正要定的是两款皮肤怎样占住「确定性兑换」与「竞争性排行」两个位置，同时不让高级券的现有产出把价格打穿。</p>
+        <div class="hero-note"><span class="chip">配置基线 <b>origin/dev_festival</b></span><span class="chip">代码 <b>origin/dev = origin/dev_festival</b></span><span class="chip">检查日期 <b>2026-08-31</b></span></div>
+      </div>
+      <div class="machine" aria-label="弹珠机抽象示意"><div class="rail"></div><i class="ball"></i><i class="ball b2"></i><i class="ball b3"></i><div class="slots"><div class="slot">50</div><div class="slot">70</div><div class="slot">100</div><div class="slot">200</div><div class="slot">100</div><div class="slot">70</div><div class="slot">50</div></div></div>
+    </div></section>
+
+    <section id="verdict"><div class="wrap">
+      <div class="section-head"><div class="num">00</div><div><h2>先看结论</h2><p>这个受众最重要关心的是：现在能不能配、两款皮分别放哪、约 200 美元的目标能不能被当前系统兑现。</p></div></div>
+      <div class="verdict"><div class="big">功能链已经齐，<em>两款皮都能走纯配置接入</em>；但当前高级券经济仍是占位态，不能直接沿用旧 2,000 / 15,000 券定价。</div><ul><li>主城皮 Item <b>81157</b> / Skin <b>1018</b> 已存在，可直接上高级兑换页。</li><li>行军皮尚无配置 ID；皮到位后可加进跨服榜 1–50 奖励组。</li><li>约 $200 只能做榜线目标，不能做“花够必得”的保证。</li></ul></div>
+      <div class="kpis">
+        <div class="kpi"><div class="l">一次全连锁实付</div><div class="v">$184.95</div><div class="s">付费 740 球 + 免费 186 球</div></div>
+        <div class="kpi"><div class="l">一次全连锁榜分</div><div class="v">185,200</div><div class="s">926 球 × 200 分</div></div>
+        <div class="kpi"><div class="l">主城皮评审锚</div><div class="v">70,000 券</div><div class="s">限兑 1；最终要看实机落点样本</div></div>
+        <div class="kpi"><div class="l">行军皮建议覆盖</div><div class="v">全服 1–50</div><div class="s">本服榜不发同款皮</div></div>
+      </div>
+    </div></section>
+
+    <section id="chain"><div class="wrap">
+      <div class="section-head"><div class="num">01</div><div><h2>现有配置链不是空壳</h2><p>从活动入口到消耗、产出、商店和双榜已经闭环；本轮主要是换奖励与重新定价，不是重做玩法。</p></div></div>
+      <div class="flow">
+        <div class="node"><div class="id">AO 101030</div><h3>庆典弹弹乐</h3><p>ActvType 86 · TC=0 · 跨服榜开启 · 商店 166</p></div>
+        <div class="node"><div class="id">CONTENT 8501</div><h3>弹珠主配置</h3><p>5 发射口 · 7 槽 · 1/5/10/20 连发 · 福利关</p></div>
+        <div class="node"><div class="id">ITEM 1214</div><h3>庆典弹珠</h3><p>每消耗 1 球记 200 分；礼包与星光集结共同投放</p></div>
+        <div class="node"><div class="id">1215 / 1218</div><h3>双币产出</h3><p>普通关产弹珠币；福利关产高级兑换券</p></div>
+        <div class="node"><div class="id">SHOP + RANK</div><h3>商店与双榜</h3><p>商店 166；跨服 2008；本服 2009</p></div>
+      </div>
+      <div class="grid2" style="margin-top:18px">
+        <article class="card ok"><div class="label">CODE READY</div><h3>代码已支持双榜并行</h3><p>服务端在开局时按 <span class="mono">累计消耗弹珠 × ScorePerMarble</span> 同步写跨服榜与本服榜；客户端也已经有两个独立榜位。</p></article>
+        <article class="card warn"><div class="label">IMPORTANT BEHAVIOR</div><h3>奖励结果以客户端物理上报为准</h3><p>角度表的 <span class="mono">ExpectSlot / ExpectCollide</span> 只用于偏差告警和断线兜底。本文期望值基于标定表，正式定价前仍需用真机 BI/实测落点复核。</p></article>
+        <article class="card amber"><div class="label">BATCH EFFECT</div><h3>连发档会改变高级券效率</h3><p>洞口达 3 次即解锁，但一局多余命中不结转。20 连发比 1 连发浪费更多洞口命中，导致同样 926 球的高级券期望相差约 61%。</p></article>
+        <article class="card"><div class="label">CURRENT GAP</div><h3>现有商店还没有任何皮肤</h3><p>弹珠币页仅 3 个材料 SKU，高级券页仅 3 个材料/罗盘 SKU；现有最高价只有 800 券，无法承接主城皮肤。</p></article>
+      </div>
+    </div></section>
+
+    <section id="proposal"><div class="wrap">
+      <div class="section-head"><div class="num">02</div><div><h2>两款皮，分走两条价值路径</h2><p>主城皮负责确定性目标，行军皮负责竞争溢价；同一款皮不同时进榜和兑换，避免把排行稀缺性打穿。</p></div></div>
+      <div class="proposal">
+        <article class="reward-card"><div class="label">GUARANTEED / EXCHANGE</div><h3>星辉蛋糕城 · 主城皮</h3><div class="price">70,000 <small style="font-size:18px">高级券</small></div><div class="sub">Item 81157 · Skin 1018 · 商店 1662 · 限兑 1</div>
+          <ul class="ticks"><li>配置本体、图标、多语言均已存在，可直接新增 ShopItem。</li><li>建议评审带：<b>65k / 70k / 80k</b>；v0.1 先用 70k 居中。</li><li>不放排行榜，保证玩家有一个可规划、可兑现的外显目标。</li><li>价格上线前用实机 1/5/10/20 连发各跑样本，确认高级券真实期望。</li></ul>
+        </article>
+        <article class="reward-card rank"><div class="label">COMPETITIVE / CROSS-SERVER</div><h3>周年行军皮 · 全服榜</h3><div class="price">TOP 50</div><div class="sub">跨服 RankCfg 2008 · 奖励组 2075–2081 · 51–100 不发皮</div>
+          <ul class="ticks"><li>1 / 2 / 3 / 4–5 / 6–10 / 11–20 / 21–50 全部发同一永久行军皮。</li><li>各档继续用现有材料数量做名次差异；皮肤资格不分档缩水。</li><li>本服榜 2009 仅保留材料，避免长尾服低成本重复产出新品。</li><li>行军皮 Item / Skin 配置目前未找到，需外显线先给正式 ID。</li></ul>
+        </article>
+      </div>
+      <div class="callout"><b>不能把“前 50”写成“花 $200 必得”。</b> 排名是相对竞争；配置能决定谁获奖，不能决定第 50 名最终花多少钱。若业务要求硬保证，必须另加 185,000～200,000 分里程碑奖励，而不是只靠榜。</div>
+    </div></section>
+
+    <section id="model"><div class="wrap">
+      <div class="section-head"><div class="num">03</div><div><h2>高级券敏感度：当前最大风险</h2><p>选择连发档会改变洞口溢出损失。点下面档位，查看一次全连锁 926 球的标定期望。</p></div></div>
+      <div class="sim">
+        <div class="sim-control">
+          <div class="label">INTERACTIVE MODEL</div><h3 style="font-size:23px;margin:7px 0">玩家使用几连发？</h3>
+          <div class="batch-buttons"><button data-batch="1">1 连</button><button data-batch="5">5 连</button><button data-batch="10">10 连</button><button class="active" data-batch="20">20 连</button></div>
+          <div class="sim-output"><div class="sub">一次全连锁高级券期望</div><div class="mega" id="ticketValue">64,828</div><p id="ticketVerdict">距 70,000 券约差 5,172；需要星光集结补量。</p><p>模型：目标洞口均匀轮换，玩家按目标选择最佳发射口；实际以真机物理为准。</p></div>
+        </div>
+        <div class="bars">
+          <div class="label">926 BALLS / CALIBRATED EXPECTATION</div>
+          <div class="bar-row" data-row="1"><b>1 连</b><div class="track"><div class="fill" style="width:100%"></div></div><span class="r">104,304</span></div>
+          <div class="bar-row" data-row="5"><b>5 连</b><div class="track"><div class="fill" style="width:90.8%"></div></div><span class="r">94,726</span></div>
+          <div class="bar-row" data-row="10"><b>10 连</b><div class="track"><div class="fill" style="width:81.0%"></div></div><span class="r">84,484</span></div>
+          <div class="bar-row active" data-row="20"><b>20 连</b><div class="track"><div class="fill" style="width:62.2%"></div></div><span class="r">64,828</span></div>
+          <table><tr><th>标定指标</th><th class="r">当前值</th></tr><tr><td>福利关每颗高级券期望</td><td class="r hot">70.875</td></tr><tr><td>每次福利关弹珠数</td><td class="r">30</td></tr><tr><td>普通关每球弹珠币期望</td><td class="r">70.9–79.1</td></tr><tr><td>普通币最终任务档</td><td class="r">50,000</td></tr></table>
+        </div>
+      </div>
+    </div></section>
+
+    <section><div class="wrap">
+      <div class="section-head"><div class="num">04</div><div><h2>$200 锚到底落在哪里</h2><p>现有连锁包本身把一次完整购买做在 $184.95，但“每日刷新”会把整个活动的竞争上限拉到更深。</p></div></div>
+      <div class="money-rail">
+        <div class="money-step"><b>$4.99</b><span>20 球 · 累计实付 $4.99</span></div>
+        <div class="money-step"><b>$9.99</b><span>40 球 · 累计实付 $14.98</span></div>
+        <div class="money-step"><b>$19.99</b><span>80 球 · 累计实付 $34.97</span></div>
+        <div class="money-step"><b>$49.99</b><span>200 球 · 累计实付 $84.96</span></div>
+        <div class="money-step"><b>$99.99</b><span>400 球 · 累计实付 $184.95</span></div>
+      </div>
+      <div class="grid2">
+        <article class="card ok"><div class="label">ONE FULL CHAIN</div><h3>$184.95 → 926 球 → 185,200 分</h3><p>五个付费档给 740 球，六个穿插免费档给 186 球。作为“约 $200”的可读榜分锚，这条链非常干净。</p></article>
+        <article class="card warn"><div class="label">DEPTH RISK</div><h3>7 天理论连锁上限 = $1,294.65</h3><p>AO 配置 <span class="mono">PackDailyRefresh=1</span>，连锁包备注也是每日刷新。若活动跑 7 天，榜首可重复买 7 轮；历史 P2 同类甚至把本服上榜要求提到至少 $700。</p></article>
+        <article class="card amber"><div class="label">W2 EXTRA SUPPLY</div><h3>星光集结最多再投约 520 球</h3><p>同期开的 W2 星光集结通过免费轨、$9.99、$19.99 和 $49.99 轨继续投弹珠。榜分不是单看弹珠连锁包花费，回归时必须把这条供给一起算。</p></article>
+        <article class="card"><div class="label">RECOMMENDED INTERPRETATION</div><h3>把 $200 定义为目标 P50，不是硬门槛</h3><p>首期先以 185,200 分作为监控线，实际记录第 30 / 50 / 70 名的弹珠消耗与模块实付；二期再反推礼包日刷、免费球量和榜奖覆盖。</p></article>
+      </div>
+    </div></section>
+
+    <section id="decision"><div class="wrap">
+      <div class="section-head"><div class="num">05</div><div><h2>这版只需拍 3 个判断</h2><p>页面已经把技术事实与首案分开；以下三项确认后，才进入正式数值表和配置落库。</p></div></div>
+      <div class="decision">
+        <article class="card"><span class="rec">推荐</span><div class="q">$200 是哪种承诺？</div><p>建议定义为“预期第 50 名竞争成本”，不对单个玩家保证。若要硬保证，需要另加积分里程碑。</p><div class="choice" data-choice="promise"><button class="selected">P50 目标</button><button>硬保证</button></div></article>
+        <article class="card"><span class="rec">首案 70k</span><div class="q">主城皮兑换价</div><p>65k 更宽、80k 更深；70k 先做评审锚，但最终必须用真机连发样本校正。</p><div class="choice" data-choice="price"><button>65k</button><button class="selected">70k</button><button>80k</button></div></article>
+        <article class="card"><span class="rec">推荐</span><div class="q">本服榜是否发新品皮？</div><p>建议不发。本服榜只保材料；新品行军皮只进跨服 1–50，守住竞争稀缺性。</p><div class="choice" data-choice="local"><button class="selected">不发皮</button><button>也发皮</button></div></article>
+      </div>
+      <div class="callout" id="reviewSummary"><b>当前选择：</b>$200 = P50 目标；主城皮 = 70k 高级券；本服榜 = 不发新品皮。</div>
+    </div></section>
+
+    <section><div class="wrap">
+      <div class="section-head"><div class="num">06</div><div><h2>落地改动面</h2><p>本页只做只读首案，尚未改任何代码或 TSV。确认后按下列引用链写配置，并走 X3 导表验证。</p></div></div>
+      <table>
+        <tr><th>目标</th><th>预计改表</th><th>当前状态</th></tr>
+        <tr><td><b>主城皮兑换</b></td><td><span class="mono">Shop__ShopItemCfg</span>：1662 新增 Item 81157，限兑 1，消耗 1218</td><td class="good">皮肤本体已齐</td></tr>
+        <tr><td><b>行军皮跨服 Top50</b></td><td><span class="mono">Reward__Reward</span>：组 2075–2081 追加行军皮 Item；2082 不加</td><td class="bad">缺行军皮正式 ID</td></tr>
+        <tr><td><b>榜奖结构</b></td><td><span class="mono">Rank__RankRewardSlotCfg</span>：现有 2008 的 1–50 槽位可直接复用</td><td class="good">结构已齐</td></tr>
+        <tr><td><b>高级券定价</b></td><td>真机落点抽样 → 复算 1/5/10/20 连发 → 再锁 Shop 价格</td><td class="hot">上线前必做</td></tr>
+        <tr><td><b>$200 榜线监控</b></td><td>185,200 分做首期观测线；回归抓 P30/P50/P70</td><td>配置不设硬门槛</td></tr>
+      </table>
+      <div class="source" style="margin-top:24px"><b>证据来源</b><br>
+        配置：<code>C:\x3\gdconfig</code> 的 <code>origin/dev_festival</code>（已于 2026-08-31 fetch）｜
+        代码：<code>C:\x3-project\server\GameServer.Hotfix\PlayerMeta\Activity\ActivityMeta.Marble.cs</code> 与客户端 <code>UIActvMarble.cs</code>；本地文件与 <code>origin/dev</code>、<code>origin/dev_festival</code> 一致。<br>
+        历史方法：<code>KB\方法论\弹珠福利关卡数值设计.md</code>、<code>KB\方法论\节日活动形式知识图谱.md</code>。旧券价仅作历史参照，未直接沿用。</div>
+    </div></section>
+  </main>
+
+  <footer class="footer"><div class="wrap"><div class="stamp">REVIEW FIRST / CONFIG LATER</div><div>弹珠 Gacha · 代码配置现状与数值首案 v0.1 · 未写入配置</div></div></footer>
+  <script>
+    const model={1:104304,5:94726,10:84484,20:64828};
+    const fmt=n=>n.toLocaleString('en-US');
+    document.querySelectorAll('[data-batch]').forEach(btn=>btn.addEventListener('click',()=>{
+      document.querySelectorAll('[data-batch]').forEach(x=>x.classList.remove('active'));btn.classList.add('active');
+      const k=btn.dataset.batch,v=model[k],delta=v-70000;
+      document.getElementById('ticketValue').textContent=fmt(v);
+      document.getElementById('ticketVerdict').textContent=delta>=0?`高于 70,000 券 ${fmt(delta)}；标定期望可直接兑换。`:`距 70,000 券约差 ${fmt(-delta)}；需要星光集结补量。`;
+      document.querySelectorAll('[data-row]').forEach(x=>x.classList.toggle('active',x.dataset.row===k));
+    }));
+    const state={promise:'P50 目标',price:'70k',local:'不发皮'};
+    document.querySelectorAll('.choice').forEach(group=>group.querySelectorAll('button').forEach(btn=>btn.addEventListener('click',()=>{
+      group.querySelectorAll('button').forEach(x=>x.classList.remove('selected'));btn.classList.add('selected');
+      state[group.dataset.choice]=btn.textContent.trim();
+      document.getElementById('reviewSummary').innerHTML=`<b>当前选择：</b>$200 = ${state.promise}；主城皮 = ${state.price} 高级券；本服榜 = ${state.local}。`;
+    })));
+  </script>
+</body>
+</html>

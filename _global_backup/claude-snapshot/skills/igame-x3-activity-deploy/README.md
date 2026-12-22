@@ -60,6 +60,7 @@ skill-igame-x3-activity-deploy/
 ├── README.md                          # 本文档
 ├── SKILL.md                           # 触发词 + 元信息 + 对话样例
 ├── submit-cross-server.js             # 核心脚本 (单文件, node 直接跑)
+├── query-activity.py                  # 查单/诊断 (状态 + 逐服部署结果 + 失败码)
 └── examples/
     ├── 0629-prod-batch17.json         # 跨服 17 条原始样例
     ├── 0629-aggregated.json           # 聚合后 8 条 (推荐参考)
@@ -315,16 +316,60 @@ node submit-cross-server.js --env prod --file examples/0629-prod-batch17.json --
 
 iGame UI 默认就是 0，别自作主张填 startTime/endTime（之前试过会 400）。
 
-### 5. iGame token 约 10 天过期
+### 5. iGame token 约 10 天过期（☠ JWT 里的 `exp` 不能当存活判据，2026-09-18 实证）
 
 每次脚本报 401，先去 iGame UI 刷一下 token（F12 Console 取 `ark_token`），写到 auth 文件。
 
-### 6. 生产环境免审批直接生效（X3 龚亮权限）
+⚠️ **别用解 JWT 的办法判 token 还能不能用**：09-18 那次 auth 文件里的 token 解出来
+`exp=2026-12-08`（还有两个多月），但服务端照样返回
+`401 {"success":false,"code":"401","message":"未登录"}` —— 会话是**服务端侧**在发放后约
+8-10 天失效的，和 JWT 自带的 `exp` 无关。**唯一可靠判据 = 真发一次 API 调用**
+（`python query-activity.py --cfg <任意cfg>`，1 秒出结果）。报 401 就是过期，不用再去解 token。
+刷新必须用户本人企业微信扫码，agent 自己修不了 —— 直接把这句报给用户要新 token + clientId。
 
-**X3 iGame submit 出去立刻对玩家可见**，没有"待审核"二次拦截。所以：
+### 6. 审批与否取决于提交账号权限（⚠️别一概当免审批）
+
+- **龚亮权限**：submit 出去立刻生效，没有"待审核"拦截（06-29 实证）。
+- **林康(operatorId 1957)**：submit 后停在 **status=2 待审核**，需他人放行（禁自审）——07-31 马戏节 19 单由邹翰翎 2.5h 后批到 status=4；08-06 两单同样卡 2。**用此账号提单后必须主动找审批人，卡在 2 的单到点不会生效**。
+- status 流转：17(提交)→2(待审核)→4(已审待生效)→5(上线中)；19=已撤回(recall)；8=下线申请待审批。
+
+无论哪种权限：
 - 上线前**用 dry-run** 看一遍 payload
 - 大批量上线前先**单组试跑**（如 1 个 cfg + 1 组），UI 上核对无误再批发剩下
 - 测试环境（dev）随便玩，不影响线上
+
+
+### 7. status=14「部署失败」≠ 审批问题，要看逐服 deployMsg（2026-09-16 实证）
+
+iGame 列表页红字「部署失败」= **status=14**：单子审批通过了、往游戏服下发时挂掉。跟卡在 status=2 待审核是两回事，别混。
+
+**怎么诊断**：`/ark/activity/list` 返回的每条单里带 `requests` / `responses` 两个字段，`responses[].data` 是一段 JSON 字符串，**逐服**列出 `{serverId, deploy, deployMsg}`：
+
+```
+{"id":14792,"activityConfigId":"102805","serverId":"1170","status":0,"deploy":"failed","deployMsg":"1017011"}
+```
+
+- **全服齐挂同一个码** → 共性问题（配置没导到 prod / 活动配置本身有问题），重提大概率还挂
+- **只挂零星几个服** → 那几个服的问题（死服、合服残留、服未启动）
+
+跑 `python query-activity.py <id>` 直接出这张诊断表，不用手扒 JSON。
+
+**⚠️ 实测发现：同 payload 重提可能就好了**（14792 全 96 服 failed/1017011 → 原样重提成 14824，审批后 96 服全 success）。所以遇到 status=14 **先原样重提一次**，再挂才去查配置。`1017011` 在 x3-project 代码里搜不到，应是 ark 平台侧的码。
+
+**重提注意**：status=14 的旧单不算活跃单，查重逻辑要把 14 排除在「活跃状态」之外（活跃 = 2/4/5/7）。
+
+### 8. 完整 status 码表（实证，比正文那份全）
+
+| 码 | 含义 |
+|---|---|
+| 17 | 提交动作 |
+| 2 | 待审核 |
+| 4 | 已审核待生效 |
+| 5 | 上线中 |
+| 7 | 生效中 |
+| 8 | 下线申请待审批 |
+| **14** | **部署失败**（审批过了但下发游戏服失败）|
+| 19 | 已撤回（recall 后）|
 
 ## 故障排查
 
@@ -334,6 +379,7 @@ iGame UI 默认就是 0，别自作主张填 startTime/endTime（之前试过会
 | HTTP 401 | token 过期 | 重新去 iGame UI 取 token |
 | HTTP 400 「请求参数验证错误」 | payload 字段不对 | 对照「字段说明」+「关键坑」逐项核 |
 | HTTP 404 | host 或路径错 | 确认 `--env` 选对了；prod=webgw-cn, dev=ms-inner-gateway-dev |
+| iGame 列表红字「部署失败」(status=14) | 审批过了，下发游戏服失败 | `python query-activity.py <id>` 看逐服 deployMsg；见「关键坑 7」——先原样重提一次 |
 | 时间显示比预期少 8h | UTC vs 北京时间混淆 | 见「关键坑 1」 |
 | 同一组 servers 拆成多个活动 | servers 应该是二维 | 见「关键坑 3」 |
 

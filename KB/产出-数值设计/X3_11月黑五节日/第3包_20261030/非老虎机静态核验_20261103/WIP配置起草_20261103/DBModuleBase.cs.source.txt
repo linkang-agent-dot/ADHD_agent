@@ -1,0 +1,53 @@
+using GameCommon;
+using log4net;
+using MongoDB.Bson;
+using MongoDB.Driver;
+
+namespace HEngine
+{
+    public abstract partial class DBModuleBase : Module
+    {
+        public override async Task<bool> OnInit()
+        {
+            if (!await base.OnInit())
+            {
+                return false;
+            }
+
+            Init();
+
+            mDeleteTaskLoopQuit = false;
+            mDeleteTaskLoop = DeleteTaskLoopAsync();
+            return true;
+        }
+        
+        
+        public void Init(string url, string dbName)
+        {
+            var mongoUrl = new MongoUrl(url);
+            mClient = new MongoClient(mongoUrl);
+            mDB = mClient.GetDatabase(dbName);
+        }
+
+        protected abstract void Init();
+
+
+        public override async Task OnDestroy()
+        {
+            mDeleteTaskLoopQuit = true;
+
+            if (mDeleteTaskLoop != null)
+            {
+                await mDeleteTaskLoop;
+                mDeleteTaskLoop = null;
+            }
+
+            await base.OnDestroy();
+        }
+
+        protected IMongoClient mClient;
+
+        protected IMongoDatabase mDB;
+
+    }
+}

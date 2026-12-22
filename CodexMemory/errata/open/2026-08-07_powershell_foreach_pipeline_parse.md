@@ -9,3 +9,11 @@
 - 状态：open
 
 - 再犯 2026-08-27：读取礼包manifest时在foreach块内把对象直接接ConvertTo-Json管道，PreToolUse lint拦截
+
+- 再犯 2026-08-28：PowerShell ParserError：foreach语句块后直接接ConvertTo-Json管道
+
+- 再犯 2026-09-19：删除后验证 worktree 时，把 foreach 语句块直接接 ConvertTo-Json 管道，ParserError 报不允许空管道元素，验证未执行。
+
+- 再犯 2026-10-11：每日 worktree 盘点汇总命令在 foreach 块结尾直接接 ConvertTo-Json，PowerShell 报不允许空管道元素，盘点未执行。
+
+- 再犯 2026-10-29：批量更新 Jira 前，命令在 foreach 块后直接接管道，ParserError；请求未发送。

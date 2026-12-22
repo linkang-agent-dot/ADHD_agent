@@ -11,3 +11,5 @@
 - 再犯（由 2026-08-10_media-worker-remove-item-policy-block.md 合并，2026-08-11）
 
 - 再犯（由 2026-08-10_shell_policy_blocked_temp_js_cleanup_command.md 合并，2026-08-11）
+
+- 再犯 2026-08-31：将pending返图重命名为带尺寸文件时Move-Item报目标已存在

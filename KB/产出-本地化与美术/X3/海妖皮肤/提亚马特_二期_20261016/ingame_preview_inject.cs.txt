@@ -1,0 +1,21 @@
+// 用途：不改任何文件，在 Unity Play 中把某海妖皮肤的海兽模型临时换成新 prefab，并打开游戏自带皮肤预览弹窗看实机。
+// 用法：Unity 在 Play 且已进主城 → UnityMCP execute_code 贴本段（safety_checks=false）；改下面 4 个常量。退出 Play 即失效。
+// 切海兽大图：再调 UIMechaSkinPreview.OnBtnPipFrameTrigger(null,null)（私有字段 mIsVideoBig=false 即模型在大位）；截图用 ScreenCapture.CaptureScreenshot。
+const string NEW_DK="DK_Mecha_SeaDragon3"; const string NEW_PATH="Assets/Res/Unit/WorldMap/Kraken/SeaDragon3/Mecha_SeaDragon3.prefab";
+const int SKIN_ID=40020202; const int ITEM_ID=54001;
+var BF=System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;
+System.Type FindF(string n){foreach(var a in System.AppDomain.CurrentDomain.GetAssemblies()){var t=a.GetType(n,false); if(t!=null) return t;} return null;}
+var ext=FindF("TFW.DisplayKeyExtension"); var hp=FindF("TFW.H1DisplayPath");
+ext.GetMethod("EnsureLoaded",BF).Invoke(null,null);
+var dict=(System.Collections.IDictionary)ext.GetField("sDisplayKeyAsset",BF).GetValue(null);
+var v=System.Activator.CreateInstance(hp); hp.GetField("key").SetValue(v,NEW_DK); hp.GetField("objPath").SetValue(v,NEW_PATH); dict[NEW_DK]=v;
+ext.GetMethod("MarkDisplayKeyAsValid",BF)?.Invoke(null,new object[]{NEW_DK});
+var cfg=FindF("GameCommon.Cfg.CMechaSkin").GetMethod("I",BF,null,new[]{typeof(int)},null).Invoke(null,new object[]{SKIN_ID});
+cfg.GetType().GetField("<DKModel>k__BackingField",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(cfg,NEW_DK);
+var ui=FindF("UI.UIMechaSkinPreview"); var data=FindF("UI.UIMechaSkinPreviewData"); var wnd=FindF("UI.WndMgr");
+var d=System.Activator.CreateInstance(data); data.GetField("itemCfgID").SetValue(d,ITEM_ID);
+var show=System.Linq.Enumerable.First(wnd.GetMethods(BF),m=>m.Name=="Show"&&m.IsGenericMethodDefinition&&m.GetGenericArguments().Length==1&&m.GetParameters().Length>=1);
+var ps=show.GetParameters(); var args=new object[ps.Length]; args[0]=d; for(int i=1;i<ps.Length;i++) args[i]=ps[i].HasDefaultValue?ps[i].DefaultValue:null;
+show.MakeGenericMethod(ui).Invoke(null,args); return "shown";
+// ☠ 按短名 a.GetTypes() 找类型会先撞到同名别的类 → NRE；一律用全名 GetType("TFW.xxx"/"UI.xxx"/"GameCommon.Cfg.xxx")
+// ☠ Play 中 Unity 会被别的会话触发 reload → 注入全部失效，重进主城后重贴

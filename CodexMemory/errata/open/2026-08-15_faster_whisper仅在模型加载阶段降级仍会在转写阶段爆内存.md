@@ -6,3 +6,5 @@
 - 根因：现有fallback只捕获WhisperModel构造期RuntimeError，未覆盖惰性generate_segments推理阶段。
 - 处理：本任务显式使用small/int8模型重新转写；后续应把fallback包到segments物化阶段。
 - 状态：已修正
+
+- 再犯 2026-11-03：两段2000x1740验收片并行自动线程合成，普通片重新标注时ffmpeg Cannot allocate memory

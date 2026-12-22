@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: reference
   originSessionId: 31d5e8dd-416b-4c63-9820-dda4e5b2521d
-  modified: 2026-07-28T09:29:04.519Z
+  modified: 2026-09-09T09:43:45.242Z
 ---
 
 X3 节日外显各模块「属性」配置真源（2026-06-23 配外显图库 HTML 时逐表扒清）。相关：[[reference_x3_cosmetic_resource_paths]]。
@@ -91,3 +91,277 @@ PropType→属性名（从各表内联 buff备注 收集）：
 **另一处别搞混：道具品质框** `Item.col23 DK_Background`＝`DK_Bg_CM_Item0..5`，实测颜色：
 0棕 / 1绿 / 2蓝 / **3紫＝史诗** / **4金橙＝传说** / 5幻彩＝至尊。
 ⚠️ 直觉上「Item4」像是第四档紫色，其实 Item4 已经是金橙传说框；所有英雄皮肤道具本来就用 Item4，**这里通常不需要改**。
+
+## 🔍 「外显道具用了没反应 / 界面看不到新外显」四层判据（2026-08-26 周年至尊头像框实战）
+
+症状分两种但根因常在同一条链上，**按顺序查，别先怀疑客户端代码、更别先去刷配置**：
+
+| 层 | 查什么 | 命令/判据 |
+|---|---|---|
+| ① 图 | 美术资源在不在仓里 | `git ls-tree -r --name-only origin/<分支> -- <Spirits目录>`；⚠️ 图常**只在工作区未提交**（本案两张 `Img_Player_AvatarFrame_anniv_*_supreme.png` 是 `??` 未跟踪） |
+| ② DK | Display/Path 两处注册 + guid 能反查 | `x3_dk_registry_check.py --ref origin/<目标分支>` |
+| ③ 实体配置行 | 外显本体表里**有没有这一行** | 如 `Personalize__PersonalizeAvatarFrameCfg.tsv`；本案 97 行里周年相关只有**去年的 10017**，今年的至尊框一行都没建 |
+| ④ 道具指向 | 发放道具的 `UseParameter` 指的是哪个实体 ID | `Item__Item.tsv` 的 `UseEffect=4` + `UseParameter=<实体ID>|-1`；本案 `5304312`/`5301412` **都指 `10017`**（去年的1周年彩环），两个 IP 还没区分 |
+
+**关键教训**：i18n 补齐 ≠ 外显能看到。描述空白只是①-④断链的**表征之一**；本案 i18n 都补好了、
+`cn.bytes` 里描述齐全，但因为③没建行 + ④指向老框，界面依然「看不到新头像框、点了没反应」。
+**「要不要重读配置」这个问题在③④断链时是无意义的**——刷多少次都不会有。
+反向也成立：`UseParameter` 指向一个存在的旧 ID 时**不会报任何错**，只会静默发出旧外显，比缺 key 更难发现。
+
+## ✅ 已修：卡84 鎏金魅影的大图被「误拷覆盖」成了卡90 的画（2026-09-09 定案）
+
+**症状**：图鉴里 卡84「鎏金魅影」和 卡90「月下定心」显示**同一张月夜露台图**。
+用户第一反应是「玩家数据里有两张 84」，实际不是数据问题、也不是渲染回落。
+
+**根因**：提交 `591a1daf4ce`（08-13「纪念卡内容配置驱动与运行态接入」）落 Frost 素材时，
+把**该提交新增的** `Resources/MemorialCardUpgrade/Frost/frost_t2_face1.png` 误拷覆盖到了
+`Res/UI/Spirits/MemorialCard/img_card_image_84.png` 上 —— 两文件**字节完全相同**（md5 `772db876985c`，997452 B）。
+
+**判据（这类 bug 的通用指纹）**：
+> 被覆盖文件的**新 LFS oid == 同一次提交里新增文件的 oid**。
+> 更泛化：**两个不同逻辑资源的文件内容指纹相同** ⇒ 拷贝事故（重出/压缩不会得到字节相同的文件）。
+
+**修法**：回滚到覆盖前版本，只改 png 不动 `.meta`（覆盖提交也只改了 png，guid/导入设置无需变更）。
+`img_card_image_84.png` → `d0bff4968f9` 版（LFS `27b0e04c9ccc`，406704 B，紫发金衣马戏魔术师）。
+dev/dev_festival/qa/master **四分支全中招，线上即错图**，各提一 MR：`!2101/!2102/!2103/!2104`。
+
+**同批扫出的第二例**：`icon_global_marble_ball_super.png`（超级弹珠·道具1217）被
+`icon_global_marble_skin_star.png`（弹珠造型·星辉·道具1223）误拷覆盖（提交 `cdd10bbaec0`，08-19），
+字节相同 md5 `9ba89682b8`。回滚到 `edf1bb0c297` 版（`81bfe2e8440e`，82527 B，紫底星球）。同在上述 4 个 MR 里。
+
+⚠️ **不要把它当"美术内容装错、要美术重出"**——我最初就是这么定性的（写成「⏳需美术侧替换」），错了。
+文件历史里有正确版，`git` 就能修回来，零美术工时。**发现"图不对"先查这张 png 的提交历史**（`git log --follow` + 逐版 LFS oid）。
+
+### ☠ 查「某个 DK 到底对应哪张图」必须走 guid，不能按文件名猜
+
+`Display_*.asset` 里一条注册长这样 —— **只有 guid，没有路径**：
+```
+  - key: img_memorial_card_90_face1     # 注意 key 不带 DK_ 前缀
+    type: Memory
+    desc: Memorial card 90 first face
+    guid: fc488220600749241af312c984d59ec9
+```
+所以 **DK 名和文件名可以毫无关系**：上面这个 `img_memorial_card_90_face1`，
+盘上并**不存在**同名 png，它的 guid 实际指向 `Resources/MemorialCardUpgrade/Frost/frost_t2_face1.png`。
+我按文件名找，连着得出 3 次「文件缺失」的假结论。
+
+正确链路：**表里的 DK → 去掉 `DK_` → Display_*.asset 里 `key:` → 取 `guid:` → 全库 grep `*.meta` 反查 → 去掉 `.meta` 就是资源文件**。
+已固化成工具 `KB/方法论/tools/x3_memorialcard_art_dup_audit.py`（撞图/悬空/缺文件/未注册 四类一次扫完）。
+
+### ☠ 方法论：DK「注册全绿」≠「图是对的」，也≠「图存在」
+
+
+
+本次连踩三层假象，按这个顺序才查对：
+1. **只数 key** → 8 张卡全绿。但工具条目早写了「☠只数 key 会放过『注册全绿但运行时加载不到』的死链」。
+2. **验实体文件在不在** → 要一次性建「文件名→路径」索引再查；
+   ☠ 别在 `while read` 管道里反复 `find`（子 shell 里变量失效，我因此把 83/84 也误报成「缺图」）。
+3. **开图看** → 只有这一步能发现「文件在、名字对、内容是别人的」。
+   ⇒ **凡「复用/克隆美术资源」的核查，最后一步必须是 Read 图片本体**（同族教训见
+   `feedback_reuse_asset_open_and_look` / `feedback_reskin_art_source_theme_check`）。
+
+☠ 另一个搜法坑：`Display_*.asset` 里存的键**不带 `DK_` 前缀**，且周年卡改用了
+`img_memorial_card_<卡号>_face1` 这种带 `_face1` 后缀的新命名（83/84/87 还是老命名 `img_card_image_<卡号>`）
+—— 按老命名搜新卡会全部假阴性。
+
+## ★ 纪念卡「卡 → 英雄 → 兵种」怎么查 + 克隆卡兵种张冠李戴（2026-08-27 周年庆实证）
+
+**规则**：纪念卡的兵种属性应当**跟随卡面英雄的兵种**。同批 87/88/89 都是对的，可见这是既定规则。
+
+**但 config 里没有「卡→英雄」字段**，唯一可走的链是回忆剧情：
+
+    MemorialCard.Memory1Dialogue(col16)
+      → Dialogue 沿 NextID 走，取第一个 RoleName 非空的节点（首句常是旁白，必须往后扫）
+      → 角色名 → Hero 表 `TXT_Hero_Name_<id>` 反查 → `Hero.Soldier`(col7)
+    Soldier: 1=猎人Hunter / 2=射手Shooter / 3=斗士Fighter
+
+🪤 **覆盖率坑**：89 张卡里只有 5 张带回忆剧情（周年这批新卡），
+其余 84 张 config 层**查不到对应英雄**——「查不到」≠「通过」，要核只能看卡面图或另建人工映射表。
+
+🪤 **克隆卡会连兵种一起继承**：换皮建新卡时属性组是克隆来的，
+改了数值（每级 500/750）却**没改 PropType** ⇒ 兵种错配，配置层零报错、导表也过。
+实测周年庆：卡 **85 星海私宴**（赛米拉=射手）、**90 月下定心**（凌霜=斗士）都被配成「猎人攻击」，均已修正。
+
+🪤 **反推卡归属别信客户端目录名**：我曾按 `Resources/MemorialCardUpgrade/Frost/` 把卡 **84 鎏金魅影**
+推成凌霜的卡并误报错配 —— 实际它是**琥珀（魔术师）**的：83 幻紫**魅影** / 84 鎏金**魅影**同系列，
+而 `TXT_HeroSkin_Name_100901` =「魅影魔术师·琥珀」，琥珀是猎人 ⇒ 84 配猎人攻击本来就对。
+（易混：至尊套装叫「鎏金**纪年**·凌霜」，和纪念卡「鎏金**魅影**」不是同一主体。）
+**认定卡归属的可靠依据只有回忆剧情说话人，或同系列卡名 + HeroSkin 命名互证。**
+
+⇒ **配完新纪念卡必跑**：`KB\方法论\tools\x3_memorialcard_troop_check.py --repo <worktree>`
+（退出码 1 = 有不匹配，可挂收工守门；`--all` 列出查不到英雄的那批）。
+
+⇒ **修法优先「新建属性组」而不是改指向**：现有猎人/射手/斗士组（1003/1004/1005…）的曲线是
+200×级，跟周年这批 500/750×级不同，直接改指向会掉档；
+新建组只换 `PropType` 一列、曲线沿用，风险最小。改现有组会波及该组全部老卡（见上文属性组全表）。
+
+## ☠ MemorialCard 第2列「属性文本」是**不导出的策划注释列**（2026-08-31）
+`MemorialCard__MemorialCard.tsv` 0-based idx **1**（写着 `猎人攻击 <color=#00B309>{0}</color>` 那列）：
+tsv 表头 R1/R2 该列**类型为空**、`MemorialCard.proto` 的 `CMemorialCardCfg` 字段号从 `ID=1` 直接跳到 `DKImageSmall=4`、
+i18n 里也**没有**对应 key（只有 Name/Desc/Story/GetTips/GetMoreTips/Memory1Title/Memory2Title）。
+⇒ **它不上屏**。玩家看到的属性来自 `PropertyGroup`(idx9) → `MemorialCardLevel.BuffTemplate`(idx5) → `BuffTemplate` 自己的文案。
+**判「纪念卡属性写错了」是不是玩家可见问题，看 BuffTemplate，不看这列**；这列写错只是误导下一个接手的人。
+- 实例：卡 85 星海私宴 这列误写「猎人攻击」，真属性 = 组 1017 → `BuffTemplate 220002 射手攻击`（已改，gdconfig MR !480）。
+- 全表横比法（90 张卡一次跑完）：`卡 → idx9 组 → MCL idx5 buff → BuffTemplate idx3 文案`，
+  与 idx1 去掉 `<color=` 之后的前缀比。跑完只剩 2/8/9/41 四张老卡是「伤害 / 伤害增加」简写差异，属惯例不算错。
+- 号段对照：`220001 猎人攻击 / 220002 射手攻击 / 220003 斗士攻击 / 220011 猎人防御 / 220012 射手防御 / 220013 斗士防御`。
+
+
+## ★ 英雄皮肤「直购礼包」模板台账 + 价格阶梯（2026-09-01 实查 origin/dev，问"XX价位有没有皮肤礼包模板"直接看这段）
+**价格阶梯是死规律**：`钻石 = 500 × USD`（钻石一项就把 ROI 填满=1.0，皮肤等于白送）+ `VIP点数道具2022 = 5 × USD 张`（每张=100VIP点数）。逐档实证：$9.99→2500钻/25 · $19.99→10000/100 · **$29.99→15000/150** · $39.99→20000/200 · $49.99→25000/250 · $99.99→50000/500。
+**同一张皮肤通常配两条 Pack**：`18xxx` = PackType **15**（道具获取弹窗礼包，皮肤详情页「去获取」入口）· `19xxx` = PackType **1**（推荐礼包/商城 MallType2）。2026 新出的节庆皮只配 19xxx 单条（如 19161~19218），弹窗那条可省。皮肤道具的 `Item.ObtainID` 是跳转键（5304301→100542），空=界面上没获取入口。
+| 价位 | 现成模板 Pack | 卖的皮 | 属性 | 备注 |
+|---|---|---|---|---|
+| **$29.99** | **18005 / 19021**（史诗舞者·奥黛丽 10291）· **18007 / 19023**（凌霜·布鲁斯·李 10432） | 五位 skinID = 英雄晋升皮 | PropType/PropNum/Power **全空**，但 `SkillList` 有值(9029/8043)=解锁英雄技能，desc 写"解锁新技能" | 唯一的 $29.99 皮肤直购模板；**不是纯外显** |
+| $39.99 | 19161/19166/19171/19176/19183/19188/19193/19198/19203/19208/19213/19218（13条） | 六位 skinID 节庆付费皮 | 典藏标签=史诗 + PropType/PropNum=5000 + Power=40000 + DK_Video | **当前主流「史诗皮直购」模板**，抄这条最省事 |
+| $49.99 | 210716 / 210718（甜心咖啡师·海泽尔 101501） | 六位付费皮 | PropType/Power/SkillList **全空 + 无典藏标签** = X3 唯一纯外显付费皮先例 | 附带送传奇英雄本体，不是纯皮包 |
+- **判"这皮肤有没有属性"必须看四列**：`PropType`+`PropNum`+`Power`+`SkillList`。只看 PropType 会把带技能的晋升皮误判成"无属性"。
+- **做无属性史诗皮的组合拳**：形式抄 19183（$39.99 史诗皮，DK/视频/典藏标签齐）→ 价格位 `Price` 113→**112**（PackPrice Id 112 = 29.99）→ Reward 钻石 20000→15000、2022 200→150 → HeroSkin 清 PropType/PropNum/Power/SkillList（照 101501 写法）。
+- ⚠️ 首例风险：X3 至今没有「典藏标签=史诗 + 零属性 + Power=0」的皮肤，皮肤列表/详情页会出现"史诗标签配0虚战力"，上线前要让客户端确认展示不空不报错。
+
+## ★ 皮肤 × 互动系统 的配置链（2026-09-08 实查补，做「给某皮肤加互动」先读）
+
+| 环节 | 表/列 | 说明 |
+|---|---|---|
+| 皮肤侧挂点 | `Hero__HeroSkin` **[25][26][27]** 三层互动锁定首帧 DK ＋ **[28]** 互动背景 DK | 早已预留；只有柳柳101402/凌霜104303 两款填了 |
+| 至尊态判据 | `HeroSkin` **[22] AdvanceFromSkinID** | 全表仅上述 2 款 >0；`HeroUtils.IsSupremeSkinUnlocked`(Affix.cs:915) 判"组内任一有此字段的皮肤已解锁" |
+| 互动行 | `HeroClubInteract` **[2] DressCfgID**（0＝原皮） | 56 行全是 0（按英雄配）。代码真读：`UIHeroClub.Interact.cs:457` 皮肤专属行优先 → `462` 回退英雄基础行 |
+| 解锁道具 | 同表 **[22] WhisperUnlockItem / [23] IntimateUnlockItem** | 只有 1014/1017/1043 配了 1230「万能互动信物」；换成新道具即天然专属 |
+| 层属性 | 同表 **[24]-[27]** Whisper/IntimateAffixID+Val | 万分比；凌霜 1043＝220003/2000（+20%） |
+| 层名 | i18n `TXT_HeroClub_Interact_Drink/Whisper/Intimate` | **全局共用三个词**（共饮/耳语/亲昵），不按英雄或皮肤配 ⇒ 要自定义层名须加列＋改客户端一处 |
+
+☠ **头号坑：属性聚合只认英雄基础行** —— `HeroUtils.Affix.cs:1022` 写死 `cfg.DressCfgID == 0`。
+把互动属性配在皮肤专属行（DressCfgID≠0）上，UI 显示得出来、**打仗不生效**。给皮肤加互动属性必须同时改这处。
+☠ 层1 共饮"随至尊形态解锁、不落盘"（按皮肤持有推导）；层2/3 才是落盘位 ⇒ 想让层1 也卖，要动落盘口径。
+实例：[[project_x3_moonveil_skin_pack]]
+
+## ★ 女仆俱乐部互动 · 全套资产清单与命名规范（2026-09-08 实查，给某皮肤做互动照这张表点数）
+
+以现役 4 款为基准（柳柳 101402 / 凌霜 104303 / 赛米拉 101702·101703）：
+
+| 资产 | 数量 | 命名 / 落点 | 走 DK？ |
+|---|---|---|---|
+| 三层锁定首帧 | 3 | `img_heroclub_<角色>_<皮肤ID>_interact_{drink,whisper,intimate}_locked_firstframe.png`<br>`Res/UI/Spirits/Skin/` · **1000×1600 RGB 实底** | ✅ ns=**UI**，配 `HeroSkin` 列[25][26][27] |
+| 互动背板 | 1 | `img_heroclub_<角色>_<皮肤ID>_interact_frame_bg.png` 同目录同规格 | ✅ 配列[28] `DK_InteractBackground` |
+| **层互动视频** | **3** | `RoleF<英雄ID>_<皮肤ID>_interact_{drink,whisper,intimate}_sbs.mp4`<br>`Res/Video/HeroClubVideo/` · **必须 `_sbs`**（左RGB右Alpha） | ⚠️ **原先不走 DK、代码硬拼路径**（`UIHeroClub.InteractLayer.cs:649`）<br>**2026-09-08 已改成配置驱动**：新增列 `DK_InteractDrinkVideo/WhisperVideo/IntimateVideo`（[29][30][31]），配了走 DK、没配回退旧命名 |
+| 部位互动视频 | 9 | `RoleF<英雄>_<皮肤>_{greet,idle,reject,touch_{head,hand,body}_{low,high}}_sbs.mp4` | ❌ 硬拼路径，**且无原皮回退** ⇒ 新皮不做这 9 支，穿它点部位会黑屏 |
+| 部位遮罩 | 1 | `RoleF<英雄>_<皮肤>_mask.png`（`BuildMaskPath`，Interact.cs:579） | ❌ 硬拼路径 |
+| 解锁信物道具图标 | 按信物数 | 自定 DK（如 `DK_icon_global_anniv_interact_token`） | ✅ 配 `Item.DK_Icon` |
+
+**两条容易漏的**：
+- **C# 属性名＝去掉下划线的驼峰**：表头 `DK_InteractBackground` → 代码 `skinCfg.DKInteractBackground`（不是原样带下划线）
+- **`HeroSkin` 加列不用改导表 def**：`heroskin_def.py` 里没有逐列定义（列从 tsv 表头 5 行自动读），只需改表头 + 重导表生成 proto；但**新字段要等 proto→Unity 生成 C# 后代码才编得过**。
+
+## ☠☠ 新增「带专属互动的皮肤」必查清单（2026-09-09 月影华裳实证，一个病根复发 4 次换来的）
+
+**病根**：女仆俱乐部专属互动最初只为**至尊进阶皮**做，所有前置门都写死
+`skinCfg.AdvanceFromSkinID > 0`（有进阶链）。而「传说皮 + 单独配互动」是后加的需求
+（首例＝月影华裳 103402，`AdvanceFromSkinID == 0`）⇒ **每一道门都要单独放行**，
+漏一道就在界面上少一块，且**全部静默**：导表 exit 0、DK 核查全绿、日志无错。
+
+**正确判据统一成一句**：**配置驱动 —— `HeroClubInteract` 里有 `DressCfgID == 该皮肤` 的行就算「有互动」**
+（辅助函数 `HasSkinOwnInteract(skinCfgID)`，`UIHeroClub` 与 `UIHeroInfo` 各有一份同判据实现）。
+
+| # | 门 | 位置 | 漏了的症状 |
+|---|---|---|---|
+| 1 | 三层互动按钮是否显示 | `UIHeroClub.InteractLayer` 的 `onAdvanceTab` | 俱乐部里根本没有那三颗按钮 |
+| 2 | 互动 HUD 入口显隐 | `UIHeroInfo.SetAdvanceGroupVisible`（原与两档开关**同进同出**） | 英雄信息页右侧没有「互动」入口 |
+| 3 | 解锁态判定 | `IsSupremeFormUnlocked()` 用 `GetWornSkinCfgID()`（穿戴）而非 `GetCurrentDressCfgID()`（预览） | 按钮显示得出、但道具行/解锁按钮被收起，文案退化成「集齐至尊套装后解锁」 |
+| 4 | 取解锁信物 | `GetLayerUnlockItemID` 走 `GetInteractCfg`（**精确命中皮肤行就 return**） | 皮肤行只作标记位、信物列留空 ⇒ 取到 0，同 #3 症状。**必须改走基准行 `DressCfgID == 0`，对齐服务端 `OnHeroClubUnlockLayerReq` 的写死口径** |
+| 5 | 外层属性框的「互动属性1/2」 | `UIHeroInfo.RefreshSkinAttributeList` 的 `AdvanceFromSkinID > 0` | 英雄信息页属性框里没有那两行互动属性 |
+
+**另外两个不属于「门」但同批必查**：
+- **底部属性徽章用了兜底常量**：`RefreshLayerAffixBadge` 原本直接取
+  `HeroClubUtils.InteractLayerAffixVal`(=2000)，那是「旧配置没补属性时」的 fallback，
+  **当展示值用 ⇒ 恒显示 +20%**。凌霜 1043 两层都配 2000 所以一直没暴露；
+  月影华裳配 1000/2000，耳语就错成 +20%。**四处取值口必须全走 `HeroUtils.GetInteractLayerAffix`**
+  （属性聚合 / 英雄信息页 / 锁浮层 / **底部徽章**——注释里只写了前三处，徽章是漏的第四处）。
+- **道具图标只配了 DK 名、图从没做**：Item 的 `DK_Icon` 写了
+  `DK_icon_global_<主题>_token_*` 但 Display/Path 两处都是 0、png 不存在
+  ⇒ 锁浮层道具行的图标位空白。**配 Item 时同步确认图标 DK 真存在**
+  （规格＝256×256 RGBA / ≤100KB，对标 `icon_global_anniv_interact_token.png`：
+   金绳月桂环 + 珐琅盘心 + 底部缎带）。
+
+**服务端侧要记的两条**：
+1. `OnHeroClubUnlockLayerReq` 写死 `x.DressCfgID == 0` ⇒ 信物与属性**只能配基准行**，
+   皮肤行承载数值 = 双端各读一行的双真相源。
+2. 服务端配置**只在进程启动时读一次**，且加表列要**重编**（反射预加载）。
+   改完配置若不重启 GameServer，解锁请求回 `errCode 10`(通用 ParamError) ——
+   看着像配置错，实为进程内存里是旧的。判据＝日志 LoginAck 的 `tableDataVer`。
+
+相关：[[project_x3_moonveil_skin_pack]] · [[reference_x3_local_server_truth]] · [[workflow_x3_dk_registration]]
+
+## ★ HeroSkin 自带「进阶皮 = 前置 + 碎片集齐自动解锁」机制（2026-09-10 私密时刻设计时实证）
+做「一张皮的第二形态/升级态」**不用新系统**，`Hero__HeroSkin.tsv` 已内建：
+`[4]`=1 未解锁不在列表显示 · `[22]`=进阶前置皮肤ID(留空=非进阶) · `[23]`=进阶碎片道具ID(竖线分隔，**集齐自动解锁**) · `[24]`=该皮专属界面背景DK · `[25-28]`互动首帧/背板 · `[29-31]`三层互动视频。
+现役两行照抄即可：`101402` 柳柳至尊(前置101401·碎片5301411|5301412|82013·隐藏1) / `104303` 凌霜至尊(前置104302·碎片5304311|5304312|82012·隐藏1)；碎片道具=Item Type21/UseEffect22，由跨服榜2010 Top20 的 Reward 发。
+**其余相关列(2026-09-10 同批实证)**：`[15]`皮肤解锁技能=**已存在且晋升皮在用**(仙蒂公主10011→技能9001/初妆鲁比10041→9004)，**46 款六位节庆付费皮该列全空** ⇒ 想给「至尊技能」有现成落点，但 X3 至今**没有任何外显改过技能行为**(外显只给`[13]`万分比+`[14]`虚战力)，落地=皮肤从外显跨进养成，必须先过战斗数值。`[18]`TXT_典藏标签(传说/限定/至尊)·`[19]`皮肤卡片边框·`[20]`**DK_皮肤视频=几秒入场SBS**(如`DK_video_frost_skin03_entrance_sbs`)，☠**装不下叙事CG**——30s 剧情 CG 要新增列且应做**实底mp4非SBS**(有完整背景不需Alpha,做SBS白翻倍)。**☠两族尺寸别混**：`[24] DK_英雄界面背景`现役两件(凌霜/柳柳)=**1080×1713**；1000×1600 是**互动背板+锁定首帧+互动视频**那一族。
+**☠CG体积**：凌霜互动非SBS原片实测**6.0Mbps**(8.6MB/12s;但`_whisper`只1.9Mbps=现状码率不统一)，照此出30s CG=**22MB/支**;X3唯一叙事CG先例=海妖`Res\Video\DownloadVideo\SirenDungeonVideo\Kraken_Asteria_CG_*.mp4`=**720×960/1.0-1.4Mbps**⇒新CG建议≤3Mbps、30s≤12MB且落`DownloadVideo/`按需下载。
+**☠HeroClubVideo文件名前缀=AB分包硬约束**：`AssetBundleCollect.cs`L114/126/182-191 按「第2个下划线之前的前缀」打 `x3.video.{prefix}.ab`⇒必须保 `RoleF<英雄>_<皮肤>_` 才能和该皮互动视频同包,改名=另起bundle。
+**互动视频真实尺寸(2026-09-10 实测,开美需单直接用)**：**非SBS原片=1000×1600**(`RoleF1014_101402_interact_drink.mp4` 1.4MB)、`_sbs`版=1216×1080(左右拼RGB+Alpha)、锁定首帧PNG=1000×1600、皮肤入场视频`frost_skin03_idle.mp4`=608×1080。至尊CG 用户定=**照非SBS原片的 1000×1600**。**播片层零难度(2026-09-10 用户实看竞品确认)**：竞品就是**定尺视频居中播+四周填黑**,不做全屏自适应⇒X3照做即可——竖屏机型比例杂(刘海/长条),满幅会裁坏构图;定尺+黑边一次出片全机型通用,美术只出一个分辨率,播放器=视频组件+黑底+跳过钮无自研。**且实底CG不涉及抠像,`reference_x3_hero_skin_video_production` 的半透明/色键那套在这里不适用**;再降本一招=背景固定只让人物与镜头动。至尊vs本体数值差(凌霜104302/104303)：万分比 10000→15000、虚战力 120000→180000。
+☠ **三件套碎片走三条不同渠道、类型也不同(2026-09-10 实证,别当成「都由榜发」)**：皮肤组件`5304311`(Type21/UseEffect22)=跨服榜**2010**Top20六段`62211-62216`全含；柳柳`5301411`走榜**2012**(福箱池2·`62311-62316`·W3 09-18开)；头像框`5304312`(Type9/UseEffect4)**Reward表0次出现**,唯一出口=`ActvExchange`行`134602`(需1227×1000)；头衔`82012`(Type9/UseEffect18)只在`62211`(榜第1名)。
+☠ **代价**：填了 `[22]` 就 `AdvanceFromSkinID > 0`，会被上面「必查清单」那 5 道**写死判至尊形态**的门全部命中（凭空长出互动按钮/互动属性行，且静默）⇒ 想用进阶链做「非至尊的第二形态」，**必须先把 5 道门改成配置驱动 `HasSkinOwnInteract`**。方案=`KB\产出-交互原型\X3_英雄系统\周年限定品质方案\X3_私密时刻_系统设计方案_v0.1.md`。
+
+## ☠ 重复获得同一皮肤＝静默折算钻石（2026-09-15 读码实证，客诉高频误读源）
+
+**一句话**：重复那份**不进背包、不发邮件、不弹窗、不飘字**，服务端直接折钻，玩家只看到顶部钻石数跳一下
+⇒ 玩家一律读成「奖励被吞了」。
+
+**链路（每步实读）**：皮肤道具 `UseType=1`(AUTOUSE) ⇒ 入包瞬间自动使用
+`StorageMeta.cs:712-722`（成功即 `continue`，**永远不进背包**）→ `StorageMeta.Item.cs:432-438`（UseEffect22）
+→ `HeroMeta.Skin.cs:121-144`：已永久拥有走 `AddUnlockCompensate` 整份转补偿；一次给多份则第 1 份解锁、其余转补偿
+→ `ResMeta.cs:391-405`：**永久皮取 `Regained` 第 2 段直接 `AddRes(ResID.GEM, ...)`；限时皮取第 1 段 × 天数**
+（`ResID.GEM=1002`，reason `SysOpReason.PLAYER_UNLOCK_HERO_SKIN_COMPENSATE`）。
+
+| 形态 | 重复获得 | 数值源 |
+|---|---|---|
+| 英雄皮肤 | **+10000 钻** | `Hero__HeroSkin.tsv` col10 `Regained=1000\|10000`，**126/126 款全是这个值** |
+| 主城/岛屿皮肤 | **+10000 钻**（`SkinMeta.cs:155-168`/`344-358`） | `Skin__Skin.tsv` col10 `Reimburse=100\|10000`（1002–1018） |
+| 限时皮（81103 三天/81104 七天） | **未永久拥有＝时长叠加**(`oldTime>0 ? oldTime+addTime : now+addTime`)；已永久拥有＝1000 钻/天(英雄皮)、100 钻/天(岛屿皮) | 同上 |
+| 家具/装饰皮肤 | 🔴**零补偿真血亏**：`FurnitureMeta.Skin.cs:18-43` 已有就跳过、照样 return 成功，道具被吃啥也不给 | — |
+
+**☠ 三个没人管的口子**：
+1. **转盘结算弹窗无条件显示"获得皮肤"**(`UIHelper.Activity.cs:495-521` 按奖池配置直出、零拥有判断)，重复中大奖**跑马灯照样播**(`ActivityMeta.LuckyWheel.cs:109-126`)。
+2. 文案其实有——`Text_Skin_Already_Have_Tip`「已拥有该装扮，剩余有效期将兑换为钻石」——但唯一引用点
+   `UIGetSkin.cs:461-483` 只在**手动点"使用"**时弹，且 switch 只覆盖 `AvatarFrame/CitySkin/ShipSkin/Title`，
+   **英雄皮肤不在里面**；AUTOUSE 压根不经过这个 UI。Text 表里**没有**任何"英雄皮肤重复转钻"文案
+   （对照：英雄有 `Text_Extra_Hero_tIPS`「重复获得英雄将自动兑换成10个信物」）。
+3. **同一张皮肤常挂多条互不去重的渠道**（尼罗皮 `5302301` 实例：转盘大奖 + ActvExchange + 本服榜Top3 + 跨服榜Top20 四条）
+   ⇒ **冲榜大 R 几乎必然拿 2-3 份**，每多一份静默变 10000 钻 ≈ $20，而直购档 $29.99-$39.99 ⇒ **补偿只值原价一半且事前不告知**。
+   **对照组证明这是漏了不是设计**：商城买皮肤明确拦住——`ShopMeta.cs:650-656` 已拥有直接 `ErrCodeShopItemHasSkin` 不让买。
+4. `Regained`/`Reimburse` **漏填就静默吞**（`HeroMeta.Skin.cs:81`、`SkinMeta.cs:355` 均 `if(cfg==null||Count==0) return;` 零日志零报错）。
+   现状：`Hero__HeroSkin.tsv` 126/126 有值无风险；`Skin__Skin.tsv` 8 行空但都是默认/等级解锁无道具渠道 ⇒ **新皮漏配这列就会踩**。
+
+⇒ **配奖池/榜单前必查**：同一皮肤挂了几条渠道、会不会重复；**做节日奖池别放家具皮**。
+
+---
+
+## ☠ BuffTemplate 选号：id 首位就是 CalcType，选错一位 = 百分比变成绝对值（2026-09-22 实证）
+
+`Property__BuffTemplate.tsv` 的 id 编码是「**1 位计算方式 + 4 位属性ID + 1~2 位筛选模式**」
+（表头注释原文）。**首位 1 = 数值型（绝对量）、2 = 万分比**。
+
+紫夜迷航（卡 92）要「海妖血量 +30%」，同一个 `AttrID 6003` 下有两个模板：
+
+| 模板 id | CalcType | 含义 | 备注列原话 |
+|---|---|---|---|
+| `120234` | **1** | 海妖生命 **+N 点** | 「AttrID 6003=MechaHp 在 Property 表为类型1数值型，且代码中 abs=curHp 数量，故 CalcType 必须为1」 |
+| `26003` | **2** | 海妖生命加成 **万分比** | 「机师-海妖生命加成万分比（P2 buff 121136006 对位）」 |
+
+第一版按"名字像"挑了 `120234`，填 `PropNum=3000` 本意 30%，**实际是 +3000 点血**。
+正解 `26003` + `PropNum=3000`（`MemorialCardLevel.PropNum` 列头写死"**万分比**"）。
+
+**选号 checklist**（配任何纪念卡/皮肤属性前过一遍）：
+1. `awk -F'\t' 'NR>6 && $6=="<AttrID>"' Property__BuffTemplate.tsv` —— **把该属性下的模板全列出来**，
+   别只 grep 一个名字就用（同 AttrID 常有 1xxxx/2xxxx 两套）。
+2. 看首位：要百分比就必须 2 开头。
+3. 拿**同族现役卡**横比：卡 91 用 `220001`（猎人攻击%）、L6=6000=60% ⇒ 同表同列同量纲，
+   我方 L6=3000 就是 30%，对得上才算数。
+4. 导表后到 `temp_dev/data/MemorialCardLevelData.py` 回读 `AffixInfos` 确认落的是
+   `{26003: 3000, 11007: <Power>}`，别只看 tsv。
+
+### 2026-09-23 补 · 重复皮的量和来源（数仓实证）
+- 全服英雄皮重复补偿：6 月 31 次 → 8 月 126 次 / 99 人 → 9 月截至 23 日 100 次，在加速。
+- 头号来源 = **联盟IPO拍卖奖励「游艇假日·塞拉菲娜」**（8/1~9/23 共 194 次 / 138 人）；其次是**礼包买到已有皮肤**（`buy_gift` 约 35 人，礼包没有商城那道「已拥有」拦截）；冲榜重复只有约 15 人。
+- 查法：补偿行（reason=`player_unlock_hero_skin_compensate`）与同一玩家、同一天、±2 秒内 `Item_53*` 的获得行配对；「贝拉币」是同一秒一起发放的巧合，要剔掉。脚本 `KB\产出-数据分析\X3_周年庆_付费结构_20260923\q6b_which.py`。
+- 对策方案 = `KB\产出-数值设计\X3_常驻返场商店\常驻返场商店_方案v0.1_20260923.md`（P:x3_resident_rerun_shop）。

@@ -64,3 +64,5 @@ sys.stdout.buffer.write(('1\n' + tables + '\ny\n' + msg + '\n').encode('gbk'))
 - 运行前确认当前在目标分支（`git branch` 看一下）
 - 工具会先 `git pull` 拉最新再写文件
 - 选项 `1`（keep）= 不切分支，保持当前；选项 `2`=dev，选项 `3`=qa
+
+- ⚠️2026-10-13 更正：P2 配置仓在 **`C:\Users\linkang\gdconfig`**（不是 `C:\gdconfig`；`fo\config\*.tsv` 可直接读，master@4949b23 08-04）。GitLab 上无 P2 配置仓权限（p2 组只有 gs/sql）。查礼包机制：activity_config→activity_package→iap_config(status/time_info)→iap_template(价格/内容,=数仓 dim_iap 的 iap_id 前缀)。

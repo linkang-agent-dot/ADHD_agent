@@ -37,3 +37,49 @@ X3 客户端的**商品列表/价格/余额校验全读本机配置**（`UIActvE
 
 ## 关联
 [[reference_x3_server_activity_duplicate]] · [[reference_x3_config]] · [[workflow_bugfix_ops]] · [[reference_x3_kadmin_deploy]]（服务端 endowreward 验到账 + 热更打断GM网关坑）
+
+## ☠ 故障签名：客户端启动卡入口 + `InvalidProtocolBufferException: String is invalid UTF-8`
+
+**2026-09-10 实证。** 症状：客户端起到登录后卡住，弹「提示」框（重启游戏/修复游戏两个按钮），
+框里是一大段堆栈。`Editor.log` 里的关键链条：
+
+    DecoderFallbackException: Unable to translate bytes [96] ...
+    at TFW.Google.Protobuf.ParsingPrimitives.ReadRawString
+    Rethrow as InvalidProtocolBufferException: String is invalid UTF-8
+    at GameCommon.Cfg.CConstCfg..ctor (CodedInputStream reader)      ← 哪张表看这行
+    at GameCommon.Cfg.CfgHelper.CreateCfgType[T]
+    at TFW.TgsHelper.InitLanguageMap () ... TgsHelper.Translation.cs:103
+
+### 根因：某张表的 `.bytes` 与 `CfgProtos/<表>.cs` **版本错配**
+不是配置内容写错、也不是文件损坏 —— 新 bytes 里多出的字段，被旧 `.cs` 当字符串读，
+撞上非 UTF-8 字节就炸。**`..ctor` 那一行的类名就是出问题的表**（本次 `CConstCfg`）。
+
+### 三步定位（都用 git，别猜）
+
+    F=client/Assets/Res/Config/ProtoGen/<表>.bytes
+    git hash-object $F                 # 工作区实际内容
+    git rev-parse HEAD:$F              # 本地 HEAD 版本
+    git status --porcelain $F          # ' M' = 被人手工换过
+    # 再看代码侧落后没有：
+    git rev-parse HEAD:client/Assets/Scripts/CSShared/Common/Cfg/CfgProtos/<表>.cs
+    git rev-parse origin/qa:<同上>
+    git rev-list --count HEAD..origin/qa
+
+本次结论：`ConstCfg.bytes` 被换成本地导表产物（与 qa/dev_festival/dev 三个远端**全都不同**），
+而本地 `x3-project` 落后 `origin/qa` **44 个提交**、`ConstCfg.cs` 是旧的 ⇒ 错配。
+
+### 修法：三份都退回**本地 HEAD 的 git 版本**（与本地 `.cs` 天然配套）
+
+    git checkout -- client/Assets/Res/Config/ProtoGen/<表>.bytes
+    cp <该文件> server/{GameServer,MapServer}/bin/Debug/net8.0/Assets/Res/Config/ProtoGen/
+    # AllTableDataMd5.txt 只改那一行（别整份替换）：<表>.bytes : <新md5>
+    python ~/x3_gm.py "!gm ReloadGameServer"
+
+⚠️ 覆盖前先备份 —— 那份手工产物**不在任何远端**，可能是别人正在验的东西
+（备份别放仓库根目录，会被 `git clean`/并发会话清掉，放 scratchpad）。
+
+### 🔑 预防：这就是「同步配置要跳过 CfgProtos .cs 与目标分支不同的表」那条规则的反面教材
+我前一天同步时**特意跳过了 `ConstCfg`** 正是因为它 `.cs` 结构变了；
+第二天别人把三份 `ConstCfg.bytes` 统一换成新版本（md5 记录也一起改了，是有意操作）就炸了。
+⇒ **换单张 bytes 前先验 `.cs` 是否同版本**；要用新配置就得连代码一起更新到那个分支。
+详见 [[reference_x3_local_server_truth]] 的「同步源应该用 client 侧 git 管的 bytes」。

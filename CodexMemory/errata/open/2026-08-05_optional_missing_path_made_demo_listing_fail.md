@@ -15,3 +15,13 @@
 - 再犯 2026-08-20：为查GitLab project id，把不存在的 .gitlab-ci.yml 与 .gitmodules 直接作为 rg 路径，导致命令 exit 1
 
 - 再犯 2026-08-24：ffmpeg 写 C:\x3-project\client\AIDocs\city_skin_poc 失败 No such file or directory
+
+- 再犯 2026-08-31：读取 ui-helper-facade-client.md 时直接拼到 client/AIDocs，路径不存在。
+
+- 再犯 2026-10-29：将 x3-docs 项目 ID 猜成 2860，GET MR 5 返回 404
+
+- 再犯 2026-11-06：只读Get-ChildItem旧A WT下temp_dev报路径不存在
+
+- 再犯 2026-11-19：八款索引主城列表已输出后，后续活动参考行无project键而KeyError。
+
+- 再犯 2026-11-20：StoreHouseModule.cs不存在，StoreHouseModule实际在缓存Lua

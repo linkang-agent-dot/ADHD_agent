@@ -18,3 +18,11 @@
 - 再犯（由 2026-08-10_liuliu_review_edge_headless_screenshot_write_race.md 合并，2026-08-11）
 
 - 再犯 2026-08-19：MR 已创建并验证为 Open 后，tabs.finalize 保留 deliverable 页面超过运行时窗口，返回超时并重置浏览器会话。
+
+- 再犯 2026-10-30：只glob顶层bytes得17，断言33失败；此前errata处理口径把该项提前写为通过。
+
+- 再犯 2026-11-09：批量Get-Item已显示ChainPack猜名不存在，但后续rg仍读取同一路径报错。
+
+- 再犯 2026-11-17：Invoke-Item打开交付HTML的复合命令被工具策略拒绝，整条未执行
+
+- 再犯 2026-11-19：Get Item读取本地avatar_still截图时尚不存在

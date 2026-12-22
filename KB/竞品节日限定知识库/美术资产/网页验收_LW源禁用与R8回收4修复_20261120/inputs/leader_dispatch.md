@@ -1,0 +1,1 @@
+11-20 20:30 leader linkang-25验收通过16036/16037/16050/16087四款同ID媒体替换。唯一源D:/CompetitorRender/LWLight_01a1f6a7_20261120/报审_修复源禁用与R8回收4/manifest.json，冻结SHA4aa93cd362d889bd198f2dead5240c5f2a03d5108013470f0b3b5b6adf225c82。保旧标签和历史媒体，不计新增；已收齐尾批4合为一次发布，已按推荐执行，可调。

@@ -19,4 +19,4 @@ metadata:
 7. **判断没消灭、是被挪到最省力两件事**(标 level=human)：①每层局部目的写清没 ②拆得对不对。其余全是可查叶子。
 8. **闭环**：设计期声明的目的+指标=上线后回归标尺(接 festival monitor/复盘)，回归结果回灌 qbank。子问题库**自下而上长**(不预设分类)。
 
-通用方法学同 [[workflow_checklist_design_principles]]（清单四原则）。相关 [[project_quality_gate_and_interaction_module]] [[reference_festival_knowledge_graph]] [[reference_p2_depth_lessons_for_x3]] [[feedback_x3_festival_arpu_denominator]]。
+通用方法学同 [[workflow_checklist_design_principles]]（清单四原则）。相关 [[project_quality_gate_and_interaction_module]] [[reference_festival_knowledge_graph]] [[reference_p2_depth_lessons_for_x3]] [[workflow_data_analysis_must_check]]。

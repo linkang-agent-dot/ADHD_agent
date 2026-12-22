@@ -21,3 +21,7 @@
 - 再犯 2026-08-19：检查视频路径是否存在于origin/dev时，把git命令与LASTEXITCODE用分号塞进括号表达式，触发Missing closing parenthesis
 
 - 再犯 2026-08-19：解析两分支 ActvOnline 尼罗行时，单行复合 foreach 命令触发 Missing closing }。
+
+- 再犯 2026-08-31：查询接口收到反斜杠加n，Trino 在首行报语法错误。
+
+- 再犯 2026-10-30：组合exec调用JS出现missing closing parenthesis，工具未执行。

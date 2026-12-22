@@ -1,0 +1,3588 @@
+using System.Globalization;
+using cspb;
+using ReturnPlayer;
+using DataModel;
+using Game.Extensions;
+using GameCommon;
+using GameCommon.Activity;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Endow;
+using GameCommon.Gift;
+using GameCommon.GM;
+using GameCommon.Pool;
+using GameEvent;
+using HEngine;
+using HEngine.Reload;
+using MongoDB.Bson;
+using Play.BI;
+using Play.Model;
+using TFW.Google.Protobuf;
+
+namespace Play
+{
+    [Name(MetaName.GIFT)]
+    public sealed partial class GiftMeta : PlayerMetaBase<GiftData>, IPreReloadEvent, IReloadEvent
+    {
+        public override void OnInit(bool isNew)
+        {
+            base.OnInit(isNew);
+            Data.Init();
+
+            var ec = HandlerManager.Instance.CreateEntityCallback<int>(Player, OnHandlerRecycleGift);
+            mExpireQueue = new ExpireQueue<int>(ec, Timer, 8);
+            Event.RegisterEvent(TEventType.FunctionUnlockTaskFinished, OnFunctionUnlockTaskFinished, this);
+        }
+
+        public override void OnPostInit(bool isNew)
+        {
+            base.OnPostInit(isNew);
+            InitChainPacks();
+            InitAchievePacks();
+            InitShipPackData();
+
+            if (isNew || Data.dailyPackSelectedHeroID == 0)
+            {
+                Data.dailyPackSelectedHeroID = CDailyPackHero.Instance.GrantedHeroID;
+            }
+
+            var fundId = GiftConst.PACK_GROWTH_FUND_ID;
+
+            if (!Data.gifts.ContainsKey(fundId))
+            {
+                CreateGift(fundId, fundId, GameTime.Time, -1, -1, SysOpReason.BASIC_GIFT);
+                var giftInfo = Data.gifts[fundId];
+                giftInfo.extraInfo ??= new GiftExtraInfo();
+                giftInfo.extraInfo.growthFoundInfo ??= new GiftGrowthFoundExtraInfo() { };
+            }
+
+            var serverInfoMgr = GetModule<ServerInfoMgr>();
+            var weekCfgId = serverInfoMgr.OpeningGiftWeekCfgID;
+            var weekPackIds = serverInfoMgr.OpeningGiftWeekPackIDs;
+
+            if (weekCfgId != 0)
+            {
+                if (Data.weekGiftCfgID != weekCfgId)
+                {
+                    OnCreateNewWeekPackGift(weekCfgId, serverInfoMgr.OpeningGiftWeekEndTime, weekPackIds);
+                }
+            }
+            else
+            {
+                Data.weekGiftCfgID = 0;
+                Data.weekGiftPackIds.Clear();
+            }
+
+            RemoveInvalidGifts();
+            // 须夹在 RemoveInvalidGifts 与 InitTriggerConditions 之间：前者先落定实例是否真的不在，
+            // 后者会按 triggerGiftCfgIDs 决定要不要补触发，标记必须在它读取前清干净
+            ClearStaleChainPackTriggerFlags();
+            ClearStaleResearchQueuePackTriggerFlags();
+            InitTriggerConditions();
+            CheckDailyPackHero();
+
+            Event.RegisterEvent(TEventType.OnTimeCycleStart, OnTimeCycleStart, this);
+            Event.RegisterEvent(TEventType.OnNewArkGiftArrived, OnNewArkGiftArrived, this);
+            Event.RegisterEvent(TEventType.OnArkGiftOffline, OnArkGiftOffline, this);
+            Event.RegisterEvent(TEventType.CreateNewWeekPackGift, OnCreateNewWeekPackGift, this);
+            Event.RegisterEvent(TEventType.FunctionStateChange, OnFunctionStateChange, this);
+            // EventMgr 以 listener 为键存回调(table[listener]=callback)，同一 meta 对同一事件只能挂一个，后挂的会顶掉前挂的；
+            // 周特惠与船只技能商店共用一个入口依次分发(见 GiftMeta.ShipSkillShop.cs OnBuyGiftForPointShops)
+            Event.RegisterEvent(TEventType.OnBuyGiftForGiftId, OnBuyGiftForPointShops, this);
+            InitHandleStallData();
+            InitTaskManagers();
+        }
+
+        public override void OnWeekUpdate(int dayPassed, long now)
+        {
+            Data.weekDonateCount = 0;
+            ResetWeekSpecialWeekly();
+            ResetShipSkillShopWeekly();
+        }
+
+        private void CheckDailyPackHero()
+        {
+            var timeCycleMeta = GetMeta<TimeCycleMeta>();
+            var now = GameTime.Time;
+
+            foreach (var kv in CDailyPackHero.Instance.TimeCyclePackHeroMap)
+            {
+                if (timeCycleMeta.IsTimeCycleOpen(kv.Key, now))
+                {
+                    Data.dailyPackSelectedHeroID = kv.Value;
+                    break;
+                }
+            }
+        }
+
+        public override void OnReconnected()
+        {
+            base.OnReconnected();
+            RemoveInvalidGifts();
+            HandleArkGiftInfos();
+            // 此刻 mLoseConn 仍为 true（NotifyCreateClientEntity 在所有 meta 回调之后才复位），直发会被守卫挡下，延后一帧补发
+            ScheduleFlushPendingOfflineGiftEndows();
+        }
+
+        public override void OnLogin()
+        {
+            foreach (var condition in mTriggerConditions.Values)
+            {
+                condition.Start();
+            }
+
+            HandleArkGiftInfos();
+
+            // 首充 BI 梯度推荐补救：首充档位 Pack 的 TriggerExamine=false，LevelCondition 只在等级 2→3
+            // 那一瞬触发、登录不补触发；若玩家恰好在判定的 BI 请求期间下线，这次机会会永久丢失。
+            // 方法内四道守卫（未判定 + 命中两层 AB + 等级已达线 + 档位 Gift 全无）对老玩家零影响。
+            TryRecoverBiRecoTierGifts();
+
+            var timeCycleModule = GetModule<TimeCycleMgr>();
+            mExpireQueue.Clear();
+            var now = GameTime.Time;
+            var removeIDs = new HashSet<int>();
+
+
+            foreach (var kv in Data.giftFirstTriggerTimes)
+            {
+                var cfgID = kv.Key;
+                var originStartTime = kv.Value;
+                var timeCycleID = CPack.I(cfgID)?.TimeCycleID ?? 0;
+
+                if (timeCycleID <= 0)
+                {
+                    removeIDs.Add(cfgID);
+                    continue;
+                }
+
+                var finalTime = timeCycleModule.GetFinalEndTime(timeCycleID, originStartTime);
+
+                if (finalTime > 0 && now >= finalTime)
+                {
+                    removeIDs.Add(cfgID);
+                    continue;
+                }
+
+                Data.finalEndTimes[cfgID] = finalTime;
+
+                var startTime = timeCycleModule.GetLastFireStartTime(timeCycleID, now, originStartTime);
+                var endTime = timeCycleModule.GetEndTimeImp(timeCycleID, startTime, originStartTime, finalTime);
+                var lastStartTime = Data.giftLastTriggerTimes.GetValueOrDefault(cfgID, originStartTime);
+
+                if (endTime == -1 || now > endTime)
+                {
+                    Data.startTimes[cfgID] = timeCycleModule.GetNextFireStartTime(timeCycleID, now, originStartTime, finalTime);
+                    Data.endTimes[cfgID] = timeCycleModule.GetEndTimeImp(timeCycleID, Data.startTimes[cfgID], originStartTime, finalTime);
+                }
+                else
+                {
+                    Data.startTimes[cfgID] = startTime;
+                    Data.endTimes[cfgID] = endTime;
+
+                    if (now > startTime)
+                    {
+                        // 当前礼包正在循环周期, 需要重新触发
+                        if (startTime != lastStartTime)
+                        {
+                            TriggerNewGiftOpenNtf(cfgID, startTime, endTime, SysOpReason.TIMECYCLE_GIFT);
+                        }
+
+                        var nextFireStartTime = timeCycleModule.GetNextFireStartTime(timeCycleID, now, originStartTime, finalTime);
+
+                        if (nextFireStartTime != -1)
+                        {
+                            mExpireQueue.Put(nextFireStartTime, cfgID, needRebuildTimerImp: false);
+                            Logger.Info(
+                                $"InitGiftTriggerInfo: {cfgID}, originData: {GameTime.GetUtcDateTime(originStartTime)}, nextFireStartDate: {GameTime.GetUtcDateTime(nextFireStartTime)}");
+                        }
+                    }
+                }
+
+                if (now < startTime)
+                {
+                    mExpireQueue.Put(startTime, cfgID, needRebuildTimerImp: false);
+                    Logger.Info($"InitGiftTriggerInfo: {cfgID}, originData: {GameTime.GetUtcDateTime(originStartTime)}, startDate: {GameTime.GetUtcDateTime(startTime)}");
+                }
+            }
+
+            mExpireQueue.RebuildTimer();
+
+            foreach (var removeID in removeIDs)
+            {
+                Data.giftFirstTriggerTimes.Remove(removeID);
+                Data.giftLastTriggerTimes.Remove(removeID);
+            }
+
+            // 离线挂到 logout 定时器（Offline→Initialized）后复用实例重登走 OnLogin 而非 OnReconnected，这里同样补发暂存发货
+            ScheduleFlushPendingOfflineGiftEndows();
+        }
+
+        public override void OnLogout()
+        {
+            mExpireQueue?.Clear();
+            RemoveInvalidGifts();
+
+            if (mNextStallGiftTimer > 0)
+            {
+                OnCreateNextStallGift(0);
+            }
+
+            base.OnLogout();
+        }
+
+        public override void OnDestroy()
+        {
+            foreach (var triggerCondition in mTriggerConditions.Values)
+            {
+                triggerCondition.Destroy();
+            }
+
+            CancelNextStallGiftTimer();
+            CancelFlushPendingOfflineGiftEndowsTimer();
+            mTriggerConditions.Clear();
+            mExpireQueue?.Destroy();
+            mExpireQueue = null;
+            Event.UnregisterEvent(this);
+            DestroyTaskManagers();
+            base.OnDestroy();
+        }
+
+        public void OnPreReload(ReloadContext reloadContext)
+        {
+            // condition 不是 Meta 组件，热更不会把它注册的事件回调重定向到新程序集；须在旧实例上拆掉，
+            // 否则 OnReload 重建前，排在前面的 Meta 在其 OnReload 里派发的事件会落到旧 condition 上（Master 取不到新 GiftMeta 而 NRE）
+            foreach (var triggerCondition in mTriggerConditions.Values)
+            {
+                triggerCondition.Destroy();
+            }
+
+            mTriggerConditions.Clear();
+        }
+
+        public void OnReload(ReloadContext reloadContext)
+        {
+            // 配置下线连锁礼包时，在线玩家可能仍持有旧 Gift 实例。
+            // 先清理再重建触发条件，并通过通知让客户端立即移除入口。
+            var removedGiftCount = RemoveInvalidGifts(notify: true);
+            if (removedGiftCount > 0)
+            {
+                Logger.InfoFormat("GiftMeta.OnReload removed {0} invalid gifts", removedGiftCount);
+            }
+
+            var clearedResearchQueuePackIDs = ClearStaleResearchQueuePackTriggerFlags();
+            InitTriggerConditions();
+            ReissueResearchQueuePacks(clearedResearchQueuePackIDs);
+
+            foreach (var taskManager in mTaskManagers.Values)
+            {
+                taskManager?.OnReload(reloadContext.ReloadedTables);
+            }
+
+            // 重建后的 condition 不 Start 则补检全失效（TimePoint 索引表为空、周期开启事件全被吞）；
+            // 只补已走过 OnLogin 的实体，与登录路径语义一致
+            if (Player.IsValidStatus)
+            {
+                foreach (var condition in mTriggerConditions.Values)
+                {
+                    condition.Start();
+                }
+            }
+        }
+
+        public CPackCfg GetGiftCfg(long giftID) => CPack.I(Data.GetGiftCfgID(giftID));
+
+        public bool CheckAlreadyBuyGift(int cfgID) => Data.buyGiftCfgIDs.Contains(cfgID);
+
+        public bool CheckFunctionUnlock(int functionID) => GetMeta<FunctionUnlockMeta>().IsUnlock(functionID);
+
+        public bool CheckObtainHero(int heroCfgID) => GetMeta<HeroMeta>().IsHaveHero(heroCfgID);
+
+        public bool CheckUnlockBlueprint(int blueprintCfgID) => GetMeta<ManufactureMeta>().IsUnlockBlueprint(blueprintCfgID);
+
+        /// <summary>
+        /// 该蓝图的制作建筑等级是否已达标（即制作界面里显示为"可做"、而不是盖着"等级不足"遮罩）。
+        /// 只看建筑等级，**不看材料**——材料是波动量，够不够随时在变，不适合当礼包触发条件。
+        /// 与 <see cref="CheckUnlockBlueprint"/> 叠加使用可表达"这道菜现在真做得出来"。
+        /// </summary>
+        public bool CheckBlueprintBuildingLevelEnough(int blueprintCfgID) => GetMeta<ManufactureMeta>().CheckMakeBuildingLevel(blueprintCfgID);
+
+        public long GetTaskProgress(int taskType, int param1 = 0, int param2 = 0) => GetMeta<EventTaskMeta>().GetTaskProgress(taskType, param1, param2);
+
+        public bool CheckHeroStarUp(int heroCfgID, int starStep, int starLevel)
+        {
+            var heroData = GetMeta<HeroMeta>().GetHeroWithCfgID(heroCfgID);
+
+            if (heroData == null)
+            {
+                return false;
+            }
+
+            if (heroData.starLevel > starLevel)
+            {
+                return true;
+            }
+
+            return heroData.starLevel == starLevel && heroData.starStep >= starStep;
+        }
+
+        public bool CheckObtainDateMemory(int memoryID)
+        {
+            return GetMeta<DateMemoryMeta>().GetMemoryLevel(memoryID) >= 1;
+        }
+
+        public bool CheckDateMemoryStarUp(int memoryID, int star)
+        {
+            return GetMeta<DateMemoryMeta>().GetMemoryStar(memoryID) >= star;
+        }
+
+        /// <summary>
+        /// 指定英雄是否已觉醒到该档数（X3NEW-3173，TriggerType=29 的 TriggerExamine 判据）。
+        /// 口径走 HeroMeta 的统一取数点，不自行遍历 unlockTalentIDs。
+        /// </summary>
+        public bool CheckHeroTalentAwakenTo(int heroGroup, int awakenCount)
+        {
+            return GetMeta<HeroMeta>().GetHeroAwakenUnlockedCountByGroup(heroGroup) >= awakenCount;
+        }
+
+        /// <summary>
+        /// 指定英雄皮肤是否**尚未永久拥有**（X3NEW-3173，TriggerType=29 第三参的判据）。
+        ///
+        /// 用 <c>IsHaveSkin</c>（只认永久，<c>expireTime == -1</c>）而非 <c>IsSkinCanUse</c>（含限时未过期）：
+        /// 觉醒皮肤礼包卖的是永久皮，手里只有限时版的玩家仍应看到它。反过来若用 IsSkinCanUse，
+        /// 持限时皮的玩家在满档那一刻被判"已有"而不触发，等限时皮过期时觉醒事件早已发完
+        /// （满档是终态、不会再有第二次），只能靠下次登录的 TriggerExamine 补——白等一个登录周期。
+        ///
+        /// ⚠️ 这是全部 23 个礼包触发条件里**唯一可翻转**的判据（其余都是"达到某值即永久成立"）。
+        /// 复核：`grep -rc '^\s*\[GiftTriggerCondition(' CSSharedHotfix/Game/Gift/TriggerConditions/*.cs`
+        /// 已触发的礼包不会因玩家事后从别处拿到皮肤而撤回——框架没有反向撤回通道
+        /// （<c>RemoveInvalidGifts</c> 只按配置下线/过期清，不按条件反转清）。
+        /// </summary>
+        public bool CheckHeroSkinNotObtained(int skinCfgID)
+        {
+            return !GetMeta<HeroMeta>().IsHaveSkin(skinCfgID);
+        }
+
+        /// <summary>
+        /// 摘掉「觉醒皮肤礼包」里正在卖指定皮肤的那个实例（X3NEW-3173 测试反馈 #20）。
+        ///
+        /// 补上 <see cref="CheckHeroSkinNotObtained"/> 注释里点明的那个缺口：该判据可翻转，
+        /// 但框架没有反向撤回通道。而觉醒试炼活动结束与皮肤礼包开服门**只隔 1 秒**
+        /// （TimeCycle 200037 收于 <c>44d 23:59:59</c>，200004 开于 <c>45d 00:00:00</c>），
+        /// 礼包只要抢在补发之前触发，玩家就会看到一个在卖他刚免费拿到的皮肤的礼包，且永不消失。
+        ///
+        /// ⚠️ 只删 gift 实例，**不动** <c>triggerGiftCfgIDs</c> 的已触发标记 ——
+        /// 那是防重复触发的全局去重表，清掉会让礼包被反复创建（见 <see cref="ClearTriggerFlag"/>）。
+        /// 保留标记恰好合意：皮肤已到手，这个礼包此后都不该再出现。
+        /// </summary>
+        /// <param name="skinCfgID">刚到账的英雄皮肤 cfgID，对应 TriggerType=29 的第三参</param>
+        public void RemoveTriggeredHeroSkinGift(int skinCfgID)
+        {
+            var packIDs = CPack.Instance.TriggerInfoIDs.GetValueOrDefault(GiftTriggerConst.TRIGGER_TYPE_HERO_TALENT_AWAKEN_TO, null);
+
+            if (packIDs == null)
+            {
+                return;
+            }
+
+            foreach (var cfgID in packIDs.Vals)
+            {
+                var cfg = CPack.I(cfgID);
+
+                // 没填第三参的是「纯觉醒档数」礼包，与皮肤无关，不能误删
+                if (cfg == null || cfg.TriggerParamVals.Count < 3 || cfg.TriggerParamVals[2] != skinCfgID)
+                {
+                    continue;
+                }
+
+                var giftInfo = GetGiftInfoByCfgID(cfgID);
+
+                if (giftInfo == null)
+                {
+                    continue;
+                }
+
+                Logger.InfoFormat("RemoveTriggeredHeroSkinGift: skinCfgID: {0}, packCfgID: {1}, giftID: {2}",
+                    skinCfgID, cfgID, giftInfo.ID);
+                RemoveGift(giftInfo.ID);
+            }
+        }
+
+        /// <summary>
+        /// 0.10.0 数据升级（X3NEW-3806）：补回存量玩家已被 <see cref="RemoveInvalidGifts"/> 过期删掉的觉醒皮肤礼包实例。
+        /// 「触发过 + 没买 + 没永久拥有皮肤 + 实例不在」才补；已触发标记还在，触发器不会再建，不补就再也买不到。
+        /// 补回的实例 endTime 取当前时刻之前：不再进弹窗礼包，只供觉醒界面顶部按钮单独打开。
+        /// </summary>
+        public bool UpgradeRestoreAwakenSkinGifts()
+        {
+            var packIDs = CPack.Instance.TriggerInfoIDs.GetValueOrDefault(GiftTriggerConst.TRIGGER_TYPE_HERO_TALENT_AWAKEN_TO, null);
+
+            if (packIDs == null)
+            {
+                return true;
+            }
+
+            var heroMeta = GetMeta<HeroMeta>();
+            var endTime = GameTime.Time - 1;
+
+            foreach (var cfgID in packIDs.Vals)
+            {
+                var skinCfgID = GiftUtils.GetAwakenSkinPackSkinID(cfgID);
+
+                if (skinCfgID <= 0 || !Data.triggerGiftCfgIDs.Contains(cfgID) || Data.buyGiftCfgIDs.Contains(cfgID)
+                    || heroMeta.IsHaveSkin(skinCfgID) || GetGiftInfoByCfgID(cfgID) != null)
+                {
+                    continue;
+                }
+
+                var giftInfo = Data.CreateNewGift(cfgID, cfgID, endTime, endTime, endTime, out _);
+                Logger.InfoFormat("UpgradeRestoreAwakenSkinGifts: packCfgID: {0}", cfgID);
+
+                // 登录加载时客户端尚未同步，随登录全量下发；在线玩家（热更后重连触发升级）要补 Ntf，否则重登前按钮仍是预览
+                if (Player.CanSendMsgToClient())
+                {
+                    SendMsgToClient(new NewGiftInfoNtf { giftInfo = giftInfo });
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 觉醒皮肤礼包到期后仍保留、仍可购买（X3NEW-3806）：没买，且没从别处永久拿到该皮肤。
+        /// 到期清理与购买校验共用此口径，客户端 <c>GiftMeta</c> 有同名同口径实现。
+        /// </summary>
+        private bool IsPermanentAwakenSkinGift(int cfgID, GiftInfo giftInfo)
+        {
+            return GiftUtils.IsUnboughtAwakenSkinGift(cfgID, giftInfo)
+                && !GetMeta<HeroMeta>().IsHaveSkin(GiftUtils.GetAwakenSkinPackSkinID(cfgID));
+        }
+
+        public bool CheckFinishTech(int cfgID)
+        {
+            return GetMeta<TechMeta>().CheckFinishTech(cfgID);
+        }
+
+        public long GetGiftEndTime(int cfgID, long startTime)
+        {
+            var cfg = CPack.I(cfgID);
+
+            if (cfg == null)
+            {
+                return -1;
+            }
+
+            if (cfg.PackType == GiftConst.PACK_TYPE_SOLDIER)
+            {
+                return startTime + CConstCfg.Instance.SoldierPackCD;
+            }
+
+            var originStartTime = Data.giftFirstTriggerTimes.GetValueOrDefault(cfgID, startTime);
+            var timeCycleID = cfg.TimeCycleID;
+
+            if (timeCycleID <= 0)
+            {
+                return -1;
+            }
+
+            var timeCycleMgr = GetModule<TimeCycleMgr>();
+            var finalTime = Data.finalEndTimes.GetValueOrDefault(cfgID, timeCycleMgr.GetFinalEndTime(timeCycleID, originStartTime));
+            return timeCycleMgr.GetEndTimeImp(timeCycleID, startTime, originStartTime, finalTime);
+        }
+
+        public long GetGiftPreviewEndTime(int cfgID, long startTime, long endTime)
+        {
+            var cfg = CPack.I(cfgID);
+
+            if (cfg == null)
+            {
+                return -1;
+            }
+
+            if (cfg.PackType == GiftConst.PACK_TYPE_SOLDIER)
+            {
+                return endTime;
+            }
+
+            var timeCycleID = CPack.I(cfgID)?.HeadShowTime ?? 0;
+
+            if (timeCycleID <= 0)
+            {
+                return -1;
+            }
+
+            var timeCycleMgr = GetModule<TimeCycleMgr>();
+            var originStartTime = Data.giftFirstTriggerTimes.GetValueOrDefault(cfgID, startTime);
+            var finalTime = Data.finalEndTimes.GetValueOrDefault(cfgID, timeCycleMgr.GetFinalEndTime(timeCycleID, originStartTime));
+            return timeCycleMgr.GetEndTimeImp(timeCycleID, startTime, originStartTime, finalTime);
+        }
+
+        #region Msg
+
+        /// <summary>
+        /// 钻石/现金/金砖购买入口；金砖余额校验下沉到 CheckCanBuyGift
+        /// </summary>
+        [MsgHandler]
+        private async Task OnBuyGiftReq(BuyGiftReq req)
+        {
+            var actualPackId = req.extarInfo?.subChainPackID > 0 ? req.extarInfo.subChainPackID : GetGiftCfg(req.giftID)?.ID ?? 0;
+            // 同一礼包同时属于钓鱼和团购计分时，只开钓鱼事务，在其发货成功后附加计分。
+            if (ActivityMeta.IsFishingGamePack(actualPackId) && ActivityMeta.IsUnionRechargeBargainPayment(actualPackId))
+                await GetMeta<ActivityMeta>().ExecuteFishingGameLocalPurchaseAsync(req.giftID, () => ApplyBuyGift(req));
+            else if (GetMeta<ActivityMeta>().ShouldHandleUnionRechargeBargainPayment(actualPackId))
+                await GetMeta<ActivityMeta>().ExecuteUnionRechargeBargainLocalPurchaseAsync(req, () => ApplyBuyGift(req));
+            else if (ActivityMeta.IsFishingGamePack(GetGiftCfg(req.giftID)?.ID ?? 0))
+                await GetMeta<ActivityMeta>().ExecuteFishingGameLocalPurchaseAsync(req.giftID, () => ApplyBuyGift(req));
+            else ApplyBuyGift(req);
+        }
+
+        private void ApplyBuyGift(BuyGiftReq req)
+        {
+            var giftID = req.giftID;
+            var cfg = GetGiftCfg(giftID);
+            var cfgID = cfg?.ID ?? 0;
+
+            var chainPackID = req?.extarInfo?.subChainPackID ?? 0;
+            var achievePackPackID = req?.extarInfo?.achievementPackPackID ?? 0;
+            var beGiftPlayerID = req.extarInfo?.beGiftPlayerID ?? 0;
+
+            if (chainPackID > 0)
+            {
+                cfgID = chainPackID;
+                cfg = CPack.I(cfgID);
+            }
+            else if (req?.extarInfo?.isBuyAll == true)
+            {
+                // BUY ALL: cfgID 取 CChainPack.CustomParameters[1] (BuyAllPackID)；持权益且配了权益价全买包时换成权益价包
+                if (Data.gifts.TryGetValue(giftID, out var gi) && gi.ChainCfgID > 0)
+                {
+                    var buyAllPackID = GiftUtils.ResolveBuyAllPackID(CChainPack.I(gi.ChainCfgID), GetMeta<PrivilegeMeta>().CheckPrivilege);
+                    if (buyAllPackID > 0)
+                    {
+                        cfgID = buyAllPackID;
+                        cfg = CPack.I(cfgID);
+                    }
+                }
+            }
+            else if (achievePackPackID > 0)
+            {
+                cfgID = achievePackPackID;
+                cfg = CPack.I(cfgID);
+            }
+
+            var ack = new BuyGiftAck()
+            {
+                giftID = giftID,
+                giftCfgID = cfgID,
+                isDonateGift = req.extarInfo?.beGiftPlayerID > 0
+            };
+
+            var errCode = CheckCanBuyGift(giftID, cfgID, req.extarInfo);
+            ack.errCode = errCode;
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+
+            if (errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+
+            Logger.InfoFormat("OnBuyGiftReq: {0}", req.giftID);
+
+            var payMeta = GetMeta<PayMeta>();
+            var useGem = false;
+            var gemPrice = 0L;
+            var packPrice = "";
+            var packId = "";
+            var reason = "";
+            var isFree = false;
+
+            if (req.extarInfo?.arkGiftExtraInfo != null)
+            {
+                var giftInfo = Data.gifts[giftID];
+                packPrice = giftInfo.GetPackPrice();
+                useGem = string.IsNullOrEmpty(packPrice);
+                gemPrice = giftInfo.GetGemPrice();
+                packId = req.extarInfo.arkGiftExtraInfo.packTemplateId;
+                isFree = string.IsNullOrEmpty(packPrice) || (CPackPrice.I(packPrice)?.Dollar ?? 0) == 0;
+                reason = GetGiftReason(packId, isFree: isFree);
+            }
+            else
+            {
+                useGem = cfg.UseGem;
+                gemPrice = cfg.GemPrice;
+                packPrice = req.extarInfo?.realPackPrice;
+
+                if (string.IsNullOrEmpty(packPrice))
+                {
+                    packPrice = cfg.Price;
+                }
+
+                isFree = string.IsNullOrEmpty(packPrice) || (CPackPrice.I(packPrice)?.Dollar ?? 0) == 0;
+                reason = GetGiftReason(cfg.ID, isFree: isFree);
+                packId = cfg.ID.ToString();
+            }
+
+            // 金砖直购走客户端请求、没有第三方订单号，自造交易序列号当 event_id，
+            // 否则本次扣金砖与发货产生的 user_asset 找不回对应的 user_order。非金砖路径传 null = 空作用域，行为不变
+            var goldBrickOrderID = !useGem && payMeta.IsGoldBrickMode ? IdGenerater.Instance.GenerateId().ToString() : null;
+            using var _biScope = BIEventScope.Begin(Player, goldBrickOrderID);
+
+            if (useGem)
+            {
+                if (gemPrice > 0)
+                {
+                    var resMeta = GetMeta<ResMeta>();
+                    resMeta.TryUseRes(ResID.GEM, gemPrice, reason);
+                }
+            }
+            else
+            {
+                // 免费/空价格档(如周特惠 Group=4 锚点 Price/Gem 全空 → cfg.UseGem=false 落到此处)priceCfg=null,跳过金额扣款/BI 直落 HandleGiftReward
+                var priceCfg = CPackPrice.I(packPrice);
+                if (priceCfg != null)
+                {
+                    var price = Math.Round(priceCfg.Dollar / 100D, 2);
+                    payMeta.AddTotalPayMoney(priceCfg.Dollar, priceCfg.Points);
+
+                    var (sceneLabel, biPrice, abGroup) = GetBIRecommendInfoForOrder(giftID);
+
+                    // 金砖模式：CheckCanBuyGift 已保证余额≥Dollar，按 Dollar 直接扣
+                    if (payMeta.IsGoldBrickMode)
+                    {
+                        payMeta.DecInnerCurrency(priceCfg.Dollar);
+
+                        BIUserOrder.TokenOrder(Player, goldBrickOrderID, price, BIConst.BITokenCurrencyType.Token, priceCfg.Dollar,
+                            payMeta.InnerCurrency, packId, chainPackID: chainPackID, beGiftPlayerID: beGiftPlayerID,
+                            sceneLabel: sceneLabel, biPrice: biPrice, abGroup: abGroup);
+
+                        // Spec-D Tab5: 回归 BP/礼包购买 · 走 user_event 独立通道 (Q1 归因中立)
+                        // OnBuyGiftReq 金砖档与 NotifyDeliveryGiftByGoldBrick / PayMeta 现金 IAP 同口径,补齐第三条入口
+                        if (cfg != null)
+                        {
+                            if (cfg.OpenActv == ReturnPlayerConst.BP_ACTV_CFG_ID)
+                            {
+                                BIUserEvent.ReturnBPBuy(Player, cfg.ID, cfg.OpenActv, price);
+                            }
+                            else if (cfg.OpenActv == ReturnPlayerConst.PACK_ACTV_CFG_ID)
+                            {
+                                BIUserEvent.ReturnPackBuy(Player, cfg.ID, cfg.OpenActv, price);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // 现金模式：真实 IAP 不会走到这里（走 NotifyDeliveryGift），剩余为 GM/测试/iGame 无支付路径
+                        BIUserOrder.PayOrder(Player, "", "gm", price, "usd", "0",
+                            packId, BIConst.BITokenCurrencyType.Token, payMeta.RealInnerCurrency, chainPackID: chainPackID, beGiftPlayerID: beGiftPlayerID,
+                            sceneLabel: sceneLabel, biPrice: biPrice, abGroup: abGroup);
+                    }
+                }
+            }
+
+            ack.innerCurrency = payMeta.InnerCurrency;
+
+            ack.errCode = HandleGiftReward(giftID, cfg?.ID ?? 0, req.extarInfo, isFree: isFree);
+            if ((GetMeta<ActivityMeta>().IsUnionRechargeBargainEffectScope || GetMeta<ActivityMeta>().IsFishingGameEffectScope) &&
+                ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                throw new InvalidOperationException($"UnionRechargeBargain native local delivery failed: {ack.errCode}");
+            }
+
+            TriggerRecommendByGiftBought(giftID, cfgID);
+
+            if (ack.errCode == ErrCodeCommon.ErrCodeSuccess && ActivityMeta.IsNewQueueGiftPackCfg(cfgID))
+            {
+                GetMeta<ActivityMeta>().RefreshVipOrderSlotNumericIfNeeded();
+            }
+        }
+
+
+        [MsgHandler]
+        private void OnReceiveSpecialGiftRewardReq(ReceiveSpecialGiftRewardReq req)
+        {
+            var giftID = req.giftID;
+            var ack = new ReceiveSpecialGiftRewardAck()
+            {
+                giftID = giftID,
+                subCfgID = req.subCfgID
+            };
+            var errCode = CheckCanReceiveSpecialGiftReward(giftID, req.subCfgID);
+            ack.errCode = errCode;
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+
+            if (errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+
+            var cfg = GetGiftCfg(giftID);
+
+            switch (cfg.PackType)
+            {
+                case GiftConst.PACK_TYPE_WEEKLY:
+                    {
+                        var giftInfo = Data.gifts[giftID];
+                        var extraInfo = giftInfo.extraInfo;
+                        extraInfo.weeklyInfo.receivedDay++;
+                        ack.extraInfo = extraInfo;
+
+                        var rewardId = CWeeklyCard.I(cfg.ContentID)?.DailyRewards ?? 0;
+
+                        if (rewardId > 0)
+                        {
+                            // 自选英雄信物按领取这一刻所选英雄发，入库前记到这张卡上（先设再加），退款按记录逐个英雄扣回（RecycleLegacyWeeklyCardOnRefund 同文件）
+                            GetMeta<StorageMeta>().EndowReward(rewardId, true, SysOpReason.GiftWeeklyCard, outTrainHeroGrants: extraInfo.weeklyInfo.trainHeroGrants);
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_GROWTH:
+                    {
+                        var giftInfo = Data.gifts[giftID];
+                        var growthFoundInfo = giftInfo.extraInfo.growthFoundInfo;
+
+                        if (growthFoundInfo.rewardItems.TryGetValue(req.subCfgID, out var rewardItem))
+                        {
+                            rewardItem.received = true;
+                        }
+                        else
+                        {
+                            growthFoundInfo.rewardItems[req.subCfgID] = new GiftRewardItem() { received = true };
+                        }
+
+                        var growthFoundCfg = CGrowthFund.I(req.subCfgID);
+
+                        if (growthFoundInfo.rewardItems.Count == CGrowthFund.Instance.Configs.Count)
+                        {
+                            growthFoundInfo.allRewardReceived = growthFoundInfo.rewardItems.Values.All(item => item.received);
+                        }
+
+                        GetMeta<StorageMeta>().EndowReward(growthFoundCfg.RewardID, true, SysOpReason.GiftGrowthFound);
+                    }
+                    break;
+            }
+        }
+
+        [MsgHandler]
+        private void OnReceiveFreeGrowthFoundRewardReq(ReceiveFreeGrowthFoundRewardReq req)
+        {
+            var subCfgId = req.subCfgId;
+            var ack = new ReceiveFreeGrowthFoundRewardAck() { subCfgId = subCfgId };
+            ack.errCode = CheckCanReceiveFreeGrowthFoundReward(subCfgId);
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+
+            Data.freeGrowthFundCfgIds.Add(subCfgId);
+            var cfg = CGrowthFund.I(subCfgId);
+            GetMeta<StorageMeta>().EndowReward(cfg.FreeRewardID, true, SysOpReason.GiftFreeGrowthFound);
+        }
+
+        [MsgHandler]
+        private void OnReceiveAllGrowthFoundRewardReq(ReceiveAllGrowthFoundRewardReq req)
+        {
+            var ack = new ReceiveAllGrowthFoundRewardAck() { };
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+            using var _1 = ListPool<int>.Get(out var rewardIDs);
+            var basicLevel = GetMeta<BasicMeta>().Level;
+            var isCheckGift = Data.gifts.TryGetValue(GiftConst.PACK_GROWTH_FUND_ID, out var giftInfo) && giftInfo.purchaseNum > 0 &&
+                              !(giftInfo.extraInfo.growthFoundInfo?.allRewardReceived ?? false);
+            var growthFoundInfo = giftInfo?.extraInfo?.growthFoundInfo;
+            var rewardItems = growthFoundInfo?.rewardItems;
+
+            foreach (var cfgKv in CGrowthFund.Instance.Configs)
+            {
+                var cfgId = cfgKv.Key;
+
+                if (cfgKv.Value.Level > basicLevel)
+                {
+                    continue;
+                }
+
+                if (!Data.freeGrowthFundCfgIds.Contains(cfgId))
+                {
+                    rewardIDs.Add(cfgKv.Value.FreeRewardID);
+                    ack.subCfgIds.Add(cfgId);
+                    Data.freeGrowthFundCfgIds.Add(cfgId);
+                }
+
+                if (isCheckGift && rewardItems != null && (!rewardItems.ContainsKey(cfgId) || !rewardItems[cfgId].received))
+                {
+                    if (!rewardItems.TryGetValue(cfgId, out var value))
+                    {
+                        value = new GiftRewardItem { finished = true };
+                        rewardItems[cfgId] = value;
+                    }
+
+                    value.received = true;
+                    ack.specialSubCfgIds.Add(cfgId);
+                    rewardIDs.Add(cfgKv.Value.RewardID);
+                }
+            }
+
+            if (rewardIDs.Count > 0)
+            {
+                ack.errCode = GetMeta<StorageMeta>().EndowReward(rewardIDs, true, SysOpReason.GiftFreeGrowthFound, ack.rewardItems, false);
+
+                if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+                {
+                    foreach (var cfgId in ack.subCfgIds)
+                    {
+                        Data.freeGrowthFundCfgIds.Remove(cfgId);
+                    }
+
+                    ack.subCfgIds.Clear();
+
+                    if (rewardItems != null)
+                    {
+                        foreach (var cfgId in ack.specialSubCfgIds)
+                        {
+                            rewardItems[cfgId].received = false;
+                        }
+
+                        ack.specialSubCfgIds.Clear();
+                    }
+
+                    return;
+                }
+
+                if (rewardItems != null && rewardItems.Count == CGrowthFund.Instance.Configs.Count)
+                {
+                    growthFoundInfo.allRewardReceived = growthFoundInfo.rewardItems.Values.All(item => item.received);
+                }
+            }
+        }
+
+        [MsgHandler]
+        private void OnReceiveAllSpecialGiftRewardReq(ReceiveAllSpecialGiftRewardReq req)
+        {
+            var giftID = req.giftID;
+            var ack = new ReceiveAllSpecialGiftRewardAck() { giftID = giftID };
+            var errCode = CheckCanReceiveAllSpecialGiftReward(giftID);
+            ack.errCode = errCode;
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+
+            if (errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+
+            var cfg = GetGiftCfg(giftID);
+
+            switch (cfg.PackType)
+            {
+                case GiftConst.PACK_TYPE_WEEKLY:
+                    {
+                        var giftInfo = Data.gifts[giftID];
+                        var extraInfo = giftInfo.extraInfo;
+                        var maxReceivedDay = giftInfo.GetPassDay();
+                        var getDay = maxReceivedDay - giftInfo.AlreadyReceivedDay;
+                        extraInfo.weeklyInfo.receivedDay = maxReceivedDay;
+                        ack.extraInfo = extraInfo;
+                        var rewardId = CWeeklyCard.I(cfg.ContentID)?.DailyRewards ?? 0;
+
+                        if (rewardId > 0)
+                        {
+                            var rewardInfo = new Dictionary<int, int>() { { rewardId, getDay } };
+                            // 补领 N 天：全部按领取这一刻所选英雄发，记录同单天领取
+                            GetMeta<StorageMeta>().EndowReward(rewardInfo, true, SysOpReason.GiftWeeklyCard, outTrainHeroGrants: extraInfo.weeklyInfo.trainHeroGrants);
+                        }
+                    }
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// 通知礼包发货相关逻辑
+        /// </summary>
+        /// <summary>从发货 ntf 推导实际礼包 cfgID：BuyAll 取 CChainPack.CustomParameters[1]，连锁子包取 subChainPackID，
+        /// 否则用 ntf.giftCfgID。NotifyDeliveryGift / NotifyDeliveryGiftByGoldBrick / PayMeta 现金 IAP 分支共用，避免多处推导分叉。</summary>
+        internal int ResolveDeliveryCfgID(DeliveryProductNtf ntf)
+        {
+            var cfgID = ntf.giftCfgID;
+            if (ntf.extarInfo?.isBuyAll == true)
+            {
+                if (Data.gifts.TryGetValue(ntf.giftID, out var gi) && gi.ChainCfgID > 0)
+                {
+                    var cc = CChainPack.I(gi.ChainCfgID);
+                    // 下单时已按权益选定全买包（普通价 / 权益价），ntf 带回的就是它：认得出就照单发，不再按发货时刻的权益重判
+                    // （下单后权益到期也不改包）；认不出才回落 CustomParameters[1]（原行为）
+                    if (GiftUtils.IsBuyAllPackID(cc, ntf.giftCfgID))
+                    {
+                        cfgID = ntf.giftCfgID;
+                    }
+                    else if (cc?.CustomParameters?.Count > 1)
+                    {
+                        cfgID = cc.CustomParameters[1];
+                    }
+                }
+            }
+            else if (ntf.extarInfo?.subChainPackID > 0)
+            {
+                cfgID = ntf.extarInfo.subChainPackID;
+            }
+
+            return cfgID;
+        }
+
+        /// <summary>X3NEW-908 web 档位：用金砖买礼包并发货。在 GiftMeta 内完成扣金砖 + 累计付费 + 金砖下单 BI（与
+        /// OnBuyGiftReq 金砖分支同口径），再委托 NotifyDeliveryGift 发货。供 PayMeta.HandleWebGiftPaySuccess 调用。</summary>
+        public void NotifyDeliveryGiftByGoldBrick(DeliveryProductNtf ntf)
+        {
+            var priceCfg = CPackPrice.I(ntf.priceId);
+            if (priceCfg == null)
+            {
+                Logger.ErrorFormatWithoutStackTrace(
+                    "{0} NotifyDeliveryGiftByGoldBrick priceId not found: {1} orderID={2}", ServerConst.DING_TALK_NOTIFY_FLAG, ntf.priceId, ntf.orderID);
+                return;
+            }
+
+            // cfgID 与 NotifyDeliveryGift 共用 helper，保证 BI packId 与实际发货 cfgID 一致
+            var giftID = ntf.giftID;
+            var cfgID = ResolveDeliveryCfgID(ntf);
+            var chainPackID = ntf.extarInfo?.subChainPackID ?? 0;
+
+            // IPO 接入：金砖扣减(代币消耗)与发货同属一次购买事件，作用域覆盖全程；内层 NotifyDeliveryGift 嵌套同值安全
+            using var _biScope = BIEventScope.Begin(Player, ntf.orderID);
+
+            var beGiftPlayerID = ntf.extarInfo?.beGiftPlayerID ?? 0;
+            var packId = cfgID.ToString();
+            var price = Math.Round(priceCfg.Dollar / 100D, 2);
+            var payMeta = GetMeta<PayMeta>();
+
+            payMeta.AddTotalPayMoney(priceCfg.Dollar, priceCfg.Points);
+            payMeta.DecInnerCurrency(priceCfg.Dollar);
+
+            var (sceneLabel, biPrice, abGroup) = GetBIRecommendInfoForOrder(giftID);
+            BIUserOrder.TokenOrder(Player, ntf.orderID, price, BIConst.BITokenCurrencyType.Token, priceCfg.Dollar,
+                payMeta.InnerCurrency, packId, chainPackID: chainPackID, beGiftPlayerID: beGiftPlayerID,
+                sceneLabel: sceneLabel, biPrice: biPrice, abGroup: abGroup);
+
+            // Spec-D Tab5: 回归 BP/礼包购买 · 走 user_event 独立通道 (Q1 归因中立)
+            var packCfg = CPack.I(cfgID);
+            if (packCfg != null)
+            {
+                if (packCfg.OpenActv == ReturnPlayerConst.BP_ACTV_CFG_ID)
+                {
+                    BIUserEvent.ReturnBPBuy(Player, cfgID, packCfg.OpenActv, price);
+                }
+                else if (packCfg.OpenActv == ReturnPlayerConst.PACK_ACTV_CFG_ID)
+                {
+                    BIUserEvent.ReturnPackBuy(Player, cfgID, packCfg.OpenActv, price);
+                }
+            }
+
+            NotifyDeliveryGift(ntf);
+        }
+
+        public void NotifyDeliveryGift(DeliveryProductNtf ntf)
+        {
+            if (GetMeta<ActivityMeta>().TryHandleExpiredFishingGameDelivery(ntf)) return;
+            var giftID = ntf.giftID;
+            var isArk = ntf.extarInfo?.arkGiftExtraInfo != null;
+            var cfgID = ResolveDeliveryCfgID(ntf);
+
+            var cfg = CPack.I(cfgID);
+            Logger.InfoFormat("NotifyDelivery: giftId {0}, giftCfgId {3}, amount: {1}, currency: {2}", ntf.giftID, ntf.amount, ntf.currency, cfgID);
+
+            if (!isArk && cfg == null)
+            {
+                Logger?.ErrorFormat("NotifyDelivery: giftCfgId {0} is not existed, amount: {1}, currency: {2}", cfgID, ntf.amount, ntf.currency);
+                return;
+            }
+
+            // 建筑赐福购买位可能被 RevokeStaleBuildHeroGifts 在门未开时收回：发货若落在已收回的 giftID 上，
+            // 下游 ChangeGiftBuyInfo 会静默重建裸实例（extraInfo.buildingId 丢失，终乘 buff 挂不上），
+            // 而钱已实收——必须告警转人工 GM 补挂，不能无声吞单
+            if (!isArk && cfgID == CConstCfg.Instance.BuildAddAttrHeroPack && !Data.gifts.ContainsKey(giftID))
+            {
+                Logger.ErrorFormatWithoutStackTrace(
+                    "{0} NotifyDelivery: BuildAddAttrHeroPack giftID {1} not found (revoked by bless gate?), orderID={2}, paid but buff cannot attach, need GM",
+                    ServerConst.DING_TALK_NOTIFY_FLAG, giftID, ntf.orderID);
+            }
+
+            // IPO 接入：发货帧内产生的 user_asset 记录统一携带订单号作 event_id，与 user_order 关联；只影响 BI 日志
+            using (BIEventScope.Begin(Player, ntf.orderID))
+            {
+                var deliveryError = HandleGiftReward(giftID, cfgID, ntf.extarInfo);
+                if ((ActivityMeta.IsFishingGamePack(cfgID) || GetMeta<ActivityMeta>().IsUnionRechargeBargainEffectScope) && deliveryError != ErrCodeCommon.ErrCodeSuccess)
+                    throw new InvalidOperationException($"Fishing native gift delivery failed: {deliveryError}");
+            }
+
+            if (Player.CanSendMsgToClient())
+            {
+                SendMsgToClient(new BuyGiftSuccessNtf()
+                {
+                    giftID = giftID,
+                    giftCfgID = cfgID,
+                    isDonateGift = ntf.extarInfo?.beGiftPlayerID > 0
+                });
+            }
+
+            TriggerRecommendByGiftBought(giftID, cfgID);
+
+            if (ActivityMeta.IsNewQueueGiftPackCfg(cfgID))
+            {
+                GetMeta<ActivityMeta>().RefreshVipOrderSlotNumericIfNeeded();
+            }
+        }
+
+        #endregion
+
+        /// <summary>
+        /// 退款回收老版商城周卡（PACK_TYPE_WEEKLY）：按已领天数(AlreadyReceivedDay) × 每日奖励组(CWeeklyCard.DailyRewards) 累加进 deduct。
+        /// </summary>
+        public void RecycleLegacyWeeklyCardOnRefund(int packCfgId, Dictionary<long, long> deduct)
+        {
+            var cfg = CPack.I(packCfgId);
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+            GiftInfo giftInfo = null;
+
+            foreach (var gi in Data.gifts.Values)
+            {
+                if (gi.cfgID == packCfgId)
+                {
+                    giftInfo = gi;
+                    break;
+                }
+            }
+
+            var weeklyInfo = giftInfo?.extraInfo?.weeklyInfo;
+
+            if (weeklyInfo == null)
+            {
+                return;
+            }
+
+            // 扣已领：每日奖励组(CWeeklyCard.DailyRewards) × 已领天数(receivedDay)
+            var rewardId = CWeeklyCard.I(cfg.ContentID)?.DailyRewards ?? 0;
+
+            if (rewardId > 0 && weeklyInfo.receivedDay > 0)
+            {
+                // 自选英雄信物不按配置展开扣（会扣成退款这一刻所选的英雄），按领取时记下的发奖记录逐个英雄扣，无记录部分按保底扣
+                var trainHeroUnits = new Dictionary<int, long>();
+                RefundRecycleHelper.TryBuildDeduct(rewardId, deduct, out _, weeklyInfo.receivedDay, trainHeroUnits);
+                RefundRecycleHelper.SettleTrainHeroDeduct(deduct, trainHeroUnits, weeklyInfo.trainHeroGrants);
+            }
+
+            // 变未购买未激活：清已购/已领天数 + 购买/激活时间（PRD 2.3.2 "清空已购天数，卡变为未激活"）
+            weeklyInfo.trainHeroGrants.Clear();
+            weeklyInfo.receivedDay = 0;
+            weeklyInfo.totalDay = 0;
+            weeklyInfo.buyTime = 0;
+            weeklyInfo.endTime = 0;
+        }
+
+        /// <summary>
+        /// 退款回收选择型礼包：每日礼包(DAILY) 按购买时所选 dailyPackIds 回收各 RewardID + 英雄碎片；
+        /// 自选礼包(SELF_SELECT) 按 selfSelectIndexs 回收所选 COptionalPack.ItemIds[index]。选择数据由退款 ntf 透传的购买 extraInfo 提供。
+        /// </summary>
+        public void RecycleSelectionGiftOnRefund(CPackCfg cfg, BuyGiftExtraInfo extraInfo, Dictionary<long, long> deduct)
+        {
+            if (extraInfo == null)
+            {
+                return;
+            }
+
+            if (cfg.PackType == GiftConst.PACK_TYPE_DAILY)
+            {
+                var piecesNum = 0;
+
+                foreach (var dailyPackID in extraInfo.dailyPackIds)
+                {
+                    var dailyPack = CDailyPack.I(dailyPackID);
+
+                    if (dailyPack == null)
+                    {
+                        continue;
+                    }
+
+                    RefundRecycleHelper.TryBuildDeduct(dailyPack.RewardID, deduct, out _);
+                    piecesNum += dailyPack.HeroPiecesNum;
+                }
+
+                if (piecesNum > 0)
+                {
+                    var heroId = extraInfo.dailyPackSelectedHeroID != 0 ? extraInfo.dailyPackSelectedHeroID : CDailyPackHero.Instance.GrantedHeroID;
+                    var heroCfg = CDailyPackHero.I(heroId);
+
+                    if (heroCfg != null && heroCfg.PiecesID > 0)
+                    {
+                        var key = (long)heroCfg.PiecesID;
+                        deduct[key] = deduct.GetValueOrDefault(key, 0) + piecesNum;
+                    }
+                }
+            }
+            else if (cfg.PackType == GiftConst.PACK_TYPE_SELF_SELECT)
+            {
+                if (extraInfo.selfSelectExtraInfo == null)
+                {
+                    return;
+                }
+
+                foreach (var kv in extraInfo.selfSelectExtraInfo.selfSelectIndexs)
+                {
+                    var optionCfg = COptionalPack.I(kv.Key);
+                    var index = kv.Value;
+
+                    if (optionCfg == null || index < 0 || optionCfg.ItemIds.Count <= index)
+                    {
+                        continue;
+                    }
+
+                    var key = (long)optionCfg.ItemIds[index];
+                    deduct[key] = deduct.GetValueOrDefault(key, 0) + optionCfg.ItemNums[index];
+                }
+            }
+        }
+
+        /// <summary>
+        /// 退款回收成长基金（PACK_TYPE_GROWTH）：扣回已领的付费档奖励(CGrowthFund.RewardID)，
+        /// 并重置购买/领取记录回退为未购买；免费档(FreeRewardID, 另 track)不动。
+        /// </summary>
+        public void RecycleGrowthFundOnRefund(int packCfgId, Dictionary<long, long> deduct)
+        {
+            GiftGrowthFoundExtraInfo growthFoundInfo = null;
+
+            foreach (var gi in Data.gifts.Values)
+            {
+                if (gi.cfgID == packCfgId && gi.extraInfo?.growthFoundInfo != null)
+                {
+                    growthFoundInfo = gi.extraInfo.growthFoundInfo;
+                    break;
+                }
+            }
+
+            if (growthFoundInfo == null)
+            {
+                return;
+            }
+
+            // 扣回已领的付费档奖励（rewardItems 里 received 的项 → 各档 CGrowthFund.RewardID）
+            foreach (var kv in growthFoundInfo.rewardItems)
+            {
+                if (!kv.Value.received)
+                {
+                    continue;
+                }
+
+                var growthCfg = CGrowthFund.I(kv.Key);
+
+                if (growthCfg == null || growthCfg.RewardID <= 0)
+                {
+                    continue;
+                }
+
+                RefundRecycleHelper.TryBuildDeduct(growthCfg.RewardID, deduct, out _);
+            }
+
+            // 重置购买/领取态，回退为未购买（免费档 FreeRewardID 另 track，不动）
+            growthFoundInfo.rewardItems.Clear();
+            growthFoundInfo.allRewardReceived = false;
+        }
+
+        /// <summary>
+        /// 退款后回退该礼包购买计数（镜像 GiftData.ChangeGiftBuyInfo 的购买 ++）：购买时顶层 purchaseNum 对所有类型都自增，
+        /// 连锁(CHAIN)/成就(ACHIEVEMENT)还各自在子档容器(chainInfo.purchaseNums / achievementPackInfo.packStates)记次，
+        /// 退款按数量对应递减（扣到 0 止）。连锁/成就的 GiftInfo.cfgID 是链头/组头而非被退子档，故按子档 key 反查所属 gift。
+        /// 活动礼包(ACTIVITY)额外清 isPurchased，阻止退款后继续领付费签到/活动付费档奖励。
+        /// 周卡 tierState / BP purchased 等激活态已由各自回收方法处理，此处不重复。
+        /// </summary>
+        public void RevertGiftPurchaseStateOnRefund(int packCfgId, int packType, int quantity)
+        {
+            var dec = Math.Max(quantity, 1);
+
+            // 连锁：购买计数在 chainInfo.purchaseNums[子档cfgID]，顶层 purchaseNum 也曾 ++（GiftData.ChangeGiftBuyInfo），一并递减
+            if (packType == GiftConst.PACK_TYPE_CHAIN)
+            {
+                foreach (var gi in Data.gifts.Values)
+                {
+                    var nums = gi.extraInfo?.chainInfo?.purchaseNums;
+
+                    if (nums != null && nums.TryGetValue(packCfgId, out var cur) && cur > 0)
+                    {
+                        nums[packCfgId] = Math.Max(0, cur - dec);
+                        gi.purchaseNum = Math.Max(0, gi.purchaseNum - dec);
+                        return;
+                    }
+                }
+
+                return;
+            }
+
+            // 成就：购买计数在 achievementPackInfo.packStates[packID==子档].purchaseNum
+            if (packType == GiftConst.PACK_TYPE_ACHIEVEMENT)
+            {
+                foreach (var gi in Data.gifts.Values)
+                {
+                    var states = gi.extraInfo?.achievementPackInfo?.packStates;
+
+                    if (states == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var st in states)
+                    {
+                        if (st.packID == packCfgId && st.purchaseNum > 0)
+                        {
+                            st.purchaseNum = Math.Max(0, st.purchaseNum - dec);
+                            gi.purchaseNum = Math.Max(0, gi.purchaseNum - dec);
+                            return;
+                        }
+                    }
+                }
+
+                return;
+            }
+
+            // 标准礼包：GiftInfo.cfgID == 被退礼包 cfgID
+            GiftInfo giftInfo = null;
+
+            foreach (var gi in Data.gifts.Values)
+            {
+                if (gi.cfgID == packCfgId)
+                {
+                    giftInfo = gi;
+                    break;
+                }
+            }
+
+            if (giftInfo == null)
+            {
+                return;
+            }
+
+            giftInfo.purchaseNum = Math.Max(0, giftInfo.purchaseNum - dec);
+
+            if (packType == GiftConst.PACK_TYPE_ACTIVITY)
+            {
+                GetMeta<ActivityMeta>().ClearActivityGiftPurchasedOnRefund(giftInfo.ID);
+            }
+        }
+
+        #region Private
+
+        // 礼包购买后驱动 RecommendPack 触发：钻石/代币走 OnBuyGiftReq，真实 IAP 走 NotifyDeliveryGift，两条入口共用此 helper
+        private void TriggerRecommendByGiftBought(long giftID, int boughtCfgID)
+        {
+            var recommendPackCfg = CRecommendPack.Instance;
+
+            // 已经没有购买触发了
+            // if (recommendPackCfg.GiftPackBuyIds.TryGetValue(boughtCfgID, out var buyTargets))
+            // {
+            //     foreach (var recommendId in buyTargets.Vals)
+            //     {
+            //         TriggerRecommendGift(recommendId, SysOpReason.RecommendGiftTriggerByBuy, boughtGiftPackId: boughtCfgID);
+            //     }
+            // }
+
+            var upstreamRecommendId = GetGiftInfoByID(giftID)?.extraInfo?.recommendInfo?.cfgId ?? 0;
+            if (upstreamRecommendId > 0 && recommendPackCfg.ChainRecommendIds.TryGetValue(upstreamRecommendId, out var chainTargets))
+            {
+                foreach (var recommendId in chainTargets.Vals)
+                {
+                    TriggerRecommendGift(recommendId, SysOpReason.RecommendGiftTriggerByChain, boughtGiftPackId: boughtCfgID);
+                }
+            }
+        }
+
+        private string GetGiftReason(int cfgID, bool isBeDonate = false, bool isFree = false)
+        {
+            if (isBeDonate)
+            {
+                return SysOpReason.GetNewReason(SysOpReason.ItemOPBeDonateGift, cfgID);
+            }
+
+            if (isFree)
+            {
+                // 周特惠免费包(sheet 需求):独立 reason=ws_free_pack,pack_id 由 BIUserAsset.AddItem 挪入 attribute1
+                if (CPack.I(cfgID)?.PackType == GiftConst.PACK_TYPE_WEEK_SPECIAL)
+                {
+                    return SysOpReason.GetNewReason(SysOpReason.WeekSpecialFree, cfgID);
+                }
+
+                if (CPack.I(cfgID)?.PackType == GiftConst.PACK_TYPE_SHIP_SKILL_SHOP)
+                {
+                    return SysOpReason.GetNewReason(SysOpReason.ShipSkillShopFree, cfgID);
+                }
+
+                return SysOpReason.GetNewReason(SysOpReason.ItemOPBuyFreeGift, cfgID);
+            }
+
+            return SysOpReason.GetNewReason(SysOpReason.ItemOPBuyGift, cfgID);
+        }
+
+        private string GetGiftReason(string templateID, bool isBeDonate = false, bool isFree = false)
+        {
+            if (isBeDonate)
+            {
+                return SysOpReason.GetNewReason(SysOpReason.ItemOPBeDonateGift, templateID);
+            }
+
+            if (isFree)
+            {
+                return SysOpReason.GetNewReason(SysOpReason.ItemOPBuyFreeGift, templateID);
+            }
+
+            return SysOpReason.GetNewReason(SysOpReason.ItemOPBuyGift, templateID);
+        }
+
+        private void OnNewArkGiftArrived(ArkGift arkGift)
+        {
+            if (arkGift.onlyPlayerIds.Count > 0 && !arkGift.onlyPlayerIds.Contains(Player.ID))
+            {
+                return;
+            }
+
+            CreateArkGift(arkGift);
+        }
+
+        private void CreateArkGift(ArkGift arkGift)
+        {
+            var giftId = arkGift.giftId;
+
+            if (Data.gifts.ContainsKey(giftId))
+            {
+                return;
+            }
+
+            var giftInfo = Data.CreateNewGift(giftId, 0, arkGift.startTime, arkGift.endTime, arkGift.endTime, out var removeGiftInfo);
+            giftInfo.isArk = true;
+            giftInfo.extraInfo = new GiftExtraInfo() { arkGiftTemplateInfo = arkGift.giftTemplates[0] };
+            BIUserEvent.CreateGift(Master, giftId, 0, SysOpReason.IGAME_GIFT, arkGift.giftTemplates[0]);
+
+            if (removeGiftInfo != null)
+            {
+                BIUserEvent.RemoveGift(Master, removeGiftInfo.ID, removeGiftInfo.cfgID, SysOpReason.REMOVE_GITF_SAME_GROUP);
+            }
+
+            if (Player.CanSendMsgToClient())
+            {
+                SendMsgToClient(new NewGiftInfoNtf() { giftInfo = giftInfo });
+            }
+        }
+
+        private void OnFunctionStateChange(int functionID, bool unlock)
+        {
+            if (functionID == (int)FunctionType.Stall && unlock)
+            {
+                InitHandleStallData();
+            }
+
+            if (functionID == (int)FunctionType.Ship && unlock)
+            {
+                InitShipPackData();
+            }
+
+            // 技能功能常晚于船只功能解锁；解锁时补初始化技能轨，否则登录那次被门控挡掉后，要等下个售卖周期或重登才下发
+            if (functionID == (int)FunctionType.ShipSkill && unlock)
+            {
+                InitShipPackData(SHIP_PACK_TYPE_SKILL);
+            }
+        }
+
+        private void OnArkGiftOffline(long giftId)
+        {
+            RemoveGift(giftId);
+        }
+
+        private void OnCreateNewWeekPackGift(int cfgId, long endTime, IReadOnlyList<int> packIds)
+        {
+            if (cfgId == Data.weekGiftCfgID || cfgId == 0)
+            {
+                return;
+            }
+
+            Data.weekGiftCfgID = cfgId;
+            Data.weekGiftPackIds.Clear();
+            Data.weekGiftPackIds.AddRange(packIds);
+
+            var now = GameTime.Time;
+
+            if (now >= endTime)
+            {
+                return;
+            }
+
+            foreach (var packId in packIds)
+            {
+                CreateGift(packId, packId, now, endTime, 0, SysOpReason.WEEK_GIFT);
+            }
+
+            if (Player.CanSendMsgToClient())
+            {
+                var ntf = new UpdateWeekGiftNtf() { weekCfgId = cfgId };
+                ntf.weekPackIds.AddRange(packIds);
+                SendMsgToClient(ntf);
+            }
+        }
+
+        private void OnTimeCycleStart(int seaArea, int timeCycleId, long startTime, long endTime)
+        {
+            if (CChainPack.Instance.TimeCycle2Ids.TryGetValue(timeCycleId, out var cfgId))
+            {
+                if (!Data.triggerGiftCfgIDs.Contains(cfgId))
+                {
+                    CreateChainGift(cfgId, cfgId, startTime, endTime, -1, SysOpReason.TIMECYCLE_GIFT, true);
+                }
+            }
+
+            if (CDailyPackHero.Instance.TimeCyclePackHeroMap.TryGetValue(timeCycleId, out var cfgId2))
+            {
+                Data.dailyPackSelectedHeroID = cfgId2;
+            }
+
+            if (timeCycleId == CConstCfg.Instance.ShipEquipSellTimeCycle)
+            {
+                InitShipPackData();
+            }
+
+            OnTimeCycleStartAchievePack(timeCycleId, startTime, endTime);
+        }
+
+
+        /// <summary>
+        /// 是否显示折扣信息
+        /// </summary>
+        /// <param name="giftCfgID"></param>
+        /// <param name="beGiftPlayerID"></param>
+        /// <returns></returns>
+        private ErrorCode CheckCanUseDiscount(int giftCfgID, long beGiftPlayerID = 0)
+        {
+            if (beGiftPlayerID > 0)
+            {
+                return ErrCode.ErrCodeGiftNotAllowDonateUseDiscount;
+            }
+
+            var cfg = CPack.I(giftCfgID);
+
+            if (cfg == null || cfg.Allowance == 0)
+            {
+                return ErrCode.ErrCodeGiftDiscountCfgNotExisted;
+            }
+
+            var allowanceCfg = CPackAllowance.I(cfg.Allowance);
+            var curCount = GetMeta<StorageMeta>().GetItemNum(allowanceCfg.Item);
+
+            if (curCount == 0)
+            {
+                return ErrCode.ErrCodeGiftDiscountNumIsNotEnough;
+            }
+
+            var usedCount = GetUsedItemCount(allowanceCfg.Item);
+            var result = curCount > usedCount;
+            return result ? ErrCodeCommon.ErrCodeSuccess : ErrCode.ErrCodeGiftDiscountNumIsNotEnough;
+        }
+
+        private int GetUsedItemCount(long itemId)
+        {
+            return Data.clientGiftId2ItemID.Values.Count(tmpItemID => tmpItemID == itemId);
+        }
+
+
+        public ErrorCode CheckCanBuyGift(long giftID, int cfgID, BuyGiftExtraInfo extraInfo)
+        {
+            var unionRechargeError = GetMeta<ActivityMeta>().CheckUnionRechargeBargainPurchase(giftID, cfgID, extraInfo);
+            if (unionRechargeError != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return unionRechargeError;
+            }
+            var fishingError = GetMeta<ActivityMeta>().CheckFishingGamePack(giftID, cfgID, true);
+            if (fishingError != ErrCodeCommon.ErrCodeSuccess) return fishingError;
+            // 付费养成手册二选一硬拦截：买过一档则禁止购买另一档（覆盖所有购买路径，非双档活动直接放行）
+            var paySignExclusiveErr = CheckPaySignExclusive(giftID, cfgID);
+            if (paySignExclusiveErr != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return paySignExclusiveErr;
+            }
+
+            // 公会远航赛通行证：升级礼包只卖给「已买远航、未买船长」的人，已拥有的档位不能再买（下单前拦，不在发货时拒——钱已扣就不能不给）
+            var guildRegattaPassErr = GetMeta<ActivityMeta>().CheckGuildRegattaPassBuy(cfgID);
+            if (guildRegattaPassErr != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return guildRegattaPassErr;
+            }
+
+            // 斯隆皮肤连购AB：对侧组礼包禁止购买（保底硬拦截，覆盖所有购买路径，详见 SloanSkinAbGate）
+            if (SloanSkinAbGate.IsPackBlocked(GetModule<AbTestService>(), GetMeta<BasicMeta>().PlayerID, cfgID))
+            {
+                return ErrCode.ErrCodeGiftCfgNotOn;
+            }
+
+            // 首充 BI 梯度推荐AB：非本玩家生效档位的 Pack 禁止购买（保底硬拦截，防客户端绕过创建门禁直接下单）
+            if (IsPackBlockedByBiRecoTier(cfgID))
+            {
+                return ErrCode.ErrCodeGiftCfgNotOn;
+            }
+
+            // 活动窗内递进链（A3「正中她意」五档匣子）：前置档一件未购则禁止越级下单
+            // （客户端已按同口径过滤不展示，这里是防绕过的保底硬拦截；非链式礼包直接放行）
+            var chainPreErr = CheckActvWindowChainPre(cfgID);
+            if (chainPreErr != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return chainPreErr;
+            }
+
+            if (extraInfo?.arkGiftExtraInfo != null)
+            {
+                // iGame礼包走自己的购买逻辑
+                var giftInfo = GetGiftInfoByID(giftID);
+
+                if (giftInfo == null)
+                {
+                    return ErrCode.ErrCodeGiftCfgNotFound;
+                }
+
+                var limitBuyCount = giftInfo.GetLimitBuyCount();
+
+                if (limitBuyCount > 0 && giftInfo.purchaseNum >= limitBuyCount)
+                {
+                    return ErrCode.ErrCodeGiftBuyLimit;
+                }
+
+                var gemPrice = giftInfo.GetGemPrice();
+                var packPrice = giftInfo.GetPackPrice();
+                var useGem = string.IsNullOrEmpty(packPrice);
+
+                if (useGem)
+                {
+                    if (gemPrice > 0)
+                    {
+                        var resMeta = GetMeta<ResMeta>();
+                        return resMeta.IsResEnough(ResID.GEM, gemPrice);
+                    }
+                }
+                else
+                {
+                    var payMeta = GetMeta<PayMeta>();
+                    if (payMeta.IsGoldBrickMode || (ServerSwitch.IS_PUBLIC_VERSION && ServerSwitch.ENABLE_CHECK_INNER_CURRENCY))
+                    {
+                        var dollar = CPackPrice.I(packPrice).Dollar;
+
+                        if (!payMeta.CheckInnerCurrencyEnough(dollar))
+                        {
+                            return ErrCode.ErrCodeInnerCurrencyNotEnough;
+                        }
+                    }
+                }
+
+                return ErrCodeCommon.ErrCodeSuccess;
+            }
+
+            var cfg = CPack.I(cfgID);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeGiftCfgNotFound;
+            }
+
+            // A3 船长私藏(X3NEW-3430)：活动窗内递进档必须前置档全部已购才能买，防客户端绕过列表筛选直接下单。
+            // 这道闸不可省——后档 gift 实例未创建时 Data.GetGiftCfgID 会把 giftID 原样当 cfgID 返回(GiftData.cs 尾部 fallback)，
+            // 下方 BuyCount 校验又因 Data.gifts 取不到实例而静默跳过，缺了它可以直接跳档买最后一档。
+            // 未配 Prepack 的 PackType=30 平行档由 Count > 0 短路，连循环都不进。
+            if (cfg.PackType == GiftConst.PACK_TYPE_ACTV_WINDOW && cfg.Prepack.Count > 0)
+            {
+                foreach (var preGiftCfgID in cfg.Prepack)
+                {
+                    if (!Data.buyGiftCfgIDs.Contains(preGiftCfgID))
+                    {
+                        return ErrCode.ErrCodeUnlockedGiftNeedBuyPreGift;
+                    }
+                }
+            }
+
+            if (extraInfo?.beGiftPlayerID > 0)
+            {
+                if (!cfg.Gift)
+                {
+                    return ErrCode.ErrCodeGiftNotAllowDonate;
+                }
+
+                if (extraInfo.beGiftPlayerID == Player.ID)
+                {
+                    return ErrCode.ErrCodeGiftNotAllowDonateSelf;
+                }
+
+                if (!GetMeta<UnionMeta>().HaveUnion)
+                {
+                    return ErrCode.ErrCodePlayerHasNotJoinedUnion;
+                }
+
+                if (Data.weekDonateCount >= CConstCfg.Instance.PackGiftNum)
+                {
+                    return ErrCode.ErrCodeGiftDonateMaxLimit;
+                }
+
+                if (GetMeta<PayMeta>().TotalPayMoney < CConstCfg.Instance.PackGiftNeedRecharge)
+                {
+                    return ErrCode.ErrCodeGiftDonateRechargeLimit;
+                }
+
+                // if (!GetMeta<FunctionUnlockMeta>().IsUnlock(FunctionType.PackGift))
+                // {
+                //     return ErrCode.ErrCodeFunctionNotUnlockNoShow;
+                // }
+            }
+
+            if (extraInfo?.useDiscount == true)
+            {
+                var errorCode = CheckCanUseDiscount(cfg.ID, extraInfo.beGiftPlayerID);
+
+                if (errorCode != ErrCodeCommon.ErrCodeSuccess)
+                {
+                    return errorCode;
+                }
+            }
+
+            // 首充礼包 B 组 3 档互斥:同一 ActvPack.PackList 内只能购买一档(UI 已软锁,这里是兜底防绕过)。
+            // 名单外活动 / 单档活动(A 组)透传不变。
+            if (CheckPackFirstTierMutexLocked(cfg))
+            {
+                return ErrCode.ErrCodeGiftBuyLimit;
+            }
+
+            switch (cfg.PackType)
+            {
+                case GiftConst.PACK_TYPE_WEEKLY:
+                    {
+                        // 被活动 ActivityBoundPacks 收录的周卡（如陨星之争周卡）售卖窗口随活动实例，由下方活动绑定礼包门控判定（GM/策划手动上活动也放行）；未收录的按 TimeCycle
+                        if (!RechargePointWhitelistUtils.IsPackBoundToAnyActivity(cfg.ID)
+                            && cfg.TimeCycleID > 0 && !GetMeta<TimeCycleMeta>().IsTimeCycleOpen(cfg.TimeCycleID))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotOn;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_WEEK_SPECIAL:
+                    {
+                        // 周特惠(WeekSpecial)：开服天数门槛(TimeCycleID) + 酒馆等级门槛(PlayerLv) 须同时满足(PRD 2.2.7)
+                        if (cfg.TimeCycleID > 0 && !GetMeta<TimeCycleMeta>().IsTimeCycleOpen(cfg.TimeCycleID))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotOn;
+                        }
+
+                        var levelErr = GetMeta<BasicMeta>().CheckLevelLimit(cfg.PlayerLv);
+
+                        if (levelErr != ErrCodeCommon.ErrCodeSuccess)
+                        {
+                            return levelErr;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_SHIP_SKILL_SHOP:
+                    {
+                        // 船只技能商店：开放时间 + 酒馆等级 + 免费包每日一次 + 多档链前档买满(见 GiftMeta.ShipSkillShop.cs)
+                        var shipSkillShopErr = CheckCanBuyShipSkillShopPack(cfg);
+
+                        if (shipSkillShopErr != ErrCodeCommon.ErrCodeSuccess)
+                        {
+                            return shipSkillShopErr;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_RECOMMEND:
+                    {
+                        if (!Data.gifts.TryGetValue(giftID, out var giftInfo))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotOn;
+                        }
+
+                        // 觉醒皮肤礼包过了 7 天仍可从觉醒界面单独购买（X3NEW-3806），与到期清理同一口径
+                        if (IsPermanentAwakenSkinGift(cfgID, giftInfo))
+                        {
+                            break;
+                        }
+
+                        var now = GameTime.Time;
+
+                        if (giftInfo.endTime != -1 && giftInfo.endTime != GameTime.MaxTimestamp && (now > giftInfo.endTime || now < giftInfo.startTime))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotOn;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_GVG:
+                    {
+                        // 加「可派遣部队数」的礼包只卖到报名截止（gift 建出来时 endTime 就取的 signEndTime，
+                        // 见 ActivityGvGCondition.CreateGvGGifts）。这里是防绕过 UI 直发购买协议的服务端兜底：
+                        // 判据与展示侧同源（都比 giftInfo.endTime），不另算阶段，避免两处走形。
+                        // 同组另外三个包（伤害 / 出战次数）endTime 仍是活动结束，走同一段判定不受影响。
+                        if (!Data.gifts.TryGetValue(giftID, out var gvgGiftInfo))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotOn;
+                        }
+
+                        var gvgNow = GameTime.Time;
+
+                        if (gvgGiftInfo.endTime != -1 && gvgGiftInfo.endTime != GameTime.MaxTimestamp
+                            && (gvgNow > gvgGiftInfo.endTime || gvgNow < gvgGiftInfo.startTime))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotOn;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_VIP:
+                    {
+                        var vipMeta = GetMeta<VipMeta>();
+
+                        if (vipMeta.Level < cfg.VipLv)
+                        {
+                            return ErrCode.ErrCodeVipLevelNotEnough;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_DAILY:
+                    {
+                        var isDailyGroup = CDailyPack.Instance.DailyGroups.Contains(cfg.ID);
+
+                        if (isDailyGroup)
+                        {
+                            var subPackIDs = CDailyPack.Instance.DailyGroup2PackIDs[cfg.ID].Vals;
+
+                            foreach (var subPackID in subPackIDs)
+                            {
+                                var purchaseNum = Data.GetGiftPurchaseNum(subPackID);
+
+                                if (purchaseNum >= 1)
+                                {
+                                    return ErrCode.ErrCodeGiftBuyLimit;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_CHAIN:
+                    {
+                        if (!Data.gifts.TryGetValue(giftID, out var giftInfo))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotFound;
+                        }
+
+                        if (giftInfo.ChainCfgID == 0)
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotFound;
+                        }
+
+                        if (!giftInfo.extraInfo.chainInfo.isPackTrigger)
+                        {
+                            var activityMeta = GetMeta<ActivityMeta>();
+                            var errCode = activityMeta.CheckIsActivityOpen(giftID, checkActvEndShowTime: true);
+
+                            if (errCode != ErrCodeCommon.ErrCodeSuccess)
+                            {
+                                return errCode;
+                            }
+                        }
+
+                        var chainCfg = CChainPack.I(giftInfo.ChainCfgID);
+
+                        // 策划把 ChainPack 行 IsOn 置 0 后该行不导出，玩家身上存量 gift 的 chainCfgID 会悬空，
+                        // 此处不判空会在下方 chainCfg.PackList 解引用时 NRE
+                        if (chainCfg == null)
+                        {
+                            Logger.ErrorFormat("CheckCanBuyGift chainCfg not found, giftID: {0}, chainCfgID: {1}", giftID, giftInfo.ChainCfgID);
+                            return ErrCode.ErrCodeGiftCfgNotFound;
+                        }
+
+                        // BUY ALL 校验
+                        if (extraInfo?.isBuyAll == true)
+                        {
+                            var mode = chainCfg?.CustomParameters?.Count > 0 ? chainCfg.CustomParameters[0] : 0;
+                            if (mode != GiftConst.CHAIN_PACK_MODE_MULTI_TIER && mode != GiftConst.CHAIN_PACK_MODE_COMBINATION
+                                && mode != GiftConst.CHAIN_PACK_MODE_MEMORY_CARD_TIERED)
+                            {
+                                return ErrCodeCommon.ErrCodeParamError;
+                            }
+
+                            // 权益价全买包只认当下持权益的玩家：没权益却拿权益价包来买 = 参数错
+                            var buyAllPackID = GiftUtils.ResolveBuyAllPackID(chainCfg, GetMeta<PrivilegeMeta>().CheckPrivilege);
+                            if (buyAllPackID <= 0 || cfgID != buyAllPackID)
+                            {
+                                return ErrCodeCommon.ErrCodeParamError;
+                            }
+
+                            // 任一付费档剩余购买次数 <1 则不可全购（单购链下与「任意档已购」等价；
+                            // BuyCount ≤ 0 为不限购，恒视为可购），与客户端 UIShipPack.IsBuyAllAvailable 同口径
+                            foreach (var packID in chainCfg.PackList)
+                            {
+                                var packCfg = CPack.I(packID);
+                                if (packCfg == null)
+                                {
+                                    continue;
+                                }
+
+                                if (string.IsNullOrEmpty(packCfg.Price) && packCfg.GemPrice == 0)
+                                {
+                                    continue;
+                                }
+
+                                if (packCfg.BuyCount > 0 && giftInfo.GetBuyChainCount(packID) >= packCfg.BuyCount)
+                                {
+                                    return ErrCode.ErrCodeGiftBuyAllNotAvailable;
+                                }
+                            }
+
+                            break;
+                        }
+
+                        // 逐档购买校验
+                        var subChainPackID = extraInfo?.subChainPackID ?? 0;
+
+                        if (subChainPackID == 0)
+                        {
+                            return ErrCodeCommon.ErrCodeParamError;
+                        }
+
+                        var purchaseNum = giftInfo.GetBuyChainCount(subChainPackID);
+
+                        if (purchaseNum >= cfg.BuyCount)
+                        {
+                            return ErrCode.ErrCodeGiftBuyLimit;
+                        }
+
+                        var index = chainCfg.PackList.IndexOf(extraInfo.subChainPackID);
+
+                        if (index == -1)
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotFound;
+                        }
+
+                        // 仅「平行档链」豁免顺序门禁：船只礼包链（各档卖同类碎片）+ 组合礼包显式声明 CustomParameters[4]=1 的链
+                        // （节日集卡册每日礼包），见 GiftUtils.IsParallelTierChain。其余链一律保持原判定
+                        // —— 218 条既有链(mode0 的 194 条 + mode3/5/7 的 13 条 + 其它)在 UI 侧都是顺序解锁设计
+                        // (UIChainPack 按前档买满截断列表、UIMultiTierPack/UICombinationPack 锁态置灰)，放开会让协议侧失去后盾。
+                        // 与客户端 CheckCanBuyGift 同口径
+                        if (!GiftUtils.IsParallelTierChain(giftInfo.ChainCfgID))
+                        {
+                            for (var i = 0; i < index; i++)
+                            {
+                                var temPackID = chainCfg.PackList[i];
+                                var purchaseNum2 = giftInfo.GetBuyChainCount(temPackID);
+
+                                if (purchaseNum2 == 0)
+                                {
+                                    return ErrCode.ErrCodeUnlockedGiftNeedBuyPreGift;
+                                }
+                            }
+                        }
+
+                        // 预购连锁(mode 9)：按「活动开始后 N 小时」逐档解锁的时间门，服务端兜底，不能只靠客户端锁态
+                        // （P2 预购只在客户端拦，改包可提前领）。免费档领取与付费下单都经 OnBuyGiftReq 走到这里；非预购链返回 0 不受影响
+                        if (GameTime.Time < GiftUtils.GetPreorderTierUnlockTime(chainCfg, index, giftInfo.startTime))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotOn;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_SELF_SELECT:
+                    {
+                        if (extraInfo == null || extraInfo.selfSelectExtraInfo == null)
+                        {
+                            return ErrCode.ErrCodeBuyGiftInvalidExtraInfo;
+                        }
+
+                        var groupIds = COptionalPack.Instance.Group2IDs.GetValueOrDefault(cfgID);
+
+                        if (groupIds == null || groupIds.Vals.Count != extraInfo.selfSelectExtraInfo.selfSelectIndexs.Count)
+                        {
+                            return ErrCode.ErrCodeBuyGiftSelfSelectNumNotMatch;
+                        }
+
+                        foreach (var kv in extraInfo.selfSelectExtraInfo.selfSelectIndexs)
+                        {
+                            var optionalCfgId = kv.Key;
+                            var index = kv.Value;
+
+                            if (index < 0)
+                            {
+                                return ErrCode.ErrCodeBuyGiftSelfSelectInvalidIndex;
+                            }
+
+                            var optionalCfg = COptionalPack.I(optionalCfgId);
+
+                            if (optionalCfg == null || optionalCfg.ItemIds.Count < index)
+                            {
+                                return ErrCode.ErrCodeBuyGiftSelfSelectInvalidIndex;
+                            }
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_PIGGY:
+                    {
+                        if (extraInfo == null || extraInfo.piggyExtraInfo == null)
+                        {
+                            return ErrCode.ErrCodeBuyGiftInvalidExtraInfo;
+                        }
+
+                        var piggyCfgId = extraInfo.piggyExtraInfo.piggyCfgId;
+
+                        if (!CPiggyBank.ContainsKey(piggyCfgId))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotFound;
+                        }
+
+                        var level = GetMeta<BasicMeta>().Level;
+
+                        if (level != extraInfo.piggyExtraInfo.level)
+                        {
+                            return ErrCodeCommon.ErrCodeParamError;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_ACHIEVEMENT:
+                    {
+                        var subPackID = extraInfo?.achievementPackPackID ?? 0;
+                        if (subPackID == 0)
+                        {
+                            return ErrCodeCommon.ErrCodeParamError;
+                        }
+
+                        if (!Data.gifts.TryGetValue(giftID, out var giftInfo))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotFound;
+                        }
+
+                        if (giftInfo.extraInfo?.achievementPackInfo == null)
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotFound;
+                        }
+
+                        var groupCfgID = giftInfo.extraInfo.achievementPackInfo.groupCfgID;
+                        var groupCfg = CAchievePack.I(groupCfgID);
+                        if (groupCfg == null || !groupCfg.PackList.Contains(subPackID))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotFound;
+                        }
+
+                        if (!IsAchievePackTierUnlocked(giftID, subPackID))
+                        {
+                            return ErrCode.ErrCodeGiftCfgNotOn;
+                        }
+
+                        var tierCfg = CPack.I(subPackID);
+                        if (tierCfg != null && tierCfg.BuyCount > 0)
+                        {
+                            var purchaseNum = GetAchievePackPurchaseNum(giftID, subPackID);
+                            if (purchaseNum >= tierCfg.BuyCount)
+                            {
+                                return ErrCode.ErrCodeGiftBuyLimit;
+                            }
+                        }
+                    }
+                    break;
+            }
+
+            // 活动绑定礼包：被某活动 ActivityBoundPacks 收录的礼包，仅其所属活动开启时才可购买
+            if (!RechargePointWhitelistUtils.IsPackOwnerActivityOpen(cfg.ID, GetMeta<ActivityMeta>().IsAnyActivityInstanceOpen))
+            {
+                return ErrCode.ErrCodeGiftCfgNotOn;
+            }
+
+            // 检查一下价格，防止出错
+            var realPackPrice = extraInfo?.realPackPrice;
+
+            if (!string.IsNullOrEmpty(realPackPrice) && realPackPrice != cfg.Price)
+            {
+                if (!extraInfo.useDiscount)
+                {
+                    if (cfg.PackType != GiftConst.PACK_TYPE_WEEK_PREFERENCE)
+                    {
+                        return ErrCode.ErrCodeGiftPriceIsNotMatched;
+                    }
+                }
+            }
+
+            // 连锁、成就礼包按子档位计次，giftInfo.purchaseNum 为整链/整组累计，不能与首档 cfg.BuyCount 比较，否则买完首档后再买下一档会误判达上限
+            if (cfg.BuyCount > 0 && cfg.PackType != GiftConst.PACK_TYPE_CHAIN && cfg.PackType != GiftConst.PACK_TYPE_ACHIEVEMENT)
+            {
+                if (Data.gifts.TryGetValue(giftID, out var giftInfo))
+                {
+                    if (giftInfo.purchaseNum >= cfg.BuyCount)
+                    {
+                        return ErrCode.ErrCodeGiftBuyLimit;
+                    }
+                }
+            }
+
+            if (cfg.ColdTime > 0)
+            {
+                var now = GameTime.Time;
+
+                var lastBuyingTime = cfg.Group > 0 ? Data.groupBuyingTimes.GetValueOrDefault(cfg.Group) : Data.buyingTimes.GetValueOrDefault(cfg.ID);
+
+                // 异国美酒储蓄罐(每日双档,ResourceID=7002)：按自然日(UTC日)限购、每档每日1次、UTC 0点重置；
+                // 其余储蓄罐(金币/金海等)与普通礼包维持原滚动 ColdTime 不变。TODO: 7002 后续可提为配置标志。
+                var isExoticWineDailyPiggy = cfg.PackType == GiftConst.PACK_TYPE_PIGGY
+                    && extraInfo?.piggyExtraInfo != null
+                    && CPiggyBank.I(extraInfo.piggyExtraInfo.piggyCfgId)?.ResourceID == GiftConst.DAILY_RESET_PIGGY_RES_ID;
+
+                bool inCd;
+                if (isExoticWineDailyPiggy)
+                {
+                    inCd = lastBuyingTime > 0
+                           && GameTime.GetUtcDateTime(lastBuyingTime).Date == GameTime.GetUtcDateTime(now).Date;
+                }
+                else
+                {
+                    inCd = now - lastBuyingTime < cfg.ColdTime;
+                }
+
+                if (inCd)
+                {
+                    return ErrCode.ErrCodeBuyingGiftInCd;
+                }
+            }
+
+            // 等级
+            if (cfg.PlayerLv > 1 && GetMeta<BasicMeta>().Level < cfg.PlayerLv)
+            {
+                return ErrCode.ErrCodeRouteLevelLimit;
+            }
+
+            if (cfg.UseGem)
+            {
+                if (cfg.GemPrice > 0)
+                {
+                    var resMeta = GetMeta<ResMeta>();
+                    return resMeta.IsResEnough(ResID.GEM, cfg.GemPrice);
+                }
+            }
+            else
+            {
+                var payMeta = GetMeta<PayMeta>();
+                // 金砖余额校验仅 gold 环境执行；local/dev/beta 跳过便于 Editor stub 端到端测试 X3NEW-2118 3.0 直购按钮
+                // 代价：dev/beta 金砖模式玩家可白嫖礼包（DecInnerCurrency 静默失败）+ BIUserOrder.TokenOrder 数据失真，测试环境不适合验证付费转化
+                if (payMeta.IsGoldBrickMode && ServerSwitch.IS_PUBLIC_VERSION && ServerSwitch.ENABLE_CHECK_INNER_CURRENCY)
+                {
+                    var priceId = extraInfo?.realPackPrice;
+
+                    if (string.IsNullOrEmpty(priceId))
+                    {
+                        priceId = cfg.Price;
+                    }
+
+                    var dollar = CPackPrice.I(priceId).Dollar;
+
+                    if (!payMeta.CheckInnerCurrencyEnough(dollar))
+                    {
+                        return ErrCode.ErrCodeInnerCurrencyNotEnough;
+                    }
+                }
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        private ErrorCode CheckCanReceiveSpecialGiftReward(long giftID, int subCfgID = 0)
+        {
+            var cfg = GetGiftCfg(giftID);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeGiftCfgNotFound;
+            }
+
+            if (!Data.gifts.TryGetValue(giftID, out var giftInfo))
+            {
+                return ErrCode.ErrorCodeGiftNotBuy;
+            }
+
+            var packType = cfg.PackType;
+
+            switch (packType)
+            {
+                case GiftConst.PACK_TYPE_WEEKLY:
+                    {
+                        var maxReceivedDay = giftInfo.GetPassDay();
+                        var receivedDay = giftInfo.AlreadyReceivedDay;
+
+                        if (receivedDay >= maxReceivedDay)
+                        {
+                            return ErrCode.ErrorCodeGiftAlreadyGetReward;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_GROWTH:
+                    {
+                        var growthFoundCfg = CGrowthFund.I(subCfgID);
+                        var level = GetMeta<BasicMeta>().Level;
+
+                        if (level < growthFoundCfg.Level)
+                        {
+                            return ErrCode.ErrCodeLevelNotEnough;
+                        }
+
+                        var purchaseNum = giftInfo.purchaseNum;
+
+                        if (purchaseNum < 1)
+                        {
+                            return ErrCode.ErrorCodeGiftNotBuy;
+                        }
+
+                        var growthFoundInfo = giftInfo.extraInfo.growthFoundInfo;
+
+                        if (growthFoundInfo.allRewardReceived)
+                        {
+                            return ErrCode.ErrorCodeGiftAlreadyGetReward;
+                        }
+
+                        if (growthFoundInfo.rewardItems.ContainsKey(subCfgID))
+                        {
+                            return ErrCode.ErrorCodeGiftAlreadyGetReward;
+                        }
+                    }
+                    break;
+            }
+
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+
+        private ErrorCode CheckCanReceiveAllSpecialGiftReward(long giftID)
+        {
+            var cfg = GetGiftCfg(giftID);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeGiftCfgNotFound;
+            }
+
+            if (!Data.gifts.TryGetValue(giftID, out var giftInfo))
+            {
+                return ErrCode.ErrorCodeGiftNotBuy;
+            }
+
+            var packType = cfg.PackType;
+
+            switch (packType)
+            {
+                case GiftConst.PACK_TYPE_WEEKLY:
+                    {
+                        var maxReceivedDay = giftInfo.GetPassDay();
+                        var receivedDay = giftInfo.AlreadyReceivedDay;
+
+                        if (receivedDay >= maxReceivedDay)
+                        {
+                            return ErrCode.ErrorCodeGiftNoRewardCanGet;
+                        }
+                    }
+                    break;
+            }
+
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        private void HandleArkGiftInfos()
+        {
+            using var _ = ListPool<ArkGift>.Get(out var arkGifts);
+            var arkGiftIds = new HashSet<long>(Data.gifts.Values.Where(x => x.isArk).Select(x => x.ID));
+
+            GetModule<ArkModule>().GetServerArkGifts(Player.ID, ref arkGifts);
+
+            foreach (var arkGift in arkGifts)
+            {
+                var giftId = arkGift.giftId;
+
+                if (arkGiftIds.Contains(giftId))
+                {
+                    var gift = Data.gifts[giftId];
+                    gift.extraInfo ??= new GiftExtraInfo();
+
+                    if (gift.extraInfo.arkGiftTemplateInfo == null)
+                    {
+                        gift.extraInfo.arkGiftTemplateInfo = arkGift.giftTemplates[0];
+                    }
+
+                    arkGiftIds.Remove(giftId);
+                    continue;
+                }
+
+                CreateArkGift(arkGift);
+            }
+
+            foreach (var giftId in arkGiftIds)
+            {
+                Data.RemoveGift(giftId);
+            }
+        }
+
+        private ErrorCode CheckCanReceiveFreeGrowthFoundReward(int cfgId)
+        {
+            var cfg = CGrowthFund.I(cfgId);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeGrowthFoundCfgNotExisted;
+            }
+
+            if (Data.freeGrowthFundCfgIds.Contains(cfgId))
+            {
+                return ErrCode.ErrCodeGrowthFoundAlreadyGetReward;
+            }
+
+            var level = GetMeta<BasicMeta>().Level;
+
+            if (level < cfg.Level)
+            {
+                return ErrCode.ErrCodeLevelNotEnough;
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+
+        private void OnHandlerRecycleGift(int cfgID)
+        {
+            var startTime = Data.startTimes.GetValueOrDefault(cfgID, -1L);
+            var endTime = Data.endTimes.GetValueOrDefault(cfgID, -1L);
+            Logger.Info($"OnHandlerRecycleGift: {cfgID}, StartDate: {GameTime.GetUtcDateTime(startTime)}， EndDate: {GameTime.GetUtcDateTime(endTime)}");
+
+            if (startTime == -1 || endTime == -1)
+            {
+                return;
+            }
+
+            var now = GameTime.Time;
+            var timeCycleModule = GetModule<TimeCycleMgr>();
+            var timeCycleID = CPack.I(cfgID).TimeCycleID;
+
+            var finalTime = Data.finalEndTimes.GetValueOrDefault(cfgID, -1L);
+            var originStartTime = Data.giftFirstTriggerTimes.GetValueOrDefault(cfgID, -1L);
+
+            var nextFireStartTime = 0L;
+
+            if (now >= endTime)
+            {
+                // 处理改时间导致的活动开始时间和结束时间不正确的问题
+                startTime = timeCycleModule.GetLastFireStartTime(timeCycleID, now, originStartTime);
+                endTime = timeCycleModule.GetEndTimeImp(timeCycleID, startTime, originStartTime, finalTime);
+
+                if (startTime == -1 || endTime == -1)
+                {
+                    return;
+                }
+
+                Logger.Info($"OnHandlerRecycleGift: {cfgID}, originData: {GameTime.GetUtcDateTime(originStartTime)}, StartDate: {GameTime.GetUtcDateTime(startTime)}, EndDate: {GameTime.GetUtcDateTime(endTime)}");
+
+                if (now >= endTime)
+                {
+                    nextFireStartTime = timeCycleModule.GetNextFireStartTime(timeCycleID, now, originStartTime, finalTime);
+
+                    if (nextFireStartTime != -1)
+                    {
+                        mExpireQueue.Put(nextFireStartTime, cfgID);
+                        Logger.Info(
+                            $"OnHandlerRecycleGift: {cfgID}, originData: {GameTime.GetUtcDateTime(originStartTime)}, nextFireStartDate: {GameTime.GetUtcDateTime(nextFireStartTime)}");
+                    }
+                    else
+                    {
+                        Data.startTimes[cfgID] = startTime;
+                        Data.endTimes[cfgID] = endTime;
+                    }
+                }
+            }
+
+            TriggerNewGiftOpenNtf(cfgID, startTime, endTime, SysOpReason.TIMECYCLE_GIFT);
+
+            nextFireStartTime = timeCycleModule.GetNextFireStartTime(timeCycleID, now, originStartTime, finalTime);
+
+            if (nextFireStartTime != -1)
+            {
+                mExpireQueue.Put(nextFireStartTime, cfgID);
+                var nextFireEndTime = timeCycleModule.GetEndTimeImp(timeCycleID, nextFireStartTime, originStartTime, finalTime);
+                Logger.Info(
+                    $"OnHandlerRecycleGift: {cfgID}, originData: {GameTime.GetUtcDateTime(originStartTime)}, nextFireStartDate: {GameTime.GetUtcDateTime(nextFireStartTime)}");
+                Data.startTimes[cfgID] = nextFireStartTime;
+                Data.endTimes[cfgID] = nextFireEndTime;
+            }
+        }
+
+        private int RemoveInvalidGifts(bool notify = false)
+        {
+            var timeCycleModule = GetModule<TimeCycleMgr>();
+            var now = GameTime.Time;
+            var removeIDs = new HashSet<long>();
+
+            foreach (var kv in Data.gifts)
+            {
+                var giftID = kv.Key;
+                var giftInfo = kv.Value;
+                var cfgID = Data.GetGiftCfgID(kv.Key);
+
+                if (cfgID != 0)
+                {
+                    // 移除配置id为2014001~2014005但唯一id不等于配置id的礼包
+                    if (cfgID is >= 2014001 and <= 2014005 && giftID != cfgID)
+                    {
+                        removeIDs.Add(giftID);
+                        continue;
+                    }
+
+                    var cfg = CPack.I(cfgID);
+
+                    if (cfg == null)
+                    {
+                        removeIDs.Add(giftID);
+                        continue;
+                    }
+
+                    // ChainPack 被配置下线后，旧 Gift 的子礼包配置可能仍存在。
+                    // 这类 Gift 已无法完成链式购买，必须在登录/热更时一并清掉，
+                    // 否则客户端会保留入口并在点击时收到“礼包不存在”。
+                    var chainInfo = giftInfo.extraInfo?.chainInfo;
+                    if (chainInfo is { chainCfgID: > 0 } && CChainPack.I(chainInfo.chainCfgID) == null)
+                    {
+                        removeIDs.Add(giftID);
+                        Data.triggerGiftCfgIDs.Remove(chainInfo.chainCfgID);
+                        Data.triggerGiftCfgIDs.Remove(cfgID);
+                        Logger.InfoFormat(
+                            "RemoveInvalidGifts disabled chain cfgID:{0} giftID:{1} packCfgID:{2}",
+                            chainInfo.chainCfgID,
+                            giftID,
+                            cfgID);
+                        continue;
+                    }
+
+                    if (!GiftConst.TriggerPackTypes.Contains(cfg.PackType))
+                    {
+                        continue;
+                    }
+                    
+                    var timeCycleID  = cfg.TimeCycleID;
+                    if (timeCycleID > 0 && Data.giftFirstTriggerTimes.TryGetValue(cfgID, out var originStartTime))
+                    {
+                        var finalTime = timeCycleModule.GetFinalEndTime(timeCycleID, originStartTime);
+                        var startTime = timeCycleModule.GetLastFireStartTime(timeCycleID, now, originStartTime);
+                        var endTime = timeCycleModule.GetEndTimeImp(timeCycleID, startTime, originStartTime, finalTime);
+                        var lastStartTime = Data.giftLastTriggerTimes.GetValueOrDefault(cfgID, originStartTime);
+
+                        if (endTime != -1 && now <= endTime && now > startTime && startTime != lastStartTime)
+                        {
+                            removeIDs.Add(giftID);
+                            Logger.InfoFormat("RemoveInvalidGifts expire cfgID:{0} originStartTime:{1} lastStartTime:{2} startTime:{3} endTime:{4}", cfgID, GameTime.GetUtcDateTime(originStartTime), GameTime.GetUtcDateTime(lastStartTime), GameTime.GetUtcDateTime(startTime), GameTime.GetUtcDateTime(endTime));
+                            continue;
+                        }
+                    }
+                }
+
+                // // 主要为了处理修改时间导致的问题
+                // if (giftInfo.startTime > 0 && giftInfo.startTime > now)
+                // {
+                //     removeIDs.Add(giftID);
+                // }
+
+                if (giftInfo.endTime > 0 && giftInfo.endTime < now)
+                {
+                    // 连锁礼包：仅条件触发创建的实例（CreateChainGift isPackTrigger=true）过期时在此删除；
+                    // 活动/时间轴等链式礼包不删，避免与活动生命周期冲突。
+                    if (cfgID != 0)
+                    {
+                        var expCfg = CPack.I(cfgID);
+
+                        if (expCfg != null && expCfg.PackType == GiftConst.PACK_TYPE_CHAIN)
+                        {
+                            var chainInfo = giftInfo.extraInfo?.chainInfo;
+
+                            if (chainInfo == null || !chainInfo.isPackTrigger)
+                            {
+                                continue;
+                            }
+                        }
+                    }
+
+                    if (IsPermanentAwakenSkinGift(cfgID, giftInfo))
+                    {
+                        continue;
+                    }
+
+                    removeIDs.Add(giftID);
+                }
+            }
+
+            foreach (var giftID in removeIDs)
+            {
+                TryClearRepeatTriggerFlagBeforeRemoveGift(giftID, now);
+                if (notify)
+                {
+                    RemoveGift(giftID);
+                }
+                else
+                {
+                    Data.RemoveGift(giftID);
+                }
+            }
+
+            return removeIDs.Count;
+        }
+
+        /// <summary>
+        /// RepeatTrigger 且由 TimeCycle 决定结束时间：自然过期移除实例时清除「已触发」标记，允许再次条件触发。
+        /// </summary>
+        private void TryClearRepeatTriggerFlagBeforeRemoveGift(long giftID, long now)
+        {
+            if (!Data.gifts.TryGetValue(giftID, out var giftInfo))
+            {
+                return;
+            }
+
+            var cfgID = Data.GetGiftCfgID(giftID);
+
+            if (cfgID == 0)
+            {
+                return;
+            }
+
+            var cfg = CPack.I(cfgID);
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+            var chainInfo = giftInfo.extraInfo?.chainInfo;
+
+            if (cfg.PackType == GiftConst.PACK_TYPE_CHAIN && chainInfo != null && chainInfo.isPackTrigger)
+            {
+                if (!GiftRepeatTrigger.ShouldClearTriggeredChainPackOnExpire(cfg, giftInfo, now, chainInfo.chainCfgID))
+                {
+                    return;
+                }
+
+                var removedCp = Data.triggerGiftCfgIDs.Remove(cfgID);
+                var removedChain = Data.triggerGiftCfgIDs.Remove(chainInfo.chainCfgID);
+
+                if (removedCp || removedChain)
+                {
+                    Logger.InfoFormat(
+                        "[RepeatTrigger] cleared triggerGiftCfgIDs (chain), cpCfgID: {0}, chainCfgID: {1}, giftID: {2}",
+                        cfgID,
+                        chainInfo.chainCfgID,
+                        giftID);
+                }
+
+                return;
+            }
+
+            var expectedEnd = GetGiftEndTime(cfgID, giftInfo.startTime);
+
+            if (!GiftRepeatTrigger.ShouldClearTriggeredCfgIdOnExpire(cfg, giftInfo, now, expectedEnd))
+            {
+                return;
+            }
+
+            if (Data.triggerGiftCfgIDs.Remove(cfgID))
+            {
+                Logger.InfoFormat("[RepeatTrigger] cleared triggerGiftCfgIDs, cfgID: {0}, giftID: {1}", cfgID, giftID);
+            }
+        }
+
+        private ErrorCode HandleGiftReward(long giftID, int cfgID, BuyGiftExtraInfo extraInfo, bool isFree = false)
+        {
+            Logger.InfoFormat("HandleGiftReward: {0} {1}", giftID, cfgID);
+            var isArk = extraInfo?.arkGiftExtraInfo != null;
+            var giftInfo = GetGiftInfoByID(giftID);
+
+            if (isArk)
+            {
+                if (giftInfo != null)
+                {
+                    extraInfo = giftInfo.GetBuyArkGiftExtraInfo();
+                }
+
+                var arkExtraInfo = extraInfo.arkGiftExtraInfo;
+
+                if (arkExtraInfo.guildGift > 0)
+                {
+                    SendUnionGift(cfgID, arkExtraInfo.guildGift, arkExtraInfo.giftNames);
+                }
+
+                if (!string.IsNullOrEmpty(arkExtraInfo.packPriceId))
+                {
+                    GetMeta<TriggerMeta>().TriggerRechargePointCount(arkExtraInfo.packPriceId, 0);
+                }
+
+                var detailInfo = new MailExtraDetailInfo() { };
+
+                var lang = GetMeta<BasicMeta>().Language;
+                var name = arkExtraInfo.giftNames.GetValueOrDefault(lang);
+
+                if (string.IsNullOrEmpty(name))
+                {
+                    name = arkExtraInfo.giftNames.GetValueOrDefault("en");
+                }
+
+                detailInfo.contentArgs.Add(name);
+                var arkEndowItemDatas = new List<EndowItemData>(arkExtraInfo.items.Count);
+
+                foreach (var kv in arkExtraInfo.items)
+                {
+                    arkEndowItemDatas.Add(new EndowItemData()
+                    {
+                        itemType = EndowHelper.REWARD_ITEM_TYPE_ITEM,
+                        itemID = kv.Key,
+                        num = kv.Value
+                    });
+                }
+
+                if (arkEndowItemDatas.Count > 0)
+                {
+                    GetMeta<StorageMeta>().HandleEndowItemDatas(arkEndowItemDatas, true, GetGiftReason(arkExtraInfo.packTemplateId, isFree: isFree));
+                    detailInfo.extraInfo = new MailTypeExtraInfo() { };
+                    detailInfo.extraInfo.endowItems.AddRange(arkEndowItemDatas);
+                }
+
+                GetMeta<MailMeta>().SendMailToSelf(TableConst.MAIL_BUY_GIFT, SysOpReason.ItemOPBuyGift, detailInfo: detailInfo);
+
+                Data.ChangeGiftBuyInfo(giftID, 0);
+                Event.FireEvent(TEventType.OnBuyGift, 0);
+                Event.FireEvent(TEventType.OnBuyGiftForGiftId, giftID, cfgID);
+                return ErrCodeCommon.ErrCodeSuccess;
+            }
+
+            // BUY ALL 发奖：遍历 PackList 中所有付费档逐个发奖
+            if (extraInfo?.isBuyAll == true && giftInfo != null)
+            {
+                var chainCfg = CChainPack.I(giftInfo.ChainCfgID);
+                if (chainCfg == null)
+                {
+                    Logger.ErrorFormat("HandleGiftReward BuyAll chainCfg not found, giftID: {0}", giftID);
+                    return ErrCode.ErrCodeGiftCfgNotFound;
+                }
+
+                var buyAllCfg = CPack.I(cfgID);
+                if (buyAllCfg == null)
+                {
+                    Logger.ErrorFormat("HandleGiftReward BuyAll cfg not found, cfgID: {0}", cfgID);
+                    return ErrCode.ErrCodeGiftCfgNotFound;
+                }
+
+                // 充值积分
+                if (!string.IsNullOrEmpty(buyAllCfg.Price))
+                {
+                    GetMeta<TriggerMeta>().TriggerRechargePointCount(buyAllCfg.Price, cfgID);
+                }
+
+                using var _ = ListPool<EndowItemData>.Get(out var allEndowItems);
+                var reason = GetGiftReason(cfgID, isFree: isFree);
+
+                // 回忆卡阶梯礼包(mode 6)语义:BuyAll = 一键买完所有档,免费档也顺带发放并标记已领,
+                // 否则免费档 purchaseNums 恒为 0,CheckChainPackFullyExhaustedForShop 永远返回 false,
+                // 商店页签不消失、玩家可再次进入界面。其它 chain mode 保留原有"跳过免费档"策略。
+                var isMemoryCardTiered = chainCfg.CustomParameters?.Count > 0
+                    && chainCfg.CustomParameters[0] == GiftConst.CHAIN_PACK_MODE_MEMORY_CARD_TIERED;
+
+                foreach (var packID in chainCfg.PackList)
+                {
+                    var packCfg = CPack.I(packID);
+                    if (packCfg == null)
+                    {
+                        continue;
+                    }
+
+                    // 跳过免费档(mode 6 例外见上)
+                    if (string.IsNullOrEmpty(packCfg.Price) && packCfg.GemPrice == 0 && !isMemoryCardTiered)
+                    {
+                        continue;
+                    }
+
+                    // 发放该档奖励
+                    if (packCfg.Content > 0)
+                    {
+                        GetMeta<StorageMeta>().EndowReward(packCfg.Content, true, reason, allEndowItems);
+                    }
+
+                    // 副作用
+                    if (packCfg.GuildGift > 0)
+                    {
+                        SendUnionGift(packCfg.ID, packCfg.GuildGift);
+                    }
+
+                    if (packCfg.OpenActv > 0)
+                    {
+                        GetMeta<ActivityMeta>().TriggerPackActivity(giftID, packID, packCfg.OpenActv);
+                    }
+
+                    // 标记已购：累加而非重置为 1，支持多购链（BuyCount>1）重复全购后计数正确
+                    giftInfo.extraInfo.chainInfo.purchaseNums[packID] = giftInfo.GetBuyChainCount(packID) + 1;
+                }
+
+                // 邮件
+                if (!buyAllCfg.UseGem)
+                {
+                    var detailInfo = new MailExtraDetailInfo();
+                    detailInfo.contentArgs.Add(buyAllCfg.Name);
+
+                    if (allEndowItems.Count > 0)
+                    {
+                        detailInfo.extraInfo = new MailTypeExtraInfo();
+                        detailInfo.extraInfo.endowItems.AddRange(allEndowItems);
+                    }
+
+                    GetMeta<MailMeta>().SendMailToSelf(TableConst.MAIL_BUY_GIFT, SysOpReason.ItemOPBuyGift, detailInfo: detailInfo);
+                }
+
+                // 客户端离线（web 支付切后台）则暂存全购合并明细，重连补发
+                StashOfflineGiftEndow(reason, allEndowItems);
+
+                Data.ChangeGiftBuyInfo(giftID, cfgID);
+                Event.FireEvent(TEventType.OnBuyGift, cfgID);
+                Event.FireEvent(TEventType.OnBuyGiftForGiftId, giftID, cfgID);
+                return ErrCodeCommon.ErrCodeSuccess;
+            }
+
+            if (extraInfo?.subChainPackID > 0)
+            {
+                cfgID = extraInfo.subChainPackID;
+            }
+            else if (extraInfo?.achievementPackPackID > 0)
+            {
+                cfgID = extraInfo.achievementPackPackID;
+            }
+
+            var cfg = CPack.I(cfgID);
+
+            if (cfg == null)
+            {
+                Logger.ErrorFormat("HandleGiftReward {0} is not existed", cfgID);
+                return ErrCode.ErrCodeGiftCfgNotFound;
+            }
+
+            if (cfg.BuyCount > 0)
+            {
+                var curPurchaseNum = GetGiftPurchaseNum(giftID, extraInfo);
+
+                if (curPurchaseNum >= cfg.BuyCount)
+                {
+                    Logger.ErrorFormatWithoutStackTrace("{0} HandleGiftReward: giftID: {1} cfgID: {2} purchaseNum {3} has reached limit {4}", ServerConst.DING_TALK_NOTIFY_FLAG,
+                        giftID, cfgID, curPurchaseNum,
+                        cfg.BuyCount);
+                    return ErrCode.ErrCodeGiftBuyLimit;
+                }
+            }
+
+            if (extraInfo?.useDiscount == true)
+            {
+                // 扣除折扣券
+                var itemId = GiftUtils.GetDiscountItemId(cfgID);
+                var itemNum = GetMeta<StorageMeta>().GetItemNum(itemId);
+
+                if (itemNum < 1)
+                {
+                    Logger.ErrorFormatWithoutStackTrace("HandleGiftReward: giftID: {0} discount item {1} is not enough", giftID, itemId);
+                    return ErrCode.ErrCodeGiftDiscountNumIsNotEnough;
+                }
+
+                GetMeta<StorageMeta>().ReduceItem(itemId, 1, SysOpReason.ItemOPBuyGift);
+            }
+
+            var errCode = ErrCodeCommon.ErrCodeSuccess;
+
+            var priceId = extraInfo?.realPackPrice;
+
+            if (string.IsNullOrEmpty(priceId))
+            {
+                priceId = cfg.Price;
+            }
+
+            if (!string.IsNullOrEmpty(priceId))
+            {
+                GetMeta<TriggerMeta>().TriggerRechargePointCount(priceId, cfg.ID);
+            }
+
+            if (extraInfo?.beGiftPlayerID > 0)
+            {
+                // 发送邮件信息，增加赠予计数
+                Data.weekDonateCount += 1;
+
+                if (Player.CanSendMsgToClient())
+                {
+                    SendMsgToClient(new UpdateDonateGiftCountNtf() { count = Data.weekDonateCount });
+                }
+
+                _ = HandleDonateGiftRewardAsync(giftID, cfgID, extraInfo);
+            }
+            else
+            {
+                if ((giftInfo?.extraInfo?.buildingId ?? 0) > 0)
+                {
+                    GetMeta<BuildingMeta>().HandleBuildingHeroGift(giftInfo.extraInfo.buildingId);
+                }
+
+                if (cfg.GuildGift > 0)
+                {
+                    SendUnionGift(cfg.ID, cfg.GuildGift);
+                }
+
+                if (cfg.Rally > 0)
+                {
+                    var sceneMeta = GetMeta<SceneMeta>();
+
+                    if (sceneMeta.CityCreated)
+                    {
+                        sceneMeta.SendCityMsg(new CreatePackRallyNtf() { cfgId = cfg.Rally });
+                    }
+                }
+
+                if (cfg.OpenActv > 0)
+                {
+                    GetMeta<ActivityMeta>().TriggerPackActivity(giftID, cfgID, cfg.OpenActv);
+                }
+
+
+                using var _ = ListPool<EndowItemData>.Get(out var endowItemDatas);
+
+                errCode = AddGiftReward(giftID, cfgID, extraInfo, ref endowItemDatas);
+
+                // 发一封邮件
+                if (!cfg.UseGem)
+                {
+                    var detailInfo = new MailExtraDetailInfo() { };
+                    detailInfo.contentArgs.Add(cfg.Name);
+
+                    if (endowItemDatas.Count > 0)
+                    {
+                        detailInfo.extraInfo = new MailTypeExtraInfo() { };
+                        detailInfo.extraInfo.endowItems.AddRange(endowItemDatas);
+                    }
+
+                    GetMeta<MailMeta>().SendMailToSelf(TableConst.MAIL_BUY_GIFT, SysOpReason.ItemOPBuyGift, detailInfo: detailInfo);
+                }
+
+                if (errCode != ErrCodeCommon.ErrCodeSuccess)
+                {
+                    Logger.InfoFormat("HandleGiftReward: endow reward failed, errCode: {0}", errCode);
+                    return errCode;
+                }
+
+                // 客户端离线（web 支付切后台）则暂存发货明细，重连补发
+                StashOfflineGiftEndow(GetGiftReason(cfg.ID, isFree: isFree), endowItemDatas);
+
+                Data.ChangeGiftBuyInfo(giftID, cfg.ID);
+                // 抢车位活动绑定周卡（PACK_TYPE_WEEKLY + ActvSLGMeteorWarPack 白名单）补领：
+                // 覆写 weeklyInfo 到活动开启锚点 + 一次性补发已过天数奖励。客户端 OnBuyGiftAck 里有对位覆写。
+                TryCatchupSlgMeteorWarWeeklyCard(giftID, cfg);
+                Event.FireEvent(TEventType.OnBuyGift, cfg.ID);
+                Event.FireEvent(TEventType.OnBuyGiftForGiftId, giftID, cfg.ID);
+                HandleStallGift(cfg.ID);
+                HandleTaskGift(giftID, cfg.ID);
+            }
+
+            return errCode;
+        }
+
+        private async ValueTask HandleDonateGiftRewardAsync(long giftID, int cfgID, BuyGiftExtraInfo extraInfo)
+        {
+            var req = new PlayerDonateGiftReq()
+            {
+                playerID = extraInfo.beGiftPlayerID,
+                playerName = Player.Name,
+                giftCfgID = cfgID,
+                extraInfo = extraInfo,
+            };
+            var ack = await Player.CallOtherPlayerMsgAsync<PlayerDonateGiftAck>(0, extraInfo.beGiftPlayerID, req);
+
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                Logger.ErrorFormat("HandleDonateGiftRewardAsync failed, playerID: {0}, giftCfgID: {1}, errorCode: {2}", extraInfo.beGiftPlayerID, cfgID, ack.errCode);
+                return;
+            }
+
+            var cfg = CPack.I(cfgID);
+            var detailInfo = new MailExtraDetailInfo() { };
+            detailInfo.contentArgs.Add(ack.playerName);
+            detailInfo.contentArgs.Add(cfg.Name);
+            GetMeta<MailMeta>().SendMailToSelf(TableConst.DONATE_GIFT_MAIL, "donate_gift", detailInfo: detailInfo);
+        }
+
+        [MsgHandler(MsgScopeType.Server)]
+        private void OnPlayerDonateGiftReq(AsyncResponse response, PlayerDonateGiftReq req)
+        {
+            var ack = new PlayerDonateGiftAck()
+            {
+                playerName = Player.Name,
+                playerID = Player.ID
+            };
+
+            using var __ = Defer.DeferCall(() => response.Reply(ack));
+
+            using var _ = ListPool<EndowItemData>.Get(out var endowItemDatas);
+            ack.errCode = AddGiftReward(req.giftCfgID, req.giftCfgID, req.extraInfo, ref endowItemDatas, true);
+
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                Logger.ErrorFormat("OnPlayerDonateGiftReq AddGiftReward failed, playerID: {0}, giftCfgID: {1}, errorCode: {2}", Player.ID, req.giftCfgID, ack.errCode);
+                return;
+            }
+
+            var cfg = CPack.I(req.giftCfgID);
+            var detailInfo = new MailExtraDetailInfo() { };
+            detailInfo.contentArgs.Add(req.playerName);
+            detailInfo.contentArgs.Add(cfg?.Name ?? "");
+            GetMeta<MailMeta>().SendMailToSelf(TableConst.BE_DONATE_GIFT_MAIL, "be_donate_gift", detailInfo: detailInfo);
+
+            Data.ChangeGiftBuyInfo(req.giftCfgID, req.giftCfgID, true);
+
+            if (Player.CanSendMsgToClient())
+            {
+                var ntf = new UpdateBeDonateGiftNtf()
+                {
+                    giftCfgID = req.giftCfgID,
+                    giftID = req.giftCfgID,
+                };
+                SendMsgToClient(ntf);
+            }
+        }
+
+        private ErrorCode AddGiftReward(long giftID, int cfgID, BuyGiftExtraInfo extraInfo, ref List<EndowItemData> endowItemDatas, bool isBeDonate = false)
+        {
+            if (GetMeta<ActivityMeta>().TryGrantFishingGamePackSnapshot(giftID, cfgID, endowItemDatas, out var fishingError))
+                return fishingError;
+            var cfg = CPack.I(cfgID);
+
+            if (cfg == null)
+            {
+                Logger.ErrorFormat("HandleGiftReward {0} is not existed", cfgID);
+                return ErrCode.ErrCodeGiftCfgNotFound;
+            }
+
+            var giftInfo = GetGiftInfoByID(giftID);
+
+            var errCode = ErrCodeCommon.ErrCodeSuccess;
+
+            if (cfg.Content > 0)
+            {
+                var packType = cfg.PackType;
+
+                if (packType == GiftConst.PACK_TYPE_DIAMOND)
+                {
+                    var num = 1;
+
+                    if (Data.GetMallItemNum(cfg.ID) == 0)
+                    {
+                        num = 2; //首充双倍
+                    }
+
+                    var gids = new Dictionary<int, int> { { cfg.Content, num } };
+                    errCode = GetMeta<StorageMeta>().EndowReward(gids, true, GetGiftReason(cfg.ID, isBeDonate), endowItemDatas);
+                }
+                else
+                {
+                    if (packType != GiftConst.PACK_TYPE_PIGGY && packType != GiftConst.PACK_TYPE_SELF_SELECT)
+                    {
+                        // 链式礼包档（如黑五预购）里的活动道具若对应活动已全部结束，按 ActvOnline.ExpiredItemReplace 换发；未命中则走原路径
+                        if (!TryEndowPackContentWithExpiredItemReplace(giftID, cfg, GetGiftReason(cfg.ID, isBeDonate), endowItemDatas, out errCode))
+                        {
+                            errCode = GetMeta<StorageMeta>().EndowReward(cfg.Content, true, GetGiftReason(cfg.ID, isBeDonate), endowItemDatas);
+                        }
+                    }
+                }
+            }
+
+            switch (cfg.PackType)
+            {
+                case GiftConst.PACK_TYPE_DAILY:
+                    {
+                        if (extraInfo != null)
+                        {
+                            var rewardIds = new List<int>();
+                            var piecesNum = 0;
+
+                            foreach (var dailyPackID in extraInfo.dailyPackIds)
+                            {
+                                var dailyPack = CDailyPack.I(dailyPackID);
+                                rewardIds.Add(dailyPack.RewardID);
+                                piecesNum += dailyPack.HeroPiecesNum;
+                            }
+
+                            var dailyPackEndowItemDatas = EndowHelper.EndowReward(rewardIds);
+
+                            // 添加碎片
+                            if (piecesNum > 0)
+                            {
+                                var heroId = extraInfo.dailyPackSelectedHeroID;
+
+                                if (heroId == 0)
+                                {
+                                    heroId = CDailyPackHero.Instance.GrantedHeroID;
+                                }
+
+                                var heroPiecesID = CDailyPackHero.I(heroId).PiecesID;
+
+                                dailyPackEndowItemDatas.Insert(0, new EndowItemData()
+                                {
+                                    itemType = EndowHelper.REWARD_ITEM_TYPE_ITEM,
+                                    itemID = heroPiecesID,
+                                    num = piecesNum,
+                                });
+                            }
+
+                            if (dailyPackEndowItemDatas != null)
+                            {
+                                endowItemDatas.AddRange(dailyPackEndowItemDatas);
+                            }
+
+                            GetMeta<StorageMeta>().HandleEndowItemDatas(dailyPackEndowItemDatas, true, GetGiftReason(cfg.ID, isBeDonate));
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_BATTLE_PASS:
+                    {
+                        var activityMeta = GetMeta<ActivityMeta>();
+                        var activityData = activityMeta.GetActivityData(giftID);
+
+                        if (activityData == null)
+                        {
+                            Logger.ErrorFormat("HandleGiftReward: BattlePass activityData is not existed, activityID: {0}", giftID);
+                            return ErrCode.ErrCodeActivityCfgNotFound;
+                        }
+
+                        var tmpEndowItemDatas = activityMeta.ReceiveActivityBattlePassReward(giftID);
+
+                        if (tmpEndowItemDatas != null)
+                        {
+                            endowItemDatas.AddRange(tmpEndowItemDatas);
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_BATTLE_PASS_KVK:
+                    {
+                        var activityMeta = GetMeta<ActivityMeta>();
+                        var activityId = GetActivityIdByGiftId(giftID);
+                        var activityData = activityMeta.GetActivityData(activityId);
+
+                        if (activityData == null)
+                        {
+                            Logger.ErrorFormat("HandleGiftReward: BattlePass activityData is not existed, activityID: {0}", giftID);
+                            return ErrCode.ErrCodeActivityCfgNotFound;
+                        }
+
+                        var tmpEndowItemDatas = activityMeta.ReceiveActivityKvkBattlePassReward(activityId, giftID);
+
+                        if (tmpEndowItemDatas != null)
+                        {
+                            endowItemDatas.AddRange(tmpEndowItemDatas);
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_BATTLE_PASS_SCORE:
+                    {
+                        var activityMeta = GetMeta<ActivityMeta>();
+                        var activityId = GetActivityIdByGiftId(giftID);
+                        var rewardType = activityMeta.GetBattlePassScoreGiftRewardType(activityId, giftID);
+
+                        if (activityId <= 0)
+                        {
+                            activityId = ActivityUtils.BattlePassScoreGiftActivityId(giftID);
+                            var rewardIntType = ActivityUtils.BattlePassScoreGiftRewardType(giftID);
+
+                            if (Enum.IsDefined(typeof(ActivityBattlePassScoreRewardType), rewardIntType))
+                            {
+                                rewardType = (ActivityBattlePassScoreRewardType)rewardIntType;
+                            }
+                        }
+
+                        var activityData = activityMeta.GetActivityData(activityId);
+
+                        if (activityData == null)
+                        {
+                            Logger.ErrorFormat("HandleGiftReward: BattlePassScore activityData is not existed, activityID: {0}", giftID);
+                            return ErrCode.ErrCodeActivityCfgNotFound;
+                        }
+
+                        var tmpEndowItemDatas = activityMeta.ReceiveActivityBattlePassScoreReward(activityId, cfgID, rewardType);
+
+                        if (tmpEndowItemDatas != null)
+                        {
+                            endowItemDatas.AddRange(tmpEndowItemDatas);
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_BP_FUND:
+                    {
+                        var activityMeta = GetMeta<ActivityMeta>();
+                        var activityId = GetActivityIdByGiftId(giftID);
+                        var rewardType = activityMeta.GetBpFundGiftRewardType(activityId, giftID);
+
+                        if (activityId <= 0)
+                        {
+                            activityId = ActivityUtils.BpFundGiftActivityId(giftID);
+                            var rewardIntType = ActivityUtils.BpFundGiftRewardType(giftID);
+
+                            if (Enum.IsDefined(typeof(ActivityBpFundRewardType), rewardIntType))
+                            {
+                                rewardType = (ActivityBpFundRewardType)rewardIntType;
+                            }
+                        }
+
+                        var activityData = activityMeta.GetActivityData(activityId);
+
+                        if (activityData == null)
+                        {
+                            Logger.ErrorFormat("HandleGiftReward: BpFund activityData is not existed, activityID: {0}", giftID);
+                            return ErrCode.ErrCodeActivityCfgNotFound;
+                        }
+
+                        var tmpEndowItemDatas = activityMeta.ReceiveActivityBpFundReward(activityId, cfgID, rewardType);
+
+                        if (tmpEndowItemDatas != null)
+                        {
+                            endowItemDatas.AddRange(tmpEndowItemDatas);
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_GROWTH:
+                    {
+                        giftInfo.extraInfo ??= new GiftExtraInfo() { };
+                        giftInfo.extraInfo.growthFoundInfo ??= new GiftGrowthFoundExtraInfo() { };
+                        var level = GetMeta<BasicMeta>().Level;
+                        var rewardIds = new List<int>();
+                        var rewardItems = giftInfo.extraInfo.growthFoundInfo.rewardItems;
+
+                        foreach (var kv in CGrowthFund.Instance.Configs)
+                        {
+                            var needLevel = kv.Value.Level;
+
+                            if (needLevel > level)
+                            {
+                                continue;
+                            }
+
+                            rewardIds.Add(kv.Value.RewardID);
+                            var subId = kv.Key;
+                            rewardItems[subId] = new GiftRewardItem()
+                            {
+                                cfgID = subId,
+                                received = true,
+                                finished = true
+                            };
+                        }
+
+                        if (rewardIds.Count > 0)
+                        {
+                            var tmpEndowItemDatas = new List<EndowItemData>();
+                            GetMeta<StorageMeta>().EndowReward(rewardIds, true, SysOpReason.GiftGrowthFound, tmpEndowItemDatas);
+                            endowItemDatas.AddRange(tmpEndowItemDatas);
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_SELF_SELECT:
+                    {
+                        var selectEndowItems = new List<EndowItemData>();
+
+                        if (cfg.Content > 0)
+                        {
+                            selectEndowItems.AddRange(EndowHelper.EndowReward(new List<int>() { cfg.Content }));
+                        }
+
+                        if (extraInfo == null || extraInfo.selfSelectExtraInfo == null)
+                        {
+                            Logger.ErrorFormatWithoutStackTrace("HandleGiftReward: {0} {1} selfSelectExtraInfo is null", giftID, cfgID);
+                        }
+                        else
+                        {
+                            foreach (var kv in extraInfo.selfSelectExtraInfo.selfSelectIndexs)
+                            {
+                                var optionCfgId = kv.Key;
+                                var index = kv.Value;
+                                var optionCfg = COptionalPack.I(optionCfgId);
+
+                                if (optionCfg == null || index < 0 || optionCfg.ItemIds.Count <= index)
+                                {
+                                    Logger.ErrorFormatWithoutStackTrace("HandleGiftReward {0} {1}", optionCfgId, index);
+                                    continue;
+                                }
+
+                                selectEndowItems.Add(new EndowItemData()
+                                {
+                                    itemType = EndowHelper.REWARD_ITEM_TYPE_ITEM,
+                                    itemID = optionCfg.ItemIds[index],
+                                    num = optionCfg.ItemNums[index]
+                                });
+                            }
+                        }
+
+                        if (selectEndowItems.Count > 0)
+                        {
+                            GetMeta<StorageMeta>().HandleEndowItemDatas(selectEndowItems, true, GetGiftReason(cfg.ID, isBeDonate));
+                            endowItemDatas.AddRange(selectEndowItems);
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_PIGGY:
+                    {
+                        var piggyEndowItemDatas = new List<EndowItemData>();
+
+                        if (cfg.Content > 0)
+                        {
+                            piggyEndowItemDatas.AddRange(EndowHelper.EndowReward(new List<int>() { cfg.Content }));
+                        }
+
+                        if (extraInfo == null || extraInfo.piggyExtraInfo == null)
+                        {
+                            Logger.ErrorFormatWithoutStackTrace("HandleGiftReward: {0} {1} piggyExtraInfo is null", giftID, cfgID);
+                        }
+                        else
+                        {
+                            var piggyCfgId = extraInfo.piggyExtraInfo.piggyCfgId;
+                            var level = Math.Min(extraInfo.piggyExtraInfo.level, GetMeta<BasicMeta>().Level);
+                            var result = GiftUtils.CalBankResNum(piggyCfgId, level);
+
+                            if (result.Item1 != 0 && result.Item2 != 0)
+                            {
+                                piggyEndowItemDatas.Add(new EndowItemData()
+                                {
+                                    itemType = EndowHelper.REWARD_ITEM_TYPE_ITEM,
+                                    itemID = result.Item1,
+                                    num = result.Item2
+                                });
+                            }
+                        }
+
+                        if (piggyEndowItemDatas.Count > 0)
+                        {
+                            GetMeta<StorageMeta>().HandleEndowItemDatas(piggyEndowItemDatas, true, GetGiftReason(cfg.ID, isBeDonate));
+                            endowItemDatas.AddRange(piggyEndowItemDatas);
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_ACTIVITY:
+                    {
+                        // 只标记是否购买了
+                        var activityMeta = GetMeta<ActivityMeta>();
+                        activityMeta.SetActivityGiftPurchased(giftID);
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_HERO_SKILL_CD:
+                    {
+                        if (extraInfo != null)
+                        {
+                            var code = GetMeta<HeroMeta>().RestoreSkillCD(extraInfo.restoreCdHeroSkillID);
+
+                            if (code != ErrCodeCommon.ErrCodeSuccess)
+                            {
+                                Logger.ErrorFormat("AddGiftReward RestoreSkillCD failed, giftID: {0}, cfgID: {1}, errorCode: {2}", giftID, cfgID, code);
+                            }
+                        }
+                    }
+                    break;
+            }
+
+            if (cfg.Privilege.Count > 0)
+            {
+                GetMeta<PrivilegeMeta>().HandlePrivilege(cfg.Privilege);
+            }
+
+            return errCode;
+        }
+
+        private void SendUnionGift(int giftCfgID, int guildGift, Dictionary<string, string> giftNames = null)
+        {
+            if (guildGift <= 0)
+            {
+                return;
+            }
+
+            var unionMeta = GetMeta<UnionMeta>();
+
+            if (!unionMeta.HaveUnion)
+            {
+                return;
+            }
+
+            var addUnionGiftNtf = new AddUnionGiftNtf()
+            {
+                giftCfgID = guildGift,
+                giftType = UnionGiftType.Buy,
+                playerID = Player.ID,
+                sourceCfgID = giftCfgID,
+            };
+
+            if (giftNames != null)
+            {
+                foreach (var kv in giftNames)
+                {
+                    addUnionGiftNtf.giftNames.Add(kv.Key, kv.Value);
+                }
+            }
+
+            unionMeta.SendUnionMethod(unionMeta.UnionID, addUnionGiftNtf);
+        }
+
+
+        /// <summary>
+        /// 兼容处理礼包从非循环改成循环导致的问题
+        /// </summary>
+        /// <returns></returns>
+        private int FixGiftCycleData()
+        {
+            var endTime = GameTime.MaxTimestamp;
+            var removeIds = new HashSet<long>();
+
+            foreach (var gift in Data.gifts.Values)
+            {
+                var needCycle = CPack.I(gift.cfgID)?.NeedCycle ?? false;
+
+                if (!needCycle)
+                {
+                    continue;
+                }
+
+                if (gift.endTime == endTime)
+                {
+                    removeIds.Add(gift.ID);
+                }
+            }
+
+            var count = removeIds.Count;
+
+            if (count > 0)
+            {
+                Logger.InfoFormat("HandleCycleGiftTemp: remove gift {0}", string.Join(",", removeIds));
+
+                foreach (var removeId in removeIds)
+                {
+                    var giftInfo = Data.gifts[removeId];
+                    Data.RemoveGift(removeId);
+                    Data.triggerGiftCfgIDs.Remove(giftInfo.cfgID);
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>礼包发货时客户端离线（如 web 支付切到外部浏览器），暂存完整发货明细，待重连后补发 EndowRewardNtf。
+        /// player 断线期间以 Offline 状态常驻内存，实例字段存活；若久挂被卸载则退化为 MAIL_BUY_GIFT 邮件兜底（奖励本就已发放）。</summary>
+        private void StashOfflineGiftEndow(string reason, IReadOnlyList<EndowItemData> endowItems)
+        {
+            if (endowItems is not {Count: > 0} || Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            // endowItems 多来自 ListPool，会在调用方 using 作用域结束后归还，必须拷贝列表持有
+            (mPendingOfflineGiftEndows ??= new()).Add((reason, [..endowItems]));
+            Logger.InfoFormat("[OfflineGiftEndow] stash (client offline) reason:{0} itemCount:{1} pendingCount:{2}", reason, endowItems.Count, mPendingOfflineGiftEndows.Count);
+        }
+
+        /// <summary>重连/重登补发暂存发货时，须等客户端实体创建后（NotifyCreateClientEntity 复位 mLoseConn、CanSendMsgToClient 恢复）。
+        /// 该方法在 meta 的 OnReconnected/OnLogin 回调里直发会被守卫挡下，故统一经 ScheduleFlushPendingOfflineGiftEndows 延后一帧触发。</summary>
+        private void ScheduleFlushPendingOfflineGiftEndows()
+        {
+            if (mPendingOfflineGiftEndows is not { Count: > 0 })
+            {
+                return;
+            }
+
+            CancelFlushPendingOfflineGiftEndowsTimer();
+            mFlushOfflineGiftTimer = Timer.AddFrameTimer(1, OnFlushPendingOfflineGiftEndowsTimer);
+        }
+
+        private void OnFlushPendingOfflineGiftEndowsTimer(float _)
+        {
+            mFlushOfflineGiftTimer = 0;
+            FlushPendingOfflineGiftEndows();
+        }
+
+        private void CancelFlushPendingOfflineGiftEndowsTimer()
+        {
+            if (mFlushOfflineGiftTimer != 0)
+            {
+                Timer.DelTimer(mFlushOfflineGiftTimer);
+                mFlushOfflineGiftTimer = 0;
+            }
+        }
+
+        /// <summary>补发暂存的发货 Ntf，客户端走现有 OnEndowReward 弹窗。仅由 OnFlushPendingOfflineGiftEndowsTimer 延后一帧调用，
+        /// 此时 CanSendMsgToClient 已恢复；若届时仍不可发（再次断线）则保留列表、下次重连重试。</summary>
+        private void FlushPendingOfflineGiftEndows()
+        {
+            if (mPendingOfflineGiftEndows is not { Count: > 0 } || !Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            Logger.InfoFormat("[OfflineGiftEndow] flush {0} pending endow(s) on reconnect", mPendingOfflineGiftEndows.Count);
+
+            foreach (var (reason, items) in mPendingOfflineGiftEndows)
+            {
+                var ntf = new EndowRewardNtf { reason = reason };
+                ntf.items.AddRange(items);
+                SendMsgToClient(ntf);
+            }
+
+            mPendingOfflineGiftEndows.Clear();
+        }
+
+        #endregion
+
+        #region GM指令
+
+        [GMHandler("[系统_礼包]重置礼包购买次数", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMResetGiftPurchaseNum(long giftId)
+        {
+            ResetGiftPurchaseNum(giftId);
+            return (ErrCodeCommon.ErrCodeSuccess, $"{nameof(ResetGiftPurchaseNum)} {giftId}");
+        }
+
+        /// <summary>
+        /// 清掉某个 Pack 的「已购」标记。<c>ResetGiftPurchaseNum</c> 只归零实例上的 purchaseNum，
+        /// 而 Prepack 前置判定（客户端档位筛选 / 服务端购买校验）查的是 <c>buyGiftCfgIDs</c> ——
+        /// 该集合平时只增不减，不清它就无法把递进链退回上一档重测。
+        /// </summary>
+        [GMHandler("[系统_礼包]清除礼包已购记录(cfgID，用于反复验 Prepack 档位递进)", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMClearBuyGiftRecord(int cfgID)
+        {
+            var removed = Data.buyGiftCfgIDs.Remove(cfgID);
+            ResetGiftPurchaseNum(cfgID);
+            return (ErrCodeCommon.ErrCodeSuccess, $"{nameof(GMClearBuyGiftRecord)} {cfgID} removed={removed}");
+        }
+
+        /// <summary>
+        /// 验收 X3NEW-3806 用：把觉醒皮肤礼包实例的售卖期提前到「已过 7 天」，看它退出弹窗礼包、仍可从觉醒界面买。
+        /// removeInstance=1 则直接删实例，还原改动前「过期被删」的存量状态，配合 GMDataUpgradeSetVersion 0.9.0 + GMDataUpgradeRun 验 0.10.0 补回。
+        /// </summary>
+        [GMHandler("[系统_礼包]觉醒皮肤礼包立即到期(cfgID removeInstance:0=只到期 1=删实例模拟旧数据)", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMExpireAwakenSkinGift(int cfgID, int removeInstance)
+        {
+            if (GiftUtils.GetAwakenSkinPackSkinID(cfgID) <= 0)
+            {
+                return (ErrCode.ErrCodeGiftCfgNotFound, $"{cfgID} is not awaken skin pack");
+            }
+
+            if (GetGiftInfoByCfgID(cfgID) is not { } giftInfo)
+            {
+                return (ErrCode.ErrCodeGiftCfgNotFound, $"{cfgID} gift instance not found");
+            }
+
+            if (removeInstance == 1)
+            {
+                RemoveGift(giftInfo.ID);
+                return (ErrCodeCommon.ErrCodeSuccess, $"{nameof(GMExpireAwakenSkinGift)} {cfgID} removed");
+            }
+
+            var now = GameTime.Time;
+            giftInfo.startTime = Math.Min(giftInfo.startTime, now - 2);
+            giftInfo.endTime = now - 1;
+            giftInfo.previewEndTime = now - 1;
+            SendMsgToClient(new NewGiftInfoNtf { giftInfo = giftInfo });
+            return (ErrCodeCommon.ErrCodeSuccess, $"{nameof(GMExpireAwakenSkinGift)} {cfgID} endTime={giftInfo.endTime}");
+        }
+
+        [GMHandler("[系统_礼包]修复循环的礼包数据", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMFixGiftCycleData()
+        {
+            var count = FixGiftCycleData();
+            return (ErrCodeCommon.ErrCodeSuccess, $"{nameof(GMFixGiftCycleData)} fix count {count}");
+        }
+
+        [GMHandler("[系统_礼包]开启礼包推送", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMOpenGiftNtf(int cfgID)
+        {
+            var cfg = CPack.I(cfgID);
+
+            if (cfg == null)
+            {
+                return (ErrCode.ErrCodeGiftCfgNotFound, $"errCode: {ErrCode.ErrCodeGiftCfgNotFound}");
+            }
+
+            if (!GiftConst.TriggerPackTypes.Contains(cfg.PackType))
+            {
+                return (ErrCode.ErrCodeGiftCfgNotOn, $"errCode: {ErrCode.ErrCodeGiftCfgNotOn}");
+            }
+
+            var startTime = GameTime.Time;
+            var endTime = GetGiftEndTime(cfgID, startTime);
+
+            if (cfg.TriggerType == GiftTriggerConst.TRIGGER_TYPE_TIME_POINT)
+            {
+                var timeCycleID = cfg.TriggerParamVals[0];
+                endTime = TimeCycleConst.GetActivityEndTime(timeCycleID, startTime);
+            }
+
+            if (endTime > 0 && endTime <= startTime)
+            {
+                return (ErrCode.ErrCodeGiftCfgDurationError, $"errCode: {ErrCode.ErrCodeGiftCfgDurationError}");
+            }
+
+            var result = TriggerNewGiftOpenNtf(cfgID, startTime, endTime, SysOpReason.GM_GIFT, isGm: true);
+            return (result.Item2, $"errCode: {result.Item2}");
+        }
+
+        private void InitTriggerConditions()
+        {
+            foreach (var triggerConditions in mTriggerConditions.Values)
+            {
+                triggerConditions.Destroy();
+            }
+
+            mTriggerConditions.Clear();
+
+            foreach (var kv in CPack.Instance.TriggerInfoIDs)
+            {
+                var triggerCondition = GiftTriggerConditionMgr.CreatTriggerCondition(kv.Key);
+
+                if (triggerCondition == null || kv.Value == null)
+                {
+                    continue;
+                }
+
+                triggerCondition.Init(Player, kv.Key, kv.Value.Vals);
+                mTriggerConditions[kv.Key] = triggerCondition;
+            }
+        }
+
+        #endregion
+
+        #region Field
+
+        private Dictionary<int, IGiftTriggerCondition> mTriggerConditions = new();
+
+        private ExpireQueue<int> mExpireQueue;
+
+        // 离线发货暂存（内存级，player 常驻期内有效）：reason + 完整发货明细；按需创建，绝大多数玩家不触发即不占用
+        private List<(string reason, List<EndowItemData> items)> mPendingOfflineGiftEndows;
+
+        // 离线发货补弹延后一帧的 timer 句柄（等 NotifyCreateClientEntity 复位 mLoseConn 后再 flush）
+        private long mFlushOfflineGiftTimer;
+
+        #endregion
+
+        #region PackFirstTier AB
+
+        /// <summary>
+        /// 首充礼包 AB 三档互斥兜底:仅作用于 OpenActv ∈ ABTestSplit[UniqueKey="PackFirstTier"].ActivityBindings 的活动 Pack。
+        /// B 组三档任一档已购则其它档不可购(UI 已软锁,本方法是服务端防绕过)。
+        /// A 组单档(不在 ConstCfg.PackFirstTierMainPackIDs 名单内)透传 false。
+        /// 数据源改动(AB 文档 §13.20):从 ActvPack.PackList 转 ConstCfg.PackFirstTierMainPackIDs;
+        /// 已购判定从 progressPackData.dayItems.giftId 反查转 Data.buyGiftCfgIDs 直接查
+        /// (dayItems 因 ActvPack 2903.PackList 清空后已不再初始化;buyGiftCfgIDs 是全局 cfgID→已购标记,更直接)。
+        /// </summary>
+        private bool CheckPackFirstTierMutexLocked(CPackCfg cfg)
+        {
+            if (cfg == null || cfg.OpenActv <= 0)
+            {
+                return false;
+            }
+
+            if (GetModule<AbTestService>() is not { } abTestService
+                || !abTestService.TryGetActivityBindings("PackFirstTier", out var actvIds)
+                || !actvIds.Contains(cfg.OpenActv))
+            {
+                return false;
+            }
+
+            // 必须读"本玩家生效的三档"而非写死的 ConstCfg.PackFirstTierMainPackIDs:
+            // BI 梯度推荐会把中间档/最高档替换成候选池里的其它 Pack(详 GiftMeta.BiRecoTier.cs),
+            // 替换进来的 Pack 不在写死名单内 → isSelfInTier 恒 false → 互斥判定直接放行 → 玩家可同时买多档。
+            var tierPackIds = GetEffectiveTierPackIDs();
+            if (tierPackIds == null || tierPackIds.Count <= 1)
+            {
+                return false;
+            }
+
+            var isSelfInTier = false;
+            for (var i = 0; i < tierPackIds.Count; i++)
+            {
+                if (tierPackIds[i] == cfg.ID)
+                {
+                    isSelfInTier = true;
+                    break;
+                }
+            }
+            if (!isSelfInTier)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < tierPackIds.Count; i++)
+            {
+                var siblingPackId = tierPackIds[i];
+                if (siblingPackId == cfg.ID)
+                {
+                    continue;
+                }
+
+                if (!CheckAlreadyBuyGift(siblingPackId))
+                {
+                    continue;
+                }
+
+                // BI B4: 同组单选 guard 拦截。IReadOnlyList<int> 无 IndexOf 扩展,手写 scan。
+                var requestedTierIndex = -1;
+                var alreadyBoughtTierIndex = -1;
+                for (var ti = 0; ti < tierPackIds.Count; ti++)
+                {
+                    if (requestedTierIndex < 0 && tierPackIds[ti] == cfg.ID) requestedTierIndex = ti;
+                    if (alreadyBoughtTierIndex < 0 && tierPackIds[ti] == siblingPackId) alreadyBoughtTierIndex = ti;
+                }
+                var abGroup = abTestService.GetPlayerGroupID(Player.ID, "PackFirstTier");
+                BI.BIUserEvent.PackFirstTierMutexLocked(
+                    Player, abGroup, cfg.ID, siblingPackId,
+                    requestedTierIndex, alreadyBoughtTierIndex, "Client_BuyReq");
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// B5' BI 入口:购买成功时由 PayMeta 调,识别 PackFirstTier 关联礼包后打独立 BI(与 user_pay 平行)。
+        /// 仅当 giftCfgID 关联的 Pack.OpenActv 在 ABTestSplit[PackFirstTier].ActivityBindings 内才上报。
+        /// </summary>
+        public void LogPackFirstTierPurchaseIfMatched(int giftCfgID, string orderID, string payChannel, double priceUSD)
+        {
+            var packCfg = CPack.I(giftCfgID);
+            if (packCfg == null || packCfg.OpenActv <= 0)
+            {
+                return;
+            }
+
+            if (GetModule<AbTestService>() is not { } abTestService
+                || !abTestService.TryGetActivityBindings("PackFirstTier", out var actvIds)
+                || !actvIds.Contains(packCfg.OpenActv))
+            {
+                return;
+            }
+
+            var actvOnlineCfg = CActvOnline.I(packCfg.OpenActv);
+            if (actvOnlineCfg == null || CActvPack.I(actvOnlineCfg.ContentID) is not { } actvPackCfg)
+            {
+                return;
+            }
+
+            // tierIndex 反查:优先查生效三档名单(B 组 2903.PackList 已清空,详 AB 文档 §13.20),
+            // 保证 BI 上报 tierIndex 正确 (下标 0=低/1=中/2=高)。其它活动走 PackList 原路径。
+            // 走 GetEffectiveTierPackIDs 而非写死 ConstCfg:BI 梯度推荐替换过的档位不在写死名单里,
+            // 否则 tierIndex 反查失败落到 -1 或被 PackList 兜底成错值,BI 档位维度失真。
+            var tierIndex = -1;
+            var tierMainPackIDs = GetEffectiveTierPackIDs();
+            if (tierMainPackIDs != null && tierMainPackIDs.Count > 0)
+            {
+                for (var i = 0; i < tierMainPackIDs.Count; i++) { if (tierMainPackIDs[i] == giftCfgID) { tierIndex = i; break; } }
+            }
+            if (tierIndex < 0 && actvPackCfg.PackList is { } pl)
+            {
+                for (var i = 0; i < pl.Count; i++) { if (pl[i] == giftCfgID) { tierIndex = i; break; } }
+            }
+            var abGroup = abTestService.GetPlayerGroupID(Player.ID, "PackFirstTier");
+            // BI 梯度推荐维度:本事件是唯一带 price_usd 的打点,算收入提升必须能区分"实验组吃兜底"与"对照组"
+            // (两者三档 cfgID 完全相同,只靠 cfg_id / tier_index 分不开)。
+            var biRecoGroup = abTestService.GetPlayerGroupID(Player.ID, "PackFirstBiReco");
+            BI.BIUserEvent.PackFirstTierPurchase(Player, abGroup, tierIndex, giftCfgID, priceUSD, orderID, payChannel,
+                biRecoGroup, GetBiRecoTierAppliedState(), GetBiRecoTierIsPassHigh(), GetBiRecoTargetTierIndex(),
+                GetBiRecoTierRecoCents());
+        }
+
+        #endregion
+    }
+}

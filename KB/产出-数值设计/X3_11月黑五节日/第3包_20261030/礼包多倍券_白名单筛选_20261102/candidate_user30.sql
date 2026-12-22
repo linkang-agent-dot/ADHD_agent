@@ -1,0 +1,3 @@
+SELECT iap_id,user_id,count(*) orders,count(distinct partition_date) buying_days,round(sum(pay_price),2) gmv
+ FROM iceberg.v1090.ods_user_order WHERE partition_date BETWEEN '2026-10-03' AND '2026-11-01'
+ AND pay_status=1 AND actual_charge>0 AND iap_id IN ('11600','11601','11602','4903006','4903007','10102','10103','10104','10199','2810005','2810006','2810042','2810045','2009001','2009101','10029','10034','19220','19221') GROUP BY 1,2

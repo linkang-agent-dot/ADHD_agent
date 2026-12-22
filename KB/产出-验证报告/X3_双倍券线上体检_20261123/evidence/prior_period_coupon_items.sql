@@ -1,0 +1,1 @@
+SELECT date(created_at) day,count(*) n,sum(change_count) quantity FROM iceberg.v1090.ods_user_asset WHERE partition_date BETWEEN '2026-11-14' AND '2026-11-20' AND asset_id='Item_3740000' GROUP BY 1 ORDER BY 1

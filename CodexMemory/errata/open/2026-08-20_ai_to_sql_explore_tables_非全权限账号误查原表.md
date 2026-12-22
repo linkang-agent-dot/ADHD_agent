@@ -11,3 +11,5 @@
 - 再犯 2026-08-24：search_tables误传不存在的datasource参数；explore_tables对非全权限用户查询原始ods/dim表被拒绝
 
 - 再犯 2026-08-24：传v1090视图后工具自动拼成hive.v1090并报schema不存在
+
+- 再犯 2026-08-28：explore_tables.py --datasource TRINO_HF 对 v1090.ods_user_activity 等自动生成 DESCRIBE hive.v1090.*，报 Schema v1090 does not exist

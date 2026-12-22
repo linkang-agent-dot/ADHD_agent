@@ -1,0 +1,1 @@
+SHOW COLUMNS FROM iceberg.v1090.dl_new_user

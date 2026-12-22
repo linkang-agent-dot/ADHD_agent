@@ -1,0 +1,565 @@
+﻿using System.Collections.Generic;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using Logic;
+using TFW;
+using TFW.UI;
+using GameEvent;
+using Render;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using EventTriggerType = TFW.EventTriggerType;
+
+//第一次会自动生成.后面不会再次覆盖
+// 异步逻辑记得处理界面关闭后的异常, 基类提供GetCancellationTokenOnHide方法, 关闭时将调用Cancel
+namespace UI
+{
+    /// <summary>机甲阶梯/破冰链式礼包界面入参。</summary>
+    public class UITieredPackData : UIData
+    {
+        public GiftInfo GiftInfo { get; set; }
+
+        /// <summary>为 true 时隐藏关闭键（如作为 <see cref="UIRecharge"/> 子页时由外层负责关闭）。</summary>
+        public bool HideCloseUI { get; set; }
+    }
+
+    public partial class UITieredPack : UIBase<UITieredPackData>
+    {
+        public override bool IsInputDataRequired => true;
+        
+
+        /// <summary>获取并缓存链式礼包数据（仅支持 CChainPack）。</summary>
+        public void RefreshStaircasePackCache()
+        {
+            mCachedStaircasePackData.Clear();
+            mCachedChainPackCfg = null;
+
+            if (G.Player == null || Data?.GiftInfo == null)
+            {
+                return;
+            }
+
+            var chainPackCfgId = Data.GiftInfo.ChainCfgID;
+            if (chainPackCfgId <= 0)
+            {
+                return;
+            }
+
+            var giftMeta = G.Player.GetMeta<GiftMeta>();
+            GiftInfo chainGiftInfo;
+            var inputGiftId = Data.GiftInfo.ID;
+            if (giftMeta.GetGiftInfoByID(inputGiftId) is { } cur && cur.ChainCfgID == chainPackCfgId)
+            {
+                mChainGiftId = inputGiftId;
+                chainGiftInfo = cur;
+            }
+            else if (!TryGetGiftInfoForChainPack(giftMeta, chainPackCfgId, out mChainGiftId, out chainGiftInfo))
+            {
+                return;
+            }
+
+            var chainCfg = CChainPack.I(chainPackCfgId);
+            if (chainCfg == null || chainCfg.PackList.Count == 0)
+            {
+                return;
+            }
+
+            mCachedChainPackCfg = chainCfg;
+            for (var i = 0; i < chainCfg.PackList.Count; i++)
+            {
+                var packId = chainCfg.PackList[i];
+                var buyCount = chainGiftInfo.GetBuyChainCount(packId);
+                var status = buyCount >= 1
+                    ? ActivityProgressPackDayStatus.Bought
+                    : (i == 0
+                        ? ActivityProgressPackDayStatus.UnLock
+                        : (chainGiftInfo.GetBuyChainCount(chainCfg.PackList[i - 1]) >= 1
+                            ? ActivityProgressPackDayStatus.UnLock
+                            : ActivityProgressPackDayStatus.Lock));
+                var packCfg = CPack.I(packId);
+
+                mCachedStaircasePackData.Add(new StaircasePackCacheItem
+                {
+                    packId = packId,
+                    giftId = mChainGiftId,
+                    status = status,
+                    packCfg = packCfg,
+                    isChainPack = true
+                });
+            }
+        }
+
+        protected override bool ShowCheck(UITieredPackData data)
+        {
+            if (data?.GiftInfo == null || G.Player == null)
+            {
+                return false;
+            }
+
+            if (data.GiftInfo.ChainCfgID <= 0)
+            {
+                return false;
+            }
+
+            var chainCfg = CChainPack.I(data.GiftInfo.ChainCfgID);
+            if (chainCfg == null || chainCfg.PackList.Count == 0)
+            {
+                return false;
+            }
+
+            var giftMeta = G.Player.GetMeta<GiftMeta>();
+            if (giftMeta == null || giftMeta.GetGiftInfoByID(data.GiftInfo.ID) == null)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mGoYellow = GameObject.FindByFullPath("Animation/Content/Yellow");
+            mGoPurple = GameObject.FindByFullPath("Animation/Content/Purple");
+            mGoBlue = GameObject.FindByFullPath("Animation/Content/Blue");
+            mGoTime = GameObject.FindByFullPath("Animation/Top/Time");
+            mGoVideoRoot = GameObject.FindByFullPath("Animation/VideoRoot");
+            
+            mBGOuter = GameObject.GetComponent<TFWImage>("BG");
+            mBGInner = GameObject.GetComponent<TFWImage>("Animation/ContBk/BG");
+            mTFWTextTitle = GameObject.GetComponent<TFWText>("Animation/ContBk/ContTitle/Title2");
+            mTFWTextDes = GameObject.GetComponent<TFWText>("Animation/ContBk/Des");
+            mTFWTextTime = GameObject.GetComponent<TFWText>("Animation/ContBk/Cd/Time");
+            mTFWTextTxtDesc = GameObject.GetComponent<TFWText>("Animation/Top/txt_desc");
+            mTFWTextTxtTitle = GameObject.GetComponent<TFWText>("Animation/Top/txt_title");
+            mTFWTextTime1 = GameObject.GetComponent<TFWText>("Animation/Top/Time/txt");
+            
+            // Add Listeners
+            
+            UIHelper.AddListener(EventTriggerType.Click, GameObject, "Animation/Top/Info", OnBtnInfoTrigger,out mBtnInfo);
+            UIHelper.AddListener(EventTriggerType.Click, GameObject, "Animation/BtnClose", OnBtnCloseTrigger,out mBtnClose);
+
+            // 「看立绘」预览按钮 + 首弹演出（见 UITieredPack.TitleReveal.cs）；须在互动预览绑点击之前
+            BindTitleReveal();
+
+            // 「互动预览」入口：礼包里卖的皮肤如果配了女仆俱乐部专属互动，给个按钮让玩家买之前先看未解锁态。
+            // ⚠️ 该节点由 prefab 决定有无（美术/策划侧摆放）——**找不到就静默跳过**，
+            //    这样加节点不需要再改代码，也不会让没有该节点的存量链式礼包报错。
+            UIHelper.AddListener(EventTriggerType.Click, GameObject, NODE_INTERACT_PREVIEW,
+                OnBtnInteractPreviewTrigger, out mBtnInteractPreview);
+        }
+
+        protected override void OnShown()
+        {
+            base.OnShown();
+            if (mBtnClose != null)
+            {
+                mBtnClose.SetActive(!Data.HideCloseUI);
+            }
+
+            RefreshStaircasePackCache();
+            if (mCachedStaircasePackData.Count == 0)
+            {
+                CloseSelf();
+                return;
+            }
+
+            RefreshPackageView();
+            RefreshStandaloneHeader();
+            RefreshVideo();
+            RefreshInteractPreviewEntry();
+            RefreshTitleReveal();
+            PackPopupEmphasis.Play(GameObject); // P3：道具格子依次亮 + 折扣章跳
+        }
+
+        protected override void OnHidden()
+        {
+            PackPopupEmphasis.Stop(GameObject); // P3
+            base.OnHidden();
+            UIHelper.StopTiming(mTFWTextTime);
+            RVideoPlayer.HideEmbedVideo(mGoVideoRoot);
+            StopTitleReveal();
+        }
+
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.BuyGiftSuccess, OnBuyGiftSuccess, this);
+        }
+
+        protected override void UnregisterEvent()
+        {
+            EventMgr.I.UnregisterEvent(this);
+            base.UnregisterEvent();
+        }
+
+        private void OnBuyGiftSuccess(long giftID, int giftCfgID)
+        {
+            if (mCachedChainPackCfg != null && giftID == mChainGiftId)
+            {
+                RefreshStaircasePackCache();
+                if (mCachedStaircasePackData.Count == 0)
+                {
+                    CloseSelf();
+                    return;
+                }
+
+                RefreshPackageView();
+                RefreshStandaloneHeader();
+            }
+        }
+
+        private void RefreshStandaloneHeader()
+        {
+            var chainPackCfgId = Data.GiftInfo?.ChainCfgID ?? 0;
+            if (CChainPack.I(chainPackCfgId) is not { } chainCfg)
+            {
+                return;
+            }
+
+            var firstPackId = chainCfg.PackList.Count > 0 ? chainCfg.PackList[0] : 0;
+            var firstPackCfg = firstPackId > 0 ? CPack.I(firstPackId) : null;
+            var title = !string.IsNullOrEmpty(firstPackCfg?.Name) ? firstPackCfg.Name : chainCfg.Name;
+            var desc = firstPackCfg != null ? firstPackCfg.Desc : string.Empty;
+            mTFWTextTxtTitle.text = title;
+            mTFWTextTitle.text = title;
+            mTFWTextTxtDesc.text = desc;
+            mTFWTextDes.text = desc;
+            mBtnInfo.SetActive(false);
+
+            UIHelper.StopTiming(mTFWTextTime);
+            var giftMeta = G.Player?.GetMeta<GiftMeta>();
+            var giftInfo = giftMeta?.GetGiftInfoByID(mChainGiftId);
+            var endTime = giftInfo?.endTime ?? 0;
+            if (endTime <= 0 || endTime == GameTime.MaxTimestamp)
+            {
+                if (mGoTime != null)
+                {
+                    mGoTime.SetActive(false);
+                }
+            }
+            else
+            {
+                if (mGoTime != null)
+                {
+                    mGoTime.SetActive(true);
+                }
+
+                if (mTFWTextTime != null)
+                {
+                    UIHelper.StartTiming(mTFWTextTime, endTime, format: "Text_WorldTrend_State_2", onEnd: () =>
+                    {
+                        if (mTFWTextTime != null)
+                        {
+                            mTFWTextTime.text = string.Empty;
+                        }
+
+                        if (mGoTime != null)
+                        {
+                            mGoTime.SetActive(false);
+                        }
+                    });
+                }
+            }
+        }
+
+        /// <summary>
+        /// 在玩家在期礼包中查找 ChainCfgID 与 CChainPack 配置 id 一致的链式礼包实例（与主界面礼包枚举规则一致）。
+        /// </summary>
+        private static bool TryGetGiftInfoForChainPack(GiftMeta giftMeta, int chainPackCfgId, out long giftId, out GiftInfo giftInfo)
+        {
+            giftId = 0;
+            giftInfo = null;
+            if (giftMeta == null || chainPackCfgId <= 0)
+            {
+                return false;
+            }
+
+            foreach (var info in giftMeta.EnumerateGiftInfos(GiftConst.PACK_TYPE_ALL))
+            {
+                if (info.ChainCfgID == chainPackCfgId)
+                {
+                    giftId = info.ID;
+                    giftInfo = info;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 刷新三档礼包的显示
+        /// </summary>
+        private void RefreshPackageView()
+        {
+            var pack1 = mCachedStaircasePackData.Count > 0 ? mCachedStaircasePackData[0] : null;
+            if (pack1 != null)
+            {
+                Unit1 ??= new MechaStaircasePackUnit(mGoBlue);
+                Unit1.Refresh(pack1);
+            }
+
+            var pack2 = mCachedStaircasePackData.Count > 1 ? mCachedStaircasePackData[1] : null;
+            if (pack2 != null)
+            {
+                Unit2 ??= new MechaStaircasePackUnit(mGoPurple);
+                Unit2.Refresh(pack2);
+            }
+
+            var pack3 = mCachedStaircasePackData.Count > 2 ? mCachedStaircasePackData[2] : null;
+            if (pack3 != null)
+            {
+                Unit3 ??= new MechaStaircasePackUnit(mGoYellow);
+                Unit3.Refresh(pack3);
+            }
+        }
+
+        private void RefreshVideo()
+        {
+            var videoDk = GetVideoDK();
+
+
+            if (string.IsNullOrEmpty(videoDk))
+            {
+                RVideoPlayer.HideEmbedVideo(mGoVideoRoot);
+                if (mGoVideoRoot != null)
+                {
+                    mGoVideoRoot.SetActive(false);
+                }
+
+                return;
+            }
+
+
+            var assetPath = videoDk.ToDisplayKeyAssetPath();
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                RVideoPlayer.HideEmbedVideo(mGoVideoRoot);
+                return;
+            }
+
+            mGoVideoRoot.SetActive(true);
+            // 全屏礼包视频每次打开都是冷启动：从通用框底图上淡入，别突然弹出
+            RVideoPlayer.PlayEmbedVideo(mGoVideoRoot, new VideoPlayerData { m_UrlPath = assetPath, m_IsLoop = true, m_ForcePlay = true, m_FirstFrameFadeDuration = 0.3f, });
+        }
+        
+        private string GetVideoDK()
+        {
+            var chainId = Data.GiftInfo?.ChainCfgID ?? 0;
+            if (chainId <= 0 || CChainPack.I(chainId) is not { } chainCfg)
+            {
+                return string.Empty;
+            }
+            if (chainCfg.Video != null && !string.IsNullOrEmpty(chainCfg.Video))
+            {
+                return chainCfg.Video;
+            }
+
+            return string.Empty;
+        }
+
+        private static bool TryResolveMechaCfgIdFromChainCfg(CChainPackCfg chainCfg, out int mechaCfgId)
+        {
+            mechaCfgId = 0;
+            var ps = chainCfg.CustomParameters;
+            if (ps == null || ps.Count < 2 || ps[0] != GiftConst.CHAIN_PACK_MODE_MECHA_ICE)
+            {
+                return false;
+            }
+
+            mechaCfgId = ps[1];
+            return mechaCfgId > 0 && CMechaData.I(mechaCfgId) != null;
+        }
+
+
+        /// <summary>
+        /// 刷新「互动预览」入口的显隐 + 记下要预览的皮肤。
+        /// <para>
+        /// <b>完全配置驱动，不认任何具体礼包/皮肤 ID</b>：
+        /// 链内各档奖励 → 找出「能换到皮肤」的道具（<c>HeroSkin.ObtainItemID</c> 反查）
+        /// → 该皮肤在 <c>HeroClubInteract</c> 里有 <c>DressCfgID == 皮肤ID</c> 的行 = 它配了专属互动
+        /// → 露出入口。任何以后新做的「皮肤+互动」礼包都会自动带上，不用回来改代码。
+        /// </para>
+        /// </summary>
+        private void RefreshInteractPreviewEntry()
+        {
+            mInteractPreviewSkinCfgID = FindInteractSkinInChain();
+            mBtnInteractPreview?.SetActive(mInteractPreviewSkinCfgID > 0);
+        }
+
+        /// <summary>
+        /// 在本链式礼包的奖励里找出「配了专属互动的皮肤」，没有返回 0。
+        /// 只取第一个命中的 —— 一个礼包卖两套带互动的皮肤目前不存在，真出现了也只导流第一套。
+        /// </summary>
+        private int FindInteractSkinInChain()
+        {
+            if (mCachedChainPackCfg?.PackList == null)
+            {
+                return 0;
+            }
+
+            foreach (var packID in mCachedChainPackCfg.PackList)
+            {
+                if (CPack.I(packID) is not { } packCfg || packCfg.Content <= 0)
+                {
+                    continue;
+                }
+
+                if (CReward.Instance.RewardInfos == null
+                    || !CReward.Instance.RewardInfos.TryGetValue(packCfg.Content, out var rewardInfo)
+                    || rewardInfo?.IDs == null)
+                {
+                    continue;
+                }
+
+                foreach (var rowID in rewardInfo.IDs)
+                {
+                    if (CReward.I(rowID) is not { } rewardRow || rewardRow.ItemID <= 0)
+                    {
+                        continue;
+                    }
+
+                    var skinID = FindSkinByObtainItem(rewardRow.ItemID);
+
+                    if (skinID > 0 && HasSkinOwnInteractConfig(skinID))
+                    {
+                        return skinID;
+                    }
+                }
+            }
+
+            return 0;
+        }
+
+        /// <summary>按 <c>HeroSkin.ObtainItemID</c> 反查皮肤（皮肤道具 → 皮肤配置），没有返回 0。</summary>
+        private static int FindSkinByObtainItem(int itemID)
+        {
+            foreach (var (skinID, skinCfg) in CHeroSkin.Instance.Configs)
+            {
+                if (skinCfg.ObtainItemID == itemID)
+                {
+                    return skinID;
+                }
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// 该皮肤是否配了专属互动 —— 判据与 <c>UIHeroClub.HasSkinOwnInteract</c> /
+        /// <c>UIHeroInfo.HasSkinOwnInteract</c> 完全一致：<c>HeroClubInteract</c> 里存在
+        /// <c>DressCfgID == 该皮肤</c> 的行。三处同判据，改判据要一起改。
+        /// </summary>
+        private static bool HasSkinOwnInteractConfig(int skinCfgID)
+        {
+            if (skinCfgID <= 0)
+            {
+                return false;
+            }
+
+            foreach (var cfg in CHeroClubInteract.Instance.Configs.Values)
+            {
+                if (cfg.DressCfgID == skinCfgID)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 点「互动预览」：开女仆俱乐部并<b>直接预览这套还没拥有的皮肤</b>，
+        /// 呈现的就是未解锁态（三颗层按钮 + 锁浮层 + 属性预览）。
+        /// <c>previewDressCfgID</c> 不校验拥有，正是为了让买之前能看。
+        /// </summary>
+        private void OnBtnInteractPreviewTrigger(GameObject go, PointerEventData data)
+        {
+            if (mInteractPreviewSkinCfgID <= 0)
+            {
+                return;
+            }
+
+            WndMgr.Show<UIHeroClub>(new UIHeroClubData
+            {
+                // heroCfgID 传皮肤 ID 也行 —— UIHeroClub.OnShown 会 CHeroSkin.I(x).Group 解析成英雄
+                heroCfgID = mInteractPreviewSkinCfgID,
+                previewDressCfgID = mInteractPreviewSkinCfgID,
+            });
+        }
+
+
+        /// <summary>
+        /// 「互动预览」按钮的节点路径。**prefab 里没有这个节点时整个入口静默不启用**，
+        /// 不影响任何存量链式礼包（尼罗/深海/马戏/周年垂钓卖的是家具，反查不到带互动的皮肤）。
+        /// <para>
+        /// 摆在 <c>Animation/ContBk</c> 下、与描述文本 <c>Des</c> 同级同行高、位于其左侧空白区
+        /// （<c>Des</c> 是 822 宽的居中文本框，文字只占中间，左侧本来就是空的）。
+        /// 放 ContBk 而不是 Top：Top 那条顶栏在本弹窗形态下 <c>Info</c> 都被代码显式关掉
+        /// （见 <see cref="RefreshStandaloneHeader"/>），不是给按钮用的位置。
+        /// 且挂在 ContBk 的 m_Children **末尾**，保证渲染在同级最上层。
+        /// </para>
+        /// </summary>
+        private const string NODE_INTERACT_PREVIEW = "Animation/ContBk/BtnInteractPreview";
+
+        /// <summary>本链式礼包里那套「配了专属互动」的皮肤 ID，0 = 没有（入口隐藏）。</summary>
+        private int mInteractPreviewSkinCfgID;
+
+        private GameObject mBtnInteractPreview;
+
+        private void OnBtnInfoTrigger(GameObject go, PointerEventData data)
+        {
+            //TODO tips
+        }
+
+        private void OnBtnCloseTrigger(GameObject go, PointerEventData data)
+        {
+            CloseSelf();
+        }
+
+        private MechaStaircasePackUnit Unit1;
+        private MechaStaircasePackUnit Unit2;
+        private MechaStaircasePackUnit Unit3;
+
+        private long mChainGiftId;
+        private readonly List<StaircasePackCacheItem> mCachedStaircasePackData = new List<StaircasePackCacheItem>();
+        private CChainPackCfg mCachedChainPackCfg;
+        
+        #region Field
+        
+
+        protected GameObject mGoYellow;
+
+        protected GameObject mGoPurple;
+
+        protected GameObject mGoBlue;
+
+        protected GameObject mGoTime;
+
+        protected GameObject mGoVideoRoot;
+        
+
+        protected TFWImage mBGOuter;
+
+        protected TFWImage mBGInner;
+
+        protected TFWText mTFWTextTitle;
+
+        protected TFWText mTFWTextDes;
+
+        protected TFWText mTFWTextTime;
+
+        protected TFWText mTFWTextTxtDesc;
+
+        protected TFWText mTFWTextTxtTitle;
+
+        protected TFWText mTFWTextTime1;
+        
+        protected GameObject mBtnInfo;
+        protected GameObject mBtnClose;
+        #endregion
+    }
+}

@@ -20,3 +20,5 @@
 - 再犯 2026-08-25：在x3-project工作目录执行git show origin/dev:tsv/...，路径不存在，DK清单为空。
 
 - 再犯 2026-08-27：git push 小型 TSV feature 分支在 pre_push_check 结束后，git-lfs 子进程持续数分钟无输出且远端分支未创建。
+
+- 再犯 2026-11-23：dev源分支已推d449，按最新tip rebase后安全lease推送被pre-push拒绝，master已正常推

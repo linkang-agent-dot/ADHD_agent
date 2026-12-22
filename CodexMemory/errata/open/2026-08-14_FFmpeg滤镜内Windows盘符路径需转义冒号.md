@@ -9,3 +9,5 @@
 - 再犯 2026-08-14：在 filter_complex 的 ssim=stats_file 中直接放 C:\\... 绝对路径导致命令 exit 1 且无 All 输出。
 
 - 再犯 2026-08-16：removelogo filename=C:/... 在filtergraph中被冒号拆成新选项，报No option name near。
+
+- 再犯 2026-08-31：ssim滤镜stats_file传入长中文Windows路径时报Invalid argument，日志文件未创建。

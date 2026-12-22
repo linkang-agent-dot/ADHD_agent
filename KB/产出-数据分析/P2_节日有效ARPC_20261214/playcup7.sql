@@ -1,0 +1,1 @@
+select user_id,count(distinct date(created_at-interval '8' hour)) nd from v1041.ods_user_asset where partition_date between '2026-07-25' and '2026-08-03' and created_at>=timestamp '2026-07-26 08:00:00' and created_at<timestamp '2026-07-31 08:00:00' and change_type='2' and reason_id='color_guess_cost' and asset_id='111140001' group by 1

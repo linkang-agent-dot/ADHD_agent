@@ -1,0 +1,1 @@
+11-20 21:07 leader linkang-25验收通过LW10019/16013/16039/16193同ID媒体替换，原idle手动展示标签保留。唯一源D:/CompetitorRender/LWLight_01a1f6a7_20261120/报审_修复原片段2与Nova尾2/manifest.json，冻结SHA99eeef54b686391190b9700847df0aaa174955456a892f15675e3fcb89d713e7。保ID/现有标签/旧媒体，不计新增；当前尾批4一次发布，已按推荐执行，可调。

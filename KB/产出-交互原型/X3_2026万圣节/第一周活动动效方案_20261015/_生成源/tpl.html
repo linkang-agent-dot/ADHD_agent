@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>万圣第一周动效方案</title>
+<style>
+/*FRAMES*/
+:root{--paper:#f6f1e6;--ink:#2b2622;--mute:#7a6f63;--line:#e2d8c6;--card:#fff;--accent:#1f6f66;--accent-soft:#d6ebe7;--warn:#a5532a;--warn-soft:#f6e3d6;--gold:#f3c44b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#1c1a17;--ink:#ece6da;--mute:#a59a8b;--line:#3a352e;--card:#262320;--accent:#5fb3a8;--accent-soft:#21403c;--warn:#e39a70;--warn-soft:#3e2a1f}}
+:root[data-theme="dark"]{--paper:#1c1a17;--ink:#ece6da;--mute:#a59a8b;--line:#3a352e;--card:#262320;--accent:#5fb3a8;--accent-soft:#21403c;--warn:#e39a70;--warn-soft:#3e2a1f}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.6}
+.wrap{max-width:1280px;margin:0 auto;padding:0 16px}
+header.top{padding:30px 0 6px}
+h1{font-size:26px;margin:0 0 6px}
+.lede{font-size:15px;color:var(--mute);max-width:980px;margin:0}
+nav.toc{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line)}
+nav.toc .wrap{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-top:9px;padding-bottom:9px}
+nav.toc a{font-size:13px;text-decoration:none;color:var(--ink);padding:3px 10px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
+nav.toc .sp{flex:1}
+button{font:inherit;font-size:13px;padding:4px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:16px 0 4px}
+.rule{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;font-size:14px}
+.rule b{display:block;font-size:15px}.rule span{color:var(--mute);font-size:13px}
+.src{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:9px 14px;font-size:13px;color:var(--mute);margin:12px 0}
+.src b{color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600;background:color-mix(in srgb,var(--card) 85%,var(--line))}
+.tw{overflow-x:auto;margin:10px 0}
+.pp{display:inline-block;font-size:12px;font-weight:700;padding:0 8px;border-radius:10px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.pp.ask{background:var(--warn-soft);color:var(--warn)}.pp.cut{background:var(--line);color:var(--mute)}.pp.share{background:#e9e1d1;color:#5b4f42}
+section.blk{padding:28px 0 6px;border-top:1px solid var(--line);margin-top:22px}
+.bh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.bh h2{font-size:21px;margin:0}
+.ids{font-size:12px;color:var(--mute)}
+.pair{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0}
+.ph{margin:0;width:270px;max-width:calc(50% - 7px)}
+.ph figcaption{font-size:12px;color:var(--mute);margin-bottom:4px}
+.ph video,.stage{display:block;width:100%;aspect-ratio:468/870;border-radius:16px;border:3px solid #111;background:#000}
+.ph.new figcaption{color:var(--accent);font-weight:700}
+.nodemo{aspect-ratio:468/870;border:2px dashed var(--line);border-radius:16px;display:flex;align-items:center;justify-content:center;padding:18px;text-align:center;font-size:13px;color:var(--mute)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin:6px 0 10px}
+.fact{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;font-size:14px}
+.fact h4{margin:0 0 3px;font-size:13px;color:var(--mute)}
+code{font-size:12.5px;background:color-mix(in srgb,var(--card) 70%,var(--line));padding:0 4px;border-radius:4px}
+@media (max-width:600px){.ph{max-width:100%;width:100%}}
+/* ---------- 新版演示：同一帧原位抠块 + 动效，4 秒一循环 ---------- */
+.stage{position:relative;overflow:hidden;background-size:100% 100%;cursor:pointer}
+.stage .cut,.stage>div{position:absolute}
+.cut{background-repeat:no-repeat}
+.stage *{animation-duration:4s;animation-iteration-count:infinite}
+.slow .stage *{animation-duration:16s!important}
+.a-punch{animation-name:punch}
+@keyframes punch{0%,20%{transform:scale(1);filter:none}27%{transform:scale(1.1);filter:brightness(1.45) drop-shadow(0 0 6px #ffd76a)}38%,100%{transform:scale(1);filter:none}}
+.stamp svg{width:100%;height:100%;display:block}
+.a-stamp{animation-name:stamp;opacity:0}
+@keyframes stamp{0%,24%{opacity:0;transform:scale(2.4) rotate(-12deg)}31%{opacity:1;transform:scale(.88)}37%,100%{opacity:1;transform:scale(1)}}
+.sweep{overflow:hidden}
+.sweep::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,244,200,.75) 50%,transparent 65%);transform:translateX(-120%);animation:sweep 3s ease-in-out infinite}
+@keyframes sweep{0%,55%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+.a-float{animation-name:float;animation-duration:2.4s!important;animation-timing-function:ease-in-out}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4%)}}
+.halo{border-radius:50%;background:radial-gradient(closest-side,rgba(255,214,110,.55),rgba(255,214,110,0));animation-name:halo;animation-duration:2.4s!important}
+@keyframes halo{0%,100%{opacity:.35;transform:scale(.92)}50%{opacity:.9;transform:scale(1.05)}}
+.a-breath{animation-name:breath;animation-duration:1.9s!important;animation-timing-function:ease-in-out}
+@keyframes breath{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+.a-pulse{animation-name:pulse;animation-duration:1.6s!important}
+@keyframes pulse{0%,100%{filter:none}50%{filter:brightness(1.35) drop-shadow(0 0 5px #ffd76a)}}
+.barfill{border-radius:6px;background:linear-gradient(90deg,#ffe28a,#f0a630);box-shadow:0 0 8px #ffcf55;transform-origin:left center;animation-name:bar}
+@keyframes bar{0%,18%{transform:scaleX(0);opacity:1}42%,88%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
+.a-nodepop{border-radius:50%;animation-name:nodepop}
+@keyframes nodepop{0%,40%{transform:scale(1);filter:none}48%{transform:scale(1.28);filter:brightness(1.5) drop-shadow(0 0 8px #ffd76a)}58%,100%{transform:scale(1);filter:none}}
+.countup{background:#2a1010;border-radius:3px;font:700 11px/22px "Microsoft YaHei",sans-serif;color:#f2e6d0;text-align:center;overflow:hidden}
+.countup span{position:absolute;inset:0;animation-duration:4s;animation-iteration-count:infinite}
+.countup .n0{animation-name:n0}.countup .n1{animation-name:n1;opacity:0}
+@keyframes n0{0%,42%{opacity:1;transform:none}50%,100%{opacity:0;transform:translateY(-60%)}}
+@keyframes n1{0%,42%{opacity:0;transform:translateY(60%)}50%,92%{opacity:1;transform:none}100%{opacity:0}}
+.hue{animation-name:hue}
+@keyframes hue{0%,30%{filter:none}50%,90%{filter:hue-rotate(-115deg) saturate(1.25) brightness(.9)}100%{filter:none}}
+.cover,.cover2{background:linear-gradient(#ead9ad,#e3cf9f)}
+.cover2{background:linear-gradient(#efe4cb,#e8dcc0)}
+.a-collapse{animation-name:collapse;transform-origin:center top}
+@keyframes collapse{0%,22%{opacity:1;filter:none;transform:none}30%,46%{opacity:1;filter:brightness(.62) grayscale(.5);transform:none}60%,100%{opacity:0;filter:brightness(.62) grayscale(.5);transform:scaleY(.15)}}
+.stamp2{position:absolute;right:30%;top:22%;width:22%;aspect-ratio:1;animation:stamp 4s infinite}
+.stamp2.r{right:4%;width:14%;top:10%}
+.stamp2 svg{width:100%;height:100%}
+.a-shiftup{animation-name:shiftup}
+@keyframes shiftup{0%,52%{transform:translateY(0)}68%,100%{transform:translateY(-117.9%)}}
+.a-shiftup2{animation-name:shiftup2}
+@keyframes shiftup2{0%,52%{transform:translateY(0)}68%,100%{transform:translateY(-107.6%)}}
+.bob{animation-name:bob;animation-duration:3s!important;animation-timing-function:ease-in-out}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6%)}}
+.floattxt{font:800 14px/30px "Microsoft YaHei",sans-serif;color:#ffe08a;text-align:center;text-shadow:0 2px 0 #5a2a00,0 0 6px #000;animation-name:floattxt;opacity:0}
+@keyframes floattxt{0%,26%{opacity:0;transform:translateY(40%)}34%{opacity:1;transform:translateY(0)}62%{opacity:1;transform:translateY(-60%)}74%,100%{opacity:0;transform:translateY(-90%)}}
+.xpfill{border-radius:4px;background:linear-gradient(90deg,rgba(120,200,255,.0),rgba(120,200,255,.85));transform-origin:left center;animation-name:xp;mix-blend-mode:screen}
+@keyframes xp{0%,15%{transform:scaleX(0);opacity:1}55%,85%{transform:scaleX(.35);opacity:1}100%{transform:scaleX(.35);opacity:0}}
+@media (prefers-reduced-motion:reduce){.stage *{animation-iteration-count:1}}
+</style>
+</head>
+<body>
+<!--HEAD-->
+<main class="wrap">
+<!--BLOCKS-->
+<!--TAIL-->
+</main>
+<script>
+(function(){
+  var root=document.documentElement;
+  function restart(el){el.querySelectorAll('.stage').forEach(function(s){var c=s.innerHTML;s.innerHTML='';void s.offsetWidth;s.innerHTML=c;});
+    el.querySelectorAll('video').forEach(function(v){try{v.currentTime=0;v.play();}catch(e){}});}
+  document.querySelectorAll('[data-sync]').forEach(function(p){p.addEventListener('click',function(){restart(p);});});
+  var all=document.getElementById('replayAll'); if(all) all.onclick=function(){restart(document);};
+  var sl=document.getElementById('slow'); if(sl) sl.onclick=function(){var on=document.body.classList.toggle('slow');sl.classList.toggle('on',on);
+    document.querySelectorAll('video').forEach(function(v){v.playbackRate=on?0.25:1;});};
+})();
+</script>
+</body>
+</html>

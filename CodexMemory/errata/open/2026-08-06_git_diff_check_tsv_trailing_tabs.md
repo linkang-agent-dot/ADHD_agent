@@ -21,3 +21,7 @@
 - 再犯 2026-08-18：推送后刷新旧 mrTab 返回 Tab not found，现有 tabs 为空。
 
 - 再犯 2026-08-19：Windows 下比较同一个文件路径时进程异常退出。
+
+- 再犯 2026-11-04：主复核按RankCfg猜RankCfg__RankCfg.tsv，git show报路径不存在
+
+- 再犯 2026-12-16：字节脚本初次预演在 UIXmasCannon.Audio.cs 锚点断言失败，随后 AudioList git diff --check 提示 14 个尾空白

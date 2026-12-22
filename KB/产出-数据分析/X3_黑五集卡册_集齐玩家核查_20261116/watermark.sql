@@ -1,0 +1,1 @@
+SELECT max(created_at) latest_at FROM iceberg.v1090.ods_user_asset WHERE partition_date='2026-11-16'

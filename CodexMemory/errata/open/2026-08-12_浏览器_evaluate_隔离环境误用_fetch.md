@@ -7,3 +7,7 @@
 - 状态：open
 
 - 再犯 2026-08-20：在页面只读 evaluate 内调用 encodeURIComponent 触发 TypeError
+
+- 再犯 2026-11-20：默认宿主取源作业running时连续调用fetch，返回no outputs。
+
+- 再犯 2026-11-20：直接读取未发现的fx1595_fetch_submit脚本失败。

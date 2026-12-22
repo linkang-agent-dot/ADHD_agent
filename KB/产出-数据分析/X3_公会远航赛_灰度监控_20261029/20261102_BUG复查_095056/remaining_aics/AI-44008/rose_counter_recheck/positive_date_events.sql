@@ -1,0 +1,1 @@
+SELECT created_at_str,server_id,user_id,event_name,event_paramter FROM v1090.ods_user_event WHERE partition_date='2026-10-31' AND user_id='2595913' AND event_name='DateDrawCard' ORDER BY created_at

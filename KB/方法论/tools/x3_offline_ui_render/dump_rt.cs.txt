@@ -1,0 +1,27 @@
+// 预览场景里实例化 prefab，打印层级（激活/尺寸/组件/Image sprite/文本）。ARGS = prefab|maxDepth
+string ARGS = @"__SPEC__";
+var a = ARGS.Split('|'); int maxD = int.Parse(a[1]);
+var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+var sb = new System.Text.StringBuilder();
+try {
+  var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>(a[0]);
+  var inst = (UnityEngine.GameObject)UnityEngine.Object.Instantiate(prefab);
+  UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(inst, scene);
+  System.Action<UnityEngine.Transform,int,string> walk = null;
+  walk = (t, d, p) => {
+    var rt = t as UnityEngine.RectTransform;
+    sb.Append(new string(' ', d*2)).Append(t.name).Append(t.gameObject.activeSelf ? "" : " [off]");
+    if (rt != null) sb.Append(" ").Append(rt.rect.width.ToString("F0")).Append("x").Append(rt.rect.height.ToString("F0"));
+    foreach (var c in t.GetComponents<UnityEngine.Component>()) {
+      if (c == null || c is UnityEngine.Transform || c is UnityEngine.CanvasRenderer) continue;
+      var n = c.GetType().Name; sb.Append(" <").Append(n);
+      var img = c as UnityEngine.UI.Image; if (img != null && img.sprite != null) sb.Append(":").Append(img.sprite.name);
+      var tp = c.GetType().GetProperty("text"); if (tp != null && tp.PropertyType == typeof(string)) { var s = (string)tp.GetValue(c); if (!string.IsNullOrEmpty(s)) sb.Append(":\"").Append(s.Replace("\n","/").Substring(0, System.Math.Min(30, s.Length))).Append("\""); }
+      sb.Append(">");
+    }
+    sb.Append("\n");
+    if (d < maxD) for (int i = 0; i < t.childCount; i++) walk(t.GetChild(i), d + 1, p + "/" + t.GetChild(i).name);
+  };
+  walk(inst.transform, 0, "");
+} finally { UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene); }
+return sb.ToString();

@@ -1,0 +1,1 @@
+select min(created_at) st,max(created_at) en,count(distinct user_id) n from v1041.ods_user_asset where partition_date between '2026-08-17' and '2026-08-30' and change_type='2' and reason_id='monopoly_monster_dice' and asset_id='11112765'

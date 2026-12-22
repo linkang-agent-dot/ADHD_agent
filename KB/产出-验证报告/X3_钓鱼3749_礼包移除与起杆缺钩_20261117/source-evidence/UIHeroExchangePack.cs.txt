@@ -1,0 +1,247 @@
+using System.Collections;
+using System.Collections.Generic;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using Logic;
+using TFW;
+using TFW.UI;
+using GameEvent;
+using UnityEngine;
+using UnityEngine.EventSystems; 
+using UnityEngine.UI.Extensions;
+
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public class UIHeroExchangePackData : UIData
+    {
+        public long activityID;
+        // 兼容仍需保留 PackType=11 的活动链式礼包：只改变获取途径的展示形态，不改变礼包创建/购买语义。
+        public List<int> packIDs;
+        // 动态活动礼包实例不能拿模板ID下单；未指定时保留现役窗内礼包/连锁礼包行为。
+        public Dictionary<int, long> giftIDs;
+    }
+    
+    public partial class UIHeroExchangePack : UIBase<UIHeroExchangePackData>
+    {
+        protected override void OnLoad()
+        {
+	        OnAutoLoad();
+            mLoopScrollContent.Create<PackItem>(mGoItem, BindItemData,WidgetContainer);
+        }
+
+        protected override void OnShown()
+        {
+            base.OnShown();
+            mPackIDs.Clear();
+            RefreshView();
+        }
+                
+        protected override void OnHidden()
+        {
+            base.OnHidden();
+            mLoopScrollContent.ClearCells();
+        }
+        
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.RefreshActvDailyPackGift, OnRefreshActvDailyPackGift, this);
+        }
+
+        protected override void UnregisterEvent()
+        {
+            base.UnregisterEvent();
+            EventMgr.I.UnregisterEvent(this);
+        }
+        
+        private void OnRefreshActvDailyPackGift()
+        {
+            RefreshView();
+        }
+
+        private void RefreshView()
+        {
+            mPackIDs.Clear();
+            if (Data.packIDs is { Count: > 0 })
+            {
+                // ItemObtain 显式指定的活动礼包，保持 Value 中的策划顺序。
+                mPackIDs.AddRange(Data.packIDs);
+            }
+            else
+            {
+                // 通用窗内礼包：任何活动只要把 Pack 配成 PackType=30 且 ContentID=活动配置ID 就能用这个竖排列表，无需加表字段/加代码。
+                // Data.activityID 是活动实例 ID（long），Pack.ContentID 存的是 ActvOnline 配置 ID，这里必须转换后再比。
+                CollectActvWindowPackIDs(G.Player.GetMeta<ActivityMeta>().GetActivityCfgID(Data.activityID), mPackIDs);
+            }
+            if (mPackIDs.Count > 0)
+            {
+                RefreshTopResource();
+            }
+            else
+            {
+                // 欢乐派对（102100）等老活动仍走 ConstConfig 白名单，保持原行为不变（顶部资源栏也沿用预制体配置）。
+                mPackIDs.AddRange(CConstCfg.Instance.ActvHeroExchangePack);
+            }
+
+            mLoopScrollContent.totalCount = mPackIDs.Count;
+            mLoopScrollContent.RefreshCells();
+        }
+
+        /// <summary>
+        /// <c>Pack.ContentID</c> 填的是活动配置 ID，但同一玩法常有多个活动变体
+        /// （海妖转盘 106002 新服 / 106005 老服循环，共用 <c>ActvOnline.ContentID</c>=6002），
+        /// 只配一个代表 ID 即可覆盖同族全部变体，不必为每个变体复制一份礼包。
+        /// 同族判定 = 同 <c>ActvType</c> 且同 <c>ActvOnline.ContentID</c>（即同一份玩法内容）。
+        /// </summary>
+        public static bool IsSameActivityFamily(int packContentID, int activityCfgID)
+        {
+            if (packContentID == activityCfgID)
+            {
+                return true;
+            }
+
+            return CActvOnline.I(packContentID) is { } packActv && CActvOnline.I(activityCfgID) is { } curActv
+                && packActv.ActvType == curActv.ActvType && packActv.ContentID == curActv.ContentID;
+        }
+
+        /// <summary>
+        /// 顶部资源栏显示本活动礼包的主产出道具（珊瑚币/荣耀战旗/…）。
+        /// 预制体上 <c>UITopResourceActiveConfig.showResIDs</c> 写死的是欢乐派对的女武神凭证 1039，
+        /// 这个窗通用化给各活动复用后必须按内容动态取；本窗是栈顶，不改这里会盖掉宿主界面的设置。
+        /// </summary>
+        private void RefreshTopResource()
+        {
+            UIHelper.GetPackFirstAndEndowItems(mPackIDs[0], out var firstItem, out _);
+            if (firstItem is not { itemID: > 0 })
+            {
+                return;
+            }
+
+            GameObject.GetComponent<UITopResourceActiveConfig>()?.SetResIDsAndTryShow(new[] { firstItem.itemID });
+        }
+
+        /// <summary>
+        /// 按活动**配置 ID**（ActvOnline.ID，非实例 ID）收集窗内平行档礼包（<see cref="GiftConst.PACK_TYPE_ACTV_WINDOW"/>），
+        /// Priority 降序（免费档 999 在最上，$99.99 档 994 在最下）、同 Priority 按 ID 升序。
+        /// 不过滤售罄/未开启——档位状态由 PackItem 自行渲染，与欢乐派对原有行为保持一致。
+        /// </summary>
+        public static void CollectActvWindowPackIDs(int activityCfgID, List<int> result)
+        {
+            if (activityCfgID <= 0)
+            {
+                return;
+            }
+
+            var begin = result.Count;
+            var candidates = new List<int>();
+            foreach (var kv in CPack.Instance.Configs)
+            {
+                if (kv.Value.PackType == GiftConst.PACK_TYPE_ACTV_WINDOW && IsSameActivityFamily(kv.Value.ContentID, activityCfgID))
+                {
+                    candidates.Add(kv.Key);
+                }
+            }
+
+            // 本窗内被别的档指为前置的那些档 = 链上还有后继（末档不会出现在这里）
+            var hasSuccessor = new List<int>();
+            foreach (var packID in candidates)
+            {
+                if (CPack.I(packID)?.Prepack is not { Count: > 0 } preIDs)
+                {
+                    continue;
+                }
+
+                foreach (var preID in preIDs)
+                {
+                    if (!hasSuccessor.Contains(preID))
+                    {
+                        hasSuccessor.Add(preID);
+                    }
+                }
+            }
+
+            var giftMeta = G.Player.GetMeta<GiftMeta>();
+            foreach (var packID in candidates)
+            {
+                if (IsChainPackVisible(packID, giftMeta, hasSuccessor))
+                {
+                    result.Add(packID);
+                }
+            }
+
+            // 只排本次追加的区间，避免调用方传入的既有内容被重排。
+            result.Sort(begin, result.Count - begin, sActvWindowPackComparer);
+        }
+
+        /// <summary>
+        /// 递进链档位的可见性（A3「正中她意」五档匣子，2026-09-16 用户拍板）：
+        /// 链上每档用 <c>Prepack</c> 指向前一档，串成 1→2→3→4→5 的购买顺序。
+        /// <list type="bullet">
+        /// <item>① 有前置且前置一件未购 —— 本档尚未解锁，不进列表；</item>
+        /// <item>② 已购且链上还有后继 —— 该档从列表消失，由下一档顶替出现；</item>
+        /// <item>③ 末档（无后继）买完仍保留在列表，置灰由 PackItem 自行渲染售罄态，与本方法无关。</item>
+        /// </list>
+        /// <para>判前置只认 <c>Prepack</c>，**不可改读 <c>TriggerParamVals</c>** —— 后者由 <c>TriggerParameter</c>
+        /// 无条件解析而来、与 <c>TriggerType</c> 无关，存量 <c>TriggerType=1</c> 的活动窗礼包在该列填的是活动或
+        /// 条件 ID 而非礼包 ID，会让海妖转盘 / 挖孔 / 欢乐派对等窗口整片空掉。
+        /// 口径与服务端 <c>GiftMeta.CheckActvWindowChainPre</c> 及 <c>CheckCanBuyGift</c> 的 Prepack 闸一致。</para>
+        /// </summary>
+        private static bool IsChainPackVisible(int packID, GiftMeta giftMeta, List<int> hasSuccessor)
+        {
+            // GiftMeta 未就绪时按「不可见」处理：与同族 UIActvRedPack 的 giftMeta == null 守卫同口径，
+            // 避免 NRE 中断整个 CollectActvWindowPackIDs 循环（code-review A3）。
+            if (giftMeta == null)
+            {
+                return false;
+            }
+
+            if (CPack.I(packID) is not { } packCfg)
+            {
+                return false;
+            }
+
+            // ① 前置未购 → 未解锁（前置须全部已购，与服务端两道闸同口径）
+            if (packCfg.Prepack is { Count: > 0 } preIDs)
+            {
+                foreach (var preID in preIDs)
+                {
+                    if (!giftMeta.CheckAlreadyBuyGift(preID))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            // ② 已购 + 有后继 → 让位给下一档；末档不走这条，买满后靠置灰留在列表里
+            return !giftMeta.CheckAlreadyBuyGift(packID) || !hasSuccessor.Contains(packID);
+        }
+        
+        private void BindItemData(PackItem model, int index)
+        {
+            long giftID = 0;
+            Data.giftIDs?.TryGetValue(mPackIDs[index], out giftID);
+            model.BindData(Data.activityID, mPackIDs[index], giftID);
+        }
+        
+        private void OnBtnCloseTrigger(GameObject go, PointerEventData data)
+        {
+            CloseSelf();
+        }
+
+        private List<int> mPackIDs = new();
+
+        // 与 UIActvGuildStrongerPack / UIRechargePackCommon 一致：Priority 降序（大的排前），同 Priority 按 ID 升序。
+        private static readonly IComparer<int> sActvWindowPackComparer = Comparer<int>.Create((a, b) =>
+        {
+            var packCfgA = CPack.I(a);
+            var packCfgB = CPack.I(b);
+            if (packCfgA.Priority == packCfgB.Priority)
+            {
+                return a - b;
+            }
+
+            return packCfgB.Priority - packCfgA.Priority;
+        });
+    }
+}

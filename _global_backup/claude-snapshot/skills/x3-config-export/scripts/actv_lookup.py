@@ -13,7 +13,7 @@
 
 tsv 行结构约定: R0=cs标记 R1=类型 R2=外键目标表 R3=注释(可多行) R4=中文名 R5=字段名 R6起=数据。
 脚本按「首个 col0 为纯数字的行」自动定位数据起始行，不硬编码行号。
-输出不带 emoji（Windows 控制台 GBK 下会崩，见 memory workflow_x3_merge_conflict_audit §⑩）。
+输出不带 emoji（Windows 控制台 GBK 下会崩，见 memory workflow_x3_config_merge_truth §⑩）。
 """
 import argparse
 import csv

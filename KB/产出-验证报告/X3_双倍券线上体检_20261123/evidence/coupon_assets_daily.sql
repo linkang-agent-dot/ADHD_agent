@@ -1,0 +1,2 @@
+SELECT cast(date(created_at) as varchar) day,change_type,reason_id,count(*) events,count(distinct user_id) users,sum(change_count) quantity,min(created_at) first_event,max(created_at) last_event
+ FROM iceberg.v1090.ods_user_asset WHERE partition_date BETWEEN '2026-11-01' AND '2026-11-23' AND asset_id='Item_3740000' GROUP BY 1,2,3 ORDER BY 1,2,3

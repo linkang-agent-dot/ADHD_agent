@@ -1,0 +1,1 @@
+SELECT * FROM v1090.ods_user_daily WHERE partition_date='2026-11-22' AND user_id='2489140' AND server_id='2590' LIMIT 10

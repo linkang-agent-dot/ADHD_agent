@@ -1,0 +1,230 @@
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using DG.Tweening;
+using TFW;
+using UI.Guide;
+using UnityEngine;
+using GuideTask = BehaviorDesigner.Runtime.Tasks.Guide;
+
+namespace UI
+{
+    public partial class UIActivityFishGame
+    {
+        protected override void OnDestroyed()
+        {
+            StopReelingFeedback();
+            if (mReelProgressMaterial != null)
+            {
+                UnityEngine.Object.Destroy(mReelProgressMaterial);
+            }
+            if (mReelSuccessZoneMaterial != null)
+            {
+                if (mReelSuccessZone != null)
+                {
+                    mReelSuccessZone.material = mReelSuccessZoneOriginalMaterial;
+                }
+                UnityEngine.Object.Destroy(mReelSuccessZoneMaterial);
+            }
+            base.OnDestroyed();
+        }
+
+        private void InitReelingFeedback()
+        {
+            // 整组高亮保留摆针鱼饵的前后层级，避免单独抬高判定条后遮住鱼饵。
+            mReelGuideMeter = mHookItem.transform.parent.gameObject;
+            mHookItem.transform.SetAsLastSibling();
+            // 原生引导会转发目标的点击事件；这里只作为第一步的确认区。
+            Click(mReelGuideMeter, () => { });
+            // 只增强这条进度的材质，保留原弧形贴图和其他界面的颜色。
+            mReelProgressMaterial = new Material(mFishProgressImg.material) { name = "FishingReelProgress" };
+            mFishProgressImg.material = mReelProgressMaterial;
+            mReelProgressMaterial.SetColor(ReelColorProperty, ReelProgressColor);
+            // 只实例化判定带材质；两侧遮罩和摆针仍使用原位置与判定范围。
+            mReelSuccessZone = mFillLeft.transform.parent.Find("fill1").GetComponent<UnityEngine.UI.Graphic>();
+            mReelSuccessZoneOriginalMaterial = mReelSuccessZone.material;
+            mReelSuccessZoneMaterial = new Material(mReelSuccessZoneOriginalMaterial) { name = "FishingReelSuccessHit" };
+            mReelSuccessZoneColor = mReelSuccessZoneMaterial.GetColor(ReelColorProperty);
+            mReelSuccessZone.material = mReelSuccessZoneMaterial;
+        }
+
+        private void ResetReelProgress()
+        {
+            ResetReelHitFeedback();
+            mReelProgressTween?.Kill();
+            mReelProgressMaterial.SetColor(ReelColorProperty, ReelProgressColor);
+            mFishProgressImg.fillAmount = .5f;
+            mReelGuideStarted = false;
+        }
+
+        private void AnimateReelProgress(float progress, bool success)
+        {
+            mReelProgressTween?.Kill();
+            mReelProgressMaterial.SetColor(ReelColorProperty, success ? ReelProgressFlashColor : ReelProgressColor);
+            mReelProgressTween = DOTween.Sequence()
+                .Join(mFishProgressImg.DOFillAmount(progress, .24f).SetEase(Ease.OutCubic))
+                .Join(mReelProgressMaterial.DOColor(ReelProgressColor, "_Color", .3f).SetEase(Ease.OutQuad))
+                .SetUpdate(true);
+        }
+
+        private void AnimateReelHitFeedback()
+        {
+            // 连续命中从原色重播，避免从上一段的亮色叠加。
+            ResetReelHitFeedback();
+            var flashColor = ReelSuccessHitFlashColor;
+            flashColor.a = mReelSuccessZoneColor.a;
+            mReelHitTween = DOTween.Sequence()
+                .Append(mReelSuccessZoneMaterial.DOColor(flashColor, "_Color", REEL_HIT_FLASH_IN_SECONDS).SetEase(Ease.OutQuad))
+                .Append(mReelSuccessZoneMaterial.DOColor(mReelSuccessZoneColor, "_Color", REEL_HIT_FLASH_OUT_SECONDS).SetEase(Ease.OutQuad))
+                .SetUpdate(true)
+                .OnKill(() => mReelHitTween = null);
+        }
+
+        private void ResetReelHitFeedback()
+        {
+            mReelHitTween?.Kill();
+            mReelHitTween = null;
+            if (mReelSuccessZoneMaterial != null)
+            {
+                mReelSuccessZoneMaterial.SetColor(ReelColorProperty, mReelSuccessZoneColor);
+            }
+        }
+
+        private async UniTaskVoid RunReelGuideAsync(CancellationToken token)
+        {
+            try
+            {
+                await UniTask.WaitUntil(() => WndMgr.Get<UIGuide>() is not { IsActive: true }, cancellationToken: token);
+                if (!mFishing || mClaiming)
+                {
+                    return;
+                }
+                mReelGuidePaused = true;
+                mHookItem.transform.localEulerAngles = Vector3.zero;
+                if (!await ShowReelGuideStepAsync(mReelGuideMeter, REEL_TIMING_DIALOGUE_ID, token))
+                {
+                    return;
+                }
+                await UniTask.NextFrame(token);
+                mReelGuideAwaitingHit = true;
+                await ShowReelGuideStepAsync(mFishBtn, REEL_BUTTON_DIALOGUE_ID, token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                CloseReelGuide();
+                mReelGuideAwaitingHit = false;
+                if (mReelGuidePaused)
+                {
+                    ResumeReelPointer();
+                }
+            }
+        }
+
+        private async UniTask<bool> ShowReelGuideStepAsync(GameObject target, int dialogueId, CancellationToken token)
+        {
+            if (WndMgr.Get<UIGuide>() is { IsActive: true } && !UIGuide.IsShowing(mReelGuideData))
+            {
+                return false;
+            }
+            // 活动页嵌在主活动窗口里，引导归属实际顶层窗口，目标仍使用当前页的节点。
+            var owner = UIGuideMgr.GetTopUI();
+            var ownerRoot = owner?.GetComponent<RectTransform>();
+            if (ownerRoot == null || !target.transform.IsChildOf(ownerRoot))
+            {
+                return false;
+            }
+            var path = target.name;
+            for (var parent = target.transform.parent; parent != ownerRoot; parent = parent.parent)
+            {
+                path = parent.name + "/" + path;
+            }
+            var complete = new UniTaskCompletionSource<bool>();
+            var data = new UIGuideData
+            {
+                target = target,
+                listener = target.GetComponent<EventTriggerListener>(),
+                actionCfg = new GuideTask.CustomGuideActionCfg
+                {
+                    guideType = GuideActionGuideType.StrongGuide,
+                    mask = (int)GuideMaskType.Black,
+                    tipsID = dialogueId,
+                },
+                targetCfg = new GuideTask.CustomerGuideTargetCfg
+                {
+                    ownerName = owner.GetType().Name,
+                    targetPath = path,
+                    arrowDir = GuideArrowDir.Top,
+                },
+                byGuideMgr = false,
+            };
+            data.next = clicked =>
+            {
+                if (UIGuide.IsShowing(data))
+                {
+                    UIGuide.CloseGuide(false);
+                }
+                complete.TrySetResult(clicked);
+            };
+            mReelGuideData = data;
+            var view = WndMgr.Show<UIGuide>(data);
+            while (complete.Task.Status == UniTaskStatus.Pending)
+            {
+                await UniTask.NextFrame(token);
+                if (complete.Task.Status == UniTaskStatus.Pending && view.IsLoaded && !UIGuide.IsShowing(data))
+                {
+                    return false;
+                }
+            }
+            return await complete.Task;
+        }
+
+        private void ResumeReelPointer()
+        {
+            // 教学停在绿区中心，恢复后从同一位置继续，不把暂停时间算进摆针。
+            mStartedAt = Time.unscaledTime - mTravelSeconds * .5f;
+            mReelGuidePaused = false;
+        }
+
+        private void CloseReelGuide()
+        {
+            if (UIGuide.IsShowing(mReelGuideData))
+            {
+                UIGuide.CloseGuide(true);
+            }
+            mReelGuideData = null;
+        }
+
+        private void StopReelingFeedback()
+        {
+            ResetReelHitFeedback();
+            CloseReelGuide();
+            mReelGuidePaused = false;
+            mReelGuideAwaitingHit = false;
+            mReelProgressTween?.Kill();
+        }
+
+        private const int REEL_TIMING_DIALOGUE_ID = 217600101;
+        private const int REEL_BUTTON_DIALOGUE_ID = 217600102;
+        private const float REEL_HIT_FLASH_IN_SECONDS = .06f;
+        private const float REEL_HIT_FLASH_OUT_SECONDS = .22f;
+        private static readonly int ReelColorProperty = Shader.PropertyToID("_Color");
+        private static readonly Color ReelProgressColor = new(1.45f, 1.6f, 1.2f, 1f);
+        private static readonly Color ReelProgressFlashColor = new(2f, 2f, 1.65f, 1f);
+        private static readonly Color ReelSuccessHitFlashColor = new(1.2f, 1.8f, 1.2f, 1f);
+        private UnityEngine.UI.Graphic mReelSuccessZone;
+        private Material mReelSuccessZoneOriginalMaterial;
+        private Material mReelSuccessZoneMaterial;
+        private Color mReelSuccessZoneColor;
+        private DG.Tweening.Tween mReelHitTween;
+        private Material mReelProgressMaterial;
+        private DG.Tweening.Tween mReelProgressTween;
+        private GameObject mReelGuideMeter;
+        private UIGuideData mReelGuideData;
+        private bool mReelGuideStarted;
+        private bool mReelGuidePaused;
+        private bool mReelGuideAwaitingHit;
+    }
+}

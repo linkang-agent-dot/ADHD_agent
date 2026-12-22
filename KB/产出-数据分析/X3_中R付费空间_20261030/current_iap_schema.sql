@@ -1,0 +1,1 @@
+DESCRIBE iceberg.v1090.dim_iap

@@ -1,0 +1,1 @@
+SELECT created_at,server_id,real_server_id,app_version,build,bundle_id,attribute1,attribute2,attribute3,attribute4,attribute5,attribute8,attribute9,attribute10,time_zone_name,repeat_count FROM v1090.ods_user_login WHERE partition_date BETWEEN '2026-10-29' AND '2026-11-02' AND user_id='2776402' ORDER BY created_at;

@@ -20,3 +20,17 @@
 - 再犯 2026-08-21：多份 x3-feature-test 参考文档已成功读取，但末尾查找 DebugUtils 文件名零匹配返回 exit 1，使整次复合调用显示失败。
 
 - 再犯 2026-08-25：rg同时读取SKILL、GenCSharp.py和不存在的local.json，返回路径不存在错误
+
+- 再犯 2026-08-31：修改 C:\x3-project 时使用 ../x3-project，实际解析为 C:\Users\x3-project，补丁未执行
+
+- 再犯 2026-09-01：按 SKILL 文案读取 C:\x3-project\x3-gm-commands.md 报路径不存在。
+
+- 再犯 2026-10-30：用户连续追问是否会验证和录屏格式，明确本轮不是截图而是真录屏，要求写进流程skill。
+
+- 再犯 2026-11-02：给弹珠修复worker派单时包含commit和MR，worker读仓库CLAUDE后指出提交一律由用户进行
+
+- 再犯 2026-11-04：读旧D:/X3Worktrees/bf-slot-r5和global x3-config-mr/merge路径不存在
+
+- 再犯 2026-11-05：读取Users linkang .claude quality-gate numerical-checklist不存在
+
+- 再犯 2026-11-12：C:/x3/gdconfig/scripts/x3_skill_merge.md已不存在

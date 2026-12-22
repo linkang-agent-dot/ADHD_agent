@@ -1,0 +1,1 @@
+SELECT iap_id,iap_id_name,iap_price,iap_type,note FROM iceberg.v1090.dim_iap WHERE iap_id IN ('210516','210518','2023005','2023006','2023007','2023008')

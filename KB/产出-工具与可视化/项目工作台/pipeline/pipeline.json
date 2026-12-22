@@ -1,0 +1,1196 @@
+{
+ "note": "SOP 管线定义。改这里即改流程；各岗规范 agents/<id>/SOUL.md（五节：做什么/做到什么程度/要求/知识记录/复盘什么），知识清单 kb.json，本岗记忆 MEMORY.md。 tracks 里的 stages 可嵌套：一个数组表示并行组，组内每项是一个环节或一条顺序链；组内全部完成才进下一项。 打回＝退回做那份产出的岗位（dev/config/dk/art/demo）继续改，没有单独的修复岗；产出岗的 mr 字段是它的提 MR 岗，then 是返工时必须接着走的岗。打回方 after_fix=mr 表示改完要重新提 MR 再一路走回来，否则改完直接回打回方复查。repeat=true 的岗可在交棒里写 again_hours 让自己过一段时间再跑一次。 岗位的 soul 字段表示借用哪一岗的规范/知识/记忆目录（修改轮由原产出岗负责）；rework=true 会附上 rework.md；brief 是这一环节的补充说明。 rework 岗的 loop：这一轮被点到的岗位都改完后回到哪里——填岗位 id 就回那一岗复查（editor），填 mr 就由各自的提 MR 岗重新提，再经审查合入回到验收岗复查。验收岗交棒里的 fix 列表（或本人在收件箱勾选）决定哪些岗进修改轮，空列表＝没问题，直接往下。 总检之后（precheck/deploy/各监控岗）的问题统一交给 verfix 版本修复岗；岗位的 path 表示它改完后依次要走的岗，走完回到提出问题的那一岗复查。线上监控按内容拆成 6 岗，共用 agents/monitor 的规范，各自的 brief 限定范围。 bots 是 bot 名册（仿 Hydra：一个 bot 可以接多种任务）：accepts＝它接的环节，max＝它同时最多跑几个任务；环节的 bot 字段指回名册。派发时同时受 bot 的 max、引擎并发上限和资源锁限制。 peer 流程：审查别人的功能（力总线等），只看不改，意见单由本人转给对方。 nightly / weekly 是独立的定时审查管线（ext=true）：由 X3Night 计划任务驱动，本管线只展示不派发；环节的 at＝几点跑，night＝对应 X3Night/latest.json 里哪一行，docs＝规范取自哪些文件。 fallback＝主力模型不可用（没登录、没额度、起不来、异常退出且没交棒）时依次换谁来做，任何一岗都适用；models 只有 claude 那项会作为 --model 传给 CLI。流程的 cron＝每天几点由引擎自动建一条案子并直接派发（不受自动派发开关限制）；环节的 pre＝开跑前先执行的取数脚本（pipeline 目录下）。 流程的 every＝每隔多少分钟由引擎自动建一条并直接派发（上一条还在排队或在跑时不建）。 guard＝本机负载闸门：可用内存低于 min_free_gib、内存提交超过 max_commit_pct、或 CPU 持续超过 max_cpu_pct 时不再起新的 agent（定时的监控类流程不受 CPU 闸门限制）；要用 Unity 的任务还要等真实的共享 Unity 租约空出来（unity_lease）。",
+ "max_loops": 3,
+ "retries": 1,
+ "limits": {
+  "claude": 3,
+  "codex": 2,
+  "agy": 2
+ },
+ "tracks": {
+  "full": {
+   "name": "新功能全流程",
+   "stages": [
+    "intake",
+    "demo",
+    "demoui",
+    [
+     "spec",
+     "numeric"
+    ],
+    [
+     [
+      "art",
+      "dk"
+     ],
+     "dev",
+     "config"
+    ],
+    "editor",
+    [
+     "fbcode",
+     "fbcfg",
+     "fbart"
+    ],
+    [
+     "mrcode",
+     "mrcfg",
+     "mrart"
+    ],
+    "review",
+    "merge",
+    "verify",
+    [
+     "vfcode",
+     "vfcfg",
+     "vfart"
+    ],
+    "precheck",
+    "deploy",
+    "mon_open",
+    [
+     "mon_pay",
+     "mon_play",
+     "mon_bug",
+     "mon_ux"
+    ],
+    "retro"
+   ]
+  },
+  "demo": {
+   "name": "只调 Demo",
+   "stages": [
+    "intake",
+    "demo",
+    "demoui"
+   ]
+  },
+  "config": {
+   "name": "配置小改",
+   "stages": [
+    "config",
+    "editor",
+    "fbcfg",
+    "mrcfg",
+    "review",
+    "merge",
+    "verify",
+    "vfcfg"
+   ]
+  },
+  "art": {
+   "name": "纯美术换皮",
+   "stages": [
+    [
+     [
+      "art",
+      "dk"
+     ],
+     "config"
+    ],
+    "editor",
+    [
+     "fbcfg",
+     "fbart"
+    ],
+    [
+     "mrcfg",
+     "mrart"
+    ],
+    "review",
+    "merge",
+    "verify",
+    [
+     "vfcfg",
+     "vfart"
+    ]
+   ]
+  },
+  "retro": {
+   "name": "只做复盘",
+   "stages": [
+    "retro"
+   ]
+  },
+  "peer": {
+   "name": "他人功能审查",
+   "stages": [
+    "peerscan",
+    [
+     "peerrev",
+     "peertest"
+    ],
+    "peerreply"
+   ]
+  },
+  "nightly": {
+   "name": "每日夜验（定时）",
+   "ext": true,
+   "stages": [
+    "night_pre",
+    [
+     "night_agy",
+     "night_code",
+     "night_cfg",
+     "night_num"
+    ],
+    "night_watch",
+    "night_fix",
+    "night_tail"
+   ]
+  },
+  "weekly": {
+   "name": "周末整版验收（定时）",
+   "ext": true,
+   "stages": [
+    "week_r0",
+    "week_fix",
+    "week_r1"
+   ]
+  },
+  "autolog": {
+   "name": "每日自动化日志审查（定时）",
+   "cron": "08:40",
+   "stages": [
+    "autolog"
+   ]
+  },
+  "ops": {
+   "name": "资源监控（每 2 小时）",
+   "every": 120,
+   "stages": [
+    "ops"
+   ]
+  },
+  "dlc": {
+   "name": "周真机 DLC 检查",
+   "stages": [
+    "dlcscan",
+    "dlcpush",
+    "dlcreal"
+   ]
+  },
+  "unityweek": {
+   "name": "周活动 Unity 巡检",
+   "stages": [
+    "unityrun"
+   ]
+  },
+  "buildfix": {
+   "name": "打包失败修复（监控自动建）",
+   "stages": [
+    "cifix"
+   ]
+  }
+ },
+ "stages": [
+  {
+   "id": "intake",
+   "name": "需求与对标",
+   "engine": "claude",
+   "minutes": 40,
+   "deliver": "原话台账 + 参照物清单（竞品/往期原件/现成 prefab）",
+   "bot": "need"
+  },
+  {
+   "id": "demo",
+   "name": "调 Demo",
+   "engine": "agy",
+   "minutes": 120,
+   "deliver": "可玩的网页 demo（单一链接）+ 本轮改动说明 + 原话台账更新",
+   "bot": "demo"
+  },
+  {
+   "id": "demoui",
+   "name": "Demo UI 验收",
+   "engine": "claude",
+   "minutes": 60,
+   "pre": "demoui.py",
+   "bot": "dui",
+   "gate": "Demo 定稿",
+   "reject": "demo",
+   "deliver": "独立界面验收报告：对 X3 原生 UI 逐页三栏表 + 换皮清单逐条 + 往期所有 demo 的经验对照（本人打回过的问题有没有再犯）+ 阻塞/建议"
+  },
+  {
+   "id": "spec",
+   "name": "开发方案",
+   "engine": "codex",
+   "minutes": 60,
+   "deliver": "技术方案定稿 + 资源清单 + 配置表清单 + 验收截图清单",
+   "cwd": "C:/x3-wt",
+   "bot": "plan"
+  },
+  {
+   "id": "numeric",
+   "name": "数值设计",
+   "engine": "claude",
+   "minutes": 60,
+   "deliver": "数值表：照往期基准换算 + 礼包 ROI + 模拟结果",
+   "gate": "数值拍板",
+   "bot": "num"
+  },
+  {
+   "id": "art",
+   "name": "美术资源产出",
+   "engine": "claude",
+   "minutes": 90,
+   "deliver": "demo 用到的素材按规格出齐（清单 + 文件 + 规格自检表），尚未进工程",
+   "mr": "mrart",
+   "then": "dk",
+   "bot": "art"
+  },
+  {
+   "id": "dk",
+   "name": "DK 载入",
+   "engine": "claude",
+   "minutes": 60,
+   "deliver": "素材落进客户端目录 + DK 注册记录 + 门禁检查结果",
+   "locks": [
+    "unity"
+   ],
+   "reject": "art",
+   "mr": "mrart",
+   "bot": "res"
+  },
+  {
+   "id": "dev",
+   "name": "功能开发",
+   "engine": "codex",
+   "minutes": 180,
+   "cwd": "C:/x3-wt",
+   "locks": [
+    "unity"
+   ],
+   "reject": "spec",
+   "deliver": "功能分支上的客户端/服务端代码 + 本地服跑通记录（不提 MR，等后台验收）",
+   "mr": "mrcode",
+   "bot": "code"
+  },
+  {
+   "id": "config",
+   "name": "配置落地与本地化",
+   "engine": "claude",
+   "minutes": 120,
+   "deliver": "功能分支上的 tsv 改动 + 多语言文本与翻译文档 + 本地导表通过记录（不提 MR，等后台验收）",
+   "locks": [
+    "gdconfig"
+   ],
+   "mr": "mrcfg",
+   "bot": "cfg"
+  },
+  {
+   "id": "editor",
+   "name": "Unity 后台验收",
+   "engine": "agy",
+   "minutes": 150,
+   "deliver": "Editor + 本地服验收报告：逐页对照表 + 录屏 + 逐项结论 + 哪几岗有问题要继续改",
+   "locks": [
+    "unity"
+   ],
+   "gate": "后台验收反馈",
+   "reject": "dev",
+   "bot": "qa"
+  },
+  {
+   "id": "fbcode",
+   "name": "代码按反馈改",
+   "soul": "dev",
+   "engine": "codex",
+   "minutes": 120,
+   "cwd": "C:/x3-wt",
+   "locks": [
+    "unity"
+   ],
+   "rework": true,
+   "brief": "这是 Unity 后台验收之后的修改轮，只有验收反馈里点到的产出岗才会进来。读「上游交接」里后台验收岗的报告和本人提交反馈时说的话，只改属于你这份产出的问题，在你原来的分支上继续改，改完自证并逐条对应说明。这一轮所有被点到的岗位都改完后，Agy 会回到后台验收逐条复查对不对，不对会再来一轮。",
+   "deliver": "按后台验收反馈改过的代码提交 + 逐条对应说明（或「无需修改」）",
+   "loop": "editor",
+   "bot": "code"
+  },
+  {
+   "id": "fbcfg",
+   "name": "配置按反馈改",
+   "soul": "config",
+   "engine": "claude",
+   "minutes": 90,
+   "locks": [
+    "gdconfig"
+   ],
+   "rework": true,
+   "brief": "这是 Unity 后台验收之后的修改轮，只有验收反馈里点到的产出岗才会进来。读「上游交接」里后台验收岗的报告和本人提交反馈时说的话，只改属于你这份产出的问题，在你原来的分支上继续改，改完自证并逐条对应说明。这一轮所有被点到的岗位都改完后，Agy 会回到后台验收逐条复查对不对，不对会再来一轮。",
+   "deliver": "按后台验收反馈改过的配置与文案提交 + 逐条对应说明（或「无需修改」）",
+   "loop": "editor",
+   "bot": "cfg"
+  },
+  {
+   "id": "fbart",
+   "name": "资源按反馈改",
+   "soul": "dk",
+   "engine": "claude",
+   "minutes": 90,
+   "locks": [
+    "unity"
+   ],
+   "rework": true,
+   "brief": "这是 Unity 后台验收之后的修改轮，只有验收反馈里点到的产出岗才会进来。读「上游交接」里后台验收岗的报告和本人提交反馈时说的话，只改属于你这份产出的问题，在你原来的分支上继续改，改完自证并逐条对应说明。这一轮所有被点到的岗位都改完后，Agy 会回到后台验收逐条复查对不对，不对会再来一轮。",
+   "reject": "art",
+   "deliver": "按后台验收反馈改过的资源与 DK 提交 + 逐条对应说明（或「无需修改」）",
+   "loop": "editor",
+   "bot": "res"
+  },
+  {
+   "id": "mrcode",
+   "name": "提代码 MR",
+   "engine": "codex",
+   "minutes": 40,
+   "cwd": "C:/x3-wt",
+   "deliver": "功能开发负责人自己提的代码 MR 链接 + CI 门禁结果 + 生效方式（热更/部署/DLC/整包）",
+   "reject": "dev",
+   "bot": "code"
+  },
+  {
+   "id": "mrcfg",
+   "name": "提配置 MR",
+   "engine": "claude",
+   "minutes": 40,
+   "deliver": "配置负责人自己提的配置 MR 链接（各目标分支）+ 导表结果",
+   "locks": [
+    "gdconfig"
+   ],
+   "reject": "config",
+   "bot": "cfg"
+  },
+  {
+   "id": "mrart",
+   "name": "提资源 MR",
+   "engine": "claude",
+   "minutes": 40,
+   "deliver": "DK 载入负责人自己提的资源 MR 链接（或直推记录）+ DK 门禁结果",
+   "locks": [
+    "unity"
+   ],
+   "reject": "dk",
+   "bot": "res"
+  },
+  {
+   "id": "review",
+   "name": "MR 审查",
+   "engine": "codex",
+   "minutes": 60,
+   "deliver": "逐条审查台账（代码 MR + 配置 MR，结论 + 证据）",
+   "cwd": "C:/x3-wt",
+   "reject": "dev",
+   "bot": "rev"
+  },
+  {
+   "id": "merge",
+   "name": "合入",
+   "engine": "claude",
+   "minutes": 40,
+   "deliver": "合入提交、合后复核、生效方式说明",
+   "reject": "dev",
+   "locks": [
+    "gdconfig"
+   ],
+   "after_fix": "mr",
+   "bot": "land"
+  },
+  {
+   "id": "verify",
+   "name": "真机验收",
+   "engine": "agy",
+   "minutes": 180,
+   "deliver": "线上老包 + 新 DLC 的真机验收报告：逐页三栏对照表 + 录屏 + 逐项结论 + 哪几岗有问题要继续改",
+   "reject": "dev",
+   "locks": [
+    "device"
+   ],
+   "after_fix": "mr",
+   "bot": "qa"
+  },
+  {
+   "id": "vfcode",
+   "name": "代码按真机反馈改",
+   "soul": "dev",
+   "engine": "codex",
+   "minutes": 120,
+   "cwd": "C:/x3-wt",
+   "locks": [
+    "unity"
+   ],
+   "rework": true,
+   "loop": "mr",
+   "brief": "这是真机验收之后的修改轮，只有真机验收反馈里点到的产出岗才会进来。读「上游交接」里真机验收岗的报告，只改属于你这份产出的问题；代码已合入，从目标分支最新提交开新分支改，改完自证并逐条对应说明。这一轮所有被点到的岗位都改完后，各自的提 MR 岗重新提 MR，经审查、合入，Agy 再回真机验收逐条复查对不对。",
+   "deliver": "按真机验收反馈改过的代码提交 + 逐条对应说明",
+   "bot": "code"
+  },
+  {
+   "id": "vfcfg",
+   "name": "配置按真机反馈改",
+   "soul": "config",
+   "engine": "claude",
+   "minutes": 90,
+   "locks": [
+    "gdconfig"
+   ],
+   "rework": true,
+   "loop": "mr",
+   "brief": "这是真机验收之后的修改轮，只有真机验收反馈里点到的产出岗才会进来。读「上游交接」里真机验收岗的报告，只改属于你这份产出的问题；代码已合入，从目标分支最新提交开新分支改，改完自证并逐条对应说明。这一轮所有被点到的岗位都改完后，各自的提 MR 岗重新提 MR，经审查、合入，Agy 再回真机验收逐条复查对不对。",
+   "deliver": "按真机验收反馈改过的配置与文案提交 + 逐条对应说明",
+   "bot": "cfg"
+  },
+  {
+   "id": "vfart",
+   "name": "资源按真机反馈改",
+   "soul": "dk",
+   "engine": "claude",
+   "minutes": 90,
+   "locks": [
+    "unity"
+   ],
+   "rework": true,
+   "loop": "mr",
+   "brief": "这是真机验收之后的修改轮，只有真机验收反馈里点到的产出岗才会进来。读「上游交接」里真机验收岗的报告，只改属于你这份产出的问题；代码已合入，从目标分支最新提交开新分支改，改完自证并逐条对应说明。这一轮所有被点到的岗位都改完后，各自的提 MR 岗重新提 MR，经审查、合入，Agy 再回真机验收逐条复查对不对。",
+   "reject": "art",
+   "deliver": "按真机验收反馈改过的资源与 DK 提交 + 逐条对应说明",
+   "bot": "res"
+  },
+  {
+   "id": "precheck",
+   "name": "上线前总检",
+   "engine": "claude",
+   "minutes": 60,
+   "deliver": "总检清单结果 + 提单核对表",
+   "gate": "上线批准",
+   "reject": "verfix",
+   "bot": "gate"
+  },
+  {
+   "id": "verfix",
+   "name": "版本修复",
+   "engine": "claude",
+   "minutes": 120,
+   "locks": [
+    "gdconfig"
+   ],
+   "rework": true,
+   "path": [
+    "review",
+    "merge"
+   ],
+   "deliver": "补丁 + 自己提的 MR + 生效方式说明 + 本地验证记录",
+   "bot": "fix"
+  },
+  {
+   "id": "deploy",
+   "name": "上线部署",
+   "engine": "claude",
+   "minutes": 45,
+   "deliver": "iGame 活动 ID 清单 + 提交回执",
+   "locks": [
+    "igame"
+   ],
+   "reject": "verfix",
+   "bot": "ship"
+  },
+  {
+   "id": "mon_open",
+   "name": "开放核对",
+   "soul": "monitor",
+   "engine": "claude",
+   "minutes": 45,
+   "reject": "verfix",
+   "brief": "你只负责线上监控里的一部分，范围如下；岗位规范里其余部分由别的监控岗做，不要重复。监控只做到开放后 24 小时（2026-12-18 本人定：「24h 就可以了」），规范里 48 小时、每周、期末的检查点都不做。发现要改的问题，reject 给版本修复岗（默认），提单本身的问题写 \"to\":\"deploy\"。\n\n开放后 1 小时内做一次，只做这一次。范围：规范「按监控对象」第 1 项（活动是否真的开了：各服实例、起止时间、服范围、入口有没有人点、首笔成交）和第 7 项（礼包误露与撞号），以及上线四态表。",
+   "deliver": "四态表（已合入/已发版/已开放/数据可用）+ 晚开多少 + 入口能不能进 + 误露与撞号清单",
+   "bot": "watch"
+  },
+  {
+   "id": "mon_pay",
+   "name": "付费监控",
+   "soul": "monitor",
+   "engine": "claude",
+   "minutes": 60,
+   "reject": "verfix",
+   "brief": "你只负责线上监控里的一部分，范围如下；岗位规范里其余部分由别的监控岗做，不要重复。监控只做到开放后 24 小时（2026-12-18 本人定：「24h 就可以了」），规范里 48 小时、每周、期末的检查点都不做。发现要改的问题，reject 给版本修复岗（默认），提单本身的问题写 \"to\":\"deploy\"。\n\n开放满 24 小时做一次，只做这一次。范围：规范「按监控对象」第 3 项（各礼包销量、付费率、ARPPU、分 R 与头部），对照同玩法往期首日基线。",
+   "deliver": "首日付费指标表（对往期首日的差值与方向）+ 零值逐个解释",
+   "wait_days": 1,
+   "bot": "watch"
+  },
+  {
+   "id": "mon_play",
+   "name": "参与与漏斗监控",
+   "soul": "monitor",
+   "engine": "claude",
+   "minutes": 60,
+   "reject": "verfix",
+   "brief": "你只负责线上监控里的一部分，范围如下；岗位规范里其余部分由别的监控岗做，不要重复。监控只做到开放后 24 小时（2026-12-18 本人定：「24h 就可以了」），规范里 48 小时、每周、期末的检查点都不做。发现要改的问题，reject 给版本修复岗（默认），提单本身的问题写 \"to\":\"deploy\"。\n\n开放满 24 小时做一次，只做这一次。范围：规范「按监控对象」第 2 项（参与人数、渗透、逐步漏斗、新 DLC 覆盖与入口点击率），对照往期首日。",
+   "deliver": "首日参与与漏斗表 + 断崖步骤清单",
+   "wait_days": 1,
+   "bot": "watch"
+  },
+  {
+   "id": "mon_bug",
+   "name": "报错与客诉监控",
+   "soul": "monitor",
+   "engine": "claude",
+   "minutes": 45,
+   "reject": "verfix",
+   "brief": "你只负责线上监控里的一部分，范围如下；岗位规范里其余部分由别的监控岗做，不要重复。监控只做到开放后 24 小时（2026-12-18 本人定：「24h 就可以了」），规范里 48 小时、每周、期末的检查点都不做。发现要改的问题，reject 给版本修复岗（默认），提单本身的问题写 \"to\":\"deploy\"。\n\n开放满 24 小时做一次，只做这一次。范围：规范「按监控对象」第 5 项（BUG 汇总页签、Jira 三源、客诉按模块聚类、已修问题是否复现），看首日的单。",
+   "deliver": "首日按模块聚类的问题清单（几单、能否定位、是否已有人在修）",
+   "wait_days": 1,
+   "bot": "watch"
+  },
+  {
+   "id": "mon_ux",
+   "name": "操作体验监控",
+   "soul": "monitor",
+   "engine": "claude",
+   "minutes": 60,
+   "reject": "verfix",
+   "brief": "你只负责线上监控里的一部分，范围如下；岗位规范里其余部分由别的监控岗做，不要重复。监控只做到开放后 24 小时（2026-12-18 本人定：「24h 就可以了」），规范里 48 小时、每周、期末的检查点都不做。发现要改的问题，reject 给版本修复岗（默认），提单本身的问题写 \"to\":\"deploy\"。\n\n开放满 24 小时做一次，只做这一次。范围：规范里「UI 操作体验（UI Tape）」一节（死点、连点、卡顿，Android / iOS 分开，对活动中心和黑五同玩法往期数）。首日样本偏少时照实写样本量，不外推。",
+   "deliver": "首日各新界面的死点/连点/卡顿表 + 录像节点线索（只算线索，不直接立 BUG）",
+   "wait_days": 1,
+   "bot": "watch"
+  },
+  {
+   "id": "peerscan",
+   "name": "他人功能盘单",
+   "soul": "peer",
+   "bot": "peer",
+   "engine": "claude",
+   "minutes": 45,
+   "brief": "这一次做第一步「盘单」。",
+   "deliver": "对方的提交列表 + 待确认与未覆盖台账 + 涉及的表、代码、资源清单 + 与我方功能的共用项"
+  },
+  {
+   "id": "peerrev",
+   "name": "他人代码与配置审查",
+   "soul": "review",
+   "bot": "rev",
+   "engine": "codex",
+   "minutes": 60,
+   "cwd": "C:/x3-wt",
+   "brief": "这次审的不是我们自己的 MR，而是别人已经提交的功能（范围见上游「他人功能盘单」的提交列表）。照本岗的清单和台账做法审，只审不改；没有 MR 就按提交范围审。有问题不打回任何岗位，全部写进台账，用 pass 交棒，由下游汇总成意见单。",
+   "deliver": "逐条审查台账（代码 + 配置，结论 + 证据），只审不改"
+  },
+  {
+   "id": "peertest",
+   "name": "他人功能补测",
+   "soul": "verify",
+   "bot": "qa",
+   "engine": "agy",
+   "minutes": 120,
+   "locks": [
+    "device"
+   ],
+   "brief": "这次验的不是我们自己的功能，而是别人的功能（范围见上游「他人功能盘单」）。只做两件事：补测对方验收页里写「未覆盖」的项；抽查对方已标通过的关键路径。有问题不点名任何岗位去改（fix 给空数组），全部写进报告，用 pass 交棒，由下游汇总成意见单。",
+   "deliver": "补测报告：未覆盖项逐条结论 + 抽查结果 + 截图录屏"
+  },
+  {
+   "id": "peerreply",
+   "name": "审查意见单",
+   "soul": "peer",
+   "bot": "peer",
+   "engine": "claude",
+   "minutes": 45,
+   "gate": "审查意见确认",
+   "brief": "这一次做第二步「出审查意见单」。本人确认后由本人转给对方，你不发送。",
+   "deliver": "给对方的审查意见单：待确认逐条答复建议 + 新问题 + 补测结果 + 与我方的冲突"
+  },
+  {
+   "id": "retro",
+   "name": "上线后复盘",
+   "engine": "claude",
+   "minutes": 90,
+   "deliver": "复盘报告（对照立项卡指标）+ 写回各岗记忆的教训",
+   "wait_days": 7,
+   "bot": "retro"
+  },
+  {
+   "id": "night_pre",
+   "name": "夜验预检",
+   "engine": "agy",
+   "bot": "nsch",
+   "at": "每天 23:25（待切到 Agy，现为脚本）",
+   "night": "check",
+   "ext": "X3Night-preflight",
+   "deliver": "预检结果：GitLab 可达、安卓设备池、通知路由",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n各 CLI 读测试快照，核对 GitLab、安卓设备池和本人通知路由。设备不够时后面的实机验包会标阻塞。\n\n**调度改由 Agy 负责（2026-12-18 本人定：「调度可以 agy 来，定时任务跑通这块 agy 表现最好」）。** 目标做法：到点由 Agy 被叫起，它去跑 night.py 的对应动作、读结果，遇到阻塞（没有空闲真机、上一轮中断、缺报告）按运行说明处理或重试，处理不了再通知本人；night.py 继续负责加锁、校验和落盘。**现状：计划任务仍直接调脚本，还没切换。**",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\运行说明.md"
+   ],
+   "minutes": 0
+  },
+  {
+   "id": "night_agy",
+   "name": "DF 验包（实机）",
+   "engine": "agy",
+   "bot": "nqa",
+   "at": "每天 00:00",
+   "night": "agy",
+   "ext": "X3Night-check",
+   "deliver": "当晚 dev_festival 的验包日报：新增 / 前夜遗漏 / 待回归三组，实机图与预期图",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n盘点当天进入 dev_festival 的内容，按当前 CI 查包或打测试包，真机实测。查节日投放完整性、本地化、美术资源、实机数值、历史错题。设备或构建受阻只交付有依据的部分，不沿用别的版本。",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3自动化分工与建议_20261216.md",
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\运行说明.md"
+   ],
+   "minutes": 0
+  },
+  {
+   "id": "night_code",
+   "name": "代码审查",
+   "engine": "claude",
+   "bot": "ntri",
+   "at": "每天 00:00 同轮",
+   "night": "code",
+   "ext": "X3Night-check",
+   "deliver": "代码审查台账 C01~C08，每条有判定和依据",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n按固定三审清单的「代码审查」8 条，对同一份 DF 快照逐条核。不适用写理由，缺证据写未核，不允许空白放行。",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\固定三审清单.md"
+   ],
+   "minutes": 0
+  },
+  {
+   "id": "night_cfg",
+   "name": "配置审查",
+   "engine": "claude",
+   "bot": "ntri",
+   "at": "每天 00:00 同轮",
+   "night": "config",
+   "ext": "X3Night-check",
+   "deliver": "配置审查台账 K 系列，每条有判定和依据",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n按固定三审清单的「配置审查」各条，对同一份 DF 快照逐条核。活动专项仍按 x3-config-review 的台账走完。",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\固定三审清单.md"
+   ],
+   "minutes": 0
+  },
+  {
+   "id": "night_num",
+   "name": "数值复核",
+   "engine": "claude",
+   "bot": "ntri",
+   "at": "每天 00:00 同轮",
+   "night": "numeric",
+   "ext": "X3Night-check",
+   "deliver": "数值复核台账 N 系列：差异、基准、影响",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n独立只读复核，不读 Agy 的结论。横比同类历史活动、当期其他途径和各付费档成本。缺依据或结论冲突交本人，不自动改平衡。",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\固定三审清单.md",
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3自动化分工与建议_20261216.md"
+   ],
+   "minutes": 0
+  },
+  {
+   "id": "night_watch",
+   "name": "查漏报",
+   "engine": "agy",
+   "bot": "nsch",
+   "at": "每天 03:50（待切到 Agy，现为脚本）",
+   "night": null,
+   "ext": "X3Night-watch",
+   "deliver": "漏报清单",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n检查零点那一轮有没有缺报告、缺回执。\n\n**调度改由 Agy 负责（2026-12-18 本人定：「调度可以 agy 来，定时任务跑通这块 agy 表现最好」）。** 目标做法：到点由 Agy 被叫起，它去跑 night.py 的对应动作、读结果，遇到阻塞（没有空闲真机、上一轮中断、缺报告）按运行说明处理或重试，处理不了再通知本人；night.py 继续负责加锁、校验和落盘。**现状：计划任务仍直接调脚本，还没切换。**",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\运行说明.md"
+   ],
+   "minutes": 0
+  },
+  {
+   "id": "night_fix",
+   "name": "夜间修复",
+   "engine": "codex",
+   "bot": "nfix",
+   "at": "每天 04:00",
+   "night": "repair",
+   "ext": "X3Night-repair",
+   "deliver": "本地补丁 + 验证记录（不合并、不上线）",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n只读同一日期的报告。缺图、依据不明、版本变化或报告缺失都不改；只对明确的实现问题生成本地补丁并用 git apply --check 验证。补丁等本人审阅，进包后由下一轮验包复验。",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\运行说明.md",
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3自动化分工与建议_20261216.md"
+   ],
+   "minutes": 0
+  },
+  {
+   "id": "night_tail",
+   "name": "查遗失与阻塞",
+   "engine": "agy",
+   "bot": "nsch",
+   "at": "每天 06:10（待切到 Agy，现为脚本）",
+   "night": null,
+   "ext": "X3Night-watch",
+   "deliver": "未处理阻塞清单",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n查遗失的报告和没处理的阻塞；有异常、问题、补丁时才通知本人。\n\n**调度改由 Agy 负责（2026-12-18 本人定：「调度可以 agy 来，定时任务跑通这块 agy 表现最好」）。** 目标做法：到点由 Agy 被叫起，它去跑 night.py 的对应动作、读结果，遇到阻塞（没有空闲真机、上一轮中断、缺报告）按运行说明处理或重试，处理不了再通知本人；night.py 继续负责加锁、校验和落盘。**现状：计划任务仍直接调脚本，还没切换。**",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\运行说明.md"
+   ],
+   "minutes": 0
+  },
+  {
+   "id": "week_r0",
+   "name": "周整版初验 R0",
+   "engine": "agy",
+   "bot": "nqa",
+   "at": "周六 00:00",
+   "night": "agy",
+   "ext": "X3Night-check",
+   "deliver": "当期节日整版初验报告（自包含验收文件），逐项列需要本人决定的问题",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n每周五晚即使没有新增也出一个整包，对照当期投放、活动清单、已进包内容和历史遗留逐项对账；代码、配置、数值三审同轮照做。R0 不算修复复验轮次。",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3自动化分工与建议_20261216.md",
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\运行说明.md"
+   ],
+   "minutes": 0,
+   "gate": "周验收反馈"
+  },
+  {
+   "id": "week_fix",
+   "name": "按周验收反馈修改",
+   "engine": "codex",
+   "bot": "nfix",
+   "at": "周六、周日 10:30 / 14:30 / 19:30 查反馈",
+   "night": null,
+   "ext": "X3Night-feedback",
+   "deliver": "只改本人确认要改的编号 + 本地验证记录",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n读 feedback\\<周六日期>.json 里本人明确的意见（修改 / 保留 / 暂缓）。未回复不代表同意；只有明确要求修改的编号才动代码。",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\运行说明.md",
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3自动化分工与建议_20261216.md"
+   ],
+   "minutes": 0
+  },
+  {
+   "id": "week_r1",
+   "name": "修复包复验 R1",
+   "engine": "agy",
+   "bot": "nqa",
+   "at": "反馈并修复之后",
+   "night": "agy",
+   "ext": "X3Night-feedback",
+   "deliver": "修复包上的复验报告（力总版自包含 HTML），发给本人",
+   "brief": "这一环节不由本管线派发，由 Windows 计划任务 X3Night-* 按点执行（脚本 X3Night\\night.py），这里只是把它画出来并显示最近一次结果。要停用，在任务计划程序里禁用对应任务。\n\n核对修复实际进包，打修复包，独立复验修改项、关联路径和整版关键流程。继续有反馈就追加 R2、R3，保留历次包和证据。",
+   "docs": [
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3自动化分工与建议_20261216.md",
+    "C:\\ADHD_agent\\KB\\产出-工具与可视化\\项目工作台\\X3Night\\运行说明.md"
+   ],
+   "minutes": 0,
+   "repeat": true
+  },
+  {
+   "id": "autolog",
+   "name": "自动化日志审查",
+   "engine": "codex",
+   "bot": "alog",
+   "minutes": 40,
+   "pre": "autolog.py",
+   "deliver": "一页结论：哪些自动化昨晚干成了、哪些空转或报错、原因和证据、需要本人处理的清单"
+  },
+  {
+   "id": "ops",
+   "name": "Unity 排期与磁盘清理",
+   "engine": "claude",
+   "bot": "ops",
+   "minutes": 45,
+   "pre": "ops.py",
+   "cwd": "C:/ADHD_agent/KB/方法论/tools",
+   "deliver": "一页结论：Unity 谁在用、谁在等、建议顺序、收回了谁；三盘余量、清了什么、等本人定的"
+  },
+  {
+   "id": "dlcscan",
+   "name": "周 DLC 盘点",
+   "engine": "claude",
+   "minutes": 60,
+   "bot": "dlc",
+   "cwd": "C:/x3-wt",
+   "deliver": "本周活动 × 最新 DLC 盘点：能否只发 DLC、最新 DLC 缺哪些提交、老包兼容雷区、哪台测试服开着、真机测试清单"
+  },
+  {
+   "id": "dlcpush",
+   "name": "beta DLC 推进",
+   "engine": "agy",
+   "minutes": 150,
+   "bot": "dlcops",
+   "locks": [
+    "igame"
+   ],
+   "path": [],
+   "deliver": "beta 环境就绪报告：出了哪个 beta DLC（CI 流水线链接 + 版本号）、beta entrance 改前→改后、测试服 330 上开了哪些活动（活动 ID）、logcat 版本身份；做不了的写「阻塞：」+ 最小步骤",
+   "brief": "本岗负责把 beta 环境推到能验的状态，真机验证岗只管验。只动 beta（测试环境），gold/正式服任何写操作都不做。"
+  },
+  {
+   "id": "dlcfix",
+   "name": "真机问题修复",
+   "engine": "codex",
+   "minutes": 180,
+   "bot": "code",
+   "cwd": "C:/x3-wt",
+   "locks": [],
+   "rework": true,
+   "path": [
+    "review",
+    "merge",
+    "dlcpush"
+   ],
+   "deliver": "逐条修复：每个问题对应的提交/MR 链接（目标分支写清，进 DLC 的走 master）+ 本地自证 + 生效方式（DLC/热更/整版部署）；修不了的写「阻塞：」+ 原因"
+  },
+  {
+   "id": "cifix",
+   "name": "打包失败修复",
+   "engine": "codex",
+   "minutes": 90,
+   "bot": "ci",
+   "cwd": "C:/x3-wt",
+   "rework": true,
+   "path": [
+    "review",
+    "merge"
+   ],
+   "deliver": "根因（哪个提交/哪次合并）+ 修复 MR 链接 + 自证 + 修完要不要重跑哪个 job",
+   "brief": "由打包失败监控（KB/方法论/tools/x3_build_fail_watch.py）自动建。主仓 C:\\x3-project 只读：在独立 worktree 里从失败分支最新提交开 fix/ 分支改。修完提 MR 到失败分支，交审查与合入；合入后监控看到同 job 成功会自动推「已恢复」。"
+  },
+  {
+   "id": "dlcreal",
+   "name": "真机 DLC 验证",
+   "engine": "agy",
+   "minutes": 150,
+   "bot": "qa",
+   "locks": [
+    "device"
+   ],
+   "gate": "真机 DLC 结论确认",
+   "deliver": "老包+最新 DLC 真机报告：版本身份、每活动结论、问题截图录屏与 logcat、未覆盖补测步骤",
+   "reject": "dlcfix"
+  },
+  {
+   "id": "unityrun",
+   "name": "周活动 Unity 巡检",
+   "engine": "claude",
+   "minutes": 150,
+   "soul": "editor",
+   "bot": "dlc",
+   "locks": [
+    "unity"
+   ],
+   "gate": "Unity 巡检结论确认",
+   "deliver": "Editor + 本地服逐活动巡检报告：每活动结论 + 截图录屏 + Console 原文 + 叠加与恢复记录"
+  }
+ ],
+ "bots": [
+  {
+   "id": "need",
+   "name": "需求 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "把一句话需求变成原话台账和参照物清单",
+   "accepts": [
+    "intake"
+   ]
+  },
+  {
+   "id": "demo",
+   "name": "Demo bot",
+   "engine": "agy",
+   "max": 1,
+   "role": "按本人原话一轮轮调网页 demo，直到定稿",
+   "accepts": [
+    "demo"
+   ]
+  },
+  {
+   "id": "dui",
+   "name": "Demo UI 验收 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "独立验 demo 界面：对照 X3 原生 UI 和往期所有 demo 的经验，挡住再犯的问题",
+   "accepts": [
+    "demoui"
+   ]
+  },
+  {
+   "id": "plan",
+   "name": "方案 bot",
+   "engine": "codex",
+   "max": 1,
+   "role": "把定稿的 demo 变成技术方案、资源清单、配置表清单",
+   "accepts": [
+    "spec"
+   ]
+  },
+  {
+   "id": "num",
+   "name": "数值 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "照往期基准定数值和礼包 ROI",
+   "accepts": [
+    "numeric"
+   ]
+  },
+  {
+   "id": "art",
+   "name": "美术 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "出图、出视频、出 3D，只产出不进工程",
+   "accepts": [
+    "art"
+   ]
+  },
+  {
+   "id": "res",
+   "name": "资源 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "资源落库与 DK 的负责人：落库、按验收反馈改、提资源 MR",
+   "accepts": [
+    "dk",
+    "fbart",
+    "mrart",
+    "vfart"
+   ]
+  },
+  {
+   "id": "code",
+   "name": "开发 bot",
+   "engine": "codex",
+   "max": 1,
+   "role": "代码的负责人：开发、按验收反馈改、提代码 MR",
+   "accepts": [
+    "dev",
+    "fbcode",
+    "mrcode",
+    "vfcode",
+    "dlcfix"
+   ]
+  },
+  {
+   "id": "cfg",
+   "name": "配置 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "配置与文案的负责人：落表与本地化、按验收反馈改、提配置 MR",
+   "accepts": [
+    "config",
+    "fbcfg",
+    "mrcfg",
+    "vfcfg"
+   ]
+  },
+  {
+   "id": "qa",
+   "name": "验收 bot",
+   "engine": "agy",
+   "max": 1,
+   "role": "两轮验收：提反馈、点名谁来改、改完逐条复查",
+   "accepts": [
+    "editor",
+    "verify",
+    "peertest",
+    "dlcreal"
+   ]
+  },
+  {
+   "id": "rev",
+   "name": "审查 bot",
+   "engine": "codex",
+   "max": 1,
+   "role": "独立新会话审查所有 MR，只审不改",
+   "accepts": [
+    "review",
+    "peerrev"
+   ]
+  },
+  {
+   "id": "land",
+   "name": "合入 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "审查通过后合入并确认生效方式",
+   "accepts": [
+    "merge"
+   ]
+  },
+  {
+   "id": "gate",
+   "name": "总检 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "上线前总检和提单核对",
+   "accepts": [
+    "precheck"
+   ]
+  },
+  {
+   "id": "fix",
+   "name": "版本修复 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "总检之后发现的问题统一由它改",
+   "accepts": [
+    "verfix"
+   ]
+  },
+  {
+   "id": "ship",
+   "name": "上线 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "在 iGame 提交活动",
+   "accepts": [
+    "deploy"
+   ]
+  },
+  {
+   "id": "watch",
+   "name": "监控 bot",
+   "engine": "claude",
+   "max": 4,
+   "role": "开放后 24 小时内的五项监控",
+   "accepts": [
+    "mon_open",
+    "mon_pay",
+    "mon_play",
+    "mon_bug",
+    "mon_ux"
+   ]
+  },
+  {
+   "id": "peer",
+   "name": "外审 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "审查不是自己做的功能（如力总线）：盘单、汇总成给对方的意见单",
+   "accepts": [
+    "peerscan",
+    "peerreply"
+   ]
+  },
+  {
+   "id": "retro",
+   "name": "复盘 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "上线后整体数据复盘，把教训写回各 bot 的记忆",
+   "accepts": [
+    "retro"
+   ]
+  },
+  {
+   "id": "nqa",
+   "name": "夜验 bot",
+   "engine": "agy",
+   "max": 1,
+   "role": "定时审查：每晚实机验包、周五晚整版初验、修复包复验",
+   "accepts": [
+    "night_agy",
+    "week_r0",
+    "week_r1"
+   ]
+  },
+  {
+   "id": "ntri",
+   "name": "三审 bot",
+   "engine": "claude",
+   "max": 3,
+   "role": "定时审查：对同一份快照做代码、配置、数值三项独立审查",
+   "accepts": [
+    "night_code",
+    "night_cfg",
+    "night_num"
+   ]
+  },
+  {
+   "id": "nfix",
+   "name": "夜修 bot",
+   "engine": "codex",
+   "max": 1,
+   "role": "定时审查：凌晨只对证据完整的问题出本地补丁；周末按本人反馈改",
+   "accepts": [
+    "night_fix",
+    "week_fix"
+   ]
+  },
+  {
+   "id": "nsch",
+   "name": "夜验调度",
+   "engine": "agy",
+   "max": 1,
+   "role": "定时审查的调度：预检、查漏报、查遗失与阻塞，遇到阻塞负责处理或重试（目标由 Agy 负责，现为脚本）",
+   "accepts": [
+    "night_pre",
+    "night_watch",
+    "night_tail"
+   ]
+  },
+  {
+   "id": "alog",
+   "name": "日志审查 bot",
+   "engine": "codex",
+   "max": 1,
+   "role": "每天早上审一遍所有自动化昨晚到今早的运行情况",
+   "accepts": [
+    "autolog"
+   ]
+  },
+  {
+   "id": "ops",
+   "name": "资源监控 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "专门排共享 Unity 的使用和清理磁盘；Claude、Codex、Agy 依次接替，谁有额度谁做",
+   "accepts": [
+    "ops"
+   ]
+  },
+  {
+   "id": "dlc",
+   "name": "DLC 盘点 bot",
+   "engine": "claude",
+   "max": 1,
+   "role": "按周盘活动 × 最新 DLC：能否只发 DLC、缺哪些提交、老包雷区、测试清单",
+   "accepts": [
+    "dlcscan",
+    "unityrun"
+   ]
+  },
+  {
+   "id": "dlcops",
+   "name": "DLC 推进 bot",
+   "engine": "agy",
+   "max": 1,
+   "role": "把 beta DLC/entrance/测试服活动推到可验状态（本人 12-21 定：交给 Agy，一致性好）",
+   "accepts": [
+    "dlcpush"
+   ]
+  },
+  {
+   "id": "ci",
+   "name": "打包修复 bot",
+   "engine": "codex",
+   "max": 1,
+   "role": "CI 打包失败自动定位根因、修、提 MR（本人 12-21 定：修复交 Codex）",
+   "accepts": [
+    "cifix"
+   ]
+  }
+ ],
+ "fallback": [
+  "claude",
+  "codex",
+  "agy"
+ ],
+ "models": {
+  "claude": "claude-opus-5-5",
+  "codex": "gpt-6.3-astra（取自 Codex 本机配置）",
+  "agy": "Agy 默认"
+ },
+ "guard": {
+  "min_free_gib": 2.5,
+  "max_commit_pct": 92,
+  "max_cpu_pct": 90,
+  "unity_lease": "C:\\ADHD_agent\\KB\\产出-数值设计\\X3_11月黑五节日\\海妖拼图_20261030\\共享Unity_20261102.json"
+ }
+}

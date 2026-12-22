@@ -1,0 +1,208 @@
+{
+  "query": "project = X3NEW AND (text ~ \"43984\" OR text ~ \"2874315\" OR text ~ \"43994\" OR text ~ \"2396896\" OR text ~ \"43974\" OR text ~ \"2716328\" OR text ~ \"6ae783e8f46a0266109d58a7\" OR text ~ \"1859440\") ORDER BY updated DESC",
+  "retrieved_at_bjt": "2026-11-02T11:46:50.862929",
+  "response": {
+    "expand": "names,schema",
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 1,
+    "issues": [
+      {
+        "expand": "operations,versionedRepresentations,editmeta,changelog,renderedFields",
+        "id": "942377",
+        "self": "https://jira.tap4fun.com/rest/api/2/issue/942377",
+        "key": "X3NEW-3065",
+        "fields": {
+          "summary": "【线上问题】玩家反馈在\"恶魔战争回响\"活动中无法移动公会基地,系统提示\"公会基地已在选定地块\",且点击已驻军地块后没有出现移动选项。",
+          "created": "2026-08-18T21:51:54.000+0800",
+          "description": "[复现优先级 P2] 暂无稳定复现步骤，别死磕，先记录观察，再出现/能复现再升级\n[评级依据] 单玩家个案 + 显示类 → 等级C/优先级低\n前置信息: 玩家- · 服- · unknown · session 6a846137ec6afd\n【客服原单】AI-37276 (https://jira.tap4fun.com/browse/AI-37276 含玩家原话全文/截图/设备信息)\n【玩家原话】Cannot move Guild Base in Demon War Echoes / It keeps saying Guild Base is on selected tile / but even clicking on a garrisoned tile, there is no option to move guild base there\n\n【排查结论】玩家在对话中两次明确描述同一现象:移动公会基地时提示\"已在选定地块\",且点击已驻军地块后完全没有移动选项出现,并确认发生于当天(2026-08-18)。GitLab 关键词搜索无相关记录(n=0),说明尚非已知问题;策划/数据层均未采集,无法从配置或流水角度交叉验证,但该问题属UI交互/机制类,不依赖这两层证据。\n\n【策划层】➖不涉及(策划层未采集,证据包标注\"本 intent 不涉策划层\")\n【研发层】已查无命中(search_gitlab 关键词\"Demon War Echoes\",n=0,hits=[])\n【数据层】➖不涉及(数据层未采集,证据包标注\"本 intent 不涉数据层\")\n\n【建议去向】转研发排查\n(auto-L2 自动建单 · 已过自评reviewer:YELLOW)",
+          "comment": {
+            "comments": [
+              {
+                "self": "https://jira.tap4fun.com/rest/api/2/issue/942377/comment/1692940",
+                "id": "1692940",
+                "author": {
+                  "self": "https://jira.tap4fun.com/rest/api/2/user?username=linzhangting",
+                  "name": "linzhangting",
+                  "key": "JIRAUSER19211",
+                  "emailAddress": "linzhangting@nibirutech.com",
+                  "avatarUrls": {
+                    "48x48": "https://jira.tap4fun.com/secure/useravatar?avatarId=10122",
+                    "24x24": "https://jira.tap4fun.com/secure/useravatar?size=small&avatarId=10122",
+                    "16x16": "https://jira.tap4fun.com/secure/useravatar?size=xsmall&avatarId=10122",
+                    "32x32": "https://jira.tap4fun.com/secure/useravatar?size=medium&avatarId=10122"
+                  },
+                  "displayName": "林章廷",
+                  "active": true,
+                  "timeZone": "Asia/Shanghai"
+                },
+                "body": "h2. X3NEW-3065 排查与修复\n\nh3. 判定：是 BUG（客户端 UI 显隐逻辑缺陷），已修复待验证\n\nh4. 一句话说明（非技术）\n\n远征地图（魔海回声）里点一个地块会弹出信息窗，窗里有个「展开」箭头，点开才会露出「移动公会基地」和「放弃领地」两个按钮。这个箭头原先只在*地块已经归自己公会*时才出现。但攻占地块的流程是「派兵驻防 → 打回声怪攒影响力 → 影响力满了才转归属」，所以在「兵已经驻上去、但地还没打下来」这段时间里，箭头不出现，两个按钮玩家一个都看不到 —— 这正是玩家说的「兵在上面却找不到移动基地的选项」。\n\n修复后：地是自己的*或者*自己在上面驻了军，箭头都会出现；两个按钮改为按各自条件*置灰*而非隐藏，点一下会告诉玩家差什么（如「地块未被占领」「地块影响力未满」）。另外补上了一个原先完全静默的问题 —— 迁基地被服务端拒绝时（冷却未过、公会资源不足等）屏幕上没有任何提示。\n\n玩家反馈的两句现象是两件不同的事：第二句「点驻军格子没有移动选项」是真缺陷、已定位并修复；第一句「一直提示公会基地已在选定地块」与代码不符，详见第四节。\n\n----\n\nh3. 一、工单前提更正（三处与客服原单 AI-37276 不一致）\n\n| 项 | 本单原写 | AI-37276 实际 |\n|---|---|---|\n| 活动名 | 恶魔战争回响 | *魔海回声*（EN {{Demon Sea Echoes}} / {{Abyss Echo}}，即 KVK 远征地图）。玩家原话 \"Demon War Echoes\" 系 Sea→War 记错，配置表中无「恶魔战争回响」此活动 |\n| 平台/设备 | iOS · iPhone 6P | *android · google-Pixel_9_Pro_XL* |\n| 玩家/服 | {{-}} / {{unknown}} | *user_id 1859440 · server_id 2070*，版本 0.10.4302.4302 |\n\n本单的设备字段为模板默认值。后续接手请以原单为准，按「恶魔战争回响」检索会一无所获。\n\n----\n\nh3. 二、根因\n\n远征地图地块信息窗 {{UIExpedMapCell}} 的「展开」按钮 {{mBtnUnfold}}，原显示条件为*地块归属己方*：\n\n{code:csharp}\n// UIExpedMapCell.cs（改动前）\nmBtnUnfold.SetActive(mTileInfo.unionID == unionMeta.UnionID && !mTileInfo.IsBigTile && !mGoHiddenBtns.activeSelf);\n{code}\n\n而「移动公会基地」{{btn_move}} 与「放弃领地」{{btn_giveup}} 都在它展开的折叠区 {{mGoHiddenBtns}} 内，全仓*唯一*将该折叠区 {{SetActive(true)}} 的位置是 {{OnBtnUnfoldTrigger}}。\n\n关键在于*地块归属与驻军是两个独立维度*：\n\n* {{ExpdTileInfo.unionID}} = 占领者/影响力拥有者（{{ExpdTileSystem.Server.cs}} {{UpdateTileInfo}} 注释原文：「地块占领者的联盟ID/影响力拥有者的联盟ID」）\n* {{ExpdTileComp.GarrisonUnionID}} = 当前驻扎部队所属联盟\n* 二者可不相等且被显式处理 —— {{ExpdTileComp.Influence.cs}} 中有分支注释「驻扎在敌方有影响力的地块上」\n* 驻军前置条件 {{CheckCanGarrisonTroop}} 只校验 {{CheckAdjacent}}（与己方地块相邻即可），*不要求目标地块已归己方*\n* 归属只在影响力打满时转移（{{SetTileOccupied}} 仅由 {{ExpdTileStateChangeReason.InfluenceFull}} 触发）\n\n因此「己方已驻军、影响力累积中、地块尚未转归属」是*攻占地块的必经中间态*，而该状态下 {{unionID != 我方}} → 展开按钮不显示 → 折叠区唯一入口关闭 → 两个按钮均不可达。玩家看到的即「兵在上面，却找不到移动基地的选项」。\n\n该判定的由来（{{git log -S}} 追溯）：\n\n* {{cc5d9d40a77}}（2025-07-30，X3-10904「普通成员也可以展开管理员按钮列表」）把原先基于*职级*的判定（{{if (有权限) SetActive(true) else SetActive(false)}}）改写为 {{mBtnUnfold.SetActive(mTileInfo.unionID == unionMeta.UnionID)}}。该单的目的是*放开职级限制*，引入「地块归属」门槛应属副作用而非设计意图\n* {{7bda9ff7c0f}}（2025-08-12，X3-11231 代码整理）追加 {{!mGoHiddenBtns.activeSelf}}\n* {{d0ad6fef406}}（2025-09-02，X3-11622）追加 {{!mTileInfo.IsBigTile}}\n\n即该缺陷自 2025-07-30 起存在，玩家反馈（2026-08-18）时已在线上约 12.5 个月。\n\n----\n\nh3. 三、修复内容\n\n口径原则：*服务端判定为准，不改任何服务端逻辑与需求*，仅修客户端展示。\n\n改动 2 个文件，客户端侧，服务端 / {{CSShared}} / prefab / 配置表零改动。\n\nh4. 1. `UIExpedMapCell.cs`\n\n* *展开门槛*改为「归属己方 *或* 己方已驻军」，使驻军格子可展开折叠区\n* *两个按钮改为按各自服务端口径置灰*（而非隐藏），点击时弹出具体错误码原因且不发协议：\n  * {{btn_move}} 对齐 {{OnTeleportExpdUnionBaseReq}} 中*与地块状态相关的七道校验*：大地块 / 未占领 / 属他方 / 状态无效 / 影响力未满 / *地块上有回声怪* / *他方驻军*（后两项与服务端一致地仅在 {{tileUnit}} 非空时校验）。服务端另有*迁移 CD* 与*公会资源*两道校验不在此列 —— 前者沿用既有 {{CheckCanTeleportUnionBase}}，后者只有服务端掌握，均由第 2 节的失败提示兜底\n  * {{btn_giveup}} 对齐 {{OnAbandonExpdTileReq}}：已占领且归己方 / 地上无建筑（每日次数上限沿用原有点击时判定）\n* *补刷新时机*：驻军与地块信息变更的三个回调（{{OnSingleExpdTileInfoChanged}} / {{OnTileUnitEnter}} / {{OnTileUnitInfoChanged}}）原先均不重算展开门槛，导致数据在界面打开后才到达时展开入口不会补上（须关闭重开）。现三处统一调用 {{RefreshUnfoldAndHiddenBtns()}}\n\nh4. 2. `ExpdMeta.cs`\n\n{{OnTeleportExpdUnionBaseAck}} 原先收到任何失败错误码都只写 Debug 日志、*不弹任何提示*（自 2025-07-04 该 handler 诞生起即如此）。于是迁基地被服务端拒绝时（CD 未到、公会资源不足、目标格即当前格等），玩家点完确认、界面关闭，屏幕上无任何反馈。现补上失败提示。\n\n所用错误码及文案均为现有资源，未新增文案、未占号。\n\n----\n\nh3. 四、关于「一直提示公会基地已在选定地块」\n\n*该提示在任何版本都不会显示给玩家。*\n\n* 字面最接近的是 {{Text_ErrCodeUnionBaseAlreadyOnTile}}（「公会基地已经在选择的地块上」/ EN \"The guild base is already on the selected tile.\"），服务端确会在「目标格 == 基地当前格」时返回此错误码\n* 但客户端 {{OnTeleportExpdUnionBaseAck}} 收到后只写日志、不弹提示，且该 handler 自 2025-07-04 引入起从未包含提示代码（{{git log -S}} 仅命中诞生那一次提交），玩家所用版本亦然\n\n实际会弹出的迁基地相关提示只有两条，均与描述不符：\n\n* {{Text_Expd_Guild_basement_move_tip}}「是否迁移公会基地？注意：未和公会基地、己方占领丰碑相连的领地将失效！」—— 点击后的确认弹窗\n* {{Text_GuildBase_Transport_Failed_tip}}「{0}后可迁移公会基地」—— 迁移 CD（72h）未到时弹出\n\n推测该表述来自客服转述归纳（工单英文与配置表 EN 原文高度重合，不似玩家凭记忆的措辞）。此项无法从代码侧进一步收敛 —— 客户端不存在该提示的显示路径，也就没有可查的日志或代码痕迹。\n\n无论该表述来源如何，第三节的修复已覆盖玩家实际受阻的功能路径，且顺带消除了「点击后无任何反馈」这一静默失败。\n\n----\n\nh3. 五、待验证（尚未完成）\n\n修复已完成编译（零报错）与程序集加载核实，*但未进行运行时验证*。需 QA 覆盖：\n\n1. 派兵驻防一个尚未归属己方的地块 → 点该地块 → 展开按钮应出现；展开后两按钮置灰，点击应提示「地块未被占领」\n2. 影响力打满、地块转归属后 → {{btn_move}} 恢复可用，点击弹确认框\n3. 已占领但影响力被打掉一部分 → {{btn_move}} 置灰提示「地块影响力未满」，{{btn_giveup}} 仍可用\n4. 地块上有回声怪 / 他方驻军 → {{btn_move}} 置灰并提示对应原因（原先此二情形按钮可点且静默失败）\n5. 迁移 CD 未到 / 公会资源不足 → 点击后应弹出服务端返回的原因（原先无任何提示）\n6. 界面打开时驻军数据未同步、随后到达 → 展开按钮应自动补上，无需关闭重开\n\n注：置灰按钮仍可点击（{{UIHelper.SetGray}} 强制 {{setRaycastTarget = false}}，不禁用 Button），此为预期设计 —— 点击用于给出置灰原因。\n",
+                "updateAuthor": {
+                  "self": "https://jira.tap4fun.com/rest/api/2/user?username=linzhangting",
+                  "name": "linzhangting",
+                  "key": "JIRAUSER19211",
+                  "emailAddress": "linzhangting@nibirutech.com",
+                  "avatarUrls": {
+                    "48x48": "https://jira.tap4fun.com/secure/useravatar?avatarId=10122",
+                    "24x24": "https://jira.tap4fun.com/secure/useravatar?size=small&avatarId=10122",
+                    "16x16": "https://jira.tap4fun.com/secure/useravatar?size=xsmall&avatarId=10122",
+                    "32x32": "https://jira.tap4fun.com/secure/useravatar?size=medium&avatarId=10122"
+                  },
+                  "displayName": "林章廷",
+                  "active": true,
+                  "timeZone": "Asia/Shanghai"
+                },
+                "created": "2026-09-18T17:15:06.000+0800",
+                "updated": "2026-09-18T17:15:06.000+0800"
+              },
+              {
+                "self": "https://jira.tap4fun.com/rest/api/2/issue/942377/comment/1692972",
+                "id": "1692972",
+                "author": {
+                  "self": "https://jira.tap4fun.com/rest/api/2/user?username=oops_jira",
+                  "name": "oops_jira",
+                  "key": "oops_jira",
+                  "emailAddress": "oops_jira@nibirutech.com",
+                  "avatarUrls": {
+                    "48x48": "https://jira.tap4fun.com/secure/useravatar?avatarId=10122",
+                    "24x24": "https://jira.tap4fun.com/secure/useravatar?size=small&avatarId=10122",
+                    "16x16": "https://jira.tap4fun.com/secure/useravatar?size=xsmall&avatarId=10122",
+                    "32x32": "https://jira.tap4fun.com/secure/useravatar?size=medium&avatarId=10122"
+                  },
+                  "displayName": "oops_jira",
+                  "active": true,
+                  "timeZone": "Asia/Shanghai"
+                },
+                "body": "[林章廷|https://git.tap4fun.com/linzhangting] mentioned this issue in [a commit of x3/x3-project|https://git.tap4fun.com/x3/x3-project/-/commit/1599cf40d2f50ad637744ed59d14bd0f658d21fd]:\n'X3NEW-3065 远征地图驻军地块无法展开管理面板：展开门槛放宽 + 两按钮按服务端口径置灰'",
+                "updateAuthor": {
+                  "self": "https://jira.tap4fun.com/rest/api/2/user?username=oops_jira",
+                  "name": "oops_jira",
+                  "key": "oops_jira",
+                  "emailAddress": "oops_jira@nibirutech.com",
+                  "avatarUrls": {
+                    "48x48": "https://jira.tap4fun.com/secure/useravatar?avatarId=10122",
+                    "24x24": "https://jira.tap4fun.com/secure/useravatar?size=small&avatarId=10122",
+                    "16x16": "https://jira.tap4fun.com/secure/useravatar?size=xsmall&avatarId=10122",
+                    "32x32": "https://jira.tap4fun.com/secure/useravatar?size=medium&avatarId=10122"
+                  },
+                  "displayName": "oops_jira",
+                  "active": true,
+                  "timeZone": "Asia/Shanghai"
+                },
+                "created": "2026-09-18T17:28:31.000+0800",
+                "updated": "2026-09-18T17:28:31.000+0800"
+              },
+              {
+                "self": "https://jira.tap4fun.com/rest/api/2/issue/942377/comment/1692982",
+                "id": "1692982",
+                "author": {
+                  "self": "https://jira.tap4fun.com/rest/api/2/user?username=oops_jira",
+                  "name": "oops_jira",
+                  "key": "oops_jira",
+                  "emailAddress": "oops_jira@nibirutech.com",
+                  "avatarUrls": {
+                    "48x48": "https://jira.tap4fun.com/secure/useravatar?avatarId=10122",
+                    "24x24": "https://jira.tap4fun.com/secure/useravatar?size=small&avatarId=10122",
+                    "16x16": "https://jira.tap4fun.com/secure/useravatar?size=xsmall&avatarId=10122",
+                    "32x32": "https://jira.tap4fun.com/secure/useravatar?size=medium&avatarId=10122"
+                  },
+                  "displayName": "oops_jira",
+                  "active": true,
+                  "timeZone": "Asia/Shanghai"
+                },
+                "body": "[林章廷|https://git.tap4fun.com/linzhangting] mentioned this issue in [a merge request of x3/x3-project|https://git.tap4fun.com/x3/x3-project/-/merge_requests/2469]:\n'X3NEW-3065 远征地图驻军地块无法展开管理面板'",
+                "updateAuthor": {
+                  "self": "https://jira.tap4fun.com/rest/api/2/user?username=oops_jira",
+                  "name": "oops_jira",
+                  "key": "oops_jira",
+                  "emailAddress": "oops_jira@nibirutech.com",
+                  "avatarUrls": {
+                    "48x48": "https://jira.tap4fun.com/secure/useravatar?avatarId=10122",
+                    "24x24": "https://jira.tap4fun.com/secure/useravatar?size=small&avatarId=10122",
+                    "16x16": "https://jira.tap4fun.com/secure/useravatar?size=xsmall&avatarId=10122",
+                    "32x32": "https://jira.tap4fun.com/secure/useravatar?size=medium&avatarId=10122"
+                  },
+                  "displayName": "oops_jira",
+                  "active": true,
+                  "timeZone": "Asia/Shanghai"
+                },
+                "created": "2026-09-18T17:31:30.000+0800",
+                "updated": "2026-09-18T17:31:30.000+0800"
+              },
+              {
+                "self": "https://jira.tap4fun.com/rest/api/2/issue/942377/comment/1696688",
+                "id": "1696688",
+                "author": {
+                  "self": "https://jira.tap4fun.com/rest/api/2/user?username=oops_jira",
+                  "name": "oops_jira",
+                  "key": "oops_jira",
+                  "emailAddress": "oops_jira@nibirutech.com",
+                  "avatarUrls": {
+                    "48x48": "https://jira.tap4fun.com/secure/useravatar?avatarId=10122",
+                    "24x24": "https://jira.tap4fun.com/secure/useravatar?size=small&avatarId=10122",
+                    "16x16": "https://jira.tap4fun.com/secure/useravatar?size=xsmall&avatarId=10122",
+                    "32x32": "https://jira.tap4fun.com/secure/useravatar?size=medium&avatarId=10122"
+                  },
+                  "displayName": "oops_jira",
+                  "active": true,
+                  "timeZone": "Asia/Shanghai"
+                },
+                "body": "[liuweiwei|https://git.tap4fun.com/liuweiwei] mentioned this issue in [a commit of x3/x3-project|https://git.tap4fun.com/x3/x3-project/-/commit/8f5f2355aa324912bf507a13c4e9ceafc1161e2d]:\n'Merge branch 'dev_bug-fix_X3NEW-3065' into 'dev''",
+                "updateAuthor": {
+                  "self": "https://jira.tap4fun.com/rest/api/2/user?username=oops_jira",
+                  "name": "oops_jira",
+                  "key": "oops_jira",
+                  "emailAddress": "oops_jira@nibirutech.com",
+                  "avatarUrls": {
+                    "48x48": "https://jira.tap4fun.com/secure/useravatar?avatarId=10122",
+                    "24x24": "https://jira.tap4fun.com/secure/useravatar?size=small&avatarId=10122",
+                    "16x16": "https://jira.tap4fun.com/secure/useravatar?size=xsmall&avatarId=10122",
+                    "32x32": "https://jira.tap4fun.com/secure/useravatar?size=medium&avatarId=10122"
+                  },
+                  "displayName": "oops_jira",
+                  "active": true,
+                  "timeZone": "Asia/Shanghai"
+                },
+                "created": "2026-09-22T14:36:21.000+0800",
+                "updated": "2026-09-22T14:36:21.000+0800"
+              }
+            ],
+            "maxResults": 4,
+            "total": 4,
+            "startAt": 0
+          },
+          "assignee": {
+            "self": "https://jira.tap4fun.com/rest/api/2/user?username=chenxiaoli",
+            "name": "chenxiaoli",
+            "key": "chenxiaoli",
+            "emailAddress": "chenxiaoli@nibirutech.com",
+            "avatarUrls": {
+              "48x48": "https://jira.tap4fun.com/secure/useravatar?ownerId=chenxiaoli&avatarId=12942",
+              "24x24": "https://jira.tap4fun.com/secure/useravatar?size=small&ownerId=chenxiaoli&avatarId=12942",
+              "16x16": "https://jira.tap4fun.com/secure/useravatar?size=xsmall&ownerId=chenxiaoli&avatarId=12942",
+              "32x32": "https://jira.tap4fun.com/secure/useravatar?size=medium&ownerId=chenxiaoli&avatarId=12942"
+            },
+            "displayName": "陈小丽",
+            "active": true,
+            "timeZone": "Asia/Shanghai"
+          },
+          "updated": "2026-09-22T14:36:22.000+0800",
+          "status": {
+            "self": "https://jira.tap4fun.com/rest/api/2/status/10002",
+            "description": "等待测试或者是报告人验证处理结果",
+            "iconUrl": "https://jira.tap4fun.com/",
+            "name": "待验证",
+            "id": "10002",
+            "statusCategory": {
+              "self": "https://jira.tap4fun.com/rest/api/2/statuscategory/4",
+              "id": 4,
+              "key": "indeterminate",
+              "colorName": "yellow",
+              "name": "处理中"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

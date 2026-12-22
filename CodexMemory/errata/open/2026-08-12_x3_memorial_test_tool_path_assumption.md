@@ -12,3 +12,13 @@
 - 再犯 2026-08-20：rg搜索包含不存在的Assets Scripts Modules Hero路径并报os error 2
 
 - 再犯 2026-08-27：rg 报 Assets\\Scripts\\Meta\\Gift 不存在，虽另一根返回结果
+
+- 再犯 2026-08-31：搜索 WndMgr 定义时把未验证存在的 Assets\TFW 与真实目录一起传给 rg，产生 os error 2。
+
+- 再犯 2026-08-31：rg搜索PackImg时因Assets\\HotfixScripts不存在返回os error 2，且搜索范围过宽耗时
+
+- 再犯 2026-08-31：在查找Unity断线弹窗时把不存在的 Assets\\Scripts\\GameBootInstall 目录与有效目录一起传给rg，命令报路径不存在。
+
+- 再犯 2026-10-29：rg 查询 Assets/Scripts/UI/Item 报路径不存在
+
+- 再犯 2026-11-20：读取CardBook/MiniGameCard.prefab返回不存在

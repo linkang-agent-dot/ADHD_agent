@@ -9,3 +9,5 @@
 - 防复发：运行中本地服改 Hotfix 禁跑默认级联 build；优先用专用 server_build/server_reload 或独立 output。
 
 - 再犯（由 2026-08-12_本地GameServer进程锁定DLL阻断热修编译.md 合并，2026-08-12）
+
+- 再犯 2026-10-30：D盘ProtocolRoundtrip工程只引用GameServer/ServerCommon，CodedOutputStream编译CS0012

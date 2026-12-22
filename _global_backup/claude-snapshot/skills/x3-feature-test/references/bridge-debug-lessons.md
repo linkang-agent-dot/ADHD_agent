@@ -33,3 +33,17 @@
 
 ## 5. 出带截图的 HTML 报告 → 用 scripts/make_html_report.py
 - 别手写 base64 内联 HTML。`make_html_report.py <spec.json>` 读 JSON、把本地 PNG 内联成 data URI（Artifact CSP 禁外链图）、出单文件 HTML。范例 `samples/x3new-592/`。
+
+
+## 6. 桥进不了 Play → 两条命令都「ok:true」是假成功，真因永远去 Editor.log + recompile
+- `invoke EditorApplication.isPlaying --kind set --args true` 和 `invoke EditorApplication.EnterPlaymode --kind call`
+  **都会返回 `{"ok":true}`**，但可能压根没进 Play；`isCompiling/isUpdating/isPlayingOrWillChangePlaymode` 也全 False，看不出异常。
+- 判读序：① `eval Application.isPlaying` 确认没进 → ② `tail %LOCALAPPDATA%\Unity\Editor\Editor.log` 搜
+  `All compiler errors have to be fixed before you can enter playmode!` → ③ **必须用 `client.py recompile`
+  拿「当下」的错误**：Editor.log 里的 `error CS` 是追加式的，tail 到的常是几小时前那批陈旧错误
+  （实测先看到一批已被修好的错误，recompile 才露出真正剩下的那批）。
+- **连带推论**：编译不过 ⇒ 游戏程序集没进域 ⇒ 桥 `eval`/`invoke-chain` 报「无法解析类型」。
+  别把它误判成「Edit 模式天花板」——先 `recompile` 确认 `hasErrors:false` 再下能力边界的结论。
+- 撞到的若是 `CS1061 'CXxxCfg' does not contain XXX`（proto 生成类滞后）：三行判——
+  ①配置 tsv 首列有没有该 key ②客户端 `CfgProtos/XxxCfg.cs` grep 得到吗 ③该 .cs 上次 commit 多久以前。
+  配置有、生成类没有 = 重跑 `GenCSharp.py`（会整批重写 CfgProtos，动手前先看那目录 git 干不干净）。

@@ -1,0 +1,1 @@
+SELECT iap_id,max(iap_id_name) name,max(iap_price) price,max(iap_type) type FROM v1090.dim_iap WHERE iap_type IN ('英雄皮肤','外观/社交') AND iap_price IN (19.99,49.99,99.99) GROUP BY 1 ORDER BY 1

@@ -1,0 +1,100 @@
+source=79c6a824a5e8f66a50c418379b53217c2d139535:server/GameServer.Hotfix/PlayerMeta/Activity/ActivityMeta.Voyage.cs
+546:            }
+547:
+548:            var activityData = GetActivityData(req.activityId);
+549:
+550:            activityData.voyageData ??= new ActivityVoyageData(){landIndex = 1};
+551:
+552:            if (activityData.voyageData.treasureIndex <= 0)
+553:            {
+554:                RandomTreasureIndex(activityData.activityId);
+555:            }
+556:
+557:            var cfg = GetActivityCfg(req.activityId);
+558:            var contentId = cfg.ContentID;
+559:            var voyageCfg = CActvVoyage.I(contentId);
+560:
+561:            // 存钱罐"买完才算": 有购买后跨过 UTC0 -> 储蓄清零重攒
+562:            NormalizeVoyagePiggyBank(activityData);
+563:
+564:            // 珍珠贝: 首次进入活动时初始化棋盘上的贝壳位置
+565:            InitPearlShellsIfNeeded(req.activityId);
+566:
+567:            if (req.itemId == voyageCfg.LotteryItemID2)
+568:            {
+569:                if (req.step > ActivityConst.ACTIVITY_VOYAGE_MAX_STEP)
+570:                {
+571:                    ack.errCode = ErrCode.ErrCodeActivityVoyageStepError;
+572:                    return;
+573:                }
+574:                req.num = 1;
+575:            }
+576:
+577:            GetMeta<StorageMeta>().ReduceItem(req.itemId, req.num, SysOpReason.ITEM_OP_ACTIVITY_VOYAGE);
+578:
+579:            var originSeaArea = GetMeta<BasicMeta>().OriginSeaArea;
+580:            var rewards = new Dictionary<int, long>()
+581:            {
+582:            };
+583:            
+584:            
+585:            
+586:            for (var i = 0; i < req.num; i++)
+587:            {
+588:                var step = req.step;
+589:                var isRandomLottery = req.itemId == voyageCfg.LotteryItemID1;
+590:                if (isRandomLottery)
+591:                {
+592:                    step = RandomUtils.Next(1, ActivityConst.ACTIVITY_VOYAGE_MAX_STEP + 1);
+593:                }
+594:                var stepInfo = HandleVoyageStep(step, activityData, originSeaArea, rewards);
+595:                ack.stepInfos.Add(stepInfo);
+596:
+597:                // 存钱罐: 走步出指定点数累计, 随机和手动选均计入
+598:                // 服务端不做次数校验拦截、不设 bought, 仅累加+推送 count, 购买判定交给客户端
+599:                if (voyageCfg.PiggyBankPackID > 0
+600:                    && voyageCfg.PiggyBankTriggerStep > 0
+601:                    && step == voyageCfg.PiggyBankTriggerStep)
+602:                {
+603:                    activityData.voyageData.piggyBankCount++;
+604:                    Logger.InfoFormat("[VoyagePiggyBank] activityId={0} step==trigger({1}) count={2}/{3}",
+605:                        activityData.activityId, step,
+606:                        activityData.voyageData.piggyBankCount, voyageCfg.PiggyBankNeedCount);
+607:                }
+608:            }
+609:
+610:            // 增加物品
+611:            var addItems = new List<ValueTuple<int, long, AddItemDetailInfo>>(rewards.Count);
+612:            
+613:            foreach (var addItem in rewards)
+614:            {
+615:                var itemId = addItem.Key;
+616:                addItems.Add(new ValueTuple<int, long, AddItemDetailInfo>(itemId, addItem.Value, null));
+617:                ack.extarCfgInfo[itemId] = addItem.Value;
+618:            }
+619:            
+620:            if (addItems.Count > 0)
+621:            {
+622:                GetMeta<StorageMeta>().AddItemList(addItems, SysOpReason.ITEM_OP_ACTIVITY_VOYAGE_REWARD, true);
+623:            }
+624:            
+625:            activityData.voyageData.totalCount += req.num;
+626:            ack.totalCount = activityData.voyageData.totalCount;
+627:            ack.isLandIndex = activityData.voyageData.landIndex;
+628:            ack.treasureIndex = activityData.voyageData.treasureIndex;
+629:            ack.laps = activityData.voyageData.laps;
+630:            ack.piggyBankCount = activityData.voyageData.piggyBankCount;
+631:            ack.progressCount = activityData.voyageData.progressCount;
+632:            ack.progressRewardIndex = activityData.voyageData.progressRewardIndex;
+633:            ack.progressShellPositions.AddRange(activityData.voyageData.progressShellPositions);
+634:            foreach (var activityVoyageLandInfo in activityData.voyageData.landExp)
+635:            {
+636:                ack.landExp[activityVoyageLandInfo.Key] = new ActivityVoyageLandInfo()
+637:                {
+638:                    level = activityVoyageLandInfo.Value.level,
+639:                    exp = activityVoyageLandInfo.Value.exp
+640:                };
+641:            }
+642:            
+643:            Event.FireEvent(TEventType.OnUpdateActivityTotalCount, req.activityId, activityData.voyageData.totalCount);
+644:            

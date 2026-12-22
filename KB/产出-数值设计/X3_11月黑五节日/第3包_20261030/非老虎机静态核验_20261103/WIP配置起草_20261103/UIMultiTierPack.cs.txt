@@ -1,0 +1,400 @@
+using System.Collections.Generic;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameEvent;
+using Logic;
+using TFW.Localization;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+//第一次会自动生成.后面不会再次覆盖
+// 异步逻辑记得处理界面关闭后的异常, 基类提供GetCancellationTokenOnHide方法, 关闭时将调用Cancel
+namespace UI
+{
+    public class UIMultiTierPackData : UIData
+    {
+        public long activityID;
+
+        // true=登录跨天/激活独立弹窗(WndMgr.Push,需全屏背景+下移+关闭按钮+隐藏标题栏);
+        // false=商城子页(UIRecharge.ShowSub,保持商城原样)。显式标记,不靠父节点链判定(ShowSub 挂载时序不可靠)。
+        public bool IsPopup;
+    }
+
+    public partial class UIMultiTierPack : UIBase<UIMultiTierPackData>, IRechargeContextUI
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mLoopListPack.Create<TierItem>(mGoTierItem, BindTierItemData);
+            mFinalTierItem = WidgetContainer.AddSingle<FinalTierItem>(mGoFinalTierItem);
+        }
+
+        protected override void OnShown()
+        {
+            base.OnShown();
+
+            // 商城子页(UIRecharge ShowSub)与登录/激活弹窗(WndMgr.Push)双路径差异,靠 Data.IsPopup 显式区分
+            // (不用父节点链判定,ShowSub 挂载时序会导致 OnShown 时父链未接上而误判):
+            // 子页隐藏右上角 X(商城自带返回),保持 prefab 原样;弹窗全屏 + 显示 X + 下移 + 背景。
+            var isShopSub = !Data.IsPopup;
+
+            // 标题栏 Root/Animation/Top(黄色横条 TopSp + "商城"标题 TxtTitle, languageKey=Text_Recharge_Btn)
+            // 两种形态都多余,统一隐藏:独立弹窗里礼包名已在中间 TxtName 显示;商城子页则与 UIRecharge 自带的
+            // 商城标题栏重复,线上表现为上下两条"商城"横条。OnHidden 会把 active 还原,不给复用实例留脏状态。
+            var topBar = FindChild("Root/Animation/Top");
+            if (topBar != null)
+            {
+                topBar.SetActive(false);
+            }
+
+            // 红点已读:多档位连购礼包在"普通档没买完"阶段靠 MultiTierPackRead_{giftId} 兜底亮红点
+            // (见 GiftMeta.CheckMultiTierPackRedPoint),原先只有 UIHelper.OpenChainPack 这类外部入口会标已读。
+            // 玩家直接进商城点页签进来时没人标,页面里又确实没有可领内容,红点就永远消不掉。
+            UIHelper.MarkMultiTierPackRead(Data.activityID);
+
+            // 关闭按钮:prefab 里的 Root/Animation/BtnClose 节点(运行时查找,不依赖 ScanAndGen 生成字段);
+            // 弹窗模式显示并绑定关闭,商城子页隐藏(商城自带返回)。
+            var btnClose = FindChild("Root/Animation/BtnClose");
+            if (btnClose != null)
+            {
+                btnClose.SetActive(!isShopSub);
+                if (!isShopSub)
+                {
+                    // 传 isRemoveHaveSameTypeListener:true 去重:WndMgr 复用同一实例时 OnShown 会多次执行
+                    // (见 OnHidden 注释),不去重会让 Click 监听累加,单次关闭重复触发 OnBtnCloseTrigger,
+                    // 导致 TraceUserClick BI 上报按见到弹窗的天数重复计数。
+                    UIHelper.AddListener(TFW.EventTriggerType.Click, btnClose, OnBtnCloseTrigger, true);
+                }
+            }
+            // 商城子页布局保持 prefab 原样(原本显示正常,不得改动);仅独立弹窗时按需全屏适配,
+            // 由 UILabel.FullScreen 交给框架处理,这里不手动改 Root 的 offset,避免压坏商城子页布局。
+
+            // 独立弹窗(非商城子页)时,主动隐藏主城残留的顶部资源栏 UITopResourcePanel(它由 UIMain 的
+            // UITopResourceActiveConfig 拉起,本弹窗已移除该组件不会自动 Hide);关闭本弹窗后 UIMain 重新
+            // GetFocus 会经 ActiveConfig.OnGetFocus 自动 Show 回来,无需在 OnHidden 手动恢复。
+            if (!isShopSub)
+            {
+                WndMgr.Hide<UITopResourcePanel>();
+                // 独立弹窗整体下移(商城子页保持 prefab 原位 y=0 不动):Animation 节点 anchoredPosition.y = -100,
+                // 让内容垂直居中,避免顶到屏幕顶部(商城子页有顶部栏占位,弹窗全屏没有需下移补偿)。
+                if (FindChild("Root/Animation") is { } animGo && animGo.GetComponent<RectTransform>() is { } animRt)
+                {
+                    var pos = animRt.anchoredPosition;
+                    pos.y = -100f;
+                    animRt.anchoredPosition = pos;
+                }
+                // 独立弹窗启用全屏背景 Root/BG(挂 img_talk_bg_1,prefab 里默认 inactive);商城子页不启用,
+                // 避免遮挡商城界面(prefab 共用,故用代码按 !isShopSub 控制,不在 prefab 里直接设 active)。
+                var bg = FindChild("Root/BG");
+                if (bg != null)
+                {
+                    bg.SetActive(true);
+                }
+            }
+
+            RefreshView();
+            PackPopupEmphasis.Play(GameObject); // P3：道具格子依次亮 + 折扣章跳
+        }
+
+        private void OnBtnCloseTrigger(GameObject go, PointerEventData data)
+        {
+            TFW.TgsHelper.Instance.TraceUserClick("UIMultiTierPack.Close");
+            CloseSelf();
+        }
+
+        protected override void OnHidden()
+        {
+            PackPopupEmphasis.Stop(GameObject); // P3
+            mLoopListPack.ClearCells();
+            mFinalTierItem.Hide();
+            // 还原独立弹窗对共享 prefab 实例做的改动(WndMgr 可能复用同一实例给商城 ShowSub,
+            // 不还原会导致弹窗关闭后商城子页继承下移/隐藏Top/BG 的脏状态):
+            // Animation 归位 y=0、标题栏 Top 恢复显示、背景 BG 关闭。
+            if (FindChild("Root/Animation") is { } animGo && animGo.GetComponent<RectTransform>() is { } animRt)
+            {
+                var pos = animRt.anchoredPosition;
+                pos.y = 0f;
+                animRt.anchoredPosition = pos;
+            }
+            var topBar = FindChild("Root/Animation/Top");
+            if (topBar != null)
+            {
+                topBar.SetActive(true);
+            }
+            var bg = FindChild("Root/BG");
+            if (bg != null)
+            {
+                bg.SetActive(false);
+            }
+            base.OnHidden();
+        }
+
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.BuyGiftSuccess, OnBuyGiftSuccess, this);
+            EventMgr.I.RegisterEvent(TEventType.RefreshPackGiftUI, OnRefreshPackGiftUI, this);
+            EventMgr.I.RegisterEvent(TEventType.DayUpdate, OnDayUpdate, this);
+            EventMgr.I.RegisterEvent(TEventType.PurchaseModeChanged, RefreshView, this);
+        }
+
+        protected override void UnregisterEvent()
+        {
+            base.UnregisterEvent();
+            EventMgr.I.UnregisterEvent(this);
+        }
+
+        private void OnBuyGiftSuccess(long giftId, int cfgId)
+        {
+            if (giftId == Data.activityID)
+            {
+                RefreshView();
+            }
+        }
+
+        private void OnRefreshPackGiftUI(long giftId)
+        {
+            if (giftId == Data.activityID)
+            {
+                RefreshView();
+            }
+        }
+
+        private void OnDayUpdate()
+        {
+            RefreshView();
+        }
+
+        private void RefreshView()
+        {
+            var giftMeta = G.Player.GetMeta<GiftMeta>();
+            var giftInfo = giftMeta.GetGiftInfoByID(Data.activityID);
+            if (giftInfo == null)
+            {
+                CloseSelf();
+                return;
+            }
+
+            var chainCfgID = giftInfo.ChainCfgID;
+            if (CChainPack.I(chainCfgID) is not { } chainCfg)
+            {
+                CloseSelf();
+                return;
+            }
+
+            // 所有档位均已购买/领取，通知商城刷新页签（会自动切换到其它页签）
+            if (giftMeta.CheckChainPackFullyExhaustedForShop(Data.activityID))
+            {
+                EventMgr.I.FireEvent(TEventType.RefreshRechargeTab);
+                return;
+            }
+
+            // 标题
+            mTextName.text = chainCfg.Name;
+
+            // 倒计时
+            var endTime = giftInfo.endTime;
+            if (endTime is <= 0 or GameTime.MaxTimestamp)
+            {
+                mTextCooldown.text = "";
+            }
+            else
+            {
+                UIHelper.StartTiming(mTextCooldown, endTime, onEnd: () =>
+                {
+                    mTextCooldown.text = "";
+                    if (GameTime.Time >= giftInfo.endTime)
+                    {
+                        CloseSelf();
+                    }
+                });
+            }
+
+            // 构建付费档和免费档列表
+            mPaidPacks.Clear();
+            mFreePackID = 0;
+            foreach (var packID in chainCfg.PackList)
+            {
+                if (CPack.I(packID) is not { } packCfg)
+                {
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(packCfg.Price) && packCfg.GemPrice == 0)
+                {
+                    mFreePackID = packID;
+                }
+                else
+                {
+                    mPaidPacks.Add((packID, TierState.Locked));
+                }
+            }
+
+            // 计算各档状态：前面所有档已购才解锁当前档
+            var allPrevBought = true;
+            var scrollIndex = 0;
+            for (var i = 0; i < mPaidPacks.Count; i++)
+            {
+                var (packID, _) = mPaidPacks[i];
+                var packCfg = CPack.I(packID);
+                var isBought = packCfg != null && giftInfo.GetBuyChainCount(packID) >= packCfg.BuyCount;
+
+                if (isBought)
+                {
+                    mPaidPacks[i] = (packID, TierState.Bought);
+                    scrollIndex = i + 1;
+                }
+                else if (allPrevBought)
+                {
+                    mPaidPacks[i] = (packID, TierState.Unlocked);
+                    allPrevBought = false;
+                }
+            }
+
+            // BUY ALL 可用性：所有付费档均未购买
+            mIsBuyAllAvailable = scrollIndex == 0;
+
+            // 刷新付费档列表
+            mLoopListPack.totalCount = mPaidPacks.Count;
+            mLoopListPack.RefreshCells(scrollIndex < mPaidPacks.Count ? scrollIndex : 0);
+
+            // 刷新免费档
+            if (mFreePackID > 0)
+            {
+                TierState freeState;
+                if (!allPrevBought)
+                {
+                    freeState = TierState.Locked;
+                }
+                else
+                {
+                    var freeCfg = CPack.I(mFreePackID);
+                    freeState = freeCfg != null && giftInfo.GetBuyChainCount(mFreePackID) >= freeCfg.BuyCount
+                        ? TierState.Bought
+                        : TierState.Unlocked;
+                }
+
+                mFinalTierItem.Show(Data.activityID, mFreePackID, freeState);
+            }
+            else
+            {
+                mFinalTierItem.Hide();
+            }
+
+            // BUY ALL 按钮
+            RefreshBuyAllButton(chainCfg);
+        }
+
+        private void RefreshBuyAllButton(CChainPackCfg chainCfg)
+        {
+            var buyAllPackID = chainCfg.CustomParameters?.Count > 1 ? chainCfg.CustomParameters[1] : 0;
+            PayButtonShine.Set(mBtnBuyAll, buyAllPackID > 0 && mIsBuyAllAvailable); // P1：付费按钮扫光
+            if (buyAllPackID <= 0 || !mIsBuyAllAvailable)
+            {
+                mBtnBuyAll.SetActive(false);
+                return;
+            }
+
+            mBtnBuyAll.SetActive(true);
+
+            // 折扣价
+            var buyAllCfg = CPack.I(buyAllPackID);
+            if (buyAllCfg != null)
+            {
+                var price = UIHelper.GetGiftFormattedPriceByPrice(buyAllCfg.UseGem, buyAllCfg.GemPrice, buyAllCfg.Price);
+                mTextBtnBuyAll.text = LocalizationMgr.Format("Text_multi_tier_buy_all", price);
+            }
+
+            // 原价 = 各付费档价格之和（展示用，划线）
+            mTextBuyAllOriginalPrice.text = GetPaidTiersTotalPriceText();
+        }
+
+        private string GetPaidTiersTotalPriceText()
+        {
+            var totalDollar = 0L;
+            foreach (var (packID, _) in mPaidPacks)
+            {
+                var packCfg = CPack.I(packID);
+                if (packCfg == null || string.IsNullOrEmpty(packCfg.Price))
+                {
+                    continue;
+                }
+
+                var priceCfg = CPackPrice.I(packCfg.Price);
+                if (priceCfg != null)
+                {
+                    totalDollar += priceCfg.Dollar;
+                }
+            }
+
+            if (G.Player?.GetMeta<PayMeta>()?.IsGoldBrickMode == true)
+            {
+                return UIHelper.ThreeDigitsCommaSeparated(totalDollar);
+            }
+
+            return $"${System.Math.Round(totalDollar / 100D, 2)}";
+        }
+
+        private void BindTierItemData(TierItem model, int index)
+        {
+            if (index < 0 || index >= mPaidPacks.Count)
+            {
+                return;
+            }
+
+            var dataIndex = mPaidPacks.Count - index - 1; // 反序显示，底部是第一档
+            var (packCfgID, tierState) = mPaidPacks[dataIndex];
+            var tierNumber = dataIndex + 1; // 档位编号从1开始
+            var isLastTier = dataIndex == mPaidPacks.Count - 1;
+            model.Show(packCfgID, tierState, tierNumber, isLastTier, OnTierBuyClicked);
+        }
+
+        private void OnTierBuyClicked(int packCfgID)
+        {
+            // 若 BUY ALL 仍可用，弹确认框
+            if (mIsBuyAllAvailable)
+            {
+                UIHelper.ShowMsgBoxOptions("", LocalizationMgr.Get("Text_multi_tier_buy_confirm"), () => DoTierBuy(packCfgID));
+                return;
+            }
+
+            DoTierBuy(packCfgID);
+        }
+
+        private void DoTierBuy(int packCfgID)
+        {
+            var extraInfo = new BuyGiftExtraInfo { subChainPackID = packCfgID };
+            G.Player.GetMeta<GiftMeta>().ReqBuyGift(Data.activityID, extraInfo, OnBuyResult);
+        }
+
+        private void OnBtnBuyAllTrigger(GameObject go, PointerEventData data)
+        {
+            var giftInfo = G.Player.GetMeta<GiftMeta>().GetGiftInfoByID(Data.activityID);
+            if (giftInfo is not { ChainCfgID: > 0 })
+            {
+                return;
+            }
+
+            var chainCfg = CChainPack.I(giftInfo.ChainCfgID);
+            var buyAllPackID = chainCfg?.CustomParameters?.Count > 1 ? chainCfg.CustomParameters[1] : 0;
+            if (buyAllPackID <= 0)
+            {
+                return;
+            }
+
+            var extraInfo = new BuyGiftExtraInfo { subChainPackID = buyAllPackID, isBuyAll = true };
+            G.Player.GetMeta<GiftMeta>().ReqBuyGift(Data.activityID, extraInfo, OnBuyResult);
+        }
+
+        private void OnBuyResult(ErrorCode errCode, string message)
+        {
+            UIHelper.CheckErrorCode(errCode);
+        }
+
+        private int mFreePackID;
+        private bool mIsBuyAllAvailable;
+        private List<(int packID, TierState state)> mPaidPacks = new();
+        private FinalTierItem mFinalTierItem;
+    }
+}

@@ -7,3 +7,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-27：用户只要求删除两条废弃 PlayerTitle 配置，我一度连同头衔凭证 Item 和 HeroSkin 三组件引用一起删除，导致开箱套装预览可能从三槽变两槽。
+
+- 再犯 2026-08-31：用 rg -F 'Item.bytes :' 等子串读取 manifest，误命中 ArenaRankReward/其它后缀表，造成 3 个 MD5 假不一致

@@ -1,0 +1,3 @@
+SELECT created_at,user_id,server_id,iap_id,pay_price,pay_status,currency_type,order_id
+      FROM iceberg.v1090.ods_user_order WHERE partition_date BETWEEN '2026-11-13' AND '2026-11-16'
+      AND created_at>=TIMESTAMP '2026-11-13 08:00:00' AND user_id IN ('1029009','1206917','1588338','1637252','1687265','1717540','1800625','1869377','1938173','1965996','1990476','2070073','2178374','2190033','2234406','2301076','2306088','2362928','2402557','2419502','2439630','2473547','2663031','2684489','2745014','2759617','2802198','783200','813185','90313') AND pay_status=1 ORDER BY user_id,created_at

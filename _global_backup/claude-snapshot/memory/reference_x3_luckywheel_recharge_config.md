@@ -22,7 +22,10 @@ ActvOnline(type10).ContentID → `ActvLuckyWheel__ActvLuckyWheel.tsv`（同ID行
 ## 累充（ActvType=5）插新档是安全的
 - 档位=ActvTask TT=902 行（[4]阈值充值点 [8]RewardID），奖励=Reward同号组。
 - **充值点汇率=10点/$1**（真源 `Pack__PackPrice.tsv` Points列：$4.99=50点）。惯例档位：100/400/1000/2000/4000/7000/10000/13000/16000/20000点 = $10~$2000，**没有$500档**。
-- **客户端 UIActvCumRecharge 按门槛升序排列、tab按档位数动态克隆**（Sort by CActvTask.Count）→ 插入乱序ID的新档（如59411阈值5000）显示位置正确，档位数可以不是10。
+- 🔴 **档位显示顺序按 ID 排，不按门槛、不看 Order 列**（2026-09-18 弹弹乐踩坑订正）：
+  - `UIActvCumRecharge`（按门槛升序、tab 动态克隆的那套）**被硬编码只服务 AO 101108**（`UIActvMainPanel.cs:283` `if (cfg.ID == 101108)`）。
+  - **其余所有累充活动走通用 `UIActvTaskTemplate`**，排序落到 `UIHelper.CompareSubActivityData`：先按领取状态分组（已领0/未完成1/可领2），同组内 `return a.SubActivityId - b.SubActivityId` —— **纯 ID 序，门槛和 `Order` 列都不参与**。
+  - ⇒ **给非 101108 的累充插新档，必须让 ID 序 = 门槛序**；ID 乱序就会界面乱序（弹弹乐插 $500/$1000/$1500 时新档 ID 排在 $2000 后面，界面显示成 `20000 → 50 → 150 → 15000`）。
 
 ## ⚠️ Reward表[4]名字列是假标签
 Reward__Reward.tsv 的道具名列是复制残留、**不进游戏也不校验**——尼罗累充59401-59410名字列写着钻石/VIP点数/神秘金属，实际ItemID全是1128女王恩典卷。**查投放认ItemID列([3])，别信名字列**。
@@ -39,3 +42,13 @@ Reward__Reward.tsv 的道具名列是复制残留、**不进游戏也不校验**
 - **尼罗组132开全套清单（2026-07-21 本地3080实测，对齐深海组140范式）**：大转盘101023/BP102234/拜访105602/拼图101825/酒馆10071801(type7)/兑换101334/累充100594 共7个可本地GM开（`!gm @28094 GMAddServerActivityByCfgId <id> 43200`）；**许愿池105010(type50跨服)本地开不了**。⚠️大转盘用`GMRemoveServerActivityByCfgId`删时走"forwarded to center"路径但errCode=0能删。验收环境=3080服、uid28094(海域4)、服务器时间偏移在2026-08-20。
 
 相关：[[reference_x3_config]] [[feedback_x3_timecycle_name_legacy]] [[workflow_x3_multiagent_worktree]]
+
+## 累充插新档：注意 `ActvTask` 的 `Order` 列（2026-09-02 弹弹乐累充 6 档→9 档）
+
+`ActvTask__ActvTask.tsv` 第 **`[10]`** 列 = `Order`。~~两种用法~~ ⚠️ **2026-09-18 订正：这一列对累充档位显示顺序没用**（读代码确认：`UIActvTaskTemplate` 只按 `SubActivityId` 排，`Order` 列压根没被读）。当初以为「填了 Order 就得整列重排」是误判。
+
+**真正决定顺序的是 ID**（见 §累充 的红字段）。所以：
+- 插新档 → **必须让 ID 序 = 门槛序**（要么新档 ID 天然大于所有旧档且门槛也最高，要么整段 ID 重排）
+- `Order` 列可以顺手一起重排（不报错、也无害），但**别把它当保险**
+
+**充值点换算**（同 §累充口径）：**10 点 = $1**，所以 `$5=50点 / $15=150点 / $1500=15000点`。

@@ -5,3 +5,5 @@
 - 根因：未先读取脚本参数入口，误按常规CLI猜测其支持--help
 - 处理：先Get-Content读取x3_gm.py参数解析，再按其位置参数格式执行GM
 - 状态：已修正
+
+- 再犯 2026-08-31：直接传 GMPrintServerActivityByCfgId 105607 被 Telnet 当 C# 脚本解析并报缺少分号

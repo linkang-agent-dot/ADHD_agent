@@ -1,0 +1,75 @@
+{
+  "id": 235462,
+  "iid": 5230,
+  "project_id": 2859,
+  "title": "WIP: X3NEW-3791 星璃老虎机完整R6基座（代码配置协议DK，待507/508集成）",
+  "description": "这份 WIP 将原 `D:/X3Worktrees/bf-slot-df-b776-20261105` 的客户端、服务端、数值配置、协议生成和 DK 资产一起提交为共同基座，使 linkang-ed 能从同一个提交继续改界面，避免两个 MR 各自重放同一批源码。\n\n按用户经 leader 20:39 更正的分工，先提交完整基座，再由 ed 从此提交建立界面分支，初期以本基座分支为目标。当前只作可取用的冻结基点；目标仍为 dev_festival，保持 WIP，未合并、未部署、未运行验收。\n\n## 冻结基点与内容\n\n- 分支：`feature/bf-slot-v1-df-20261105`。\n- 提交：`f28549cb5ef4aa68e2cd0f3ab4143c8e879c0b87`，父提交 `b776a1d4c8492dfc9d1315beaa7ed32cfc23c87e`。\n- 实际目录展开共179个文件：client 123、server 19、gdconfig 37。文件集合及 SHA 与此前 `review_snapshot_box_v1.json` 冻结清单完全一致，暂存 blob 与 `0aec46ef2d0d6afaf8f601b0eec282cfecbd36c8` 的同179路径逐一相同；本次没有编辑源码或配置。\n- 包含老虎机/每日/兑换/累计/排名及3740多倍券、客户端UI及Prefab/Layout/Builder、服务器扣发和券回执、满级纪念卡兑换保护、协议及生成代码、DK与资源。冻结清单原有的城效编辑工具/资源及入口屏蔽也原样保留，不声称全部仅属老虎机。\n- 本次直接在原WT暂存并提交，不采用 TSV cherry-pick、stash、整表覆盖目标分支或选择任意一侧解决冲突。\n\n## 复用已有验证，未重新跑\n\n依用户指令引用既有回执，并在提交前重新核实当前179个源文件的 SHA、已有日志SHA与冻结内容一致：\n\n- 官方完整 ExportTable exit0，`数值配置_v1_1502/export_attempt9.log`，含 protoc、localization、MD5 三签名；输出 `D:/X3Export/slot-df-20261105/numeric_v1_1558_exchange_chest_attempt9/official_export`。\n- 服务端编译0错误，已有回执日志 `数值配置_v1_1502/纪念卡返场补充/server_compile_cards.log`。\n- 客户端离线编译0错误，已有回执日志 `数值配置_v1_1502/纪念卡返场补充/client_offline/GameMainLogic/compile.log`。\n- 单测44通过、0失败、0跳过，`数值配置_v1_1502/slot_tests.log`。\n- 对照与复用依据：`verification_numeric_v1.json`、`compiled_vs_final_actual_CSharp_sources.json`、`server_sources_unchanged_after_export4.json`；新鲜源核对与提交记录位于 `完整基座MR_2039更正/提交前源文件与验证回执.json`、`本地完整基座提交.json`。\n- 正常 commit/push hooks 仍执行；没有以这些历史结果声称“与最新目标合并后的组合已经重新编译或实测”。GUI与连续录屏由后续界面分支完成，不以这次提交代替验收。\n\n## 合入前必须协调的目标差异\n\n目标核对为 `origin/dev_festival@114838bf63f053cd85c0c309568e237bb3b5aada`。本地合并探测已明确有真实冲突，清单见 `完整基座MR_2039更正/local_conflict_check.log`，包含 DK、ActivityConst、VersionControl、协议源/生成文件、DeliveryModule及PostProcessData等。没有在原WT执行合并或自动选边。\n\n- 冻结R6仍采用旧老虎机类型504/505；目标504/505/506已有其它功能占用。老虎机正式登记是主507、每日508，代码/配置/导表及协议必须作为一个组合对齐，不能单改配置后宣称已经集成。\n- 目标 `activity.proto` 的 tag81 已被服务器团购使用，旧 `slotMachineData=81` 不能照搬。需由 leader 指定单一代码owner选空tag、以目标协议为底统一生成。\n- 本基座没有追加BP/专属累充两套尚待用户选定的配置，也没有并入独立配置MR !5229后续的获取路线修正。新方案及其9/10独立数值复查和回收修复证据在 `外部供币_BP与累充_2039/`；不把它们标成此冻结基座已包含。\n- !5229 与 !4876 目前仍保留，不允许把平行版本不经整合各自合入；去向由 leader 在新基座/界面分支就绪后统一协调。\n\n这些不是通过简单点击合并可解决的“无影响冲突”。当前 MR 不能直接用于部署，完整ROI、目标服分布与资源/支付/跨服/回收运行验证也未放行。\n\n## 分工与后续提交\n\n- ed 从 `f28549cb5ef4aa68e2cd0f3ab4143c8e879c0b87` 建自己的分支，改界面Layout JSON、Builder、UISlotMachine、Prefab、大奖记录及UI文案，初期目标为本基座分支；基座合到 dev_festival 后再改目标。\n- 数值与配置TSV继续由本窗口负责。用户明确允许后续配置在本分支追加提交；每次追加记录新SHA与数值/导表证据，不以最初冻结SHA冒充最新tip。\n- 推送后凡需改 `.cs`、Prefab、协议、Layout，先向 leader 报告并由其与 ed 协调；此MR创建后本窗口未自行修改这些文件。\n- Text：配置道具/活动/规则等 `TXT_`字段文案归数值窗口；界面 key 归 ed。最终文案前缀与相同Text表的行级整合仍需协调。\n\n## 发布方式\n\n- **服务端**：本基座包含 `server/GameServer/Entity/ServerPlayer.GiftCoupon.cs`、`Model/GiftCouponReceipt*.cs` 主程序集新增类型及Hotfix调用，不能只热载Hotfix；最终需匹配主程序集部署/重启，具体环境与操作尚未执行。\n- **客户端**：工具按本次父提交→基座静态分类为44热更代码、37 DLC资源，没有列出强制整包项，日志 `DLC静态边界.log`；这不是对真实上一整包基线的发布放行，协议与最终组合完成后再确认实际DLC/整包方案。\n- **版本兼容**：冻结基座 MESSAGE_VERSION 从父2653到2654；当前目标亦为2654但协议内容不同。不能只凭同号判断兼容；合并协议后必须统一版本/MD5及生成代码，“是否阻挡旧包”尚未核实，不在本MR上擅自下结论。\n\n没有触发jolt/Jenkins，没有连接共享Unity、3080或beta，没有部署/合并。用户可取的是代码分支与冻结SHA，尚不是可玩环境。",
+  "state": "opened",
+  "created_at": "2026-11-06T03:24:40.167+08:00",
+  "updated_at": "2026-11-06T03:24:40.167+08:00",
+  "merged_by": null,
+  "merged_at": null,
+  "closed_by": null,
+  "closed_at": null,
+  "target_branch": "dev_festival",
+  "source_branch": "feature/bf-slot-v1-df-20261105",
+  "user_notes_count": 1,
+  "upvotes": 0,
+  "downvotes": 0,
+  "assignee": null,
+  "author": {
+    "id": 1021,
+    "name": "linkang",
+    "username": "linkang",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/linkang"
+  },
+  "assignees": [],
+  "source_project_id": 2859,
+  "target_project_id": 2859,
+  "labels": [],
+  "work_in_progress": true,
+  "milestone": null,
+  "merge_when_pipeline_succeeds": false,
+  "merge_status": "cannot_be_merged",
+  "sha": "f28549cb5ef4aa68e2cd0f3ab4143c8e879c0b87",
+  "merge_commit_sha": null,
+  "squash_commit_sha": null,
+  "discussion_locked": null,
+  "should_remove_source_branch": null,
+  "force_remove_source_branch": null,
+  "reference": "!5230",
+  "references": {
+    "short": "!5230",
+    "relative": "!5230",
+    "full": "x3/x3-project!5230"
+  },
+  "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/5230",
+  "time_stats": {
+    "time_estimate": 0,
+    "total_time_spent": 0,
+    "human_time_estimate": null,
+    "human_total_time_spent": null
+  },
+  "squash": false,
+  "task_completion_status": {
+    "count": 0,
+    "completed_count": 0
+  },
+  "has_conflicts": true,
+  "blocking_discussions_resolved": true,
+  "subscribed": true,
+  "changes_count": "179",
+  "head_pipeline": null,
+  "diff_refs": {
+    "base_sha": "b776a1d4c8492dfc9d1315beaa7ed32cfc23c87e",
+    "head_sha": "f28549cb5ef4aa68e2cd0f3ab4143c8e879c0b87",
+    "start_sha": "114838bf63f053cd85c0c309568e237bb3b5aada"
+  },
+  "merge_error": null,
+  "first_contribution": false,
+  "user": {
+    "can_merge": true
+  }
+}

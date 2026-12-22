@@ -1,0 +1,58 @@
+{
+  "day": "2026-12-17",
+  "sha": "e04507a12bf83d3cd6caa9974b46fb8adccbe5f8",
+  "status": "partial",
+  "summary": "代码审查已按 checklist code 的 C01–C08 逐项核对，8 项全部未核，本轮记 partial。主要风险有两处，都来自 MonsterMonopoly 与 CollectCard 视频目录本轮新标 DOWNLOAD。第一处：主包 UI 预制体 UIActvMonsterMonopoly 仍直接引用 37 段视频（52.32MiB），UIXmasCannon 直接引用 VideoRes/XmasCannon 下 7 段视频。资源预检显示这些引用都不在历史基线内，引用链没有排除。第二处：MonsterMonopoly 没有登记逐段拆分，预检推断为多段可能合包，按需分包没有证据。因为没有 Unity 收集器和构建产物，不能判定会拦包，所以 C01、C02 都记未核。review-diffs 的 gaps 有 27 条，其中多条为重复路径，被截断的包括 UIPayGachaRerun 预制体、UIXmasCannon 脚本和预制体、ItemObtain 与 ActvOnline 配置、activity/cannon 协议和服务端 WorldBossDaily；另有 5 条敏感路径被略过。改动里没有其他服务端 diff，history.json 为空，也没有编译、测试、CI 证据，所以 C03–C08 同样未核。",
+  "checks": [
+    {
+      "item": "C01",
+      "verdict": "未核",
+      "basis": "review-diffs.json 第44行 BundleMarkConfig.asset 新增 GUID d2faab8f…、36bd8133…，markType=1；assets-check/目录标记.csv 第29行 Assets/Res/UI=INSTALL，第79行 Video/CollectCard=DOWNLOAD，第89行 Video/MonsterMonopoly=DOWNLOAD，第90行 Video/VideoRes=DOWNLOAD；视频直引.csv 第2-38行、预制体直引.csv 第1632-1668行：UIActvMonsterMonopoly.prefab 第74354-74390行直接引用37个mp4，来源按需=0、基线内=0；预制体直引.csv 第1672-1678行：UIXmasCannon.prefab 第167/1787/2808/5324/19140/54619/59707行直接引用VideoRes/XmasCannon下7个mp4，基线内=0；结论.md 第7行写明未跑Unity收集器",
+      "actual": "来源是Main的INSTALL预制体（Res/UI 继承 INSTALL），目标是本轮新改或继承的DOWNLOAD视频，共44条直引候选（MonsterMonopoly 37条，合计52.32MiB；XmasCannon 7条，合计约9.71MiB），都不在438条历史基线里，引用链没有排除。Tools.cs 第9行diff注释称视频改走MediaPlaybackUrlResolver的URL播放，但预制体仍保留VideoClip直引。存续主包豁免、MainPromotionGate、保留清单和构建条件都没有可读证据，所以既不能确认会被拉回主包或拦包，也不能放行"
+    },
+    {
+      "item": "C02",
+      "verdict": "未核",
+      "basis": "assets-check/scan.json 第2-9行 SeparateOnDemandVideoFolders 只登记了 AbyssVideo、SirenDungeonVideo、TradeHarborVideo、TradeHarborVideo/Lv2、VideoRes、VideoRes/HeroSkin；视频目录.csv 第5行 CollectCard 6段/16.78MiB/最大4.31，推断为多段可能合包；第21行 MonsterMonopoly 37段/52.32MiB/最大2.99，推断为多段可能合包；第34行 VideoRes/XmasCannon 9段/11.97MiB/最大2.34，推断为多段可能合包；第35行 Video/XmasCannon 16段/24.38MiB/最大3.57，推断为驻包，标记来自 Res/Video INSTALL；review-diffs.json 第51行 sync_raw_dirs.txt 新增 Assets/Res/Video/MonsterMonopoly，第9行 Tools.cs 登记 MonsterMonopolyVideo 与 CollectCardVideo",
+      "actual": "MonsterMonopoly 和 CollectCard 不在精确匹配的逐段拆分登记里。Tools.cs 只有整目录登记，是否算特殊收集、能否逐段分包都没有证实。这两个目录拆出去之后仍有静态直引（见C01）。另外 Video/XmasCannon 有24.38MiB继承INSTALL驻主包，用途没有核实。CollectCard 从 Resources/StreamingAssets 迁到 Res 后，磁盘、meta、DK、Catalog、旧硬编码五项都没有可读证据。参照提交 341a51d910f 的大富翁目录差异在本地没有材料，未比对"
+    },
+    {
+      "item": "C03",
+      "verdict": "未核",
+      "basis": "review-diffs.json 第37行 UICollectCardHost.ResolveVideoUrl 去掉 ResourceMgr.Exists 拦截，改为回落 res/ 裸流；第1094、1101行为失效重试，使用 GetCancellationTokenOnDestroy；第1080行 UIXmasCannon 仍按 decoder.clip 直接播放 VideoClip，只改了 RT 尺寸取法；gaps 第12761-12765行 UIXmasCannon.prefab、UIXmasCannon.cs 被截断；history-rules/bug-lib.md 第274-280行：打飞艇起身视频的结束回调会被 STALE_FINISH_WINDOW 吞掉，复查项包括手机端解码与结束回调",
+      "actual": "已看到的部分里，CollectCard 的失败重试能随页面销毁取消。XmasCannon 跳过、关闭、切后台、弱网首播、下载失败回退、结束回调这几条路径所在的 diff 被截断。MonsterMonopoly 的播放实现不在本轮 diff 内。历史事故点（结束回调被吞）没能复核"
+    },
+    {
+      "item": "C04",
+      "verdict": "未核",
+      "basis": "changes.json 第2-11行：合并提交 e04507a 自身改动了 ActvBpFundReward 820810 的 FreeReward（82031007→5131410）和 Reward 51310035 的钻石数量（4995→5000）；review-diffs.json 第9/44/51行：同一合并提交还带了 Tools.cs、BundleMarkConfig、sync_raw_dirs 的改动；changes.json 第243-245行：42d5616 的 ActvOnline 样例为空；gaps 第12766-12771行 ItemObtain、ActvOnline 被截断；snapshot.json late=true，previous=null",
+      "actual": "合并提交里夹带了配置和出包标记的实质改动，属于代合，要另查对应MR。没有上一轮快照作基线，首末差异只能拿到部分。dev 的3次合并（42d5616/ba1478f/d0c184a）引入的差异、DF/master/dev 三边是否有意保留差异，都缺材料，无法区分"
+    },
+    {
+      "item": "C05",
+      "verdict": "未核",
+      "basis": "review-diffs.json 的文件路径里没有任何 server/ 路径；gaps 第12772行 server/GameServer.Hotfix/…/ActivityMeta.WorldBossDaily.cs 被截断；gaps 第12762-12763行 cannon.cs 协议被截断；bug-lib.md 第280行复查项列了 pending 奖励补发、日榜清分前先发奖、命中服务端校验",
+      "actual": "服务端开关、时间、资格、付费扣发原子性、幂等、背包满、断线、跨日、结束补发都没有可读的diff。打飞艇 ActvType513 是新玩法（f63bd85），服务端实现完全没覆盖到"
+    },
+    {
+      "item": "C06",
+      "verdict": "未核",
+      "basis": "review-diffs.json 第212、2879行 UIPayGachaRerun：HoldSkinPopup/ReleaseSkinPopup 有 DelayedCall 兜底，OnHidden 时 Kill 并清理 PopupGuard，ResetShowFx 会 Kill 全部 tween；第7401、7429行打飞艇礼包与连击 OnHidden 时 DOKill；gaps 第12746-12750、12768行 UIPayGachaRerun.prefab 及3个特效预制体被截断",
+      "actual": "可读部分有监听解绑和tween回收，获得窗按转盘结束放行（对应提交803d306）。但预制体节点、遮罩残留、重复点击、异步回包后页面已销毁这几条路径，因为预制体和 UIXmasCannon.cs 被截断，没法逐项核实"
+    },
+    {
+      "item": "C07",
+      "verdict": "未核",
+      "basis": "预制体直引.csv 第730行 UIXmasCannon.prefab 第59927行引用 Assets/Res/UI/Spirits/ActvGuildRegatta/img_regatta_ti_exp.png（基线内=0）；changes.json 第28-31行 936b9d8 删除 ActvPayGachaReward 69030018（ItemID 81161）；snapshot.json 提交 d6775c8 把典藏返场改挂 ActvGroup 10024；history-rules/must-check.md 第53行：换皮时要同时扫旧ID和特征字符串",
+      "actual": "打飞艇预制体复用了旧活动 ActvGuildRegatta 的图片资源。典藏返场改了组归属和奖池。没有拿到上一期ID清单（prev_ids）和客户端完整代码，无法完成旧ID、旧DK硬编码扫描，也无法核实入口和红点是否落到功能上"
+    },
+    {
+      "item": "C08",
+      "verdict": "未核",
+      "basis": "snapshot.json 的自动导表提交 0f33cf9、eaeecc8、0cefb7a、f737983；review-diffs.json 第13-27、69-181行 ProtoGen bytes/i18n 产物随提交入库；全目录没有构建日志、编译结果、单测或真机报告；history.json 为空",
+      "actual": "导表产物已入库，但没有CI实际构建提交号、编译通过证据，也没有 tsv_merge_pro 单测（第12735行新增 21-25 号用例）的运行结果，热更和DLC依赖也没有实包验证，按规则不能记通过"
+    }
+  ],
+  "ended": "2026-12-17T16:40:10",
+  "attempt": 1
+}

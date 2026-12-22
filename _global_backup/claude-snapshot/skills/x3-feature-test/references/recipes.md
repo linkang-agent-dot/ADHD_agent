@@ -314,3 +314,44 @@ Logic.G.Player.GetMeta("activity").ReceiveActivityAllReward(<activityId>L)
 ### 坑
 - 🪤**`GMClearServerTimeOffset` 清offset不可靠**：本案第一次(从D68)清成功、第二次(从D34)连清两次+trysaveanddestroy 重启后仍停在原offset。**要可靠复位服龄回真实时间用 `drop_db`(会丢号,重登重建)**，别指望ClearServerTimeOffset。
 - 报告用 `scripts/make_html_report.py <spec.json>`(截图base64内联),归档KB。范例见本案 `KB\产出-数值设计\X3_天赋觉醒延后35天\spec.json`。
+
+## 配方 13 · 连锁礼包按时间逐档解锁（预购连锁 ChainPack mode 9，万圣 860 / 活动 106910）
+> 2026-10-08 本地服 3080 + Unity Editor 全自动跑通（无人工点击）。任何「连锁礼包 / 礼包时间门 / 免费档领取」类都能套。
+### 触发条件
+活动挂 `ActvOnline.ChainPackID` → 玩家登录时 `ActivityMeta.CreateChainGift`（gift.ID = 活动实例 ID，startTime = 活动开始）。第 i 档解锁 = startTime + `CustomParameters[i+1]` 小时，且前档已买/领。
+### 复现步骤
+1. telnet：`!gm @<uid> GMAddServerActivityByCfgId 106910 30240`（21 天）→ `GMPrintServerActivityByCfgId` 拿实例 ID（= giftID）。
+2. 进 Play（`client.py invoke --type "UnityEditor.EditorApplication, UnityEditor" --member isPlaying --kind set --args true --arg-types System.Boolean`），Editor 自动快登上次账号；判据=服务端日志 `LoginAck` 计数 +1。
+3. **数据层一律用 UnityMCP `execute_code`**（client.py eval 只吃单表达式，多语句/lambda 报 `无法识别字符 '='`）：`gm.CheckCanBuyGift(giftID,false,new cspb.BuyGiftExtraInfo{subChainPackID=pid})` 逐档读状态。
+4. 买付费档：`gm.ReqBuyGift(giftID, extra, cb)`；本地是**金砖模式**，余额不足会弹 `UIGoldBrickShortageDialog` 且请求不发 ⇒ 先 `!gm @<uid> GMAddItem 1700 10000 0`（1700=金砖）。
+5. **测服务端闸（绕过客户端）**：反射 `GiftMeta` 基类的 `SendGameMsg(TFW.Google.Protobuf.IMessage)` 直发 `new cspb.BuyGiftReq{giftType=cspb.BuyType.Gift, giftCfgID=pid, giftID=…, extarInfo={subChainPackID=pid}}`，看服务端日志 `BuyGiftAck errCode`。
+6. 推时间：`!gm @<uid> GMSetServerTimeByDHMS 7 0 1 0 1`（不可回退；客户端 GameTime 立刻跟）。
+### 验证点
+`BuyGiftAck`（0=成/1010002=未到解锁时刻/1010006=前档未完成/1010005=已买满）+ `AddRes … buy_gift|<pid>` + 截图。
+### 坑
+- 推时间会连弹 `UIActvSevenLogin`/`UINpcDialogue`/`UIPlayVideo`/阶段提示抢焦点：先 `UI.WndMgr.ClearPushes()` 再逐个 `Hide(bareName)`；`UIPlayVideo` Hide 不掉，重进 Play 最干净。
+- 截图要和 Show/Hide 分两次 execute_code（同一帧拍到的是旧画面）。
+- 全领完后 UIMultiTierPack 原逻辑「exhausted → FireEvent 后 return」在独立弹窗里=空壳（本次修了 mode 9）。
+
+### 13b. 预购连锁全流程（2026-10-08 实跑通过，补 13 的空白）
+- 起手：`GMForceRemoveServerActivity <旧实例>` → `GMAddServerActivityByCfgId 106910 30240`（同 cfg 有存量实例时 Add 静默不建，必须先删）→ 退出再进 Play（客户端才拿到新实例）。
+- 断言顺序（`ReqBuyGift(aid, new BuyGiftExtraInfo{subChainPackID=X}, cb)`，cb 回包码用 `AppDomain.CurrentDomain.SetData` 带出来下一次调用读）：
+  未买领 D3 = `1010006`(需先买前档) → 真按钮点 D0（`ExecuteEvents.pointerClickHandler` 点 Card0/BtnBuy）→ 未到 72h 领 D3 = `1010002`(时间门) → `GMSetServerTimeByDHMS` 推到 D3 → 不重开页面卡片应自动解锁 → 领 D3=0 → 跳领 D14 = `1010006` → D7/D14 依次 0 → 重复领 = `1010005`(限购)。
+- 奖励核对看服务端日志 `AddItemList ... reason: buy_gift|<packId>` + `AddRes`；客户端 `StorageMeta.GetItemNum` 对皮肤/贝壳类自动使用道具恒 0，别据此判没发。
+- 复用测试号已拥有主城皮 → 会多出 `player_unlock_skin_compensate` 钻石，非 BUG。
+- 红点四态必测（`ActivityMeta.CheckCanShowGiftRedPoint(aid)`）：新实例未进页=True / 进页后=False / 免费档到点未领=True / 领完=False；全部领完必须 False（本次实测抓到常亮 BUG，已修）。
+- 本地服是金砖模式：付费价显示为金砖数（9,999），价格位必须带金砖图标。
+
+## 配方 · 活动换皮美术验收（弹弹乐 101042，2026-10-08）
+- 前置：本地服 GM 开活动 → 拿实例 id（`GMPrintServerActivityByCfgId`）。
+- ☠ 在 Play 中途 refresh+compile 会触发 domain reload，WndMgr 静态状态被清空（`WndMgr.Get<T>()` 返 null，界面还挂着旧 sprite）⇒ 必须 stop → play 重进，等服务端日志出现 `OnLoginPlayer, playerID: <uid>`。
+- 开界面：UnityMCP execute_code 反射调 `UI.UIHelper.OpenActivityPanel(<实例id>L, false)`；断言=遍历 `Bg/Bk` 的 Image.sprite.name 是新图名；再 `manage_camera screenshot`（截图落在 client/Assets/Screenshots，验完挪走）。
+- 图没换上先跑 `x3_dk_registry_check.py --ref <sha> <DK...>`：「只在 Display」= Path 漏注册；代码硬写的 DK 还要 exportCode:1 + DisplayKeyConfig 常量。
+
+## 门头/墙/柱/墙纸/地板 皮肤实机看（新资源未进配置也能看，2026-10-19 黑五 Skin14）
+- **触发**：不走配置。资源文件临时拷进主仓 client（只新增路径、先查重名，清单存档，看完按清单删）→ Refresh → 进 Play（本地服 3080 自动登录）。
+- **DK 运行时注入（不碰 Display/Path 文件）**：反射 `DisplayKeyExtension.DisplayKeyAsset`（private static 属性）塞 `H1DisplayPath{key,objPath}` + `MarkDisplayKeyAsValid(dk)`。脚本＝`KB\产出-本地化与美术\X3\黑五黑金门头_20261019\脚本\play_inject_dk.cs.txt`。
+- **进酒馆**：`Logic.GameApp.I.GetModule<Logic.GameStateModule>().EnterHome(null)`；登录弹窗先 `WndMgr.ClearPushes` 再 `Hide(名, true)`。
+- **换皮**：`BuildManager.Internal.GetManager<PieceManager>().GetPiecesByCategory("door"/"wall"/"pillar", list)` → `piece.ChangePrefabs(dk)`；墙纸 `GetManager<BuildWallpaperManager>().GetAllPieces()`；地板 `FloorManager.FloorList` 里 `pieceBindData.cfgId>0` 的逐个 `ChangePrefabs`。脚本＝同目录 `play_swap_skin.cs.txt` / `play_swap_floor_shot.cs.txt`。
+- **截图**：关 UIRoot 下 Canvas → `ScreenCapture.CaptureScreenshot` → 开回（☠只开回自己关掉的那批，别用 GetComponentsInChildren(true) 一把全开）。
+- **验证点/坑**：默认镜头下**前墙和门体被墙壁消隐藏掉**（`BuildManager.CanPerspective`，事后改 false 不会恢复已隐藏的），门体只在装潢模式/别的角度能看；门前道具在门外地面可见。

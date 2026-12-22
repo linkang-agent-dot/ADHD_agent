@@ -1,0 +1,1 @@
+SELECT DISTINCT o.server_id FROM v1090.ods_user_activity o WHERE o.partition_date BETWEEN '2026-11-13' AND '2026-11-26' AND o.activity_type='0' AND try(json_extract_scalar(attribute1,'$.activityCfgID'))='102817' AND o.activity_start_time=TIMESTAMP '2026-11-25 08:00:00'

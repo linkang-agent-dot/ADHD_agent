@@ -8,3 +8,7 @@
 - 防复发：`client.py eval --code` 遇到 C# 字符串字面量时先处理 PowerShell 与 C# 双层引号，避免直接嵌套。
 
 - 再犯 2026-08-26：用eval验证AssetDatabase返回非空时写了!= null，ExpressionParser报无法识别字符。
+
+- 再犯 2026-08-28：用 client.py eval 查询配置对象是否非空时写了 != null，表达式解析器报无法识别字符。
+
+- 再犯 2026-10-29：C盘Temp目录统计时 -split 单反斜杠成为非法正则，数万文件逐条报错

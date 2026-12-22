@@ -1,0 +1,1 @@
+SELECT max(partition_date) last_partition,max(created_at) last_event FROM iceberg.v1090.ods_user_asset WHERE partition_date>='2026-11-18'

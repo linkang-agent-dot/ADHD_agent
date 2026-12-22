@@ -1,0 +1,45 @@
+var dom=System.AppDomain.CurrentDomain;
+var old=dom.GetData("siren_puzzle_autoclaim") as UnityEditor.EditorApplication.CallbackFunction;
+if(old!=null)UnityEditor.EditorApplication.update-=old;
+var a=Logic.G.Player.GetMeta<Logic.ActivityMeta>();
+long iid=System.Linq.Enumerable.Single(a.GetActivityIdsByCfgID(101845));
+UnityEngine.Transform Find(string name){return System.Array.Find(UnityEngine.Object.FindObjectsOfType<UnityEngine.Transform>(),t=>t.name.StartsWith(name+" [state: Shown"));}
+bool Click(UnityEngine.Transform target){return target!=null&&target.gameObject.activeInHierarchy&&UnityEngine.EventSystems.ExecuteEvents.Execute(target.gameObject,new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current),UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);}
+double next=0;int ticks=0;bool held=false;
+UnityEditor.EditorApplication.CallbackFunction cb=null;
+cb=()=>{
+ if(UnityEditor.EditorApplication.timeSinceStartup<next)return;
+ next=UnityEditor.EditorApplication.timeSinceStartup+1.1;
+ try{
+  if(++ticks>200)throw new System.Exception("autoclaim timed out");
+  if(a.CheckActivityProgressReceived(iid,1102153)){
+   dom.SetData("siren_puzzle_autoclaim_state","DONE:25 squares,10 lines,grand prize received");
+   UnityEditor.EditorApplication.update-=cb;return;
+  }
+  var reward=Find("UIItemReceive");
+  if(reward!=null){
+   if(!Click(reward.Find("Root/Btn/CollectBtn")))Click(reward.Find("Root/Btn/UIBtnCommon"));
+   dom.SetData("siren_puzzle_autoclaim_state","reward popup confirmed");return;
+  }
+  var root=Find("UIActvPuzzle");
+  if(root==null)throw new System.Exception("puzzle window missing");
+  for(int n=0;n<25;n++)if(!a.CheckSubActivityReceived(iid,11600+n)){
+   if(!a.CheckSubActivityFinished(iid,11600+n))throw new System.Exception("task not finished:"+(11600+n));
+   if(!Click(root.Find("Root/Animation/Page/Img_Date/Content").GetChild(n)))throw new System.Exception("square native click failed:"+n);
+   dom.SetData("siren_puzzle_autoclaim_state","square clicked:"+(11600+n));return;
+  }
+  if(!held){held=true;next+=2.0;dom.SetData("siren_puzzle_autoclaim_state","all25 squares revealed; hold");return;}
+  for(int n=0;n<10;n++)if(!a.CheckActivityProgressReceived(iid,1102143+n)){
+   if(!a.CheckActivityProgressFinished(iid,1102143+n))throw new System.Exception("line not finished:"+(1102143+n));
+   string box=n<5?"VerBox":"HorBox";
+   if(!Click(root.Find("Root/Animation/Page/Img_Date/"+box).GetChild(n%5).Find("BtnClaim")))throw new System.Exception("line native click failed:"+n);
+   dom.SetData("siren_puzzle_autoclaim_state","line clicked:"+(1102143+n));return;
+  }
+  if(!a.CheckActivityProgressFinished(iid,1102153))throw new System.Exception("grand not finished");
+  if(!Click(root.Find("Root/Animation/Page/Img_Date/SuperReward/sp_box/BtnSuperClaim")))throw new System.Exception("grand native click failed");
+  dom.SetData("siren_puzzle_autoclaim_state","grand native click sent");
+ }catch(System.Exception e){UnityEditor.EditorApplication.update-=cb;dom.SetData("siren_puzzle_autoclaim_state","FAILED:"+e);}
+};
+dom.SetData("siren_puzzle_autoclaim",cb);dom.SetData("siren_puzzle_autoclaim_state","started");
+UnityEditor.EditorApplication.update+=cb;
+return "Autoclaim started: all actions are native UI click handlers; no inventory writes";

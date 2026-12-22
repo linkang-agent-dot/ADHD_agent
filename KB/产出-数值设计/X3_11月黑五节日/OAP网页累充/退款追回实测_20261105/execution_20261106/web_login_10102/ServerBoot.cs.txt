@@ -1,0 +1,114 @@
+SHA 1e5d311a9d3cf84b6639e0cfd93aea64f871f442
+server/GameServer/Entity/ServerBoot.cs
+200: 
+201:             // 验证jwt
+202:             var needVerifyJwt = true;
+203: 
+204:             if (isRobotFastLogin)
+205:             {
+206:                 // 联盟机器人 FastLogin：已验密钥，跳过 JWT
+207:                 needVerifyJwt = false;
+208:             }
+209:             else if (!ServerSwitch.IS_PUBLIC_VERSION)
+210:             {
+211:                 //登录其他玩家或者压测机器人不需要验证jwt
+212:                 var loginOther = (req.cInfo.flags & PlayConst.CLIENT_FLAG_LOGIN_OTHER) != 0;
+213:                 var stressRobot = (req.cInfo.flags & PlayConst.CLIENT_FLAG_STRESS_ROBOT) != 0;
+214: 
+215:                 if (loginOther || stressRobot)
+216:                 {
+217:                     needVerifyJwt = false;
+218:                 }
+219:             }
+220: 
+221:             if (needVerifyJwt)
+222:             {
+223:                 var errorCode = await LoginVerifyJwtAsync(req);
+224: 
+225:                 if (errorCode != ErrCodeCommon.ErrCodeSuccess)
+260:                         ack.errCode = result.Code;
+261:                         SendMsgToClient(ack);
+262:                         return;
+263:                     }
+264: 
+265:                     if (isRobotFastLogin)
+266:                     {
+267:                         // 机器人 FastLogin 建号：playerID 由平台分配（平台分配 character_id，客户端自填的 req.playerID 仅作通道参数）
+268:                         // TgsCreateAnonymousPlayerAsync 幂等（/character/create 5004 → 查已有角色返回同一 playerId），
+269:                         // 同一 openUDID 重连/二次登录拿到同一 playerId，不会建重复号；平台档案打 is_robot 标记（统计/风控区分机器人）。
+270:                         // 自填的 req.playerID 仅作登录通道参数，玩家实体 ID 一律用平台分配值（工具 ClientPlayer.ID 以 CreateEntityNtf 回传为准）。
+271:                         var (platformPlayerId, _) = await ModuleHelper.GetModule<TgsMgr>()
+272:                             .TgsCreateAnonymousPlayerAsync(req.cInfo.openUDID, isRobot: true);
+273: 
+274:                         if (platformPlayerId <= 0)
+275:                         {
+276:                             D.I?.ErrorFormatWithoutStackTrace(
+277:                                 "OnLoginReq robot fast login: platform create player failed, sessionID: {0}, playerID: {1}, udid: {2}",
+278:                                 SessionID, req.playerID, req.cInfo.openUDID);
+279:                             ack.errCode = ErrCode.ErrCodeRobotLoginForbidden;
+280:                             SendMsgToClient(ack);
+281:                             return;
+282:                         }
+283: 
+284:                         // 平台幂等返回的 playerId 可能已建号（重连/二次登录）→ 按平台 ID 找号，找到即复用（非新号）
+285:                         var platformResult = await playerMgr.GetPlayerWithCodeAsync(platformPlayerId);
+286: 
+287:                         if (platformResult.Code != ErrCodeCommon.ErrCodeSuccess)
+288:                         {
+289:                             if (platformResult.Code != ErrCode.ErrCodeEntityNotFound)
+290:                             {
+291:                                 D.I?.ErrorFormatWithoutStackTrace(
+292:                                     "OnLoginReq robot fast login: load platform player failed, sessionID: {0}, playerID: {1}, platformPlayerId: {2}",
+293:                                     SessionID, req.playerID, platformPlayerId);
+294:                                 ack.errCode = platformResult.Code;
+295:                                 SendMsgToClient(ack);
+296:                                 return;
+297:                             }
+298: 
+299:                             // 平台分配的新号 → 建号（isRobot=true，防重 / 首登资产发放走同一套机器人逻辑）
+300:                             var name = "Player" + platformPlayerId;
+301:                             serverPlayer = await playerMgr.NewPlayerAsync(platformPlayerId, name, req.serverID, (int)platformPlayerId, req.cInfo, isRobot: true);
+302: 
+303:                             if (serverPlayer == null)
+304:                             {
+305:                                 D.I?.ErrorFormatWithoutStackTrace(
+306:                                     "OnLoginReq robot fast login: NewPlayer failed, sessionID: {0}, playerID: {1}, platformPlayerId: {2}",
+307:                                     SessionID, req.playerID, platformPlayerId);
+308:                                 ack.errCode = ErrCode.ErrCodeServerBusy;
+309:                                 SendMsgToClient(ack);
+310:                                 return;
+311:                             }
+312: 
+313:                             ack.isNewPlayer = true;
+314:                         }
+315:                         else
+316:                         {
+317:                             serverPlayer = platformResult.ServerPlayer;
+318:                         }
+319:                     }
+320:                     else
+321:                     {
+322:                         if (!CheckCanCreatePlayerOnSimulator(req, out simulatorSignals))
+323:                         {
+324:                             // 带上 signals：否则统计「哪个信号贡献了多少拦截」必须按 sessionID join 上面那条
+325:                             // simulator signals hit，而两条日志跨统计窗口边界时条数并不相等（实测差十几条）
+326:                             D.I?.InfoFormat("OnLoginReq reject create player on simulator, sessionID: {0}, playerID: {1}, accountID: {2}, udid: {3}, ip: {4}, signals: {5}",
+327:                                 SessionID, req.playerID, req.accountID, req.cInfo.openUDID, req.cInfo.IP, simulatorSignals);
+328: 
+329:                             // 落 BI：日志只是排查用，拦截量 / 信号分布 / 攻击画像要能长期用 SQL 统计。
+330:                             // 走 logic_server_event 而非 user_register —— 此处角色未创建，详见该方法注释
+331:                             // 走到这里 signals 必非 null 且必含拦截类信号（否则 CheckCanCreatePlayerOnSimulator
+332:                             // 已返回 true），故直接取 Value；不用 FormatBiSignals 是因为它对 None 回 null，
+333:                             // 而本参数语义上必须有值
+334:                             BILogicServerEvent.SimulatorCreatePlayerRejected(req.accountID, req.playerID, req.cInfo.openUDID,
+335:                                 req.cInfo.IP, req.cInfo.platform, simulatorSignals.Value.ToString(), req.cInfo.isSimulator, req.cInfo.deviceName);
+336:                             ack.errCode = ErrCode.ErrCodeSimulatorCreatePlayerForbidden;
+337:                             SendMsgToClient(ack);
+338:                             return;
+339:                         }
+340: 
+341:                         // name 需要查重
+342:                         var name = "Player" + req.playerID;
+343:                         serverPlayer = await playerMgr.NewPlayerAsync(req.playerID, name, req.serverID, (int)req.playerID, req.cInfo, isRobot: false);
+344: 
+345:                         if (serverPlayer == null)

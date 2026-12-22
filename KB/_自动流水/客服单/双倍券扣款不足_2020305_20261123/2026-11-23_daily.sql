@@ -1,0 +1,1 @@
+SELECT created_at,snapshot_type,snapshot_value,attribute1,attribute2 FROM v1090.ods_user_daily WHERE partition_date='2026-11-23' AND user_id='2020305' AND server_id='2240' ORDER BY created_at LIMIT 30

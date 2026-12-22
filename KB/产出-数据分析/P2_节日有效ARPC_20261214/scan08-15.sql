@@ -1,0 +1,1 @@
+select reason_id,asset_id,count(*) n from v1041.ods_user_asset where partition_date='2026-08-15' and change_type='2' group by 1,2 having count(*)>1500 order by 3 desc

@@ -1,0 +1,128 @@
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using cspb;
+using GameEvent;
+using Logic;
+using TFW.UI;
+using UnityEngine;
+
+namespace UI
+{
+    public partial class UiFishWeightRank : UIBase<FishingGameUIData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mContentScale = GameObject.transform.Find("Content").localScale;
+            mRows = WidgetContainer.AddList<WeightRow>(mRankItem, mRankRoot.transform);
+            mRankItem.SetActive(false);
+            var mask = GameObject.transform.Find("BgMask");
+            if (mask != null) UIHelper.AddListener(TFW.EventTriggerType.Click, mask.gameObject, (_, _) => CloseSelf());
+            var close = GameObject.transform.Find("Content/PortraitClose");
+            if (close != null) UIHelper.AddListener(TFW.EventTriggerType.Click, close.gameObject, (_, _) => CloseSelf());
+        }
+        protected override void OnShown()
+        {
+            base.OnShown();
+            WatchOutsideClick(GetCancellationTokenOnHide()).Forget();
+            RefreshRows();
+            UIHelper.PopErrCodeTips(G.Player.GetMeta<ActivityMeta>().ReqFishingGameGetWeightRecords(Data.ActivityId, Data.FishId));
+        }
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.FishingGameRecordsChanged, OnRecordsChanged, this);
+        }
+        protected override void UnregisterEvent()
+        {
+            EventMgr.I.UnregisterEvent(this);
+            base.UnregisterEvent();
+        }
+        private void OnRecordsChanged(int fishId)
+        {
+            if (Data.FishId == fishId) RefreshRows();
+        }
+        private void RefreshRows()
+        {
+            var records = G.Player.GetMeta<ActivityMeta>().GetFishingGameWeightRecords(Data.FishId);
+            while (mRows.Count < records.Count) mRows.Add();
+            for (var i = 0; i < mRows.Count; ++i)
+            {
+                if (i >= records.Count) { mRows[i].Hide(); continue; }
+                mRows[i].Show();
+                mRows[i].Bind(i + 1, records[i]);
+            }
+            mEmptyRoot.SetActive(records.Count == 0);
+            PositionPopup();
+        }
+        private void PositionPopup()
+        {
+            var root = GameObject.transform.Find("Content") as RectTransform;
+            if (root == null || Data.Anchor == null || root.parent is not RectTransform parent) return;
+            var canvas = GameObject.GetComponentInParent<Canvas>();
+            var camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            var screen = RectTransformUtility.WorldToScreenPoint(camera, Data.Anchor.position);
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, camera, out var local)) return;
+            root.anchorMin = root.anchorMax = new Vector2(.5f, .5f);
+            root.pivot = new Vector2(1f, .5f);
+            root.localScale = mContentScale;
+            // 内容宽度由排行文字与 ContentSizeFitter 决定，收到记录后先完成布局再量边界。
+            UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(root);
+            Canvas.ForceUpdateCanvases();
+            const float margin = 16f;
+            var width = root.rect.width * Mathf.Abs(root.localScale.x);
+            var height = root.rect.height * Mathf.Abs(root.localScale.y);
+            var fit = Mathf.Min(1f, (parent.rect.width - margin * 2f) / width,
+                (parent.rect.height - margin * 2f) / height);
+            root.localScale *= fit;
+            width *= fit; height *= fit;
+            var desired = local + new Vector2(-12f, -24f);
+            root.anchoredPosition = new Vector2(
+                Mathf.Clamp(desired.x, parent.rect.xMin + margin + width, parent.rect.xMax - margin),
+                Mathf.Clamp(desired.y, parent.rect.yMin + margin + height * .5f, parent.rect.yMax - margin - height * .5f));
+        }
+        private async UniTaskVoid WatchOutsideClick(CancellationToken token)
+        {
+            try
+            {
+                await UniTask.Delay(TimeSpan.FromSeconds(.15), ignoreTimeScale: true, cancellationToken: token);
+                var content = GameObject.transform.Find("Content") as RectTransform;
+                var canvas = GameObject.GetComponentInParent<Canvas>();
+                var camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+                while (!token.IsCancellationRequested)
+                {
+                    if (Input.GetMouseButtonDown(0) && !RectTransformUtility.RectangleContainsScreenPoint(content, Input.mousePosition, camera))
+                    {
+                        CloseSelf(); return;
+                    }
+                    await UniTask.Yield(PlayerLoopTiming.Update, token);
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+        private Vector3 mContentScale;
+        private UIWidgetList<WeightRow> mRows;
+        private sealed class WeightRow : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                mRank = GameObject.transform.Find("Num").GetComponent<TFWText>();
+                mPlayer = GameObject.transform.Find("PlayerCont/Player").GetComponent<TFWText>();
+                mWeight = GameObject.transform.Find("Weight").GetComponent<TFWText>();
+                mTime = GameObject.transform.Find("Time").GetComponent<TFWText>();
+                mAvatar = FishingGameAvatar.Create(WidgetContainer, GameObject.transform.Find("PlayerCont/Head"));
+            }
+            public void Bind(int rank, FishingGameWorldRecord record)
+            {
+                mRank.text = rank.ToString();
+                mPlayer.text = string.IsNullOrEmpty(record.allianceName) ? record.playerName : $"[{record.allianceName}]{record.playerName}";
+                mWeight.text = $"{record.weightGram / 1000d:F3} kg";
+                mTime.text = record.caughtAtMs > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(record.caughtAtMs).ToLocalTime().ToString("yyyy-MM-dd\nHH:mm") : "-";
+                mAvatar.Show(record.playerId);
+            }
+            private TFWText mRank, mPlayer, mWeight, mTime;
+            private UIPlayerAvatar mAvatar;
+        }
+    }
+}

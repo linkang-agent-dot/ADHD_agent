@@ -12,3 +12,7 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - browser恢复链知识已沉淀于 CodexMemory feedback_browser_self_recovery.md,本条为其案例
 - 状态：resolved
+
+- 再犯 2026-10-29：同回合早先 Chrome 扩展浏览器可用，后续 getState 返回 browsers 空，getBrowser 和 createBrowserTab iab 均 Browser is not available
+
+- 再犯 2026-10-30：默认创建iab提示Browser is not available。

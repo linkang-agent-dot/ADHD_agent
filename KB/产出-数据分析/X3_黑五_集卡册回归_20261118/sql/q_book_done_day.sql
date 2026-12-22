@@ -1,0 +1,2 @@
+SELECT substr(cast(created_at AS varchar),1,10) d, count(DISTINCT user_id) u FROM v1090.ods_user_asset
+WHERE partition_date BETWEEN '2026-11-13' AND '2026-11-19' AND created_at>=TIMESTAMP '2026-11-13 08:00:00' AND created_at<TIMESTAMP '2026-11-19 08:00:00' AND change_type='1' AND reason_id='card_gallary_book_reward' AND asset_id='Item_82050' GROUP BY 1 ORDER BY 1

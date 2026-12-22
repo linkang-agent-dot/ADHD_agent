@@ -65,3 +65,7 @@ C:\ADHD_agent\.cursor\
 - **判断中R扩线方向** → 查 `P2养成线与养成线梳理.md` §六（中R扩线可行性矩阵）
 - **看当前运营数据/趋势** → 查 `P2数据现状档案.md`（每月最新一期月报合入）
 - **X2 / KOW / X9 复刻 P2 养成体系** → **必读** 深度手册 §九，含校准流程、P2 基准参数、搬运常见陷阱
+
+## 2026-11-06 P2美元锚实际读表先例
+
+道具锚点价值页D列为$100量级，USD单价=100/D；不要拿A_FLT_value或X3同名道具单价跨项目直接估美元。授权恢复后快照在 `KB\产出-数值设计\X3_11月黑五节日\钓鱼优化_数值_20261105\sources\p2\value_anchor_20261106_authorized.json`（本次读取4124行）；11111101第47行D=15720、11111154第91行D=1048，60分钟训练第93行D=262可交叉核验。使用 `C:\ADHD_agent\scripts\gsheet_utils.py` 按SID和页签读取；旧item-value-reference.md链接失效时不另猜价格。原生估值/有限商店方法及源SHA见该案evidence/per_bait_native_usd.json、p2_native_usd_source_manifest.json。

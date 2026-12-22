@@ -1,0 +1,38 @@
+SHA 1e5d311a9d3cf84b6639e0cfd93aea64f871f442
+server/Tools/Robot/Case/Module/LoginPlayerModule.cs
+65:             var loginReq = new LoginReq()
+66:             {
+67:                 accountID = Bot.AccountID,
+68:                 playerID = Bot.AccountID,
+69:                 serverID = Config.GameServerID,
+70:                 biAccountType = BIAccountType.Default,
+71:             };
+72:             loginReq.cInfo = new ClientInfo();
+73:             loginReq.cInfo.scriptVer = 10000000;
+74: 
+75:             if (Config.UnionRobot)
+76:             {
+77:                 // 联盟机器人 FastLogin 通道
+78:                 //   密钥走 jwt 字段传输、openUDID 带机器人前缀、flags 带 ROBOT_UNION——服务端据此跳过 JWT 登录
+79:                 loginReq.jwt = Config.RobotFastLoginKey;
+80:                 loginReq.cInfo.openUDID = Config.UnionRobotUdidPrefix + Bot.AccountID;
+81:                 loginReq.cInfo.flags |= CLIENT_FLAG_ROBOT_UNION;
+82:                 loginReq.cInfo.flagSecret = LOGIN_FLAG_SECRET;
+83:             }
+84:             else
+85:             {
+86:                 loginReq.cInfo.flags |= CLIENT_FLAG_STRESS_ROBOT;
+87:                 loginReq.cInfo.flagSecret = LOGIN_FLAG_SECRET;
+88:             }
+89: 
+90:             startTime = GameTime.Time;
+91:             Bot.ClientBoot.SendMsg(loginReq);
+92:             const int waitPlayerSec = 120;
+93:             Console.WriteLine($"[Robot account={Bot.AccountID}] 已发 LoginReq，等待 ClientPlayer 最多 {waitPlayerSec}s …");
+94:             Console.Out.Flush();
+95:             // 与 WaitCreateEntity 并行等 LoginAck：失败时服端只回 Ack、不建 ClientPlayer，避免干等到超时无提示
+96:             const int asyncCallTimeoutErr = 5; // MsgManager 等待超时占位 errCode
+97:             var playerTask = Bot.MsgMgr.WaitCreateEntity("ClientPlayer", waitPlayerSec);
+98:             var loginAckTask = Bot.ClientBoot.WaitEntityMessage<LoginAck>(waitPlayerSec);
+99:             _ = Task.Delay(TimeSpan.FromSeconds(25)).ContinueWith(
+100:                 _ =>

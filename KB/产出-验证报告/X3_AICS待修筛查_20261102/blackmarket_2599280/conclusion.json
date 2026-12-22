@@ -1,0 +1,148 @@
+{
+  "goal": "独立筛查AI44008中的黑市周常计数/III图纸领取反馈是否为待修BUG，直接看原图并核对规则。",
+  "verified_at": "2026-11-02T11:48:07.489150+08:00",
+  "ticket": "AI-44008",
+  "ticket_id": "6ae76dd1f46a0266109d5006",
+  "player": "2599280",
+  "server": "2660",
+  "classification": "原图表现为正常机制；声称一个多月无法领取的历史故障仍待证",
+  "confirmed_bug": false,
+  "include_in_confirmed_repair_list": false,
+  "summary": "两图是同一8/9周任务界面：3项由可领变已领，而周计数仍8/9，符合完成时已计数、领取不重复加的源码规则；III周大奖须完成9项，8项时灰色正确。不能用这两图确认计数丢失或领取故障。",
+  "original_images_read_directly": [
+    {
+      "file": "1000275082.jpg",
+      "uploaded_bjt": "2026-11-02 02:44:03.790+08:00",
+      "top": {
+        "completed_tasks": 8,
+        "required_tasks": 9,
+        "weekly_prize": "紫色III卷轴×1",
+        "claim_button": "灰色"
+      },
+      "visible_rows": [
+        {
+          "description": "鉴定300次",
+          "progress": "300/300",
+          "state": "绿色可领取"
+        },
+        {
+          "description": "海洋遗产≥3售卖",
+          "progress": "1/1",
+          "state": "绿色可领取"
+        },
+        {
+          "description": "深渊秘宝×5售卖",
+          "progress": "1/1",
+          "state": "绿色可领取"
+        },
+        {
+          "description": "鉴定500次",
+          "progress": "341/500",
+          "state": "红色未完成/灰按钮"
+        },
+        {
+          "description": "鉴定800次（底部部分可见）",
+          "progress": "341/800",
+          "state": "红色未完成"
+        }
+      ]
+    },
+    {
+      "file": "1000275083.jpg",
+      "uploaded_bjt": "2026-11-02 02:44:03.795+08:00",
+      "top": {
+        "completed_tasks": 8,
+        "required_tasks": 9,
+        "weekly_prize": "紫色III卷轴×1",
+        "claim_button": "灰色"
+      },
+      "difference": "上述3项全部变为Забрано（已领取），300/300、1/1、1/1进度保留，500/800任务仍未完成。",
+      "image_time_boundary": "两图上传时间仅差5毫秒，按图中状态描述差异，不把上传间隔当作实际操作耗时。"
+    }
+  ],
+  "mechanism_evidence": [
+    "客户端和服务端CompleteTaskCount都Count(state is CanClaim or Claimed)：已完成待领和已领均计入，同一任务只算1。",
+    "服务端SetTaskProgress完成时即state=CanClaim；领取仅将CanClaim改Claimed，因而8/9保持8/9。",
+    "当前服务端点任一普通领取会批量领同组所有可领项，三行同时变已领取与该机制相容。",
+    "UI顶栏只有CompleteTaskCount>=WeekTaskCount才显周领取，服务端ClaimWeekTaskReward也要求>=9；8/9不能领III符合两端。",
+    "300/300和341/500并不矛盾：同一鉴定行为对应不同目标任务，通用任务更新把已完成任务进度封顶为其Count，300任务停300，500/800任务继续到341。",
+    "同组12个任务，周大奖要求任选9个；图未展示所有12条，无法仅靠可见3条反算全部8条，但未见“已达9仍锁”证据。",
+    "周切换/组结束会Data.Clear，清taskDatas与weekRewardClaimed；不跨周累计一个月。配置TC61001–61004对应四周轮转，截图也明确周一UTC0更新。"
+  ],
+  "configuration": {
+    "best_matching_group_id": 103,
+    "task_group": 301,
+    "group_is_runtime_confirmed": false,
+    "required_distinct_completed_tasks": 9,
+    "group_task_count": 12,
+    "weekly_reward_group": 5014059,
+    "reward_item_id": 160303,
+    "item_name": "Ⅲ阶船只装备蓝图",
+    "reward_qty": 1,
+    "comment_boundary": "奖励TSV备注有旧阶数/排行文字，判断以RewardID→ItemID→Item.Name实际引用为准。"
+  },
+  "jira_check": {
+    "source": "C:\\ADHD_agent\\KB\\产出-验证报告\\X3_AICS待修筛查_20261102\\jira_index\\index.json",
+    "index_issue_count": 407,
+    "scope": {
+      "project": "X3NEW",
+      "jql": "project = X3NEW AND issuetype in (10004) AND (created >= \"2026-10-19\" OR statusCategory != Done) ORDER BY updated DESC",
+      "since_bjt": "2026-10-19",
+      "retrieved_at_bjt": "2026-11-02T11:43:55.568616",
+      "bug_types": [
+        {
+          "id": "10004",
+          "name": "缺陷/故障"
+        }
+      ],
+      "excluded_main_issues": [
+        "X3NEW-3947",
+        "X3NEW-3952",
+        "X3NEW-3953"
+      ],
+      "notes": "All modules, no assignee/FESTIVALS filters. Jira status/comment claims are not production recovery evidence."
+    },
+    "blackmarket_issues": [
+      {
+        "key": "X3NEW-3874",
+        "summary": "【线上问题】玩家反馈在黑市场景中为英雄换装后,英雄的外观没有变化。",
+        "status": "待验证",
+        "resolution": "非缺陷",
+        "url": "https://jira.tap4fun.com/browse/X3NEW-3874"
+      },
+      {
+        "key": "X3NEW-2810",
+        "summary": "【黑市】鉴宝会冲榜助力横幅右上角奖励气泡遮挡下方文案文本",
+        "status": "待验证",
+        "resolution": "已解决",
+        "url": "https://jira.tap4fun.com/browse/X3NEW-2810"
+      }
+    ],
+    "same_player_issues": [
+      {
+        "key": "X3NEW-3953",
+        "summary": "【线上问题】公会远航赛-完成首个个人任务后无法接新任务，提示\"一次只能执行一个任务\"",
+        "status": "待PD审核",
+        "resolution": "非缺陷",
+        "url": "https://jira.tap4fun.com/browse/X3NEW-3953"
+      }
+    ],
+    "same_problem_match": false,
+    "boundary": "现役索引范围内无本周常/III图纸故障匹配；黑市换装和横幅遮挡为其他问题，不借它们确认本案。未穷尽所有历史关闭单。"
+  },
+  "unresolved": [
+    "未读取故障时完整12项taskDatas，不能独立核实顶栏8是否确与全部任务状态一致。",
+    "未取得玩家任一周已完成>=9但III仍不可领的截图/错误码/请求回包；“一个多月”口述不足证明持续系统故障。"
+  ],
+  "repair_owner": "当前无代码修复归属，不列已确认待修；若后续出现同周>=9仍锁，交黑市玩法客户端/服务端程序联合查weekRewardClaimed、groupCfgId/groupEndTime及taskDatas与下发。",
+  "minimal_next_step": "主对话可说明这两张图的正常规则。只有玩家提供“同一周达9/9仍灰/报错”或现有只读快照与界面矛盾时再升级功能BUG；不要求额外付费、不新GM、不改状态。",
+  "actual_changes": "只在blackmarket_2599280新增原图/证据、固定源快照和结论；未改产品代码、配置、生产、Jira或发外部消息。",
+  "validation": {
+    "status": "PASS for direct image review, two-end rule agreement and reward reference chain; no runtime fix/test claim",
+    "original_image_hashes_verified": 2,
+    "source_hashes_verified": 11,
+    "live_player_state_queried": false,
+    "browser_used": false,
+    "new_gm_submitted": false
+  }
+}

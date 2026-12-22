@@ -1,0 +1,75 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Globalization;
+using GameCommon.Task;
+using GameCommon.Const;
+using GameCommon.Cfg;
+using GameEvent;
+using TFW;
+using ErrorCode=System.Int32;
+public class ActivityMeta{public void TriggerUsedItem(int id,long n,string reason){}}
+public class ResData{public Dictionary<int,long> Values=new(){{1002,100000}};public long GetRes(int id)=>Values.GetValueOrDefault(id);public void ReduceRes(int id,long n)=>Values[id]=GetRes(id)-n;}
+public class ResMeta{public ServerProbe Server;public ResData Data=new();public object Player;public FakeLog Logger=new();public T GetMeta<T>()=>Server.GetMeta<T>();public bool IsResIDValid(int x)=>x==1002;public void UpdateTypeRes(int x){}public void FlushGrowthBI(int x){}public void CheckAutoGrowth(int x){}public void MarkResUpdated(int x,string r){} __TRY_USE_RES__ }
+public static class BIUserAsset{public static void UseItem(params object[] x){}}
+public class FakeLog{public void InfoFormat(string s,params object[] a){}public void ErrorFormat(string s,params object[] a)=>throw new Exception(string.Format(s,a));public void ErrorFormatWithoutStackTrace(string s,params object[] a)=>throw new Exception(string.Format(s,a));public void Warning(string s){}public void Debug(string s){}public void Error(string s)=>throw new Exception(s);}
+namespace TFW{public static class D{public static FakeLog I=new();}}
+public class TriggerMeta:IEventTriggerDataProvider{public TaskDataHandler Handler{get;}=new();public long LastDayUpdateUtcTs=>0;public int GetRefreshTaskInitProgressOffset(int a,int b,int c)=>0; __TRIGGER_USED__ }
+public class StorageMeta{public ServerProbe Server;public FakeLog Logger=new();public T GetMeta<T>()=>Server.GetMeta<T>();public StoreData Data=new();public QueueFake mItemExpireQueue;public void BIUseItem(params object[] x){}public void NotifyClientReduceItems(params object[] x){} __REDUCE_ITEM__ }
+public class ReduceItemDetailInfo{public long itemID;public int lowItemQuality;}
+public class StoreData{public Dictionary<int,StoreUnit> storageDatas=new();}
+public class StoreUnit{public bool CheckCanReduceItem(int x,int n,ReduceItemDetailInfo d)=>false;public Dictionary<long,long> ReduceItem(int x,int n,ReduceItemDetailInfo d)=>new();}
+public class QueueFake{public bool CheckIsIn(long id)=>false;public void Pop(long id){}}
+public static class ItemQualityType{public const int White=0;}
+public static class StorageConst{public static bool IsResType(int type)=>type==1;public static int ItemType2StorageType(int type)=>type;}
+public class ItemCfg{public int Type=1;public bool IsCount=true;}
+public static class CItem{public static ItemCfg I(int id)=>id==1002?new():null;}
+namespace GameCommon.Cfg{public static class CTaskType{public static TypeCfg Instance=new();public class TypeCfg{public HashSet<int> NeedRefreshInitProgressTypes=new();}}}
+namespace GameCommon.Const{public static class TaskPreTraceType{public const int USE_CURRENT=0,AFRESH=1;}}
+namespace GameCommon.Pool{
+ public class Lease:IDisposable{public void Dispose(){}}
+ public static class ListPool<T>{public static Lease Get(out List<T> x){x=new();return new();}}
+ public static class DictionaryPool<K,V> where K:notnull{public static Lease Get(out Dictionary<K,V> x){x=new();return new();}}
+ public static class HashSetPool<T>{public static Lease Get(out HashSet<T> x){x=new();return new();}}
+}
+namespace Play{public class Dummy{}}
+namespace GameEvent{public class Dummy{}}
+namespace GameCommon.Const{
+ public class KeyBase{public int PrimaryKey;public KeyBase(int n){PrimaryKey=n;}}
+ public class NoParameterKey:KeyBase{public NoParameterKey(int n):base(n){}}
+ public class OneParameterKey<T>:KeyBase{public OneParameterKey(int n):base(n){}}
+ public class TwoParameterKey<T,U>:KeyBase{public TwoParameterKey(int n):base(n){}}
+}
+public static class CommonTaskType{public const int PlayerTotalLoginDay=-1,PlayerDailyLogin=-2;public static Dictionary<int,int> NeedChangeLowLevelTasks=new();public static KeyBase GetTaskEventKeyType(int id)=>id==440?EventTaskType.ItemUsedTypeTotalCount:new NoParameterKey(id);}
+public static class EventTaskType{public static readonly OneParameterKey<int> ItemUsedTypeTotalCount=new(440);}
+public static class ActivityConst{public const int TRIGGER_TYPE_GUILD_REGATTA=93;}
+public class EventData{public Dictionary<(int,int,int),long> Values=new();public void AddValue(int k,long v)=>AddValue(k,0,0,v);public void AddValue(int k,int p,long v)=>AddValue(k,p,0,v);public void AddValue(int k,int p,int q,long v){Values[(k,p,q)]=Values.GetValueOrDefault((k,p,q))+v;}public long GetValue(int k,long d=0)=>GetValue(k,0,0,d);public long GetValue(int k,int p,long d=0)=>GetValue(k,p,0,d);public long GetValue(int k,int p,int q,long d=0)=>Values.GetValueOrDefault((k,p,q),d);}
+namespace GameCommon{public class SmartDictionary<K,V>:Dictionary<K,V>{public SmartDictionary(){}public SmartDictionary(IDictionary<K,V> d):base(d){}}public class SmartSet<T>:HashSet<T>{}}
+namespace GameCommon.Task{
+ public class TaskDataHandler{private EventData mData=new();private EventContainer<int> mTriggerDataEventContainer=new(); __HANDLER__ }
+}
+namespace GameCommon.Activity{
+ public class ActivityGuildRegattaCondition:ITaskDataProvider{
+  public ServerProbe Master;public IEventTriggerDataProvider EventTriggerDataProvider;private Dictionary<long,TaskManager> mTaskManagers=new();
+  public ActivityGuildRegattaCondition(ServerProbe m,TriggerMeta t){Master=m;EventTriggerDataProvider=t;}
+  public void Refresh(long id,List<int> tasks)=>OnActivityTaskListUpdate(id,tasks);
+  __CONDITION__
+ }
+}
+public static class CounterScenario{
+ static void Check(bool b,string s){if(!b)throw new Exception("ASSERT: "+s);}
+ static ServerProbe New(int cfg=9312517){var d=new GuildRegattaPlayerData();d.personalTasks.Add(new(){cfgId=cfg,questId=1});var s=new ServerProbe(d);Scenario.Server=s;return s;}
+ static void Accept(ServerProbe s){Check(s.Op(new(){type=GuildRegattaTaskType.GuildRegattaTaskPersonal,slot=0,questId=1})==0,"real accept");}
+ static object Buy3(ServerProbe s){var values=new List<long>();for(int i=0;i<3;i++){Check(s.Buy()==0,"real buy");values.Add(s.Value.curTask?.progress??-1);}return values;}
+ public static object Run(){
+  CActvGuildRegattaTask.Cfg[9312517]=new(){ID=9312517,TaskType=440,Parameter1=1002,Count=5000,PreTrace=1,Pool=9312,Score=110};
+  var results=new List<object>();var s=New();Accept(s);var p=Buy3(s);Check(s.Value.curTask.progress==600&&!s.Value.curTask.completed&&s.Value.buyTimes==3&&s.Resources.Data.GetRes(1002)==99400,"active diamond task counts 600");results.Add(new{scenario="accepted_440_1002_buy_100_200_300",progressAfterEach=p,progress=s.Value.curTask.progress,target=5000,score=110,completed=s.Value.curTask.completed,result="PASS_COUNTS_600"});
+  s=New();Buy3(s);Accept(s);Check(s.Value.curTask.progress==0,"preaccept consumption excluded AFRESH");Check(s.Store.ReduceItem(1002,50,"shop_buy")==0&&s.Value.curTask.progress==50,"other normal reason counted");results.Add(new{scenario="spent_before_accept_then_other_reason",preAcceptSpent=600,progressAfterAccept=0,progressAfterShop50=s.Value.curTask.progress,result="PASS_EXPECTED_RULE"});
+  s=New(9315001);Accept(s);Buy3(s);Check(s.Value.curTask.progress==0,"non diamond task unaffected");results.Add(new{scenario="actual_building_task_441_then_buy",progress=s.Value.curTask.progress,result="PASS_EXPECTED_RULE"});
+  s=New();Accept(s);s.GuildRegattaSetTaskProgress(1,9312517,5000,true);Buy3(s);Check(s.Value.curTask.progress==5000&&s.Value.curTask.completed,"completed task does not restart");results.Add(new{scenario="completed_unclaimed_task_then_buy",progress=s.Value.curTask.progress,result="PASS_EXPECTED_RULE"});
+  s=New();Accept(s);s.GuildRegattaSetTaskProgress(1,9312517,4500,false);p=Buy3(s);Check(s.Value.curTask.progress==5000&&s.Value.curTask.completed&&s.Value.buyTimes==3,"synchronous completion during purchase no loss");results.Add(new{scenario="cross_target_during_purchase",progressAfterEach=p,progress=s.Value.curTask.progress,completed=true,result="PASS_EXPECTED_RULE"});
+  s=New();Accept(s);s.Store.ReduceItem(1002,20,"gm_reduce_item");Check(s.Value.curTask.progress==0,"GM reason excluded");s.Resources.TryUseRes(1002,30,"debt_recover",false);Check(s.Value.curTask.progress==0,"explicit triggerTask false excluded");results.Add(new{scenario="excluded_gm_and_explicit_trigger_false",progress=s.Value.curTask.progress,result="PASS_EXPECTED_RULE"});
+  return new{fixedRef="4cdbb11f1114365b904bd557a05d15209e4e597b",scenarios=results,playerActualCfg="UNKNOWN",productionBuildEquivalence="NOT_VERIFIED",scope="real extracted server accept/buy/storage/resource/trigger/condition/TaskDataHandler methods plus complete real TaskManager, CommonTaskUpdater and EventContainer; fake underlying data/config/network infrastructure; not a live production or Unity test"};
+ }
+}
+public static class Scenario{public static ServerProbe Server;}

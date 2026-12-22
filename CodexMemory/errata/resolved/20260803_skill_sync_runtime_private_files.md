@@ -11,3 +11,13 @@
 ## 复核结论（2026-08-03，Claude 批量分诊）
 - 已修复:同步器排除规则+29测试覆盖,dry-run复核通过
 - 状态：resolved
+
+- 再犯 2026-08-28：apply_patch 追加history.jsonl时因手工抄写上一行SHA256遗漏字符，verification failed
+
+- 再犯 2026-08-31：读取GameServer和MapServer下env.json时报路径不存在
+
+- 再犯 2026-11-17：只读诊断搜GameLogic目录及run-v2/production-runtime.py两路径不存在。
+
+- 再犯 2026-11-23：子代理已写run.py，但主代理猜verify_client_coupon_payment.py与未落盘README，读取失败
+
+- 再犯 2026-11-25：阶段奖边界断言期待0却出现3阶段奖励

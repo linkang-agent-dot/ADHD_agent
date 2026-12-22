@@ -1,0 +1,2 @@
+SELECT asset_id, count(DISTINCT user_id) u, sum(try_cast(balance AS bigint)) bal FROM v1090.dl_active_user_asset_balance_d
+WHERE partition_date='2026-11-18' AND asset_id IN ('Item_230012','Item_230013','Item_230014','Item_230016','Item_230017','Item_230015') AND try_cast(balance AS bigint)>0 GROUP BY 1

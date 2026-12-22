@@ -1,0 +1,1 @@
+SELECT * FROM v1090.ods_user_event WHERE partition_date BETWEEN '2026-11-01' AND '2026-11-02' AND user_id='2599280' AND event_name='DateDrawCard' ORDER BY created_at

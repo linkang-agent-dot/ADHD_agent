@@ -1,0 +1,94 @@
+{
+  "checked_at_utc": "2026-10-30T06:50:56.631725+00:00",
+  "current_source_head": "c57500e9e2c4d7790d998448ded097091a8e790f",
+  "baseline": "4bdf476d5d3941cc32aeb75b86dc6dfc6e8497f6",
+  "preferred_plan": "25单格不发物品/10线各2铲/全亮10铲，总30",
+  "verdict": "UNSUPPORTED_BY_CURRENT_CLIENT_AND_SERVER",
+  "observed_config": {
+    "puzzle_task_rows": 425,
+    "empty_reward_rows": 0,
+    "RewardID0_rows": 0,
+    "X3_field": "ActvPuzzleTask.Reward; no EachReward field in current X3 ActvOnline/ActvPuzzle"
+  },
+  "blockers": [
+    "任务Reward留空会导为0，GetReward返回[0]；EndowHelper无RewardID0，发奖结果为空。StorageMeta.HandleEndowItemDatas返回ErrCodeEndowRewardFailed，ActivityMeta将received回滚false，不能当作合法无奖翻片。",
+    "UIActvPuzzleTask.RefreshView将GetPreviewEndowItems(0)的null直接取.Count，存在确定空引用链。"
+  ],
+  "source_evidence": [
+    {
+      "ref": "4bdf476d5d3941cc32aeb75b86dc6dfc6e8497f6",
+      "path": "server/GameServer.Hotfix/PlayerMeta/Storage/StorageMeta.Endow.cs",
+      "line": 87,
+      "sha256": "dc17e5912bc7ad6cf59a1577d1c8e6bcce93f74182d7b2b268e0a5a68f14ed8e",
+      "snippet": "            if (endowItemDatas == null || endowItemDatas.Count == 0)\n            {\n                return ErrCode.ErrCodeEndowRewardFailed;\n            }\n"
+    },
+    {
+      "ref": "4bdf476d5d3941cc32aeb75b86dc6dfc6e8497f6",
+      "path": "client/Assets/Scripts/UI/Actv/UIActvPuzzleTask.cs",
+      "line": 62,
+      "sha256": "e0a35a3b073600b8b7ff109b7e0d712a32d9929b423073cd29a3e16588616b0e",
+      "snippet": "            mEndowItemDatas = EndowHelper.GetPreviewEndowItems(taskCfg.Reward);\n            mLoopScrollReward.totalCount = mEndowItemDatas.Count;\n            mLoopScrollReward.RefreshCells(true);\n        }"
+    },
+    {
+      "ref": "4bdf476d5d3941cc32aeb75b86dc6dfc6e8497f6",
+      "path": "client/Assets/Scripts/CSShared/Common/Endow/Client/EndowHelper.Client.cs",
+      "line": 262,
+      "sha256": "1c7c18eb5ecc5becfa0a0d74e0cff89f8f5819ad89e12dacc5730163a3b229e7",
+      "snippet": "        private static void CalcPreviewEndowItems(int gid, bool showDetail = false)\n        {\n            if (!CheckGIDAvaliable(gid))\n            {\n                return;\n            }\n\n            var rewardInfo = CReward.Instance.RewardInfos[gid];"
+    },
+    {
+      "ref": "4bdf476d5d3941cc32aeb75b86dc6dfc6e8497f6",
+      "path": "client/Assets/Scripts/CSShared/Common/Endow/Client/EndowHelper.Client.cs",
+      "line": 215,
+      "sha256": "1c7c18eb5ecc5becfa0a0d74e0cff89f8f5819ad89e12dacc5730163a3b229e7",
+      "snippet": "        private static IReadOnlyList<EndowItemData> ResolveTrainHeroPreview(List<EndowItemData> cached)\n        {\n            if (cached == null)\n            {\n                return null;\n            }\n\n            var hasTrainHero = false;"
+    },
+    {
+      "ref": "4bdf476d5d3941cc32aeb75b86dc6dfc6e8497f6",
+      "path": "client/Assets/Scripts/CSShared/Common/Endow/EndowHelper.cs",
+      "line": 323,
+      "sha256": "90e1c64b62b300cc7e980bbc9dff0a732350416c107b6393791ea2d146fdcdf6",
+      "snippet": "        public static bool CheckGIDAvaliable(int gid)\n        {\n            if (!CReward.Instance.RewardInfos.ContainsKey(gid))\n            {\n                D.I?.ErrorFormat(\"gid {0} is not existed\", gid);\n                return false;\n            }\n\n            return true;"
+    },
+    {
+      "ref": "4bdf476d5d3941cc32aeb75b86dc6dfc6e8497f6",
+      "path": "client/Assets/Scripts/CSSharedHotfix/Game/Activity/ActivityTriggerConditions/ActivityPuzzleCondition.cs",
+      "line": 109,
+      "sha256": "4a2eea944db060e2773dce5efdc18fe93343078473e0982676a25277616a8861",
+      "snippet": "        public override IReadOnlyList<int> GetReward(long activityId, int subActivityId)\n        {\n            var cfg = CActvPuzzleTask.I(subActivityId);\n            return cfg != null ? new List<int>() { cfg.Reward } : null;\n        }\n"
+    },
+    {
+      "ref": "4bdf476d5d3941cc32aeb75b86dc6dfc6e8497f6",
+      "path": "server/GameServer.Hotfix/PlayerMeta/Activity/ActivityMeta.Msg.cs",
+      "line": 1002,
+      "sha256": "146780a9b96b42a73ed5361ced2568dd3073faa13426611d2b86143fe8d32b6b",
+      "snippet": "        private ErrorCode ReceiveActivityReward(long activityId, List<int> subIds, List<EndowItemData> outEndowItemDatas = null, bool? showTip = null, bool logBI = true)\n        {\n            // 内部固定 pool 一份供 default 分支 EndowReward 回填,保证 BI 打点能拿到 reward 明细。\n            // caller 若传了 outEndowItemDatas(如 BP 批量领奖回填 ack.rewards),成功前同步内容\n            var callerList = outEndowItemDatas;\n            using var _localRewardsScope = ListPool<EndowItemData>.Get(out outEndowItemDatas);\n\n            var errCode = ErrCodeCommon.ErrCodeSuccess;\n\n            foreach (var subId in subIds)\n            {\n                errCode = CheckCanReceiveActivityReward(activityId, subId);\n\n                if (errCode != ErrCodeCommon.ErrCodeSuccess)\n                {\n                    return errCode;\n                }\n\n                Logger.InfoFormat(\"GetActivityReward: activityId: {0}, subActivityId: {1}\", activityId, subId);\n            }\n\n\n            var cfg = GetActivityCfg(activityId);\n            var activityItem = Data.activityDict[activityId];\n\n            foreach (var subItem in subIds.Select(subId => activityItem.finishSubItems[subId]).Where(subItem => subItem != null))\n            {\n                // 先设置为已领取，再发放奖励\n                subItem.received = true;\n            }\n\n            using var _ = ListPool<int>.Get(out var rewardIds);\n\n            switch (cfg.ActvType)\n            {\n                case ActivityConst.TRIGGER_TYPE_MAIL:\n                    foreach (var subId in subIds)\n                    {\n                        var mailRewards = mTriggerConditions[cfg.ActvType].GetReward(activityId, subId);\n\n                        if (mailRewards is not { Count: > 0 })\n                        {\n                            // 本分支全空时直接 break 出 switch,没有 default 分支那样的 EndowReward 兜底,\n                            // 不回滚会让 received 带着\"已领取\"落库且 ack 仍返回 Success,玩家永久收不到这封邮件\n                            Logger.ErrorFormat(\"ReceiveActivityReward: activityId: {0}, actvType: {1}, subId: {2} GetReward returns empty\", activityId, cfg.ActvType, subId);\n\n                            if (activityItem.finishSubItems.TryGetValue(subId, out var skippedItem))\n                            {\n                                skippedItem.received = false;\n                            }\n\n                            continue;\n                        }\n\n                        rewardIds.AddRange(mailRewards);\n                    }\n\n                    if ((rewardIds?.Count ?? 0) <= 0)\n                    {\n                        break;\n                    }\n\n                    foreach (var mailId in rewardIds)\n                    {\n                        GetMeta<MailMeta>().SendMailToSelf(mailId, SysOpReason.ITEM_OP_ACTIVITY_REWARD);\n                    }\n\n                    break;\n                case ActivityConst.TRIGGER_TYPE_KVK_BATTLE_PASS:\n                case ActivityConst.TRIGGER_TYPE_BOUNTY:\n                    break;\n                case ActivityConst.TRIGGER_TYPE_MECHA_WHEEL:\n                    {\n                        var mechaErr = TryReceiveActivityRewardMechaWheel(activityItem, subIds);\n                        if (mechaErr != ErrCodeCommon.ErrCodeSuccess)\n                        {\n                            return mechaErr;\n                        }\n\n                        break;\n                    }\n                default:\n                    foreach (var subId in subIds)\n                    {\n                        var rewardList = mTriggerConditions[cfg.ActvType].GetReward(activityId, subId);\n\n                        if (rewardList is not { Count: > 0 })\n                        {\n                            // 取不到奖励配置时必须回滚该档预标记:只要其他档发奖成功,本函数就返回 Success,\n                            // received 会带着\"已领取\"落库,玩家此后永久领不到这一档\n                            Logger.ErrorFormat(\"ReceiveActivityReward: activityId: {0}, actvType: {1}, subId: {2} GetReward returns empty\", activityId, cfg.ActvType, subId);\n\n                            if (activityItem.finishSubItems.TryGetValue(subId, out var skippedItem))\n                            {\n                                skippedItem.received = false;\n                            }\n\n                            continue;\n                        }\n\n                        rewardIds.AddRange(rewardList);\n                    }\n\n                    var needShowTip = showTip ?? mTriggerConditions[cfg.ActvType].CheckNeedShowTip();\n                    var errorCode = GetMeta<StorageMeta>().EndowReward(rewardIds, true, SysOpReason.ITEM_OP_ACTIVITY_REWARD, outEndowItemDatas, needShowTip: needShowTip);\n\n                    if (errorCode != ErrCodeCommon.ErrCodeSuccess)\n                    {\n                        foreach (var subItem in subIds.Select(subId => activityItem.finishSubItems[subId]).Where(subItem => subItem != null))\n                        {\n                            // 先设置为已领取，再发放奖励\n                            subItem.received = false;\n                        }\n\n                        return errorCode;\n                    }\n\n                    break;\n            }\n\n            var progressScore = subIds.Sum(subId => mTriggerConditions[cfg.ActvType].GetFinishSubActivityProgressScore(subId));\n\n            if (progressScore > 0)\n            {\n                UpdateActivityScore(activityId, activityItem.progressScore + progressScore, activityItem.startTime);\n            }\n\n            activityItem.allSubActivityFinished = mTriggerConditions[cfg.ActvType].CheckAllSubActivityFinished(activityId);\n\n            // 只有 Mail 分支 rewardIds 装的是 mailId 列表(见上方 switch case TRIGGER_TYPE_MAIL),其他分支装 item rewardId 不属于 mailIds 语义\n            var mailIds = cfg.ActvType == ActivityConst.TRIGGER_TYPE_MAIL ? rewardIds : null;\n            if (logBI)\n            {\n                LogActivityRewardBI(activityId, activityItem, cfg.ID, cfg.ActvType, outEndowItemDatas, mailIds);\n            }\n            callerList?.AddRange(outEndowItemDatas);\n\n            return ErrCodeCommon.ErrCodeSuccess;\n        }\n"
+    }
+  ],
+  "alternatives": [
+    {
+      "name": "A：保持优先铲结构，重分原有钻石",
+      "grid": "25×200钻（由原全亮5000钻拆分）",
+      "lines": "10×2铲=20",
+      "grand": "10铲+卡111×1+信物2",
+      "total_shovels": 30,
+      "total_diamonds": 5000,
+      "new_resources": false,
+      "requires_business_confirmation": true
+    },
+    {
+      "name": "B：保留单格铲，行列改分原有钻石",
+      "grid": "25×1铲=25",
+      "lines": "10×500钻（由原全亮5000钻拆分）",
+      "grand": "5铲+卡111×1+信物2",
+      "total_shovels": 30,
+      "total_diamonds": 5000,
+      "new_resources": false,
+      "requires_business_confirmation": true
+    }
+  ],
+  "no_30_change_committed": true,
+  "shared_main_live_updated": false,
+  "recording": "paused",
+  "next": "先由主线程选择是否允许重分既有5000钻；若要求5000钻仍只在全亮且所有25格/10线/全亮都保留正整数铲，最低36铲，不能纯配置满足30。"
+}

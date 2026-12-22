@@ -1,0 +1,230 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using HEngine;
+using MongoDB.Bson;
+using TFW.Google.Protobuf;
+
+namespace Center
+{
+    /// <summary>服务器累充团购（ActvType 505）跨服组账本：按出生服累计积分、记录各服达成时刻与跨服组首达服。</summary>
+    [Name("serverRechargeBargain")]
+    public sealed partial class CrossServerActivityServerRechargeBargainMeta : CrossServerActivityMetaBase<CrossServerActivityServerRechargeBargainData>
+    {
+        public override BsonDocument GetPersistentData(bool full = false)
+        {
+            return Master.ActivityType == ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN ? base.GetPersistentData(full) : null;
+        }
+
+        [MsgHandler(MsgScopeType.Server)]
+        private async Task OnReportServerRechargeBargainScoreReq(AsyncResponse response, ReportServerRechargeBargainScoreReq req)
+        {
+            var ack = new ReportServerRechargeBargainScoreAck { activityId = Master.ID, settlementKey = req.settlementKey };
+            await Gate.WaitAsync();
+            try
+            {
+                var key = $"{req.playerId}:{req.settlementKey}";
+                var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                    $"{req.playerId}|{req.sourceServerId}|{req.packId}|{req.quantity}|{req.score}|{req.scoreAdmittedAtMs}|{req.settlementSource}")));
+                if (Data.settlements.TryGetValue(key, out var previous))
+                {
+                    if (previous != hash)
+                    {
+                        ack.errCode = ErrCodeCommon.ErrCodeParamError;
+                        response.Reply(ack);
+                        return;
+                    }
+                }
+                else
+                {
+                    if (Data.rankRewardPreparedAtMs > 0)
+                    {
+                        ack.errCode = ErrCode.ActvServerRechargeBargainUnavailable;
+                        response.Reply(ack);
+                        return;
+                    }
+                    ack.errCode = ValidateScore(req);
+                    if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+                    {
+                        response.Reply(ack);
+                        return;
+                    }
+                    var result = ServerRechargeBargainLedger.Apply(Data, new ServerRechargeBargainLedger.Entry(
+                        req.playerId, req.sourceServerId, req.settlementKey, hash, req.score, req.scoreAdmittedAtMs, GetTopThreshold()));
+                    if (result == ServerRechargeBargainLedger.ApplyResult.Conflict)
+                    {
+                        ack.errCode = ErrCodeCommon.ErrCodeParamError;
+                        response.Reply(ack);
+                        return;
+                    }
+                    mNeedsDurableSave = true;
+                }
+                // 回执只在聚合文档写入成功后发；断线重发命中同一账本，只重存、不重复加分。
+                var saved = await GetModule<EntityModule>().SaveEntityAsync(Master.ID, full: true, mode: EntityModule.SaveEntityMode.AT_LEAST_ONCE);
+                if (!saved.Item1)
+                {
+                    ack.errCode = ErrCodeCommon.ErrCodeTraceback;
+                }
+                else
+                {
+                    mNeedsDurableSave = false;
+                }
+                response.Reply(ack);
+            }
+            catch (Exception error)
+            {
+                Logger.ErrorFormat("ServerRechargeBargain score commit failed activity={0} player={1} order={2} error={3}", Master.ID, req.playerId, req.settlementKey, error);
+                ack.errCode = ErrCodeCommon.ErrCodeTraceback;
+                response.Reply(ack);
+            }
+            finally
+            {
+                Gate.Release();
+            }
+        }
+
+        [MsgHandler(MsgScopeType.Server)]
+        private async Task OnPullServerRechargeBargainStateReq(AsyncResponse response, PullServerRechargeBargainStateReq req)
+        {
+            var ack = new PullServerRechargeBargainStateAck { activityId = Master.ID };
+            await Gate.WaitAsync();
+            try
+            {
+                if (Master.ActivityType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN || req.activityId != Master.ID || req.playerId <= 0)
+                {
+                    ack.errCode = ErrCodeCommon.ErrCodeParamError;
+                }
+                else
+                {
+                    if (mNeedsDurableSave)
+                    {
+                        var saved = await GetModule<EntityModule>().SaveEntityAsync(Master.ID, full: true, mode: EntityModule.SaveEntityMode.AT_LEAST_ONCE);
+                        mNeedsDurableSave = !saved.Item1;
+                    }
+                    if (mNeedsDurableSave)
+                    {
+                        ack.errCode = ErrCode.ActvServerRechargeBargainDependencyBusy;
+                    }
+                    else
+                    {
+                        // 玩家已计过分时以账本里固定的出生服为准，防止 GS 侧数据异常把视图切到别的服。
+                        var serverId = Data.playerServers.GetValueOrDefault(req.playerId);
+                        ack.state = BuildState(req.playerId, serverId > 0 ? serverId : req.sourceServerId);
+                    }
+                }
+                response.Reply(ack);
+            }
+            finally
+            {
+                Gate.Release();
+            }
+        }
+
+        private int ValidateScore(ReportServerRechargeBargainScoreReq req)
+        {
+            // 出生服可能已被合并、不在当前跨服组服列表里；用 GS 当前服号校验路由来源。
+            if (Master.ActivityType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN || req.activityId != Master.ID ||
+                req.playerId <= 0 || req.sourceServerId <= 0 || string.IsNullOrEmpty(req.settlementKey) || req.quantity <= 0 ||
+                !Master.ServerIds.Contains(req.hostServerId))
+            {
+                return ErrCodeCommon.ErrCodeParamError;
+            }
+            var cfg = CActvServerRechargeBargain.I(Master.ContentId);
+            if (cfg == null || req.scoreAdmittedAtMs < Master.StartTime || req.scoreAdmittedAtMs >= Master.EndTime - cfg.PurchaseDurationMs)
+            {
+                return ErrCode.ActvServerRechargeBargainUnavailable;
+            }
+            foreach (var row in CActvServerRechargeBargainScore.Instance.Configs.Values)
+            {
+                if (row.GroupId != cfg.ScoreGroupId || row.PackId != req.packId)
+                {
+                    continue;
+                }
+                var allowed = req.settlementSource switch
+                {
+                    "Cash" => row.AllowCash,
+                    "WebGift" => row.AllowWebGift,
+                    "GoldBrick" => row.AllowGoldBrick,
+                    "GM" => Config.EnvName != Config.EnvDefine.GOLD,
+                    _ => false
+                };
+                return allowed && row.ScorePerUnit > 0 && req.score == checked(row.ScorePerUnit * req.quantity)
+                    ? ErrCodeCommon.ErrCodeSuccess : ErrCodeCommon.ErrCodeParamError;
+            }
+            return ErrCodeCommon.ErrCodeParamError;
+        }
+
+        private long GetTopThreshold()
+        {
+            var cfg = CActvServerRechargeBargain.I(Master.ContentId);
+            if (cfg == null)
+            {
+                return long.MaxValue;
+            }
+            var threshold = 0L;
+            foreach (var row in CActvServerRechargeBargainTier.Instance.Configs.Values)
+            {
+                if (row.GroupId == cfg.TierGroupId)
+                {
+                    threshold = Math.Max(threshold, row.RequiredScore);
+                }
+            }
+            return threshold > 0 ? threshold : long.MaxValue;
+        }
+
+        private ServerRechargeBargainCenterState BuildState(long playerId, int serverId)
+        {
+            var state = new ServerRechargeBargainCenterState
+            {
+                playerScore = Data.playerScores.GetValueOrDefault(playerId), serverScore = Data.serverScores.GetValueOrDefault(serverId),
+                serverFinishAtMs = Data.serverFinishTimes.GetValueOrDefault(serverId), firstServerId = Data.firstServerId, groupVersion = Data.version
+            };
+            var cfg = CActvServerRechargeBargain.I(Master.ContentId);
+            var serverMax = CRankCfg.I(cfg?.ServerRankId ?? 0)?.MaxRankSize ?? 50;
+            var personalMax = CRankCfg.I(cfg?.PersonalRankId ?? 0)?.MaxRankSize ?? 200;
+            var rank = 0;
+            foreach (var pair in ServerRechargeBargainLedger.OrderServerScores(Data))
+            {
+                rank++;
+                var item = new RankSlotItemData { id = pair.Key, score = pair.Value, rank = rank, viewRank = rank, serverId = pair.Key };
+                if (rank <= serverMax)
+                {
+                    state.serverRanks.Add(item);
+                }
+                if (pair.Key == serverId)
+                {
+                    state.selfServerRank = item;
+                }
+            }
+            rank = 0;
+            foreach (var pair in ServerRechargeBargainLedger.OrderPlayerScores(Data))
+            {
+                rank++;
+                var item = new RankSlotItemData { id = pair.Key, score = pair.Value, rank = rank, viewRank = rank, serverId = Data.playerServers.GetValueOrDefault(pair.Key) };
+                if (rank <= personalMax)
+                {
+                    state.personalRanks.Add(item);
+                }
+                if (pair.Key == playerId)
+                {
+                    state.selfPlayerRank = item;
+                }
+            }
+            return state;
+        }
+
+        // 进 RecyclableObjectPool 的 Meta：引用类型字段初值须为 null、不可 readonly，在 Initialize() 里创建（RA1018）
+        private SemaphoreSlim Gate;
+        private bool mNeedsDurableSave;
+
+        public override void Initialize()
+        {
+            base.Initialize();
+            Gate = new SemaphoreSlim(1, 1);
+        }
+    }
+}

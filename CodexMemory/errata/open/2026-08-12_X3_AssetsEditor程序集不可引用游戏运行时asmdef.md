@@ -9,3 +9,9 @@
 - 强制新建理由：true
 
 - 再犯 2026-08-13：为自动打开巡游界面新增Editor方法后，GameMainLogicEditor程序集找不到G与ActivityMeta，导致编译失败。
+
+- 再犯 2026-11-05：复制已验证runner后，TFWConfig子树不等导致复编准备被断言挡住
+
+- 再犯 2026-11-20：客户端第二轮离线编译CS0246，CardMgr找不到PrivilegeMeta
+
+- 再犯 2026-11-24：手工CSC全引用0错，原生Unity默认Editor程序集却CS0246找不到TFWText

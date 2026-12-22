@@ -7,6 +7,9 @@ metadata:
   originSessionId: 9fa379f1-8095-4bed-9a37-401c299ba495
 ---
 
+
+> ☠ **2026-10-13 实撞**：`C:/ADHD_agent/.cursor/skills/grfal-api/scripts/call_grfal.py` 是**旧版**，调 `/api/call` 已于 09-16 退役（返回 `retired:true`）。一律用 `C:/Users/linkang/.claude/skills/grfal-api/scripts/call_grfal.py`；generate_image 现在是 long_running，提交只返回 `task_id`，要 `--check-task <id>` 轮询拿 result（轮询脚本范本 `KB\产出-本地化与美术\X3\万圣门头拜访礼包_20261013\渲染源\poll.py`）。Windows 下打印输出要设 `PYTHONIOENCODING=utf-8`，否则 GBK 报错把结果吞掉。
+
 ## 工具链
 
 | 组件 | 路径 |

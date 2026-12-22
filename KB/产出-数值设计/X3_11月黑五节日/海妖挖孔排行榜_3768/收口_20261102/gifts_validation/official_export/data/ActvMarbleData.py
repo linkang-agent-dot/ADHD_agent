@@ -1,0 +1,8 @@
+
+tableData = {
+	'CfgCount': 2,
+	'Configs': {
+		8501:{'ID': 8501, 'Consume': 1214, 'CostArray': [1, 5, 10, 20, 100], 'LaunchPortNum': 5, 'SlotNum': 7, 'MaxCollideNum': 5, 'AngleGroup': 85021, 'SlotRewardGroup': 85011, 'RingNum': 2, 'RingRewardGroup': 85012, 'RingAddScore': 10, 'RingMaxScore': 200, 'CaveSlots': [0, 1, 2, 3, 4, 5, 6], 'CaveTargets': [39, 45, 6, 6, 15, 36, 40], 'CaveRewardGroup': 85015, 'WelfareConsume': 1217, 'WelfareMarbleNum': 30, 'WelfareAngleGroup': 85022, 'WelfareSlotRewardGroup': 85013, 'ScorePerMarble': 200, 'ServerRank': 0, 'DrawCardNum': 0, 'PackID': 0, 'DKBG': '', 'DKMachine': '', 'DKWelfareMachine': '', 'DKIcon': '', 'TaskTargets': [2000, 6000, 10000, 13000, 20000, 26000, 40000, 41000, 60000, 80000, 100000, 140000], 'TaskRewardGroup': 85014, 'SkinItems': [1221, 1222, 1223, 1224, 1225], 'TaskFocusItem': 15170, 'DKTaskFocusBg': 'DK_img_ui_turntable_bg7_focus', 'DKTaskFocusFx': 'DK_Select_FX_9'},
+		8511:{'ID': 8511, 'Consume': 1214, 'CostArray': [1, 5, 10, 20, 100], 'LaunchPortNum': 5, 'SlotNum': 7, 'MaxCollideNum': 5, 'AngleGroup': 85021, 'SlotRewardGroup': 85011, 'RingNum': 2, 'RingRewardGroup': 85012, 'RingAddScore': 10, 'RingMaxScore': 200, 'CaveSlots': [0, 1, 2, 3, 4, 5, 6], 'CaveTargets': [39, 45, 6, 6, 15, 36, 40], 'CaveRewardGroup': 85015, 'WelfareConsume': 1217, 'WelfareMarbleNum': 30, 'WelfareAngleGroup': 85022, 'WelfareSlotRewardGroup': 85013, 'ScorePerMarble': 200, 'ServerRank': 2033, 'DrawCardNum': 0, 'PackID': 0, 'DKBG': '', 'DKMachine': '', 'DKWelfareMachine': '', 'DKIcon': '', 'TaskTargets': [2000, 6000, 10000, 13000, 20000, 26000, 40000, 41000, 60000, 100000, 140000], 'TaskRewardGroup': 85114, 'SkinItems': [1221, 1222, 1223, 1224, 1225], 'TaskFocusItem': 0, 'DKTaskFocusBg': '', 'DKTaskFocusFx': ''},
+	},
+}

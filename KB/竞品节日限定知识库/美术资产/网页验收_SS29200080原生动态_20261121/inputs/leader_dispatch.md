@@ -1,0 +1,1 @@
+11-20 19:45 leader linkang-25验收通过SS29200080单款，唯一源报审_80原生六秒动态_1932/manifest.json，SHA580ee5991e9771e95a7883ac57c7f220bc59b6b434c472abda49ebcc2db303f5。按实际未入库基线新增1；原leader_pending/ready=false/qualifier旗标保持。当前完整批准尾项一次发布，已按推荐执行，可调。

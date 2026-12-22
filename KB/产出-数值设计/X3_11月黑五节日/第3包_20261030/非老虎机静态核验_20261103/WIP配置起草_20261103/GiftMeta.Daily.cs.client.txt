@@ -1,0 +1,215 @@
+﻿using System.Collections.Generic;
+using System.Linq;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Endow;
+using GameEvent;
+namespace Logic
+{
+    public sealed partial class GiftMeta
+    {
+        public int DailyPackSelectedHeroID => Data.dailyPackSelectedHeroID;
+
+        #region 自选英雄信物（月卡 / 登录好礼，与每日特惠互不影响）
+
+        /// <summary>该槽位配置里有没有自选英雄信物奖励（两步上线第一步时为 false，界面入口全部隐藏）</summary>
+        public bool IsTrainHeroSlotOpen(int slot)
+        {
+            return EndowHelper.GetTrainHeroFallbackPiece(slot) > 0;
+        }
+
+        /// <summary>该槽位存的英雄；没选过返回 0</summary>
+        public int GetTrainHeroID(int slot)
+        {
+            return Data.trainHeroIDs.TryGetValue(slot, out var heroCfgID) ? heroCfgID : 0;
+        }
+
+        /// <summary>该槽位界面上显示 / 实际会发的英雄：选了且可用 → 她；否则保底英雄。槽位没开返回 0</summary>
+        public int GetTrainHeroShowID(int slot)
+        {
+            var fallbackPiece = EndowHelper.GetTrainHeroFallbackPiece(slot);
+
+            if (fallbackPiece <= 0)
+            {
+                return 0;
+            }
+
+            var heroCfgID = GetTrainHeroID(slot);
+
+            if (heroCfgID > 0 && EndowHelper.CanUseTrainHero(heroCfgID, fallbackPiece, IsHaveTrainHero, GetMeta<BasicMeta>().ServerID))
+            {
+                return heroCfgID;
+            }
+
+            return EndowHelper.GetTrainHeroFallbackHeroID(fallbackPiece);
+        }
+
+        /// <summary>该槽位的候选英雄：保底英雄 + 名单里服务器匹配且已拥有的（海瑟也要拥有），按 Hero.Order 排，与每日特惠面板一致</summary>
+        public List<int> GetTrainHeroCandidates(int slot)
+        {
+            var result = new List<int>();
+            var fallbackPiece = EndowHelper.GetTrainHeroFallbackPiece(slot);
+
+            if (fallbackPiece <= 0)
+            {
+                return result;
+            }
+
+            var serverID = GetMeta<BasicMeta>().ServerID;
+
+            foreach (var heroCfgID in CDailyPackHero.Instance.Configs.Keys)
+            {
+                if (EndowHelper.CanUseTrainHero(heroCfgID, fallbackPiece, IsHaveTrainHero, serverID))
+                {
+                    result.Add(heroCfgID);
+                }
+            }
+
+            result.Sort((a, b) => (CHero.I(a)?.Order ?? 0) - (CHero.I(b)?.Order ?? 0));
+            return result;
+        }
+
+        public ErrorCode ReqChangeTrainHero(int slot, int heroCfgID)
+        {
+            if (heroCfgID == GetTrainHeroShowID(slot))
+            {
+                return ErrCodeCommon.ErrCodeSuccess;
+            }
+
+            var fallbackPiece = EndowHelper.GetTrainHeroFallbackPiece(slot);
+
+            if (fallbackPiece <= 0 || CDailyPackHero.I(heroCfgID) == null)
+            {
+                return ErrCode.ErrCodeInvalidDailyPackHeroID;
+            }
+
+            if (!EndowHelper.CanUseTrainHero(heroCfgID, fallbackPiece, IsHaveTrainHero, GetMeta<BasicMeta>().ServerID))
+            {
+                return ErrCode.ErrCodeHeroNotGain;
+            }
+
+            SendGameMsg(new ChangeDailyPackHeroReq() { heroCfgID = heroCfgID, slot = slot });
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        /// <summary>自选英雄信物预览换算（注册给 EndowHelper.TrainHeroPieceResolver）</summary>
+        private int ResolveTrainHeroPiece(CRewardCfg rewardCfg)
+        {
+            var slot = EndowHelper.GetTrainHeroSlot(rewardCfg);
+            return EndowHelper.ResolveTrainHeroPiece(GetTrainHeroID(slot), rewardCfg.ItemID, IsHaveTrainHero, GetMeta<BasicMeta>().ServerID);
+        }
+
+        private bool IsHaveTrainHero(int heroCfgID)
+        {
+            return GetMeta<HeroMeta>().IsHaveHero(heroCfgID);
+        }
+
+        #endregion
+
+        public int GetDailyPackGroupID()
+        {
+            foreach (var groupID in CDailyPack.Instance.DailyGroups)
+            {
+                var purchaseNum = GetGiftPurchaseNum(groupID);
+                if (purchaseNum >= 1)
+                {
+                    continue;
+                }
+                var subPackIDs = CDailyPack.Instance.DailyGroup2PackIDs[groupID].Vals;
+                foreach (var subPackID in subPackIDs)
+                {
+                    purchaseNum = GetGiftPurchaseNum(subPackID);
+                    if (purchaseNum == 0)
+                    {
+                        return groupID;
+                    }
+                }
+            }
+            return 0;
+        }
+
+        public bool CheckAlreadyBuyDailyGroupSubPackIds(int groupID)
+        {
+            var subPackIDs = CDailyPack.Instance.DailyGroup2PackIDs[groupID].Vals;
+            return subPackIDs.Select(subPackID => GetGiftPurchaseNum(subPackID)).Any(purchaseNum => purchaseNum > 0);
+        }
+
+        public ErrorCode ReqChangeDailyPackHero(int heroCfgID)
+        {
+            if (heroCfgID == DailyPackSelectedHeroID)
+            {
+                return ErrCodeCommon.ErrCodeSuccess;
+            }
+
+            var errorCode = CheckCanChangeDailyPackHero(heroCfgID);
+            if (errorCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return errorCode;
+            }
+
+            SendGameMsg(new ChangeDailyPackHeroReq() { heroCfgID = heroCfgID });
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        #region Msg
+
+        [MsgHandler]
+        private void OnChangeDailyPackHeroAck(ChangeDailyPackHeroAck ack)
+        {
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+
+            // slot != 0：月卡 / 登录好礼自选英雄，不动每日特惠
+            if (ack.slot != 0)
+            {
+                Data.trainHeroIDs[ack.slot] = ack.heroCfgID;
+                EventMgr.I.FireEvent(TEventType.TrainHeroChanged, ack.slot);
+                return;
+            }
+
+            Data.dailyPackSelectedHeroID = ack.heroCfgID;
+            EventMgr.I.FireEvent(TEventType.RefreshDailyPackGift);
+            EventMgr.I.FireEvent(TEventType.DailyPackSelectedHeroIDChanged, ack.heroCfgID);
+        }
+
+        #endregion
+
+
+        #region Check
+
+        public ErrorCode CheckCanChangeDailyPackHero(int heroCfgID)
+        {
+            var cfg = CDailyPackHero.I(heroCfgID);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeInvalidDailyPackHeroID;
+            }
+
+            if (cfg.Have)
+            {
+                if (!GetMeta<HeroMeta>().IsHaveHero(heroCfgID))
+                {
+                    return ErrCode.ErrCodeHeroNotGain;
+                }
+            }
+
+            if (cfg.ServerList.Count > 0)
+            {
+                var serverID = G.Player.GetMeta<BasicMeta>().ServerID;
+                if (!cfg.ServerList.Contains(serverID))
+                {
+                    return ErrCode.ErrCodeDailyPackHeroServerNotMatch;
+                }
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        #endregion
+
+    }
+}

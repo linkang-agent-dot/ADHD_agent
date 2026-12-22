@@ -1,0 +1,1 @@
+SELECT created_at,user_id,server_id,iap_id,pay_price,pay_status,currency_type,order_id FROM iceberg.v1090.ods_user_order WHERE partition_date BETWEEN '2026-11-13' AND '2026-11-16' AND created_at>=TIMESTAMP '2026-11-13 08:00:00' AND pay_status=1 AND iap_id IN ('2081001','2081002','2081003','2081004','2081005','2081006','2081007')

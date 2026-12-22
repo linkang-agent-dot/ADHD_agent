@@ -1,0 +1,101 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import json,time
+ROOT=Path(__file__).resolve().parent
+HTML=ROOT/'黑五全部功能_分类与实机汇总.html'
+OUT=ROOT/'验收截图';OUT.mkdir(exist_ok=True)
+manifest=json.loads((ROOT/'功能与材料清单.json').read_text(encoding='utf-8'))
+results={'path':str(HTML),'checks':[],'errors':[]}
+def ok(name,value=True):
+ assert value,name
+ results['checks'].append(name)
+with sync_playwright() as p:
+ browser=p.chromium.launch(headless=True)
+ page=browser.new_page(viewport={'width':1440,'height':1040},device_scale_factor=1)
+ page.on('pageerror',lambda err:results['errors'].append(str(err)))
+ requests=[];page.on('request',lambda req:requests.append(req.url))
+ page.goto(HTML.as_uri(),wait_until='load',timeout=90000)
+ page.wait_for_function('document.querySelectorAll(".work-row").length===52')
+ ok('全部52条分类渲染',page.locator('.work-row').count()==52)
+ ok('29个独立模块',page.locator('#result').inner_text().startswith('当前显示 29 个模块'))
+ ok('所有图片和视频离线内嵌',page.locator('script[type="application/octet-stream"]').count()==12)
+ ok('无外部请求',all(u.startswith(('file:','data:','blob:')) for u in requests))
+ page.screenshot(path=str(OUT/'01_桌面首页.png'))
+ page.locator('[data-type="new"]').click()
+ ok('新增优化筛选10项',page.locator('.work-row').count()==10)
+ page.locator('#catalog').scroll_into_view_if_needed()
+ page.screenshot(path=str(OUT/'02_新增优化目录.png'),full_page=True)
+ page.locator('[data-type="all"]').click()
+ page.locator('#search').fill('老虎机')
+ ok('搜索只保留相关功能',page.locator('.work-row').count()>0 and page.locator('.work-row').count()<52)
+ page.locator('#search').fill('不存在的功能xyz')
+ ok('空搜索反馈',page.locator('.work-row').count()==0 and page.locator('.empty').count()==3)
+ page.locator('#search').fill('')
+ page.locator('#group').select_option('collab')
+ ok('协作5个模块',page.locator('#result').inner_text().startswith('当前显示 5 个模块'))
+ page.locator('#group').select_option('all')
+ page.locator('#evidence').select_option('video')
+ ok('9个有录屏模块',page.locator('#result').inner_text().startswith('当前显示 9 个模块'))
+ page.locator('#evidence').select_option('all')
+ for m in manifest['modules']:
+  page.locator(f'.title-btn[data-module="{m["id"]}"]').first.click()
+  ok('详情-'+m['id'],page.locator('#detail').evaluate('(d)=>d.open') and page.locator('#detail-title').inner_text()==m['title'])
+  ok('材料映射-'+m['id'],page.locator('#detail .video-btn').count()==len(m['videos']))
+  page.locator('[data-close="detail"]').click()
+ page.locator('.title-btn[data-module="slot"]').first.click()
+ ok('老虎机16张截图',page.locator('#detail .shot').count()==16)
+ page.locator('#detail .shot').first.scroll_into_view_if_needed()
+ page.screenshot(path=str(OUT/'03_老虎机截图目录.png'))
+ page.locator('#detail .shot').first.click()
+ page.wait_for_function('document.getElementById("zoom-image").naturalWidth>0')
+ ok('图片放大完整比例',page.locator('#zoom-image').evaluate('(im)=>Math.abs(im.width/im.height-im.naturalWidth/im.naturalHeight)<.01'))
+ page.screenshot(path=str(OUT/'04_整图放大.png'))
+ page.keyboard.press('Escape')
+ ok('Escape关闭图片',not page.locator('#lightbox').evaluate('(d)=>d.open'))
+ page.locator('[data-close="detail"]').click()
+ video_results={}
+ # All embedded videos are opened via their real buttons, loaded and played.
+ visited=set()
+ for m in manifest['modules']:
+  keys=[k for k in m['videos'] if k not in visited]
+  if not keys:continue
+  page.locator(f'.title-btn[data-module="{m["id"]}"]').first.click()
+  for key in keys:
+   visited.add(key);page.locator(f'#detail [data-video="{key}"]').click()
+   page.wait_for_function('(()=>{let v=document.getElementById("review-video");return v.readyState>=2&&Number.isFinite(v.duration)&&v.videoWidth>0})()',timeout=30000)
+   expected=float(manifest['media'][key]['probe']['format']['duration'])
+   duration=page.locator('#review-video').evaluate('(v)=>v.duration')
+   ok('视频时长-'+key,abs(duration-expected)<.15)
+   page.wait_for_function('document.getElementById("review-video").currentTime>.1',timeout=15000)
+   page.locator('#review-video').evaluate('(v)=>{v.pause();v.currentTime=Math.max(0,v.duration-1)}')
+   page.wait_for_function('(()=>{let v=document.getElementById("review-video");return !v.seeking&&v.readyState>=2})()',timeout=15000)
+   ok('视频播放与尾部定位-'+key,page.locator('#review-video').evaluate('(v)=>!v.error&&v.currentTime>=v.duration-1.2'))
+   video_results[key]={'duration':duration,'tail_seek':True}
+   if key=='slot':page.screenshot(path=str(OUT/'05_老虎机录屏播放.png'))
+   page.locator('[data-close="player"]').click()
+   video_results[key]['close_immediate_src_present']=page.locator('#review-video').get_attribute('src') is not None
+   page.wait_for_function('!document.getElementById("player").open && !document.getElementById("review-video").hasAttribute("src")',timeout=5000)
+   ok('关闭释放视频-'+key,page.locator('#review-video').get_attribute('src') is None)
+  page.locator('[data-close="detail"]').click()
+ ok('12段全部可播放',len(visited)==12)
+ ok('页面无横向溢出',page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+ page.set_viewport_size({'width':390,'height':844})
+ page.evaluate('document.documentElement.style.overflowAnchor="none";document.documentElement.style.scrollBehavior="auto"')
+ page.locator('header .mast').scroll_into_view_if_needed()
+ page.evaluate('scrollTo({top:0,behavior:"instant"})')
+ page.wait_for_function('scrollY===0')
+ page.screenshot(path=str(OUT/'06_手机首页.png'))
+ ok('390手机无横向溢出',page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+ page.locator('#catalog').scroll_into_view_if_needed();page.screenshot(path=str(OUT/'07_手机分类.png'))
+ page.locator('.title-btn[data-module="slot"]').first.click()
+ ok('手机详情无横向溢出',page.locator('#detail').evaluate('(d)=>d.scrollWidth<=d.clientWidth+1'))
+ page.screenshot(path=str(OUT/'08_手机详情.png'))
+ page.locator('[data-close="detail"]').click()
+ page.set_viewport_size({'width':360,'height':780})
+ ok('360手机无横向溢出',page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+ ok('无脚本异常',not results['errors'])
+ results['videos']=video_results;results['external_requests']=[u for u in requests if not u.startswith(('file:','data:','blob:'))]
+ browser.close()
+results['passed']=len(results['checks']);results['verified_at']=time.strftime('%Y-%m-%d %H:%M:%S')
+(ROOT/'HTML验收结果.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')
+print(json.dumps({'passed':results['passed'],'errors':results['errors'],'videos':len(results['videos']),'screenshots':str(OUT)},ensure_ascii=False))

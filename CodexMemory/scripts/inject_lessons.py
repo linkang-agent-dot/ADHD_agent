@@ -10,13 +10,43 @@ Fail-open: any error results in {"continue": true} and never blocks the task.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
 LESSONS_PATH = Path(r"C:\ADHD_agent\CodexMemory\errata\LESSONS.md")
 RECIPES_PATH = Path(r"C:\ADHD_agent\CodexMemory\RECIPES.md")
-MAX_CHARS = 11000  # 2026-08-25: 9000 已被 LESSONS 撑破(9326)，会静默砍掉尾部两条规则
-RECIPES_MAX_CHARS = 2500
+
+
+def startup(text, recipes):
+    """保留用户硬约束，其他经验按标题索引，明细由消息检索或按路径查阅。"""
+    body = [
+        "[CODEX_LESSONS] 先看用户约束。项目执行前按主题查原文 " + str(LESSONS_PATH),
+        "新坑、再犯统一走 CodexMemory/scripts/errata_add.py。通用任务直接完成，业务专用技能按需用。",
+    ]
+    headings = []
+    hard = False
+    for line in text.splitlines():
+        if line.startswith('## '):
+            hard = any(t in line for t in ('用户口径','用户硬约束','磁盘'))
+            continue
+        if not line.lstrip().startswith('- '):
+            continue
+        if hard or '读含凭证' in line:
+            body.append(line)
+        else:
+            topic = line.strip()[2:].split('**')[1] if line.strip().startswith('- **') else line.strip()[2:]
+            headings.append(re.split(r'[：。（]',topic)[0][:32])
+    body.append('教训索引（查原文再执行） '+ '、'.join(dict.fromkeys(headings)))
+    if recipes:
+        body.append('[CODEX_RECIPES] 已定稿配方索引。开工前按新旧名称查 '+str(RECIPES_PATH)+'，命中沿用定稿，用户确认后回写一行。')
+        labels=[]
+        for line in recipes.splitlines():
+            if line.startswith('- '):
+                label=re.split(r'→|[（：]',line[2:].split('**')[1] if line.startswith('- **') else line[2:])[0]
+                labels.append(label.strip()[:22])
+        body.append('、'.join(dict.fromkeys(labels)))
+    return '\n'.join(body)
 
 
 def main() -> int:
@@ -31,26 +61,8 @@ def main() -> int:
         if not text:
             result = {"continue": True}
         else:
-            if len(text) > MAX_CHARS:
-                text = text[:MAX_CHARS] + "\n...[规则卡超长已截断，完整版见 LESSONS.md]"
-            context = (
-                "[CODEX_LESSONS] 以下是历史高频踩坑规则卡（errata 蒸馏版）。"
-                "执行命令/补丁/浏览器验证/派子代理前先对照；再犯的坑在 LESSONS.md 计数 +1，不新建 errata。\n\n"
-                + text
-            )
-            try:
-                recipes = RECIPES_PATH.read_text(encoding="utf-8", errors="replace").strip()
-                if recipes:
-                    if len(recipes) > RECIPES_MAX_CHARS:
-                        recipes = recipes[:RECIPES_MAX_CHARS] + "\n...[配方卡超长已截断，完整版见 RECIPES.md]"
-                    context += (
-                        "\n\n[CODEX_RECIPES] 以下是已定稿验证的成功配方卡。"
-                        "派发媒体/生成任务前先扫一遍，命中就按固定结构走，禁止凭 type 文档现摸；"
-                        "产物被用户定稿确认时当场回写一行进 RECIPES.md。\n\n"
-                        + recipes
-                    )
-            except FileNotFoundError:
-                pass
+            recipes = RECIPES_PATH.read_text(encoding="utf-8-sig", errors="replace") if RECIPES_PATH.is_file() else ""
+            context = startup(text, recipes)
             result = {
                 "continue": True,
                 "hookSpecificOutput": {

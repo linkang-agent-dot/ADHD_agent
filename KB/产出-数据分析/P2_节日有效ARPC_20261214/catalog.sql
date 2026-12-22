@@ -1,0 +1,1 @@
+select iap_id,max(iap_id_name) nm,max(iap_type) cat,max(iap_type2) typ from v1090.dim_iap group by 1

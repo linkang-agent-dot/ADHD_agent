@@ -7,3 +7,11 @@
 - 状态：已修正
 
 - 再犯 2026-08-20：按SKILL常用接口 activity/activityList/getList 调 describe 返回接口不存在
+
+- 再犯 2026-11-02：按SKILL速查describe activity/activityList/getList返回接口不存在；相邻skill无scripts目录
+
+- 再犯 2026-11-06：按igame-skill速查调用describe activity/activityList/getList及player/playerInfo/getPlayerInfo，均返回接口不存在
+
+- 再犯 2026-11-16：describe player/playerInfo/getPlayerInfo返回接口不存在
+
+- 再犯 2026-12-14：igame-x3-activity-deploy的description未引号包裹触发词冒号

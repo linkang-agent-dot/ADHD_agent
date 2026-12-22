@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using cspb;
+using GameCommon.Cfg;
+using GameCommon.Endow;
+
+namespace GameCommon.Activity
+{
+    /// <summary>
+    /// ActvOnline.ExpiredItemReplace（双端共用口径）：领 / 展示链式礼包档时，把「对应活动已全部结束」的活动道具换成别的奖励。
+    /// </summary>
+    /// <remarks>
+    /// 起因（2026-10-26 黑五预购 106911）：预购 D3/D14 免费档发黑五钥匙 1242，钥匙只在第一周福箱 101047 里能用，
+    /// 福箱结束时剩余钥匙被 ItemRecycle 回收成钻石；玩家福箱结束后才领档 ⇒ 拿到一把用不了的钥匙。
+    /// 配置：ActvOnline.ExpiredItemReplace = 道具ID,除数,RewardID 三元组（可多组），挂在 ChainPackID 指向该礼包链的活动行上。
+    /// 过期判定：玩家身上没有任何「未结束」(<see cref="IsActivityItemRunning"/>) 且 ItemRecycle 含该道具的活动实例。
+    /// 替换：该道具合计数量 ÷ 除数向下取整 = 份数，换成 RewardID × 份数；零头丢弃。
+    /// 服务端（GiftMeta 发奖）与客户端（UIActvPreorderPack 展示）都调这里，保证展示和到手一致。
+    /// ⚠️ 本文件的函数不改传入列表里的原对象（客户端预览奖励是全局缓存对象），合并时一律新建 EndowItemData。
+    /// </remarks>
+    public static partial class ActivityUtils
+    {
+        /// <summary>实例是否「未结束」：没标结束且结束时间没到（已建好但还没开始的下一期也算）。</summary>
+        public static bool IsActivityItemRunning(ActivityItem item, long now)
+        {
+            return item != null && !item.actvFinish && item.endTime > now;
+        }
+
+        /// <summary>该活动行的 ItemRecycle 是否回收 itemId。</summary>
+        public static bool ActvCfgRecyclesItem(CActvOnlineCfg cfg, int itemId)
+        {
+            if (cfg == null)
+            {
+                return false;
+            }
+
+            var recycle = cfg.ItemRecycle;
+
+            for (var i = 0; i + 1 < recycle.Count; i += 2)
+            {
+                if (recycle[i] == itemId)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>玩家活动实例里是否还有「未结束」且 ItemRecycle 含 itemId 的活动。</summary>
+        public static bool HasRunningActivityRecyclingItem(IEnumerable<ActivityItem> activities, int itemId, long now)
+        {
+            if (activities == null)
+            {
+                return false;
+            }
+
+            foreach (var item in activities)
+            {
+                if (IsActivityItemRunning(item, now) && ActvCfgRecyclesItem(CActvOnline.I(item.cfgID), itemId))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 找配了 ExpiredItemReplace 且 ChainPackID == chainCfgId 的活动行：优先 preferActvCfgId（礼包所属活动实例的配置），否则全表取 ID 最小的一行。没有返回 null。
+        /// </summary>
+        public static CActvOnlineCfg FindExpiredItemReplaceCfg(int chainCfgId, int preferActvCfgId)
+        {
+            if (chainCfgId <= 0)
+            {
+                return null;
+            }
+
+            var prefer = preferActvCfgId > 0 ? CActvOnline.I(preferActvCfgId) : null;
+
+            if (prefer != null && prefer.ChainPackID == chainCfgId && prefer.ExpiredItemReplace.Count >= 3)
+            {
+                return prefer;
+            }
+
+            CActvOnlineCfg found = null;
+
+            foreach (var kv in CActvOnline.Instance.Configs)
+            {
+                var c = kv.Value;
+
+                if (c.ChainPackID == chainCfgId && c.ExpiredItemReplace.Count >= 3 && (found == null || c.ID < found.ID))
+                {
+                    found = c;
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>配置里是否至少有一个道具已过期（isItemStillInUse 返回 false）。用于服务端先判再 roll 奖励。</summary>
+        public static bool HasExpiredItemToReplace(CActvOnlineCfg cfg, Func<int, bool> isItemStillInUse)
+        {
+            if (cfg == null || isItemStillInUse == null)
+            {
+                return false;
+            }
+
+            var replaces = cfg.ExpiredItemReplace;
+
+            for (var i = 0; i + 2 < replaces.Count; i += 3)
+            {
+                if (replaces[i] > 0 && replaces[i + 1] > 0 && replaces[i + 2] > 0 && !isItemStillInUse(replaces[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 对奖励列表做过期道具替换（就地改列表，但不改列表里的原对象）。
+        /// </summary>
+        /// <param name="cfg">配了 ExpiredItemReplace 的活动行</param>
+        /// <param name="items">奖励列表</param>
+        /// <param name="isItemStillInUse">道具是否还有在跑的回收活动（true = 没过期，照发原道具）</param>
+        /// <param name="expandReward">把 RewardID 展开成道具：服务端传 EndowHelper.EndowReward，客户端传 EndowHelper.GetPreviewEndowItems</param>
+        /// <param name="onReplaced">每替换一个道具回调一次（道具ID, 原合计数量, RewardID, 份数），用于打日志</param>
+        /// <returns>是否发生了替换</returns>
+        public static bool ApplyExpiredItemReplace(CActvOnlineCfg cfg, List<EndowItemData> items, Func<int, bool> isItemStillInUse,
+            Func<int, IReadOnlyList<EndowItemData>> expandReward, Action<int, long, int, long> onReplaced = null)
+        {
+            if (cfg == null || items == null || items.Count == 0 || isItemStillInUse == null || expandReward == null)
+            {
+                return false;
+            }
+
+            var changed = false;
+            var replaces = cfg.ExpiredItemReplace;
+
+            for (var i = 0; i + 2 < replaces.Count; i += 3)
+            {
+                var itemId = replaces[i];
+                var divisor = replaces[i + 1];
+                var rewardId = replaces[i + 2];
+
+                if (itemId <= 0 || divisor <= 0 || rewardId <= 0)
+                {
+                    continue;
+                }
+
+                long total = 0;
+
+                for (var k = 0; k < items.Count; k++)
+                {
+                    var it = items[k];
+
+                    if (it != null && it.itemType == EndowHelper.REWARD_ITEM_TYPE_ITEM && it.itemID == itemId)
+                    {
+                        total += it.num;
+                    }
+                }
+
+                if (total <= 0 || isItemStillInUse(itemId))
+                {
+                    continue;
+                }
+
+                items.RemoveAll(it => it != null && it.itemType == EndowHelper.REWARD_ITEM_TYPE_ITEM && it.itemID == itemId);
+                changed = true;
+
+                var times = total / divisor;
+
+                if (times > 0)
+                {
+                    var rewards = expandReward(rewardId);
+
+                    if (rewards != null)
+                    {
+                        foreach (var r in rewards)
+                        {
+                            if (r == null)
+                            {
+                                continue;
+                            }
+
+                            var add = r.num * times;
+                            var idx = items.FindIndex(x => x != null && x.itemType == r.itemType && x.itemID == r.itemID && string.IsNullOrEmpty(x.previewNumStr));
+
+                            if (idx >= 0)
+                            {
+                                items[idx] = CopyEndowItem(items[idx], items[idx].num + add);
+                            }
+                            else
+                            {
+                                // 客户端预览奖励的 previewNumStr 是按 1 份写死的「x1」，照抄会显示成 ×1（10-27 Unity 走查：罗盘 31 显示成 1），按份数重写
+                                var copy = CopyEndowItem(r, add);
+                                if (copy.previewNumStr == $"x{r.num:N0}")
+                                {
+                                    copy.previewNumStr = $"x{add:N0}";
+                                }
+
+                                items.Add(copy);
+                            }
+                        }
+                    }
+                }
+
+                onReplaced?.Invoke(itemId, total, rewardId, times);
+            }
+
+            return changed;
+        }
+
+        private static EndowItemData CopyEndowItem(EndowItemData src, long num)
+        {
+            return new EndowItemData
+            {
+                itemType = src.itemType,
+                itemID = src.itemID,
+                num = num,
+                previewNumStr = src.previewNumStr,
+                repeatedGainHero = src.repeatedGainHero,
+            };
+        }
+    }
+}

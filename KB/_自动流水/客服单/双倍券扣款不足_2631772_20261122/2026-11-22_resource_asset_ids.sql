@@ -1,0 +1,1 @@
+SELECT asset_id,count(*) AS n,min(created_at) AS first_time,max(created_at) AS last_time,max_by(balance,created_at) AS latest_balance FROM v1090.ods_user_asset WHERE partition_date='2026-11-22' AND user_id='2631772' AND server_id='2700' AND asset_id NOT LIKE 'Item_%' GROUP BY asset_id ORDER BY asset_id LIMIT 1000

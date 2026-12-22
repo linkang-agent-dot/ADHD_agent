@@ -34,3 +34,10 @@ originSessionId: 59183ca4-8092-4018-98e1-f8b0db78970d
 **How to apply:**
 - 查配置问题时先读 table-index.md 获取 SheetID，再用 gws 查询具体数据
 - **数值设计验证 / 按养成线找投放对应 ID**：见 [P2 养成线知识体系](reference_p2_progression_kb.md)（已迁出本目录）
+
+
+## P2 官方 registry 与老虎机源表（2026-10-30 实读）
+
+- 表号索引缺表时，用 P2 官方 `p2_gsheet_config/fw_gsheet_config`（SheetID `1wYJQoPcdmlw4HcjmR2QP41WP4Gb4k8Rd7iCJJX7H_8c`，gid0），不要用 X2 resolver。registry row470：2188 `slot_machine_gacha` → `1r2L3mE-xIMQz-Zigl5-HmuohZYnlR3tiKCSDbY_qmXU` / 工作表1 / gid0。
+- 21129553 原始链路：21219742.status 216组(id=2188结果行,val=权重)，权重总1000000；21219743.cost=111130222×1，倍率[1,5,10]；21219754.array 为6符号资源，2188.symbols为1-based索引。
+- 完整原始快照/认证恢复办法/道具与容器链路唯一入口：`C:\ADHD_agent\KB\产出-数值设计\X3_11月黑五节日\第3包_20261030\原源输入获取交接_20261030.md`。

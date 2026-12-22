@@ -1,0 +1,40 @@
+# sync_raw_dirs.txt
+# 由 sync_dlcx_to_svn.sh / sync_dlcx_to_svn_with_branch_version.sh 读取。
+# 列出需要按原文件镜像到 SVN 的工程相对路径，供 HTTP 服务器直链给客户端流式访问（视频等）。
+#
+# 规则：
+#   - 路径相对于 Unity 工程根（client/），写法与 Unity 内 Assets/... 对齐。
+#   - 同时支持目录与单个文件。目录会递归镜像；文件按原路径单点拷贝。
+#   - 镜像过程中所有 .meta 文件会被剔除。
+#   - 注释（#）与空行被忽略。
+#   - 目标位置：<svn 平台目录>/../../res/<此处的相对路径>
+
+Assets/Res/Video/HeroClubVideo
+# 英雄视频与回忆卡视频按英雄 / 卡分目录（见 HeroVideoLayout）：两根目录标 DOWNLOAD，冷路径同样回落 res/ 裸流。
+# 搬迁前的旧路径，老客户端仍可按旧路径冷播：
+#   - HeroClubVideo / HeroClubPuzzleVideo 已从工程移除，清单里这两条同步时走 [miss]，SVN 上的旧目录原样保留（别在工程里留同名空目录，否则会被 --delete 清空）；
+#   - DownloadVideo / VideoRes 下搬走的子目录（HeroSkinCG、HealBathVideo/subject_bath_*、VideoRes/HeroChat、VideoRes/HeroSkin）会随上级目录 --delete 从 SVN 删除，
+#     但 SVN→CDN 同步不带删除（见 Tools/gold-dlc-regression/x3-android-dlc-svn-clean.sh 2026-09-30 实证），CDN 上仍在。
+Assets/Res/Video/Hero
+Assets/Res/Video/MemoryCard
+# 海妖地牢视频（idle / 热区 / 手段 CG / 赠礼 / 首入 CG）：标 DOWNLOAD 走 OnDemand，
+# 冷路径由 MediaPlaybackUrlResolver.GetRemoteUrl 直连 res/ 裸流播，不镜像则 404。
+Assets/Res/Video/DownloadVideo
+# VideoRes 根目录标 DOWNLOAD 走 OnDemand（逐视频拆包；原 HeroSkin 子目录已并入 Hero/Skin）；整目录镜像，免得根目录新增视频漏镜像后冷路径 404。
+Assets/Res/Video/VideoRes
+Assets/Res/Video/Memory
+Assets/Res/Video/MealOrder
+Assets/Res/Video/BlackGoldSkinPack
+Assets/Res/Video/ActvWineCup
+# 英雄视频改为按拥有预下（2026-11-17）：拼图与疗伤视频未下载时也要能从 res/ 流播，否则首播 404。
+# 圣夜纪念册动态卡 / 圣夜装视频：标 DOWNLOAD 走 OnDemand（不进 main 必下），未下载时 MediaPlaybackUrlResolver 回落 res/ 裸流，不镜像则 404。
+Assets/Res/Video/CollectCard
+Assets/Res/Video/HeroClubPuzzleVideo
+Assets/Res/Video/HealJourneyRolloutV7
+Assets/Res/Video/HealJourneyRolloutV6
+Assets/Res/Video/HealJourneyDemo
+# 26圣诞-圣夜猎雪（异族大富翁 V51）战斗舞台与猎手预览视频（37 个约 52 MiB）：标 DOWNLOAD 走 OnDemand（不进 main 必下），
+# 未下载时 MediaPlaybackUrlResolver 回落 res/ 裸流，不镜像则 404。
+Assets/Res/Video/MonsterMonopoly
+# 26圣诞-星辉礼堡开门透明视频（PayGachaDoorOpen_sbs.mp4）：标 DOWNLOAD 走 OnDemand，未下载时回落 res/ 裸流。
+Assets/Res/Video/ActvPayGacha

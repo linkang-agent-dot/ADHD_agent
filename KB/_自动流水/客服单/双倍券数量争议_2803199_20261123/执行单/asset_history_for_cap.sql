@@ -1,0 +1,1 @@
+SELECT created_at,server_id,user_id,event_id,asset_id,change_type,change_count,balance,reason_id,reason_sub_id FROM iceberg.v1090.ods_user_asset WHERE partition_date BETWEEN '2026-11-21' AND '2026-11-23' AND user_id='2803199' AND asset_id IN ('Item_52003','Item_1002','Item_1008','Item_2022','Item_1700','Item_3740000') ORDER BY created_at

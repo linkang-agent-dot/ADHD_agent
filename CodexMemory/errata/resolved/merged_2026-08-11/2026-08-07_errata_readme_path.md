@@ -7,3 +7,5 @@
 - 处理：改读正确路径，并按其字段要求写入纠错记录。
 - 状态：open
 
+
+- 再犯 2026-09-02：首次按 C:\Users\\linkang\\AppData\\Local\\Unity\\Editor.log 读取，文件不存在

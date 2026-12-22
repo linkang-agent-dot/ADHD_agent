@@ -13,3 +13,5 @@
 - 再犯 2026-08-13：复制最终HTML到临时目录做自包含检查时，命令包含 Remove-Item -Recurse -Force，被策略拒绝。
 
 - 再犯 2026-08-20：对已审计 worktree 残留使用数组循环 Remove-Item -Recurse -Force，被执行策略拒绝，未执行删除
+
+- 再犯 2026-11-22：Get-Item -LiteralPath C:/ADHD_agent/.git报找不到，但objects和Get-ChildItem能读

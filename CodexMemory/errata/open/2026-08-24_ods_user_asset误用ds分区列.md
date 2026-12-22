@@ -7,3 +7,11 @@
 - 状态：已修正
 
 - 再犯 2026-08-24：JOIN USING后SELECT d.activity报Column cannot be resolved
+
+- 再犯 2026-08-31：生命周期查询在最终结果拼接时报 Column cannot be resolved。
+
+- 再犯 2026-11-02：AI-44008只读补查把ods_user_login列写成appversion和udid，Trino报Column appversion cannot be resolved
+
+- 再犯 2026-11-26：钓鱼实领归因查询 Column o.server_id cannot be resolved
+
+- 再犯 2026-12-07：取 UI Tape 采集覆盖时聚合 server_id，Trino 回报 Column cannot be resolved。

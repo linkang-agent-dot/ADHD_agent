@@ -30,3 +30,49 @@ X3 i18n 文案改动的三层验证固定姿势（2026-07-16 兵种术语统一�
 - UIRoute（航线先锋）在 beta 330 直接 `Show<UI.UIRoute>()` 能开（无需活动 GM），六路线名直出。
 
 相关：[[reference_x3_unity_mcp]] [[reference_x3_tsv_export_migration]]
+
+## ☠ 2026-09-03：「新 key 加了 tsv，界面上却是空白」——完整链路与两个根因
+
+现象：新增 i18n key，代码 `LocalizationMgr.Format(key, v)` 赋给 TFWText，**界面上什么都不显示**（不是显示 key，是**空串**）。
+
+### 根因一：改 tsv ≠ 客户端能用。客户端读 bytes，不读 tsv
+**一句话判据**（别猜，直接问运行中的客户端）：
+```bash
+client.py invoke --type "TFW.Localization.LocalizationMgr" --member Get --kind call --args "<你的key>"
+# 返回 ""   = bytes 里没有这个 key（拿一个既有 key 做对照，它应该返回真文案）
+```
+`Get` 返回空串 ⇒ 必须补 bytes，路径 = **导表 → 拷 `i18n/*.bytes` 到客户端 → 热重载**。
+
+**★ 取 bytes 必须与客户端基线对齐**：i18n bytes 是**整包**（所有 key 一起），
+拿 dev_festival 基线的 bytes 盖到 qa 基线的客户端 = 把整包文案跨基线换掉。
+✅ 正解 = 在**与客户端同基线**的 gdconfig 上临时加那几行 → `ExportTable.py` → 只拷
+`temp_dev/ProtoGen/i18n/*.bytes`（16 个语言文件）→ **还原临时改动**。
+拷完 `git status` 只该冒出这 16 个 bytes；别整个 `ProtoGen/` 一起拷（会带走配置）。
+
+### ✅ 热重载入口：`LocalizationMgr.Update(language)`，**不用重进 Play**
+```bash
+client.py invoke --type UnityEditor.AssetDatabase --member Refresh --kind call
+client.py invoke --type "TFW.Localization.LocalizationMgr" --member Update --kind call --args cn
+```
+`Update(lang)` 内部就是 `Load(lang, true)` 强制重载（`LocalizationMgr.cs:412`）。
+调完再 `Get` 一次确认取到 —— 省掉重进 Play 的 ~75s 引导 + 不丢现场。
+（属性名是 **CurrentLanguage**；`CurLanguage` 不存在，eval 它返回 null，别据此以为没在跑。）
+
+### 根因二：bytes 修好了界面仍旧 —— 界面实例是「旧 prefab + 旧文案」时建的
+两类一次性绑定会把你锁在旧状态，**必须关掉界面重新打开**（不是重进 Play）：
+1. **节点抓取的一次性守卫**：如 `UIHeroClub.InitInteractLayers` 开头 `if (mInteractLayerBound) return;`
+   —— 界面早于 prefab 改动打开过，那次抓的引用数组全 null，之后再刷也是 `null?.` 静默 return。
+2. **已 Format 好的成品串**：`txt.text = LocalizationMgr.Format(...)` 是一次性求值，
+   i18n 重载不会回头重刷已显示的文本，得让刷新方法再跑一遍。
+
+**⚠️ 别急着重进 Play 排查代码**。先用这条判据分清「代码没重载」还是「界面实例旧」：
+```bash
+client.py eval --code "GameCommon.HeroClubUtils.InteractLayerAffixVal"   # 取你新加的常量
+```
+取到新值 = **代码已重载**（Play 中 Unity 也会重载 hotfix 程序集），问题只在界面实例 ⇒ 关窗重开即可。
+取不到 = 才是真没重载。本轮就是靠这条，一步把「要不要重进 Play」问到底。
+
+### ⚠️ 无静态入口的界面，agent 自己开不了
+`UIHeroClub` 这类只能 `WndMgr.Push<T>()` 泛型开，而 DebugUtils 表达式解析器**不支持泛型**、
+`GameObject.Find` 又只按场景根路径找（找不到 Canvas 下的 UI 根）⇒ **这一步只能请用户手动关窗重开**。
+`UIHelper.*` 有静态包装的界面（如 `OpenActivityPanel`）才能自己驱动。

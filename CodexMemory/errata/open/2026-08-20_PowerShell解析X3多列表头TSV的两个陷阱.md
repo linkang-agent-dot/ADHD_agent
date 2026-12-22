@@ -7,3 +7,7 @@
 - 状态：已修正
 
 - 再犯 2026-08-27：读取 PiggyBank TSV 时使用 -split tab,-1，整行未拆分并产生批量 Int32 转换错误。
+
+- 再犯 2026-08-31：蒙特卡洛脚本解析ActvMarbleAngle时Group/ID等索引为空并刷出大量InvalidOperation
+
+- 再犯 2026-09-10：解析event_color_guess.tsv时-split传负数上限未拆列，整数转换连续失败

@@ -1,6 +1,6 @@
 ---
 name: test-env-prepare-x3
-description: X3 测试环境准备工具。支持 GM 指令执行、加道具、改时间、部署活动等。当用户说「帮我执行 GM」「330 服加道具」「X3 开活动」「改服务器时间」等时触发。
+description: X3 测试环境准备工具。支持 GM 指令执行、加道具、改时间、部署活动，以及出包（安卓 APK/AAB、iOS IPA、DLC、增量补丁、手动导表，一律走 X3 CI 网关 scripts/x3_gateway.py，不走 Jenkins）。当用户说「帮我执行 GM」「330 服加道具」「X3 开活动」「改服务器时间」「出包」「打安卓包」「打 dev_festival 包」「发 DLC」「打 iOS 包」等时触发。
 ---
 
 # X3 测试环境准备 Skill
@@ -370,7 +370,7 @@ python scripts/deploy_beta.py --server 220 --query              # 只查现状
 # 退出码 0=全 Run 且 tag 对；2=重试后仍异常需人工
 ```
 
-仅 beta kadmin（110-510）。dev(inner) 环境和本地服 3080 不适用，走下面的手动方式 / memory `workflow_x3_local_server_gm_telnet`。
+仅 beta kadmin（110-510）。dev(inner) 环境和本地服 3080 不适用，走下面的手动方式 / memory `reference_x3_local_server_truth`。
 
 手动方式（脚本不适用时）：
 
@@ -546,7 +546,48 @@ workflow_history(workflow_id=1250, page=1, limit=1)
 
 igame 的 serverId 直接对应 kadmin PlayService 编号（如 serverId=330 = PlayService_330）。
 
-## Jenkins 构建
+## 出包 / DLC / 补丁：走 X3 CI 网关（2026-12 起，取代 Jenkins）⭐
+
+> 下面「Jenkins 构建 → 客户端打包」那套 **已作废**：`x3-apk-mono` 等 job 已禁用（触发返回 409），
+> 个人 GITLAB_TAP4FUN_TOKEN 也**不能**直接 POST GitLab `/pipeline` 或 retry job（dev 分支保护 → 403）。
+> 统一走超哥部署的 **X3 Build Gateway**：http://172.20.90.104:9532 （网页控制台同地址）。
+
+**脚本**：`scripts/x3_gateway.py`（whoami / actions / trigger / watch）
+
+```bash
+python scripts/x3_gateway.py whoami                      # 验活
+python scripts/x3_gateway.py actions                     # 以网关实时返回为准的 action + 参数表
+# dev_festival 安卓整包（beta，推 OTA，同步 DLC）——12-15 实测这样出包
+python scripts/x3_gateway.py trigger store_apk source_branch=dev_festival env_build=beta channel=gplay \
+    development_build=false sync_dlc_to_svn=true dry_run=false auto_play=true --watch
+python scripts/x3_gateway.py watch <job_id>             # 单独盯（后台跑，约 45 分钟）
+```
+
+**鉴权**：网关用 Header `X-GitLab-Token` = Windows 用户环境变量 **`X3_GATEWAY_TOKEN`**（不是 GITLAB_TAP4FUN_TOKEN）；
+盯 job 用 GITLAB_TAP4FUN_TOKEN 读 `/jobs/<id>` 与 `/trace`。脚本两者都会自动从注册表补读。
+
+**action 速查**（参数细节跑 `actions`）：
+
+| action | 干什么 | 跑在 | 关键参数 |
+|---|---|---|---|
+| `store_apk` | 安卓 APK 整包 → release_android_apk_mono，成功自动推 OTA | #116 | source_branch / env_build(dev,beta,gold) / channel(gplay,russian,mj1) / sync_dlc_to_svn / **dry_run** |
+| `store_apk_verify` | 安卓校验包（不同步 DLC） | #116 | 同上 |
+| `store_ipa` | iOS IPA | #117 Mac mini | ios_adhoc(true=OTA) / channel(appstore,russian) / **dry_run** |
+| `store_aab` | 安卓 AAB 商店包 | #116 | publish_gplay（不可逆，须 confirm_publish=true）/ **dry_run** |
+| `dlc_m4` | 双端 DLC 发布 | #115 M4 | platform / branch / env_build / sync_dlc_to_svn（false=仅构建验证）；gold+同步须 confirm_publish=true |
+| `dlc_delta` | gold DLC 增量预演（不发号不写 SVN） | M4 | platform / keep_version |
+| `res_patch` | 双端增量补丁 | #116/#117 | platform / source_branch / env_build / **dry_run** |
+| `export_gdconfig` | 手动导配置（cradle） | #118 | target_branch / force_export / gate_only |
+
+**坑（必看）**
+1. ☠ **`store_apk`/`store_ipa`/`store_aab`/`res_patch` 的 `dry_run` 默认是 true**。不写 `dry_run=false` 只会演练：job 1 秒 success、日志只有 `[store-release:...] detail=dry_run_ok`，**没有包**。12-15 就把这种 1 秒 success 误当成过出包。脚本漏写 dry_run 会告警，watch 看到 dry_run_ok 也会告警。
+2. 返回的 job 在 GitLab 上 ref 显示为 `dev`、变量 `X3_STORE_BRANCH=<真实分支>`；日志里 `HEAD is now at <sha>` 才是真正打的提交——出包后要核这个 sha 是否包含要验的 MR（`git merge-base --is-ancestor <MR合入sha> <HEAD sha>`）。
+3. Android 图集单页门禁：打包第 4 分钟左右检查 spriteatlas 在 Android 2048 下是否超出一页，超了直接失败（12-14 NameplateAtlas_P2=129 张挂过，!7445 拆 P3 解决）。加大量新图到同一图集前先数张数。
+4. 日志里 `[Licensing::Client] Error ... No ULF license found` 和大量 RA1035 warning 是常态，不是失败原因。
+5. 出包是对外动作（推 OTA、同步 DLC 到 SVN）：用户说了「出包」才触发；gold / publish_gplay / confirm_publish 一律先问。
+6. 全流程约 45 分钟；用 `watch` 后台盯，结束打印 OTA 链接 / productId / 版本号，失败打印日志尾 40 行。
+
+## Jenkins 构建（⚠ 客户端打包部分已作废，见上一节网关；服务器镜像见下）
 
 Jenkins 地址：`http://172.20.110.29:8080`，账号 `admin` / `Adminpwd99`
 
@@ -559,7 +600,10 @@ Jenkins 地址：`http://172.20.110.29:8080`，账号 `admin` / `Adminpwd99`
 
 构建产物为 Docker 镜像，kadmin `deploy_app(tag=分支名)` 拉取部署。
 
-**单独分支构建部署流程（非 dev/qa/master）：**
+> 🔴 **2026-10-23 现状：这条流程第 2 步已断**——`x3-server_rebuild`/`x3-server_rebuild_qamaster` 自 07 月起 disabled（触发回 409），`feature_branch_build_chain.py` 只能跑完导配置。kadmin 镜像名现为 `t4f.io/x3/gameserver:<分支>`，部署无镜像会报 manifest not found（不会停掉原容器）。功能/节日分支上 beta 前先问服务端/运维谁在建镜像。
+> ✅ **2026-10-24 订正：镜像自己能打**——内网 kadmin workflow **1295「Dockerfile-构建服务器镜像-Debug」**（Release=1345），`/api/workflow-key/execute` 传 `{"name":[原文名],"srcType":"branch","srcTarget":"<分支>","executeParams":"","executeImages":""}`，约 5 分钟出 `t4f.io/x3/gameserver:<分支>`，再 `deploy_beta.py --tag <分支>`。☠分支名带 `/` 必挂。脚本：`python scripts/build_image.py --branch <分支>`（触发+等结束，`--status` 看最近构建）。不用再走 Jenkins 和下面的四步老流程。细节见 memory `reference_x3_kadmin_deploy.md` 末节。
+
+**单独分支构建部署流程（非 dev/qa/master）：**（前两步可用 `scripts/feature_branch_build_chain.py <导配置队列项id> <分支>` 串起来自动跟）。⏱ 实测（10-23）：导配置排在 master 自动导表后面，从入队到真正执行约 35 分钟，光 `git fetch` 就要 5 分钟；后台跑链脚本时另用 Monitor 盯它的输出逐阶段推送（Monitor 最长 30 分钟，过期要重挂），别只靠结束通知。
 
 1. 先导配置：触发 `X3导配置`，branch=目标分支，code_branch=目标分支，等成功（~3min）
 2. 再构建：触发 `x3-server_rebuild`，branch=目标分支，publish=Debug，等成功（~8-14min）

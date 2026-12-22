@@ -54,3 +54,5 @@
 - 再犯（由 2026-08-11_codex_kb_route_case_and_root_drift.md 合并，2026-08-11）
 
 - 再犯（由 2026-08-11_codex_memory_path_and_powershell_filter_error.md 合并，2026-08-11）
+
+- 再犯 2026-11-04：rg查x3-config-review时把不存在的.agents镜像根与真实.claude根一起传入，返回os error 2

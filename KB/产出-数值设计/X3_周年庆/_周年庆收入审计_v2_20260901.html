@@ -1,0 +1,428 @@
+<title>周年庆收入审计 v2</title>
+<style>
+
+:root{
+  --ground:#E9EEF0; --panel:#F7FAFB; --panel-2:#DFE7EA;
+  --ink:#16222C; --ink-2:#41545F; --ink-3:#6E838E;
+  --rule:#C6D3D8; --rule-soft:#DCE5E8;
+  --brass:#956A28;
+  --crit:#A93B26; --crit-bg:#F3DED9;
+  --warn:#8A6412; --warn-bg:#F2E7CE;
+  --ok:#2A6350; --ok-bg:#D9E8E2;
+  --sans:"Noto Sans SC","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;
+  --serif:"Noto Serif SC","Songti SC",Georgia,serif;
+  --mono:"IBM Plex Mono","SFMono-Regular",Menlo,monospace;
+  --cond:"IBM Plex Sans Condensed","Noto Sans SC",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#0F171D; --panel:#16212A; --panel-2:#1D2A34;
+    --ink:#E4EDF1; --ink-2:#A8BAC3; --ink-3:#7B8F99;
+    --rule:#2A3A45; --rule-soft:#1F2C35;
+    --brass:#C9A05C;
+    --crit:#E08872; --crit-bg:#3A1F19;
+    --warn:#D8B061; --warn-bg:#33280F;
+    --ok:#7FC0A8; --ok-bg:#17322A;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#0F171D; --panel:#16212A; --panel-2:#1D2A34;
+  --ink:#E4EDF1; --ink-2:#A8BAC3; --ink-3:#7B8F99;
+  --rule:#2A3A45; --rule-soft:#1F2C35;
+  --brass:#C9A05C;
+  --crit:#E08872; --crit-bg:#3A1F19;
+  --warn:#D8B061; --warn-bg:#33280F;
+  --ok:#7FC0A8; --ok-bg:#17322A;
+}
+*{box-sizing:border-box}
+body{background:var(--ground);color:var(--ink);font-family:var(--sans);
+  font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased}
+.wrap{max-width:940px;margin:0 auto;padding:56px 28px 96px}
+h1,h2,h3{font-family:var(--serif);text-wrap:balance;margin:0}
+.eyebrow{font-family:var(--cond);font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--brass);font-weight:600}
+
+/* header */
+header{border-bottom:2px solid var(--ink);padding-bottom:24px;margin-bottom:8px}
+h1{font-size:38px;line-height:1.25;margin:10px 0 14px;letter-spacing:-.01em}
+.sub{color:var(--ink-2);max-width:62ch;font-size:15.5px}
+.meta{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:22px;
+  font-family:var(--mono);font-size:12.5px;color:var(--ink-3)}
+.meta b{color:var(--ink);font-weight:500}
+
+/* countdown strip */
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;
+  background:var(--rule);border:1px solid var(--rule);margin:32px 0 44px}
+.cell{background:var(--panel);padding:16px 18px}
+.cell .n{font-family:var(--mono);font-size:26px;font-weight:600;line-height:1.1;
+  font-variant-numeric:tabular-nums}
+.cell .l{font-family:var(--cond);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--ink-3);margin-top:6px}
+.cell.c .n{color:var(--crit)} .cell.w .n{color:var(--warn)} .cell.g .n{color:var(--ok)}
+
+section{margin:0 0 52px}
+h2{font-size:22px;margin-bottom:6px}
+.h2note{color:var(--ink-3);font-size:13.5px;margin-bottom:20px}
+p{margin:0 0 14px;max-width:66ch}
+.lede{font-size:16.5px;line-height:1.8;max-width:64ch}
+.lede strong{background:linear-gradient(transparent 62%,var(--warn-bg) 62%);font-weight:700}
+
+/* table */
+.scroll{overflow-x:auto;border:1px solid var(--rule);background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:520px}
+th,td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--rule-soft);white-space:nowrap}
+th{font-family:var(--cond);font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:600;background:var(--panel-2);border-bottom:1px solid var(--rule)}
+td.num{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:none}
+tr.dead td{color:var(--crit)}
+tr.hero td{background:var(--panel-2);font-weight:500}
+.bar{display:inline-block;height:8px;background:var(--brass);opacity:.85;vertical-align:middle;
+  margin-right:8px;min-width:2px}
+.cap{font-size:12.5px;color:var(--ink-3);margin-top:10px;line-height:1.6;max-width:70ch}
+
+/* findings */
+.find{border-top:1px solid var(--rule);padding:22px 0 6px;display:grid;
+  grid-template-columns:44px 1fr;gap:0 18px}
+.find:last-of-type{border-bottom:1px solid var(--rule);margin-bottom:8px}
+.idx{font-family:var(--mono);font-size:20px;font-weight:600;color:var(--ink-3);
+  line-height:1.35;font-variant-numeric:tabular-nums}
+.find h3{font-size:18px;line-height:1.45;margin-bottom:12px}
+.chip{display:inline-block;font-family:var(--cond);font-size:10.5px;letter-spacing:.1em;
+  text-transform:uppercase;font-weight:600;padding:2px 8px;border-radius:2px;
+  vertical-align:middle;margin-left:10px;transform:translateY(-2px)}
+.chip.c{background:var(--crit-bg);color:var(--crit)}
+.chip.w{background:var(--warn-bg);color:var(--warn)}
+.chip.g{background:var(--ok-bg);color:var(--ok)}
+.rows{display:grid;grid-template-columns:max-content 1fr;gap:7px 16px;font-size:14px;
+  align-items:baseline}
+.k{font-family:var(--cond);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:600;padding-top:3px}
+.v{color:var(--ink-2);max-width:62ch}
+.v strong{color:var(--ink);font-weight:700}
+code{font-family:var(--mono);font-size:12.5px;background:var(--panel-2);
+  padding:1px 5px;border-radius:2px;color:var(--ink);white-space:nowrap}
+.fix{color:var(--ink)}
+.fix::before{content:"→ ";color:var(--brass);font-weight:700}
+
+.note{border-left:3px solid var(--brass);padding:2px 0 2px 16px;margin:26px 0;
+  color:var(--ink-2);font-size:14px;max-width:64ch}
+footer{border-top:1px solid var(--rule);margin-top:56px;padding-top:20px;
+  font-size:12.5px;color:var(--ink-3);line-height:1.8}
+footer b{color:var(--ink-2);font-weight:500}
+@media (max-width:640px){
+  .wrap{padding:36px 18px 72px} h1{font-size:29px}
+  .find{grid-template-columns:1fr;gap:8px} .idx{font-size:15px}
+  .rows{grid-template-columns:1fr;gap:3px 0}
+  .k{padding-top:9px}
+}
+
+</style>
+
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">X3 · 26 周年庆 · 上线前审计 v2（09-01 评审后修订）</div>
+  <h1>周年庆收入审计 · v2</h1>
+  <p class="sub">v1 的 13 条过完了：<b>3 条撤回</b>（定性错或误报）、<b>3 条改了改法或方向</b>、<b>1 条当天已修</b>，其余 6 条保留。修订时多读了一条分支、把可疑 ID 逐个回溯到引用方，查出 3 个 v1 没看到的事实。</p>
+  <div class="meta">
+    <span>活动开启 <b>2026-09-04（周五）</b></span>
+    <span>修订日 <b>2026-09-01</b></span>
+    <span>配置源 <b>dev_festival + dev + master</b></span>
+    <span>数据源 <b>iceberg.v1090</b></span>
+  </div>
+</header>
+
+<div class="strip">
+  <div class="cell c"><div class="n">3</div><div class="l">上线前必须改</div></div>
+  <div class="cell w"><div class="n">4</div><div class="l">该改</div></div>
+  <div class="cell"><div class="n">2</div><div class="l">先问人</div></div>
+  <div class="cell g"><div class="n">3</div><div class="l">已撤回（02·06·13）</div></div>
+  <div class="cell g"><div class="n">1</div><div class="l">已修（08）</div></div>
+  <div class="cell c"><div class="n">3 天</div><div class="l">距开启</div></div>
+</div>
+
+<section>
+  <h2>这一版改了什么</h2>
+  <div class="h2note">只看这张表就够。编号沿用 v1，方便对着旧版看。</div>
+  <div class="scroll"><table>
+    <thead><tr><th>编号</th><th>v1 的结论</th><th>评审裁决</th><th>v2 的动作</th></tr></thead>
+    <tbody>
+      <tr class="hero"><td>01</td><td>皮肤既在 W1 集市卖、又是 W4 寻宝保底</td><td>成立</td><td>保留，并补上第三处投放（弹珠店 2,500）</td></tr>
+      <tr class="dead"><td>02</td><td>这件皮肤是去年发过的、新皮没做出来临时顶包</td><td><b>错</b></td><td>撤回 —— 返场是有意设计，新皮 81157 已入表</td></tr>
+      <tr class="hero"><td>03</td><td>W2/W3/W4 集市没大件，代币没处花</td><td>成立</td><td>保留；改法换成<b>重排纪念卡投放分布</b>（原为各周补 30,000 档外显）</td></tr>
+      <tr class="hero"><td>04</td><td>周卡只开 W2 一周，要补 W4 版</td><td>方向反了</td><td><b>现有那套是 W4 版，要新做 W2 版</b></td></tr>
+      <tr><td>05</td><td>累充上 5 档零人达成、奖励线性 → 压档或挪量</td><td>成立，改法改</td><td>不砍档：<b>$2,000 顶档加行军皮肤/航迹返场</b>；同时修正 v1 的数字错误</td></tr>
+      <tr class="dead"><td>06</td><td>W3-W4 少一条福箱 BP</td><td><b>错</b></td><td>撤回 —— 福箱 BP <b>同一套配置开两期</b>，不需要新增</td></tr>
+      <tr><td>07 09 10</td><td>锚点包无量贩折扣 / 白名单漏两个包 / 周卡 $29.99 死档</td><td>成立</td><td>原样保留</td></tr>
+      <tr class="hero"><td>08</td><td>每日礼包只铺 28 天里的 10 天</td><td>—</td><td><b>已修</b>：09-01 已扩到 4 期（台账 D38，MR !501 待合 dev_festival）</td></tr>
+      <tr><td>11 12</td><td>抢购没跑过 / 存钱罐复用 id</td><td>未提出异议</td><td>原样保留，仍需问人</td></tr>
+      <tr class="dead"><td>13</td><td>拼图 TC 比活动早开六天</td><td><b>误报</b></td><td>撤回 —— 拼图 <b>TC 本来就是 0</b>、走 iGame 部署；那两行 TimeCycle 谁都不引用（顺手删掉：MR !507 / !508）</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<div class="note">
+  <b>口径修正（v1 的方法漏洞）：</b>v1 只读了 <code>dev</code> + <code>master</code>，而周年庆配置是<b>拆在两条分支上的</b>——四期巡航集市（ActvExchange 1348-1351）在 dev/master，周年寻宝（ActvPioneerCity）和弹珠兑换店（ShopItemCfg 1662）在 dev_festival，两边都不是全貌。v2 三条分支交叉读，01 和 03 的结论因此都变了。以后审这个案子必须三条一起读。
+</div>
+
+<section>
+  <h2>基准：马戏节各机制实测</h2>
+  <div class="h2note">2026-07-31 ～ 08-30，同一套框架。这是判断周年庆该配什么、配了多少的唯一可靠标尺。（本节未改）</div>
+  <div class="scroll"><table>
+    <thead><tr><th>机制</th><th>SKU 档位</th><th class="num">流水</th><th class="num">买家</th><th>周年庆是否保留</th></tr></thead>
+    <tbody>
+      <tr class="hero"><td>巡游通行证 BP</td><td>$9.99 / $19.99</td><td class="num">$13,519</td><td class="num">866</td><td>✓ W1-W2 + W3-W4</td></tr>
+      <tr class="hero"><td>存钱罐（大富翁）</td><td>$19.99 / $49.99 / $99.99</td><td class="num">$11,468</td><td class="num">287</td><td>✓ 但复用同一批 id</td></tr>
+      <tr><td>福箱通行证 BP</td><td>$9.99 / $19.99</td><td class="num">$6,466</td><td class="num">424</td><td>⚠ 只有 W1-W2</td></tr>
+      <tr><td>扭蛋券</td><td>$4.99 → $99.99</td><td class="num">$5,795</td><td class="num">329</td><td>✓ W2 + W4</td></tr>
+      <tr><td>星光集结</td><td>$9.99 / $19.99 / $49.99</td><td class="num">$3,899</td><td class="num">236</td><td>✓ W2 + W4</td></tr>
+      <tr><td>节日周卡</td><td>$9.99 / $19.99 / $29.99 / $49.99</td><td class="num">$3,567</td><td class="num">132</td><td>⚠ 只有一周（见 04）</td></tr>
+      <tr><td>拜访门头礼包</td><td>$99.99</td><td class="num">$2,965</td><td class="num">30</td><td>✓</td></tr>
+      <tr><td>门票抽奖券</td><td>$4.99 → $99.99</td><td class="num">$2,585</td><td class="num">6</td><td>✓ 换成周年寻宝券</td></tr>
+      <tr><td>许愿礼包</td><td>$4.99（可重复）</td><td class="num">$2,346</td><td class="num">158</td><td>✓ 同一个包</td></tr>
+      <tr><td>门票阶梯</td><td>$19.99 × 3 档</td><td class="num">$2,052</td><td class="num">104</td><td>✓ 独立一套</td></tr>
+      <tr class="dead"><td>限时抢购</td><td>$4.99 → $99.99 × 5 档</td><td class="num">$0</td><td class="num">0</td><td>配了，但从没在生产跑过</td></tr>
+    </tbody>
+  </table></div>
+  <div class="cap">买家列是各 SKU 买家数相加，同一个人买多个机制会重复计入，不能纵向汇总。流水为 <code>pay_price</code>（分成前）。</div>
+</section>
+
+<section>
+  <h2>价格档位：本次配得对</h2>
+  <div class="h2note">近三个月节日包共 $313,651 流水的档位分布，对照周年庆本次的 SKU 数。（本节未改）</div>
+  <div class="scroll"><table>
+    <thead><tr><th>档位</th><th class="num">占节日流水</th><th class="num">买家</th><th class="num">周年庆 SKU 数</th><th>判断</th></tr></thead>
+    <tbody>
+      <tr><td>$1.99</td><td class="num">0.4%</td><td class="num">658</td><td class="num">0</td><td>不配是对的</td></tr>
+      <tr><td>$4.99</td><td class="num">20.5%</td><td class="num">2,862</td><td class="num">15</td><td>覆盖最广</td></tr>
+      <tr><td>$9.99</td><td class="num">14.5%</td><td class="num">1,554</td><td class="num">8</td><td>正常</td></tr>
+      <tr class="hero"><td>$19.99</td><td class="num">34.6%</td><td class="num">1,702</td><td class="num">16</td><td>主力档，但 SKU 挤</td></tr>
+      <tr class="dead"><td>$29.99</td><td class="num">0.4%</td><td class="num">35</td><td class="num">1</td><td>死档，周卡还用了</td></tr>
+      <tr><td>$49.99</td><td class="num">9.6%</td><td class="num">240</td><td class="num">7</td><td>偏弱</td></tr>
+      <tr><td>$99.99</td><td class="num">20.0%</td><td class="num">264</td><td class="num">8</td><td>大 R 吃得下</td></tr>
+    </tbody>
+  </table></div>
+  <div class="cap">窗口 2026-06-01 ～ 08-31，口径 <code>dim_iap.iap_type3 = '节日活动'</code>。$100+ 价格带全游戏 0 个 SKU，是长期空档，本次不动。</div>
+</section>
+
+<section>
+  <h2>上线前必须改</h2>
+  <div class="h2note">三条，都直接决定 W1（付费峰值期）能不能把钱收上来。</div>
+
+  <div class="find">
+    <div class="idx">01</div>
+    <div>
+      <h3>主城皮肤 81111 三处投放，价差 20 倍<span class="chip c">必改</span></h3>
+      <div class="rows">
+        <div class="k">证据</div><div class="v">同一件 <code>81111</code>「周年庆典（永久）」出现在三处：<strong>① W1 巡航集市</strong> <code>ActvExchange 134800</code>（组 1348，50,000 × 1202 节日航海代币，dev/master）；<strong>② W4 周年寻宝内圈保底</strong> <code>ActvPioneerCity 81002.GrandRewardItemID</code>（dev_festival）；<strong>③ 弹珠兑换店</strong> <code>ShopItemCfg 1662002</code>「弹弹乐-周年庆典主城永久返场」<strong>2,500 × 1218 弹珠币</strong>（dev_festival）。</div>
+        <div class="k">v2 新增</div><div class="v">第三处是 v1 漏的 —— 它只在 dev_festival，而 v1 没读这条分支。三处并存后，问题从「两处撞车」升级成<strong>同一件外显 20 倍价差</strong>：集市要 50,000 代币，弹珠店 2,500 就拿。</div>
+        <div class="k">对照</div><div class="v">马戏节没这个问题：寻宝大奖 <code>81081</code> 只在寻宝出，集市卖的是另一件 <code>81101</code> 月心珍珠，弹珠店当时只卖技能书和罗盘。<strong>是这次撞的，不是历来如此。</strong></div>
+        <div class="k">后果</div><div class="v">① 知情玩家 W1 不换、等 W4 抽或直接去弹珠店 → 掐掉付费峰值期最大的代币沉淀出口；② W1 花约 $1,800 罗盘换到手的玩家，看到同一件在别处 2,500 就有 → 客诉和退款风险。</div>
+        <div class="k fix">改法</div><div class="v fix">三处保一处。建议 <strong>W1 集市留着</strong>（它才是需要大件的位置），<strong>W4 寻宝保底换成 81157 星辉蛋糕城或别的岛屿皮</strong>，<strong>弹珠店那条撤掉或把价格对齐</strong>。都是改一个字段。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">02</div>
+    <div>
+      <h3>（已撤回）「这件皮肤是去年发过的、是临时顶包」<span class="chip g">撤回</span></h3>
+      <div class="rows">
+        <div class="k">v1 原判</div><div class="v"><code>81111</code> 的道具备注写「岛屿皮肤-1周年庆」、奖励组 <code>205016</code>「一周年庆典活动-主城礼包」2025 年发过它 → 判为「新皮没做出来、拿去年的顶上了」、「对唯一够得着它的人群零吸引力」。</div>
+        <div class="k">为什么错</div><div class="v"><strong>返场是有意设计，不是顶包。</strong>① <code>ShopItemCfg 1662002</code> 的行名直接写着「周年庆典主城永久<strong>返场</strong>」；② 今年的新皮已经做出来并入表了 —— <code>81157</code>「星辉蛋糕城（永久）」，备注「岛屿皮肤-26二周年」，获取渠道写「二周年庆典活动获取」，还跟 81111 在弹珠店<strong>同价 2,500 并排挂</strong>（<code>1662001</code>）。v1 把「复刻」读成了「顶包」。</div>
+        <div class="k">留下的真问题</div><div class="v">① 81111 的价差 → 已并入 <strong>01</strong>；② <code>81157</code> 目前的<strong>唯一渠道就是弹珠店 2,500</strong>，四期集市一个都没挂 —— 新皮的曝光位比返场皮还少，见 <strong>03</strong>。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">03</div>
+    <div>
+      <h3>W2/W3/W4 集市没有大件，代币赚了没处花<span class="chip c">必改</span></h3>
+      <div class="rows">
+        <div class="k">证据</div><div class="v">四期巡航集市逐组核过（dev/master，<code>ActvExchange</code> 组 1348-1351）：</div>
+      </div>
+      <div class="scroll" style="margin:12px 0 0"><table>
+        <thead><tr><th>期</th><th>兑换组</th><th>最贵外显 / 纪念卡</th><th class="num">价（1202 代币）</th><th class="num">限购</th></tr></thead>
+        <tbody>
+          <tr><td>W1 凌霜</td><td><code>1348</code></td><td>主城皮肤 81111</td><td class="num">50,000</td><td class="num">1</td></tr>
+          <tr><td>W1 凌霜</td><td><code>1348</code></td><td>纪念卡 180090 月下定心</td><td class="num">1,500</td><td class="num">1</td></tr>
+          <tr><td>W2 赛米拉</td><td><code>1349</code></td><td>纪念卡 180085</td><td class="num">1,500</td><td class="num">3</td></tr>
+          <tr><td>W3 柳柳</td><td><code>1350</code></td><td>纪念卡 180087 周年私誓</td><td class="num">1,500</td><td class="num">1</td></tr>
+          <tr class="dead"><td>W4 海盗</td><td><code>1351</code></td><td><b>一件外显、一张卡都没有</b>，顶格 = 传奇英雄装备宝箱</td><td class="num">3,500</td><td class="num">3</td></tr>
+        </tbody>
+      </table></div>
+      <div class="rows" style="margin-top:14px">
+        <div class="k">对照</div><div class="v">马戏节每期集市都挂 50,000 + 30,000 两个大件（月心珍珠 + 一个英雄皮肤）。</div>
+        <div class="k">算过</div><div class="v">代币只能靠航海之路掷骰子产出，24 格棋盘按事件池权重算<strong>平均每落一格 13.9 代币</strong>。纪念卡 1,500 ≈ 108 次落格，正常打就到手 → 拿完就停，不再买罗盘（$99.99 = 200 个，约 $0.50/个）。</div>
+        <div class="k fix">改法（评审定：走纪念卡投放分布，不新增外显）</div><div class="v fix">
+          <strong>① 单价 1,500 → 3,000、限购统一 2。</strong>这不是新提议 —— 08-25《周年纪念卡 T2 投放方案 v1》已经拍过「集市限 2 张、单价对位尼罗卡 88 的 3,000 代币」，现配没跟上（现在是 1,500 / 限 1·3·1）。<br>
+          <strong>② W2 那三张不要堆在同一期。</strong>T2 方案里赛米拉卡已定「不开礼包链、降级为 W2 轻出口（合计 ≤5 张）」，多出来的份额挪去 W3/W4。<br>
+          <strong>③ W4 必须有出口。</strong>T2 方案不建 W4 新卡（对：D24 才上，62 张坑走不完），那 W4 就挂已有卡的追加限量 SKU，或把 <code>81157</code> 挂进去顺带解决 02 留下的曝光问题。<br>
+          全部落在四行 <code>ActvExchange</code> 之内，不占美术排期。
+        </div>
+        <div class="k">⚠ 改前对账</div><div class="v">D37 已记「卡 85 / 87 / 91 各超发 1 张」。调集市限购时先把那笔算进去，别在这儿再加一次 —— T2 的硬约束是<strong>每卡全渠道合计 62 张</strong>（累计 20 + 礼包 39 + 签到 1 + 兑换 2）。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">04</div>
+    <div>
+      <h3>节日周卡只开一周 —— 缺的是 <strong>W2</strong> 版，不是 W4<span class="chip c">必改</span></h3>
+      <div class="rows">
+        <div class="k">方向更正</div><div class="v">v1 写「现有 <code>109102</code> 是 W2 实例、要补 W4」。<strong>反了：现有那套是 W4 版，要新做的是 W2 版。</strong></div>
+        <div class="k">⚠ 名字是残留</div><div class="v">AO <code>109102</code> 的行名写着「26周年庆-节日周卡<strong>(W2)</strong>」，排期总览里也标「节日周卡（W2）」—— 都跟实际期次不符。新建 W2 版时<strong>把这两处名字一起改对</strong>，否则下一个人还是会按名字判断期次。（同类坑：TimeCycle 名字也常是残留。）</div>
+        <div class="k">为什么必须补</div><div class="v">马戏周卡从 08-07 卖到 08-27 跨三周做 <strong>$3,567</strong>，其中 $49.99 全包一档 44 人贡献 <strong>62%</strong>。四周里只有一周有周卡 = 直接少掉 2/3 的售卖窗口，而周卡是最基础的付费件、常规 D0 就该在。</div>
+        <div class="k fix">改法</div><div class="v fix">照 <code>61002</code> 复制一套 W2 版：一个 AO + 4 个 Tier + 4 个 Pack，价格档直接抄（第三档见 10）。现有那套明确归 W4 并改名。</div>
+        <div class="k">别漏</div><div class="v">AO <code>109101</code>（马戏周卡）的 <code>MailID</code> 是空的 → 服务端 <code>MailID&lt;=0</code> 直接 continue、<strong>未领奖静默吞</strong>。<code>109102</code> 已经补了 <code>101109</code>，新建那套照着补，别从 109101 克隆。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>该改</h2>
+  <div class="h2note">钱明显漏在地上，改动量都很小。05 的改法按评审换了，06 撤回，08 当天已经修掉；07 / 09 / 10 经评审确认成立，原样。</div>
+
+  <div class="find">
+    <div class="idx">05</div>
+    <div>
+      <h3>累充天梯上半截零人达成，中间四档奖励完全一样<span class="chip w">该改</span></h3>
+      <div class="rows">
+        <div class="k">证据一</div><div class="v">累充是白名单制（106 个包）。拿马戏节前两周实测这批包的人均消费：263 人买过，≥$100 有 17 人，≥$200 有 6 人，≥$400 有 2 人，<strong>≥$700 是 0 人</strong>，单人最高 $470。而天梯配到 $2,000，共十档。</div>
+        <div class="k">证据二（v2 修正）</div><div class="v">v1 写「恒定 2 把钥匙/$、边际收益完全不变」—— <strong>数字不对，实配比这更糟</strong>。逐档拉出来（阈值是充值点，100 点 = $10）：<br>
+        · 周年累充 <code>60111-60120</code> → 券 50 / 150 / 265 / 400 / 630 / <strong>860 / 860 / 860 / 860</strong> / 1060<br>
+        · 寻宝累充 <code>60211-60220</code> → 券 1 / 3 / 6 / 10 / 20 / <strong>30 / 30 / 30 / 30</strong>（各带 45 罗盘）/ 40<br>
+        也就是 <strong>$700 / $1,000 / $1,300 / $1,600 四档奖励一模一样</strong>，多花 $900 拿到的东西完全一致；而且累计效率是<strong>递减</strong>的（$200 段 4.3 券/$ → $2,000 段 3.0 券/$），等于给大 R 的量贩<strong>反</strong>折扣。</div>
+        <div class="k fix">改法（评审定）</div><div class="v fix"><strong>不动档位、不砍档。</strong>两条累充的最终档 $2,000（周年 <code>60120</code> → Reward <code>60159</code>；寻宝 <code>60220</code> → Reward <code>60259</code>）<strong>各加一件返场外显 —— 行军皮肤或航迹</strong>。顶档从「多给 200 张券」变成「有个只有这里能拿的东西」，这才是让人往上爬的理由。</div>
+        <div class="k">现成返场料</div><div class="v"><code>15093</code> 庆典航迹（现状「暂无获取渠道」，名字就对题）、<code>15156-15160</code> 天马航迹（26 元旦节，有 3d/7d/15d/30d/永久 五档粒度，好卡量级）。行军皮走 T2 方案里给 W4 备的那件（原文「W4 外显靠海盗皮+行军皮扛」）—— <strong>两处别撞同一件</strong>，撞了就回到 01 那个坑。</div>
+        <div class="k">顺手</div><div class="v">$700～$1,600 四档拉开一点递增（这段实测 0-2 人，是给人「看得见」用的）；真正的战场是 $40～$400 段（44 / 17 / 2 人），量往那挪。</div>
+        <div class="k">还有第三条</div><div class="v">周年庆实际有<strong>三条</strong>累充线：<code>601</code> 钥匙 / <code>602</code> 寻宝券 / <code>603</code> 罗盘（<code>60311-60320</code> → 8/25/46/70/110/<strong>150/150/150/150</strong>/185）。<strong>三条形状完全一样，中间四档都是复制的。</strong>本次按评审只动 601 / 602 的顶档；603 要不要一起加是同一个判断，一句话的事。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">06</div>
+    <div>
+      <h3>（已撤回）「W3-W4 少一条福箱通行证」<span class="chip g">撤回</span></h3>
+      <div class="rows">
+        <div class="k">v1 原判</div><div class="v">周年庆 W1-W2 配了「双 BP」（<code>130061</code> / <code>130062</code>），W3-W4 只有巡游 BP → 建议复制一套 W3-W4 柳柳版福箱 BP。</div>
+        <div class="k">为什么错</div><div class="v"><strong>福箱 BP 同一套配置会开两期，不需要新增。</strong>另外 v1 把「档位」当成了「条数」：<code>130061</code>/<code>130062</code> 是<strong>同一条福箱 BP 的高级证 + 至尊证两个档位</strong>，不是两条 BP。周年通行证包实际是 <code>130057</code>/<code>130058</code>（巡游 W1-W2 高级/至尊）、<code>130059</code>/<code>130060</code>（巡游 W3-W4）、<code>130061</code>/<code>130062</code>（福箱 W1-W2）—— 每条 BP 都是两个包。</div>
+        <div class="k">数据本身仍成立</div><div class="v">马戏节福箱 BP $6,466、其中 <strong>77 人只买福箱</strong>（纯增量）—— 第二条 BP 不是纯互蚀，这条结论不受影响，只是不需要靠新增配置来实现。</div>
+        <div class="k">⚠ 一个可查的小事</div><div class="v">福箱 BP 的配置行名是「W1-W2 <strong>凌霜</strong>」（AO <code>102259</code> / Pack <code>130061</code>-<code>130062</code>），第二期开出来会挂着凌霜的名字；巡游那边 W3-W4 是单独建的「柳柳」一套。要不要改名是独立的一件事，不影响开两期。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">07</div>
+    <div>
+      <h3>钥匙锚点包五档恒定 4.0 把 / $，没有量贩折扣<span class="chip w">该改</span></h3>
+      <div class="rows">
+        <div class="k">证据</div><div class="v"><code>130063</code> ～ <code>130067</code>：$4.99→20 把、$9.99→40、$19.99→80、$49.99→200、$99.99→400。<strong>$99.99 和 $4.99 一个效率。</strong></div>
+        <div class="k">后果</div><div class="v">$49.99 在节日只占 9.6%、$99.99 占 20%，中间档没吸引力就是因为没折扣 —— 玩家宁可买两个 $19.99。</div>
+        <div class="k fix">改法</div><div class="v fix">改成 4.0 / 4.2 / 4.5 / 5.0 / 5.5（$99.99 给 550 把）。<strong>但别动限时抢购 $4.99 那档</strong>（现在 8.0 把/$），它有「每人每档限购 1 次/场」的闸，是钩子不是漏洞。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">08</div>
+    <div>
+      <h3>每日礼包只铺 28 天里的 10 天<span class="chip g">已修</span></h3>
+      <div class="rows">
+        <div class="k">证据</div><div class="v"><code>800015</code> ～ <code>800019</code>（W1 第 1-5 日）+ <code>800020</code> ～ <code>800024</code>（W3 第 1-5 日），W2 / W4 没有。$4.99 是节日期覆盖最广的档（2,862 个买家），却只开一半时间。</div>
+        <div class="k">已修</div><div class="v">09-01 当天已扩到四期（台账 <strong>D38</strong>）：新增 AO <code>102997</code>（W2 弹珠版）/ <code>102998</code>（W4 开箱版），钥匙:弹珠按 2:1 等价换算。分支 <code>feature/anniv-dailypack-w2w4-20260901</code>，<strong>MR !501 → dev_festival 待合</strong>。</div>
+        <div class="k">⚠ 别忘</div><div class="v">这两个新活动<strong>无 ActvGroupSchedule 绑定行</strong> ⇒ 必须单独提 iGame 单（102997 窗口 09-11 起 / 102998 窗口 09-25 起），不会随主活动自动开。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">09</div>
+    <div>
+      <h3>罗盘包漏进累充白名单<span class="chip w">该改</span></h3>
+      <div class="rows">
+        <div class="k">证据</div><div class="v"><code>100601</code> / <code>100602</code> 的 <code>RechargePointPackWhitelist</code> 里有 <code>211130</code>～<code>211133</code>、<code>211138</code>～<code>211142</code>，<strong>没有 <code>211143</code> / <code>211144</code></strong> —— 就是 08-27 新加的那两个 $99.99 航海罗盘档。</div>
+        <div class="k">后果</div><div class="v">花 $99.99 买它拿不到累充积分。其他 $99.99 档都在名单里，倾向是加包时漏了。</div>
+        <div class="k fix">改法</div><div class="v fix">白名单加两个 id。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">10</div>
+    <div>
+      <h3>周卡第三档用了 $29.99 死档<span class="chip w">该改</span></h3>
+      <div class="rows">
+        <div class="k">证据</div><div class="v">周年周卡 <code>61002</code> 四档 = $9.99 / $19.99 / $29.99 / $49.99（全包）。$29.99 在近三个月节日只有 0.4% 流水、35 个买家；马戏节该档实测 13 人 / $388，是四档里最差的。</div>
+        <div class="k fix">改法</div><div class="v fix">换成 $24.99，或直接砍掉把奖励并进 $19.99 —— 反正 $49.99 全包才是主力（占该机制 62%）。<strong>新建的 W2 版（见 04）一并按这个配，别把死档抄两遍。</strong></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>得先问人</h2>
+  <div class="h2note">11 / 12 不是改配置能解决的，但风险比上面任何一条都大，仍需问人。13 是误报，留在这里说明它错在哪 —— 那个坑很容易再踩一次。</div>
+
+  <div class="find">
+    <div class="idx">11</div>
+    <div>
+      <h3>限时抢购从来没在生产跑过<span class="chip">待确认</span></h3>
+      <div class="rows">
+        <div class="k">证据</div><div class="v">马戏节的限时抢购 <code>101029</code> 在 master 里 <code>IsOn=1</code>，但它的货架包 <code>211101</code>～<code>211108</code> 和 <code>211110</code>～<code>211118</code> 自 5 月至今<strong>一张订单都没有</strong>。配了没在 iGame 开。</div>
+        <div class="k">影响</div><div class="v">周年庆两个 $99.99 档挂在这个机制上，包括 08-27 拍板的航海罗盘 ×200。</div>
+        <div class="k fix">要做</div><div class="v fix">09-04 当天确认 iGame 后台实例真的建了。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">12</div>
+    <div>
+      <h3>存钱罐复用马戏节的礼包 id<span class="chip">待确认</span></h3>
+      <div class="rows">
+        <div class="k">证据</div><div class="v">周年庆四条航海之路（<code>2805</code>～<code>2809</code>）的 <code>PiggyBankPackID</code> 直接指向 <code>280002</code> / <code>280004</code>，就是马戏节用的那两个包（备注还写着「马戏大富翁存钱罐礼包」）。</div>
+        <div class="k">利害</div><div class="v">这是马戏节收入第二名：<strong>$11,468</strong>（245 + 31 + 11 人）。存钱罐解锁次数配的是 10 次，马戏期 245 人下了 377 单，说明确实有人反复买。</div>
+        <div class="k fix">要问</div><div class="v fix">问研发：购买次数是按活动实例重置，还是按 pack 累计？如果按 pack 累计，马戏期买满的玩家周年庆买不了 → 直接砍掉收入第二名。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="find">
+    <div class="idx">13</div>
+    <div>
+      <h3>（误报·但连带修掉了一个真问题）「巡游拼图的 TimeCycle 比活动早开六天」<span class="chip g">撤回</span></h3>
+      <div class="rows">
+        <div class="k">v1 原判</div><div class="v"><code>TimeCycle 1833</code> = 08-28 开、09-10 关 → 活动 09-04 才开，W1-W2 拼图只剩 7 天、砍掉一半；<code>1834</code>「完整 14 天没问题」。</div>
+        <div class="k">为什么是误报</div><div class="v"><strong>拼图根本不读这两行。</strong>四个拼图活动 <code>101833</code>-<code>101836</code> 的 <strong>TimeCycle 列本来就是 0</strong>，走 iGame 部署 —— 导表 <code>PostProcessData.py:1692</code> 的 <code>SKIP_TIMECYCLE_CHECK_ACTIVITY_IDS</code> 里有专门注释「101833-101836 周年庆巡游拼图（ActvType=18）：走 iGame 部署、TC=0」。全仓扫 <code>tsv/</code>，<strong>没有任何活动的 TimeCycle 列指向 1833/1834</strong>。</div>
+        <div class="k">☠ 坑在哪</div><div class="v"><strong>编号巧合。</strong><code>ActvOnline 101833</code> 那一行里确实有个 <code>1833</code>，但它在第 5 格 = <strong>ContentID</strong>（指向 <code>ActvPuzzle 1833</code> 的拼图内容），TimeCycle 是第 8 格 = <code>0</code>。拼图的 ContentID 恰好等于 TimeCycle 的行号，看走一格就会把一行孤儿配置当成活动开关。<br>行名「TC 即开关·勿提 iGame 单」也是**残留的错备注** —— 实际相反：TC=0，<strong>必须提单</strong>。</div>
+        <div class="k">🔴 但顺着查出一个真问题</div><div class="v">四个拼图 <code>ActvGroupSchedule</code> <strong>原本没有绑定行</strong>，而 TC 又是 0 ⇒ <strong>谁都不会开它</strong>。这才是拼图会不会开不出来的真风险，v1 完全没提到。</div>
+        <div class="k fix">已做掉（两件）</div><div class="v fix"><strong>① 四期拼图挂上对应大富翁</strong>（新增 <code>ActvGroupSchedule</code> 4 行 <code>10730</code>-<code>10733</code>，照尼罗先例 <code>10010</code>）：<br>
+        　<code>102806</code> 凌霜 → <code>101833</code> W1｜<code>102805</code> 赛米拉 → <code>101835</code> W2｜<code>102807</code> 柳柳 → <code>101834</code> W3｜<code>102809</code> 海盗 → <code>101836</code> W4。<code>StartTime=0</code> / <code>DurationType=2</code>（随主活动结束）。<br>
+        　⚠️ 大富翁 ID <strong>不是按周顺序排的</strong>（W1=102806、W2=102805），按角色名逐条核过。<br>
+        　⇒ <strong>拼图随大富翁自动同窗开，不用提 iGame 单了</strong>；<strong>反过来也别再提</strong>，否则会重复开。<br>
+        <strong>② 删掉两行孤儿 TimeCycle</strong>（带误导性日期、谁都不引用）。<br>
+        <strong>MR !507 → dev_festival</strong>（merged 18:02）· <strong>MR !508 → qa</strong>（merged 17:59），各 2 个文件，diff 纯净（<code>ActvGroupSchedule</code> <code>4 0</code>、<code>TimeCycle</code> <code>0 2</code>）。<br>
+        ✅ <strong>已合并 + 导表已验证</strong>：dev_festival <code>#3198</code>（18:56 SUCCESS）· qa <code>#3201</code>（19:48 SUCCESS），均晚于各自合入时间；两分支内容已端到端复核（TC 两行已删净、4 行绑定齐、配对全对）。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="note">
+  没在清单里但值得记一笔：<strong>$19.99 档挤了 16 个 SKU</strong>，而历史上一个玩家在整个节日期间平均只买 2.24 个不同的 $19.99 包、中位数是 1 个 —— 大部分会变僵尸包。这次开赛在即不宜大动，下一期合并到 6～8 个。
+</div>
+
+<footer>
+  <b>口径</b>　流水 = <code>pay_price</code>（分成前）；节日范围 = <code>dim_iap.iap_type3 = '节日活动'</code>；订单表 <code>iceberg.v1090.dl_user_order</code>（TRINO_HF）。<br>
+  <b>配置</b>　v2 交叉读 <code>origin/dev_festival</code> + <code>origin/dev</code> + <code>origin/master</code>（截至 2026-09-01）。周年庆配置拆在两条分支上，任一条单读都不是全貌；线上以 master 为准。<br>
+  <b>与 v1 的差异</b>　02 / 06 / 13 撤回（13 为误报：拼图 TC 本就是 0）；01 补第三处投放；03 改法换成纪念卡投放分布重排；04 期次方向更正；05 修正逐档数字、改为顶档加返场外显、补第三条累充线；08 标记已修（D38 / MR !501）；07 09 10 11 12 经评审确认成立、未改。<br>
+  <b>边界</b>　累充白名单的实测窗口（马戏节前两周）里，周年庆自己那批包还没上架，所以「≥$700 零人」是下限不是精确预测；实际会好一些，但 W1-W2 在架的白名单包一次各买一个也只有约 $815 面值。代币产出按事件池权重的期望值算，没有计入免费骰子。
+</footer>
+
+</div>

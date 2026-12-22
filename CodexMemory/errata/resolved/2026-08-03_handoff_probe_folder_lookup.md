@@ -6,3 +6,5 @@
 - 根因：会话目录由首条主对话 prompt 的安全标题加 session 后缀生成，不保证包含完整 session ID。
 - 处理：新增 `locate --session-id` 命令，内部只读取 `handoffs/_index/<session>.json` 的 `folder` 字段；加入“目录名不含完整 session ID”回归测试。7 项测试通过，并用现存 session 实测定位到正确目录。
 - 状态：resolved
+
+- 再犯 2026-11-17：v3 1005 probe十九粒子数量匹配但七个幽灵renderer首材质<missing>，含active节点，未采周期

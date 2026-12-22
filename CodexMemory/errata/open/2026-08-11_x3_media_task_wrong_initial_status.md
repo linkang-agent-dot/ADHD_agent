@@ -8,3 +8,9 @@
 - 状态：已修正
 
 - 再犯 2026-08-13：三份pending任务刚写入后在spawn前被本地钩改成running且无server_task_id，media-worker接管时判定非pending直接skipped。
+
+- 再犯 2026-08-31：按x3-media派发新media-worker时，子代理在接管任务前因Selected model is at capacity直接失败，task仍为pending
+
+- 再犯 2026-11-21：收口读取JSON发现模型入口待定位，未查DOM就向用户说详情在显示旧提示
+
+- 再犯 2026-12-08：报告生成曾将 linked.ack 当数值状态而触发断言

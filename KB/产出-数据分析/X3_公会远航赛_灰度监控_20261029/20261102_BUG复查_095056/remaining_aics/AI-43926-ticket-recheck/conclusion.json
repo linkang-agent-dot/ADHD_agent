@@ -1,0 +1,80 @@
+{
+  "case_id": "AI-43926",
+  "linked_jira": "X3NEW-3952",
+  "player_id": "2639734",
+  "server_id": "2700",
+  "phase": "新增原图已亲看，票券身份与用途/计数重核完成",
+  "answer_are_same_item": false,
+  "diagnosis": "两票确不同，非同一玩法的新旧替名：截图目标是140033同游票（玫瑰信笺），实际850张消耗是1020约会纪念票（棕色双心票）用于回忆升级。两物英文都叫Date Ticket造成明确歧义；计数不增加符合截图目标，但Go消费入口体验另待核。",
+  "classification": {
+    "task_counting": "当前证据不支持同游票消费漏计BUG；查询内未发生目标同游票消费。",
+    "copy_naming": "英文同名已证，属于可明确改进的区分问题。",
+    "go_navigation": "独立引导体验边界：快照Go到获取礼包而非消费地图，玩家iOS3942实际点击效果未运行验证，不据此直接判引导BUG或排除。"
+  },
+  "image_findings": {
+    "message_id": "8CEAB313-249C-499C-A1CD-8DE29414CF9C",
+    "message_sendFailed": false,
+    "message_recalled": false,
+    "original_download_status": 200,
+    "human_viewed": true,
+    "visible_task_text": "Use Date Ticket x70",
+    "visible_task_progress": "0/70",
+    "visible_score": "+420",
+    "visible_entries": "Entries: 14/15",
+    "entries_meaning": "参赛次数额度，不是该任务进度",
+    "go_visible": true,
+    "icon_identity": "截图为玫瑰信笺蓝色丝带，与140033原图匹配；不同于1020棕色双心票",
+    "review_boundary": "玩家后说截图内容审核失败，但PIC元数据未标sendFailed且原URL可200下载，不能再沿用无图判断。"
+  },
+  "confirmed": [
+    "原图选中任务明确x70与0/70；+420为奖励积分，因此本案70确为消耗门槛。14/15为顶部Entries额度，不是14/15任务进度。图中有Go，但不推翻玩家先前对使用入口不清楚/点击无效的描述。",
+    "两张源图均经SHA256核对匹配固定配置快照18709a4资源；任务板IconLib/it140033的sprite GUID也精确匹配140033图标，完成截图→图标→任务参数交叉识别。",
+    "快照TaskType440/Parameter1=140033/Count70/Score420/Quality3只有9311125和9312625匹配；截图在Guild Tasks，最贴合公会池候选9312625。截图未显示cfgId，未读取生产curTask，因此精确ID仍标候选；两候选消费目标相同。",
+    "1020中文约会纪念票，说明用于提升回忆等级，MemoryLevelCost.CostItem=1020，DateMemoryMeta.UpgradeLevel按该字段扣除。140033中文同游票，说明陪她前往心动地点，TravelDate.CostItem=140033，付费visit按5/10/20/50/100扣除。不是只因ID不同而区分。",
+    "本条路径无统一别名：ItemUtils只去品质编码，两个ID保持原值；TriggerUsedItem按实际itemID记ItemUsedTypeTotalCount，CommonTaskUpdater只匹配task.Parameter1==param。两个Item UseEffect/UseParameter均空；ShowItemObtain的equivalentItemIDs在该TaskJump默认null，未传等价映射。未发现这条消费/计数/跳转链有1020↔140033转换替代。",
+    "原750为11/1 00:54—00:56十笔65+一笔100；新增11/1 23:13:56再扣1020 100，合计850，reason均date_memory_upgrade_level，随后23:15上传任务截图。10/31—11/2所查窗口140033无资产流水。",
+    "本案登录为iOS母包0.10.3849、patch3941→3942；截图期在3942。没有用Android4710替该玩家验证，也没有把固定ref源码当作已核实的3942二进制。"
+  ],
+  "go_chain": [
+    "快照候选9312625 Jump空→UIActvGuildRegattaBoard.JumpTask→FunctionJump.TaskJump(TaskType440,Parameter1140033)。",
+    "TaskType440 JumpType8=UseItem；140033是虚拟资产，走不入仓库的获取途径分支→ShowItemObtain(140033,0)。",
+    "Item.ObtainID为100524/100550/100562，ObtainType10；对应Pack18020~18024/18025~18029/18033~18037均“与她同游”礼包、PackType30。",
+    "若本期活动开放，TryShowActvWindowPack→UIHeroExchangePack；不满足时回落原UIItemObtain/提示。查到的是同游票获取礼包链，没有跳1020回忆升级界面的分支。",
+    "链路不是直接打开消耗140033的UIDateMap；能否正确找到消费入口、是否需要当前同游活动开放，是需要在iOS3942验证的独立体验项。"
+  ],
+  "unconfirmed": [
+    "未读取玩家当前curTask精确cfgId/原始参数；目前以截图图标/文案/积分+快照候选交叉识别。",
+    "没有实际iOS3942 Go点击后页面/消费过程证据，不能排除入口无效、礼包路径不清晰或引导误导。",
+    "没有证明全系统绝无兑换；已核的是该条物品定义、用途、消费、ID归一化、任务计数和Go链，没有统一计数/替代映射。"
+  ],
+  "next_step": "给结论时明确展示两种票的图标和用途，分开说明任务为何仍0与Go如何找到消费入口；如要修名词/引导，另按本地化/GUI验收流程核iOS3942实际行为。本轮不外发客服回复、不改游戏或工单。",
+  "evidence": [
+    "aics_messages_snapshot.json",
+    "pic_download.json",
+    "player_pic_original.png",
+    "item_1020_reference.png",
+    "item_140033_reference.png",
+    "icon_chain.json",
+    "config_chain.json",
+    "source_chain.json",
+    "assets_ticket_recheck.json",
+    "assets_ticket_recheck.sql",
+    "login_versions.json",
+    "login_versions.sql"
+  ],
+  "validation": {
+    "original_pic_bytes": 2133924,
+    "original_pic_sha256": "d874b876782ad28378d5dadb4c5d92b342929b5cd30c87470e44c0a6b2fb7552",
+    "image_human_viewed": true,
+    "both_item_assets_match_fixed_ref": true,
+    "board_sprite_guid_matches_140033": true,
+    "source_ref": "18709a4",
+    "old_source_ref": "ccb609c6482d314d311a96cf5ab170a6044360a3",
+    "spent_1020_rows": 12,
+    "spent_1020_total": 850,
+    "rows_140033": 0,
+    "runtime_go_verified": false,
+    "product_changes": 0
+  },
+  "actual_changes": "仅在新ticket-recheck目录保存原图、引用图、查询/源码证据和重核报告；无产品、生产、Jira或外发改动。"
+}

@@ -8,3 +8,5 @@
 - 防复发：Windows 本地服 worktree 环境准备先探 `server_env.py prepare --help` 的 link-mode；无选项则默认 junction，不直接假定 symlink 权限可用。
 
 - 再犯 2026-08-12：用户要求重置赛米拉且历史上下文已有本地3080，收到玩家28297后仍做多轮日志与工具路径搜索；首次执行telnet_eval又误传不存在的--env参数。
+
+- 再犯 2026-12-08：搜索用到不存在的 tests 或 server/CSSharedHotfix 目录并报错

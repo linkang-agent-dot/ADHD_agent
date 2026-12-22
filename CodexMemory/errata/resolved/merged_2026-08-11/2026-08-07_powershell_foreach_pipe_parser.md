@@ -18,3 +18,7 @@
 - 再犯 2026-08-20：文件哈希检查命令在foreach结束后直接接Format-List报空管道元素
 
 - 再犯 2026-08-27：读取失败记录时foreach闭合后直接管道Format-List触发empty pipe parser error
+
+- 再犯 2026-10-29：DingTalk缓存统计时再次在foreach体真闭合后直接接Format-List，解析失败
+
+- 再犯 2026-10-29：抽P2任务配置时在 for {...} 后直接接 Format-List，PowerShell 报管道元素为空。

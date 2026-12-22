@@ -1,0 +1,21 @@
+"""Authorized extra16122 native comparison; original154 stays closed."""
+import json,hashlib,subprocess,os,re,shutil
+from pathlib import Path
+from datetime import datetime
+from competitor_awm_submission_counts_01a1f6a7 import collect_registry_jobs,window_counts,effective_awm_limits,SHANGHAI
+D=Path('D:/CompetitorRender/LWLight_01a1f6a7_20261120/LW新增待核16122_2348');I=D/'native_input';reg=D/'jobs.json';assert not reg.exists(),'Do not duplicate an existing submission'
+rd=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+authority=Path('C:/ADHD_agent/CodexDispatch/delivered/01a1f32a-4bea-7b42-981d-5548556a8442__1121-003711__queued1121-0037.md');policy=authority.read_text(encoding='utf-8-sig');assert '覆盖之前所有 AWM/磁盘口径' in policy and '夜间凑不齐允许 ≥1 款尾单' in policy
+proof=rd(D/'准备回执.json');assert proof['id']=='16122' and proof['outside_original_closed154'];assert sha(I/'LwCityOriginal.apk')==proof['APK_sha256']==rd(I/'input.json')['sha256']
+assert [r['id'] for r in rd(I/'batch.json')['runs']]==['16122']
+for p in proof['original_bundle_proofs']:assert sha(I/'original-bundles'/p['file'])==p['sha256']
+q=rd(I/'requests/16122-cycle.json');assert q['capture'] and q['fps']==12 and not q.get('fitVisiblePixels') and not q.get('fitParticleBounds');assert q['timelineMode'] and proof['expected_native_frames']==220 and proof['original_preflight_frames']==0
+free={x:shutil.disk_usage(x+':/').free for x in 'CDE'};assert min(free.values())>=5*2**30,free
+tmp=D/'AWM临时';tmp.mkdir(exist_ok=True);env=dict(os.environ,TEMP=str(tmp),TMP=str(tmp));awm=str(Path.home()/'AppData/Local/awm/bin/awm.exe');call=lambda a:subprocess.run([awm,*a],capture_output=True,encoding='utf-8',errors='replace',env=env,check=True)
+devices=json.loads(call(['devices','--json']).stdout);workers=json.loads(call(['workers','--json']).stdout);jobs=json.loads(call(['ls','--json','--limit','100']).stdout);serial='8URDU20430012610';device=next(r for r in devices if r['serial']==serial);worker=next(r for r in workers if r['name']=='mac13');assert device['status']=='ready' and device['connected'] and not device.get('disabled') and device['worker']=='mac13';assert worker['state']=='online' and worker['freeDisk']>4*2**30
+now=datetime.now(SHANGHAI);limits=effective_awm_limits(now);assert limits['night_tail_allowed'];known,_,errors=collect_registry_jobs();assert not errors;active=[j for j in jobs if j.get('state') in ['running','assigned']];own=[j for j in active if j['id'] in known];account=[j for j in active if j.get('user')=='林康'];assert len(own)<limits['concurrent_per_window'] and len(account)<limits['concurrent_same_account'];count=window_counts(now,now.replace(minute=0,second=0,microsecond=0),now,known)['count'];assert count<limits['jobs_per_window_per_hour']
+gate=dict(at=now.isoformat(),authority=str(authority),authority_sha256=sha(authority),own_running=len(own),account_running=len(account),hour_jobs=count,serial=serial,worker='mac13',worker_freeDisk=worker['freeDisk'],local_free_bytes=free,new_device_mirror=False,ID='16122',outside_original_closed154=True)
+(D/'submit_preflight.json').write_text(json.dumps(gate,ensure_ascii=False,indent=2),encoding='utf-8')
+args=['run','--dir',str(I),'--no-git','--no-project-config','--worker','mac13','--device','serial:'+serial,'--workspace','lw6a7-taxi16122-1121','--output','out/**','--timeout','30m','--detach','--json','--','python3','device_batch.py'];r=subprocess.run([awm,*args],capture_output=True,encoding='utf-8',errors='replace',env=env)
+(D/'submit.stdout.txt').write_text(r.stdout,encoding='utf-8');(D/'submit.stderr.txt').write_text(r.stderr,encoding='utf-8');assert r.returncode==0,(r.returncode,r.stderr[-1000:]);ids=set(re.findall(r'\b\d{8}-\d{6}-[0-9a-f]{6}\b',r.stdout));assert len(ids)==1,'Read log, do not blindly resubmit';job=ids.pop();entry=dict(job=job,serial=serial,input=str(I),skin_ids=['16122'],submitted_at=datetime.now(SHANGHAI).isoformat(),worker='mac13',workspace='lw6a7-taxi16122-1121',type='native_device',encoding='local_only',released=False,native_captured=False,queue_cancel_after_minutes=15)
+reg.write_text(json.dumps(dict(jobs=dict(Taxi16122=entry)),ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(entry,ensure_ascii=False))

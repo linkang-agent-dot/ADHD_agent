@@ -1,0 +1,11 @@
+# 活动传说档与英雄展示片共用DK
+
+用户确认“活动界面也可以用”。当前本人WT的ActvSlotMachine103791.DK_LegendVideo从空改为DK_video_celeste_skin03_entrance_sbs；HeroSkin104403.DK_Video已由前一提交bba54c9cc7128b6706a1ef87d4b10b2eb9364d3b填写同一DK。
+
+视频文件与DK注册依赖linkang-ed界面MR，须同批合并/打包。slot_loop不作为本期引用，不新增注册；女仆俱乐部不改。
+
+该表工作区还含SymbolItems已确认数值改动，本次按HEAD生成仅视频字段.diff，待导表exit0后仅应用到暂存区提交；工作区SymbolItems保留，未夹带进本次提交。ActvSlotMachine_仅视频提交版本.tsv只是暂存目标证据，不能用它覆盖工作区或当最新数值表。
+
+两行_WT读回.json保留当前工作区完整两行；正式提交后另留两行_commit读回.json，以区分提交里的在途数值范围。导表回执/实际bytes/提交回执分别留存，不宣称资源已在本基座注册或已实机播放。未推未合。
+
+本次本地提交：09620a96d641b90794e161e8a8b6bc43ba29720c；ExportTable exit0，实际bytes两处同DK已读回。提交仅活动视频字段，SymbolItems数值改动仍保留在工作区。未推未合。

@@ -2,7 +2,7 @@
 
 ## Image Generation
 
-**Tools**: `generate_image`, `lora_generation`, `kontext_lora`
+**Tools**: `generate_image`, `lora_generation`
 
 | Criterion | Success |
 |-----------|---------|
@@ -24,6 +24,18 @@
 | Async workflow | Task submitted, task_id saved, status polled via `--check-task`, result delivered to user |
 | Parameters | Model, duration, prompt, and reference inputs correctly passed |
 | Error handling | On failure: `"success": false` with error; on timeout: task_id preserved for later check |
+
+## Shot Composer (3D 摆台分镜出片)
+
+**Tools**: `shot_composer_generate`
+
+| Criterion | Success |
+|-----------|---------|
+| Output format | Completion: JSON with `"shots"` array (each `{index, keyframes, video}`) + `"final_video"` (stitch=true 且 ≥2 镜) |
+| File delivered | Per-shot video URLs + restyled keyframe image URLs all resolve; final_video is valid MP4 |
+| Parameters | shots_json 的 frames/style_refs 下标正确落到 reference_images；@FRAME 提及被消化（不透传原文给模型）；chain_prev 镜头首帧来自上镜末帧 |
+| Composition fidelity | 出片站位/机位/构图与灰模帧一致（人肉抽查关键帧 vs 灰模帧） |
+| Error handling | 任一镜失败: `"success": false` + `error("镜头 n/m 失败")`，已完成镜头产物仍在返回里 |
 
 ## Image Processing
 

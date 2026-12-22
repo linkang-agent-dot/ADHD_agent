@@ -1,24 +1,15 @@
-# Codex蒸馏周报 2026-08-14
+# Codex蒸馏周报 2026-12-18
 
-## 本周处理（checkpoint 2026-08-10T20:36:11 之后）
-- 新增 errata：**约 238 条**（本次按上限处理最早 80 条，其余 ~158 条留下周——本周纪念卡/英雄品质 UI 两大项目产出爆量）
-- REPEAT_LOG 机械计数合并：**271 条**（errata 判重 198 / lesson 命中 61 / lint 硬拦截 12），已并入规则卡各行总数，卡内不再逐条罗列日期
-- 再犯 top3：①**foreach 管道** ~25 次（已硬拦截，lint 实拦 9 次）②**复合命令退出码陷阱** ~18 次（含 Promise.all fail-fast 变体 ×3）③**Unity 重编译窗口期** ~14 次
-- 新规则：**3 条** —— 「已完成整屏 UI = 原子资产，禁 DOM 重拼」(×5)、「helper/MCP/CLI 禁凭记忆猜接口签名」(×6)、「同槽位媒体规格先锁真源三项」(×4)
-- 规则扩写：复合命令陷阱纳入 Promise.all fail-fast；GRFal 四铁律纳入"轮询掩盖安全拒绝"；编码规则纳入 pwsh -File 强制
-- 移 resolved：**33 条**（19 条再犯归并 + 14 条收编进新规则）
-
-## 健康检查
-- inject_lessons.py SessionStart hook：**在位 ✓**（hooks.json:75，matcher=startup|resume|clear|compact）
-- handoffs 体积：**1240 MB / 1308 文件 ⚠️ 超 500MB 阈值**（上周 339MB→本周近 4 倍，7 天自动 prune 疑似未生效，需人工检查 prune 任务）
-- open 剩余：**461 条**（上周 412 + 新增 238 − 期间已消化 − 本次 33）
-
-## 趋势
-上周基线再犯仅 1 次 → 本周 271 次：不是恶化，是 errata_add.py 机械计数 08-11 上线后再犯首次被真实测量；lint 硬拦截 12 次说明物理闸门在工作。真实信号是 top3 集中度：前 3 条规则占再犯一半以上。
-
-## 升级建议（周再犯 ≥3 且未硬拦截 → 建议加入 cmd_lint_gate.py RULES）
-- ⚠️ **复合命令退出码陷阱**（18 次）：提示词注入管不住，建议 lint 拦「同一命令内 rg/Get-Process 后接 && 或 exit 判定」模式
-- ⚠️ **Unity 重编译窗口期**（14 次）：建议 MCP 调用前强制探活的 PreToolUse 检查
-- ⚠️ **apply_patch 长上下文**（9 次）：建议 lint 拦补丁上下文含 >200 字符单行的调用
-- ⚠️ **跨层引号/转义**（10 次）：建议 lint 拦 `python -c`/`node -e` 参数含字面 `\n` 或反引号转义
-- 🔴 **handoffs prune 失效**（1.24GB）：优先级最高的人工待办
+- 窗口：REPEAT_LOG 第 4238-4414 行，新增 177 条（lesson 23 / lint 110 / errata 44），上周 206 条；165 条集中在 12-14~16（圣夜截击开发与验收）
+- 真实再犯约 48 次；最高 rg 路径通配符 12（全被闸门拦到），其次新坑「共享 Unity 叠加验收」7、离线编译依赖 3
+- 闸门误拦：97/110 次 lint（88%），rg-glob-after-path 87（超过上周 84）、ps-foreach-pipe 10；十五周累计 739 次
+- 🚨 09-04 待批闸门补丁**第 105 天未落地**（md5 仍 90c1f1d0）；最小止血 = 注释掉 rg-glob-after-path，见 scripts\PENDING_GATE_PATCH_20261218.md
+- 新增卡行「把分支改动同步（叠加）到共享 Unity 验收」：叠加清单按本轮改动重新生成、离线排除的文件叠加时同样排除、别整文件覆盖宿主的另一版实现、收工逐字节还原
+- Unity 域重载窗口期 13 → 1，上周补的规则正文见效
+- rg-wildcard-path 本周没看到漏拦（前两周约 4、9 次）；12 次真违规是同一手势连犯，建议补丁落地后改拦截提示文案
+- 卡：本周无人手改；合并两条 push 行腾位，仍 100 行；更新 27 行计数；call_grfal 行补「参考图参数是复数 reference_images」
+- C:\Users\linkang\AGENTS.md 的 8 处 .Codex 死路径还在（第六次报）；该卡行连续三周为 0
+- AWM 连续四周零再犯；awm SKILL.md 12-14 有改动但约束仍未补
+- 观察：E 盘分页文件增长触发磁盘红线 2 次；GUI 实施门禁相关 5 次（上周 15），不计入卡
+- 新闸门：0 条（缺陷规则未修期间不新增）；调度 prompt 仍是 08-10 旧版（第 13 周）
+- 完整报告：C:\ADHD_agent\CodexMemory\reports\lessons-distill-20261218.md

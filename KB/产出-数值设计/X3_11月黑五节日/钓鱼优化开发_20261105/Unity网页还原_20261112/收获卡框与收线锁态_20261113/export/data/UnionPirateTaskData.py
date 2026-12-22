@@ -1,0 +1,27 @@
+
+tableData = {
+	'CfgCount': 20,
+	'Configs': {
+		1:{'ID': 1, 'TaskType': 415, 'Count': 100, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030001},
+		2:{'ID': 2, 'TaskType': 415, 'Count': 1000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030002},
+		3:{'ID': 3, 'TaskType': 415, 'Count': 3000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030003},
+		4:{'ID': 4, 'TaskType': 415, 'Count': 5000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030004},
+		5:{'ID': 5, 'TaskType': 415, 'Count': 10000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030005},
+		6:{'ID': 6, 'TaskType': 415, 'Count': 30000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030006},
+		7:{'ID': 7, 'TaskType': 415, 'Count': 50000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030007},
+		8:{'ID': 8, 'TaskType': 415, 'Count': 70000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030008},
+		9:{'ID': 9, 'TaskType': 415, 'Count': 90000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030009},
+		10:{'ID': 10, 'TaskType': 415, 'Count': 120000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030010},
+		11:{'ID': 11, 'TaskType': 415, 'Count': 150000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030011},
+		12:{'ID': 12, 'TaskType': 415, 'Count': 180000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030012},
+		13:{'ID': 13, 'TaskType': 415, 'Count': 210000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030013},
+		14:{'ID': 14, 'TaskType': 415, 'Count': 240000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030014},
+		15:{'ID': 15, 'TaskType': 415, 'Count': 270000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030015},
+		16:{'ID': 16, 'TaskType': 415, 'Count': 300000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030016},
+		17:{'ID': 17, 'TaskType': 415, 'Count': 350000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030017},
+		18:{'ID': 18, 'TaskType': 415, 'Count': 400000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030018},
+		19:{'ID': 19, 'TaskType': 415, 'Count': 450000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030019},
+		20:{'ID': 20, 'TaskType': 415, 'Count': 500000, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 1030020},
+	},
+	'IDS': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+}

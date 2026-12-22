@@ -1,0 +1,1 @@
+SELECT event_name,count(*) n,max(created_at_str) latest FROM v1090.ods_user_event WHERE partition_date='2026-11-02' AND server_id='2280' AND user_id='2086290' AND created_at_str>='2026-11-02 10:55:00' GROUP BY event_name ORDER BY latest DESC LIMIT 40

@@ -1,0 +1,179 @@
+using Game.Config;
+using Services.Effect;
+using UnityEngine;
+
+namespace UI
+{
+    /// <summary>
+    /// 钓鱼水面特效（P2 原版 4 个，2026-11-05 找回接回）。
+    /// <para>来源：P2 p2/client UIActivityFishGame.cs 的 SurfEffect + PlayRodEff。X3 10-13 整套迁移时搬进来过，
+    /// 10-15 改阿米娜双视频时随 BG/Model、BG/Line 一起从 prefab 摘掉（FishingGamePortraitBuilder.LegacyVisualPaths），
+    /// 10-20 07091bf9009 当未引用资源删除；11-05 从 07091bf9009^ 原 GUID 找回到 Res/Effect/Prefabs/UI/FishingGame。</para>
+    /// <para>不改 prefab：运行时在 SafeArea/Anima/BG 第 0 位建 SurfEffect 节点（视频之上、鱼篓/气泡之下），
+    /// 特效走 DK（DisplayKeyConfig.DK_Fx_Ui_FishingGame_*，Path_Effect 已登记）由 EffectManager 加载。
+    /// ☠ 这 4 个 DK 由本文件消费，属于业务引用；「清理未引用资源」时不得删除（见 AIDocs/fishing-game/resource-cleanup-20261020/README.md 末节）。</para>
+    /// <para>视频没有骨骼挂点，锚点按视频里鱼线入水处写死成屏幕归一化坐标（<see cref="SURF_ANCHOR"/>），实机验收时按需微调。</para>
+    /// </summary>
+    public partial class UIActivityFishGame
+    {
+        private enum SurfEffectType
+        {
+            Shuibowen,      // 待机水波纹（P2：钓鱼活动待机水波纹特效）
+            Waterln,        // 鱼被吊起 / 抛竿落水水花
+            Tiganshuihua,   // 每次点收线的提竿水花（与僵持水花同显）
+            Jiangchi,       // 咬钩后收线僵持阶段水花
+        }
+
+        private static readonly string[] SurfEffectKeys =
+        {
+            DisplayKeyConfig.DK_Fx_Ui_FishingGame_Shuibowen,
+            DisplayKeyConfig.DK_Fx_Ui_FishingGame_Waterln,
+            DisplayKeyConfig.DK_Fx_Ui_FishingGame_Tiganshuihua,
+            DisplayKeyConfig.DK_Fx_Ui_FishingGame_Jiangchi,
+        };
+
+        /// <summary>仅抵消资源自身的发射器偏心；所有阶段共用一个入水点，不沿用旧版场景的阶段偏移。</summary>
+        private static readonly Vector2[] SurfEffectOffsets =
+        {
+            new(18f, 14f), Vector2.zero, Vector2.zero, new(26f, 15f),
+        };
+
+        /// <summary>鱼线入水点（屏幕归一化，左下为 0）：实机 720×1280 帧 (369, 893) / 视频海报对位。</summary>
+        // 用户11-13：待机、进入收线、收线共用同一点；资源按收线原片(69.5%,距顶34.1%)统一。
+        // 必须相对完整视频画布，旧SafeArea/BG只有1608高，会造成另一个水波落点。
+        private static readonly Vector2 SURF_ANCHOR = new(0.695f, 0.659f);
+        private static readonly Vector2 SURF_SIZE = new(124f, 198f);
+        private const float SURF_CAST_BACK_TO_IDLE = 0.3f;     // P2 ChangeEffCoroutine：抛竿水花 0.3s 后回待机水波纹
+        private const float SURF_CATCH_BACK_TO_IDLE = 1.2f;
+
+        private RectTransform mSurfRoot;
+        private readonly GameObject[] mSurfHolders = new GameObject[4];
+        private readonly EffectManager.EffectHandler[] mSurfHandlers = new EffectManager.EffectHandler[4];
+        private SurfEffectType mSurfType;
+        private float mSurfBackToIdleAt;
+
+        private void InitSurfEffect()
+        {
+            if (mSurfRoot != null)
+            {
+                return;
+            }
+
+            var bg = mWebFrame;
+            if (bg == null)
+            {
+                return;
+            }
+
+            var go = new GameObject("SurfEffect", typeof(RectTransform));
+            go.layer = bg.gameObject.layer;
+            mSurfRoot = (RectTransform)go.transform;
+            mSurfRoot.SetParent(bg, false);
+            mSurfRoot.SetSiblingIndex(mVideoRoot.transform.GetSiblingIndex() + 1);
+            mSurfRoot.anchorMin = mSurfRoot.anchorMax = SURF_ANCHOR;
+            mSurfRoot.pivot = new Vector2(0.5f, 0.5f);
+            mSurfRoot.sizeDelta = SURF_SIZE;
+            mSurfRoot.anchoredPosition = Vector2.zero;
+
+            for (var i = 0; i < SurfEffectKeys.Length; i++)
+            {
+                var holder = new GameObject(((SurfEffectType)i).ToString(), typeof(RectTransform));
+                holder.layer = go.layer;
+                var rt = (RectTransform)holder.transform;
+                rt.SetParent(mSurfRoot, false);
+                rt.anchoredPosition = SurfEffectOffsets[i];
+                rt.sizeDelta = new Vector2(100f, 100f);
+                mSurfHolders[i] = holder;
+                mSurfHandlers[i] = EffectManager.Instance.CreateEffect(SurfEffectKeys[i], rt, Vector3.one, -1);
+                holder.SetActive(false);
+            }
+        }
+
+        /// <summary>照抄 P2 PlayRodEff：只显示当前一种；提竿水花时僵持水花同显。同类型重复调用会重播（每次点收线都溅一下）。</summary>
+        private void PlaySurfEffect(SurfEffectType type)
+        {
+            if (mSurfRoot == null)
+            {
+                return;
+            }
+
+            // Indigo movies already contain the float, ripples and catch splash.
+            // Overlaying the legacy P2 emitters creates a second water contact.
+            if (CurrentFarm == INDIGO_FARM_ID)
+            {
+                mSurfBackToIdleAt = 0f;
+                foreach (var holder in mSurfHolders)
+                    if (holder != null) holder.SetActive(false);
+                return;
+            }
+
+            mSurfType = type;
+            mSurfBackToIdleAt = type == SurfEffectType.Waterln && !mFishing ? Time.unscaledTime + SURF_CAST_BACK_TO_IDLE : 0f;
+            for (var i = 0; i < mSurfHolders.Length; i++)
+            {
+                var value = (SurfEffectType)i;
+                var show = value == SurfEffectType.Jiangchi
+                    ? type is SurfEffectType.Jiangchi or SurfEffectType.Tiganshuihua
+                    : value == type;
+                var holder = mSurfHolders[i];
+                if (holder == null)
+                {
+                    continue;
+                }
+
+                if (show && holder.activeSelf && value == type && value != SurfEffectType.Shuibowen)
+                {
+                    holder.SetActive(false);   // 重新激活 = 粒子从头播
+                }
+                holder.SetActive(show);
+            }
+
+            mSurfRoot.anchoredPosition = Vector2.zero;
+        }
+
+        /// <summary>延时回待机水波纹（钓起后结果流程走完再回）。</summary>
+        private void PlaySurfIdleLater(float delay)
+        {
+            mSurfBackToIdleAt = Time.unscaledTime + delay;
+        }
+
+        /// <summary>每帧只处理回待机的时机，入水点全程固定。</summary>
+        private void UpdateSurfEffect()
+        {
+            if (mSurfRoot == null)
+            {
+                return;
+            }
+
+            if (mSurfBackToIdleAt > 0f && Time.unscaledTime >= mSurfBackToIdleAt && !mFishing)
+            {
+                mSurfBackToIdleAt = 0f;
+                PlaySurfEffect(SurfEffectType.Shuibowen);
+                return;
+            }
+
+            mSurfRoot.anchoredPosition = Vector2.zero;
+        }
+
+        private void ReleaseSurfEffect()
+        {
+            for (var i = 0; i < mSurfHandlers.Length; i++)
+            {
+                if (mSurfHolders[i] != null)   // 只释放本界面建过的句柄；default 句柄的 ID 可能撞上别的特效
+                {
+                    mSurfHandlers[i].Release(false);
+                }
+                mSurfHandlers[i] = default;
+                mSurfHolders[i] = null;
+            }
+
+            if (mSurfRoot != null)
+            {
+                Object.Destroy(mSurfRoot.gameObject);
+                mSurfRoot = null;
+            }
+
+            mSurfBackToIdleAt = 0f;
+        }
+    }
+}

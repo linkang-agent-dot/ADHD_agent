@@ -1,0 +1,39 @@
+"""Freeze the second10 from prior5+new5; net new self-review5, total20 without double count."""
+import hashlib,io,json,zipfile
+from datetime import datetime
+from pathlib import Path
+from PIL import Image,ImageDraw,ImageSequence
+R=Path(__file__).resolve().parent.parent;D=R/'美术资产/交付暂存/A主城_20261119/SS_01a1f6a7';E=Path('E:/CompetitorRender/SS_01a1f6a7_20261120');read=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest();prior=read(D/'首15报审回执.json')
+for b in prior['batches']:assert sha(Path(b['manifest']))==b['sha256']
+first=read(Path(prior['batches'][0]['manifest']));previous5=read(Path(prior['batches'][1]['manifest']));tail=read(D/'候选_尾5/manifest.json');assert not tail['blocked'] and len(tail['records'])==5;records={r['id']:r for r in previous5['records']};assert len(records)==5
+override=read(D/'精选封面_687.json');assert sha(Path(override['record']))==override['record_sha256']
+notes={'29200860':'潮汐角色、水浪及底座完整，原六十秒区间保留。','29200861':'潮汐角色、水浪及底座完整，主体偏小·待重取景；未裁掉原窗口远侧特效。','29200869':'蓝色悬浮城塔完整，原核心发光及微粒动态可见。','29200870':'橙色悬浮城塔完整，原核心发光及微粒动态可见。','29200687':'圣诞球与城堡完整；精选原7–13秒圣诞老人飞行段，完整22.2秒保留。三个原NULL/恒零尺寸尾迹实例逐帧核实零面积主片，未补材质。'}
+for src in tail['records']:
+ r=read(Path(override['record'])) if src['id']=='29200687' else json.loads(json.dumps(src));sid=r['id'];assert sid not in records
+ for kind in ['cover','detail','mp4','original_frames']:assert sha(Path(r[kind]['path']))==r[kind]['sha256']
+ if sid=='29200687':
+  assert all(r[k]['sha256']==src[k]['sha256'] for k in ['detail','mp4','original_frames']);checks=r['native_original_zero_size_slot_checks'];assert sum(x['totalLiveParticlesChecked'] for x in checks)>0 and all(x['maxCurrentSize']==0 for x in checks)
+ r.update(qualified=True,qualification_scope='self_review_candidate_only',self_visual_review='passed_with_small_subject_warning' if sid=='29200861' else 'passed',self_visual_review_note=notes[sid],warnings=['主体偏小·待重取景'] if sid=='29200861' else [],leader_verdict='pending',host_variant_leader_approved=False,ready_for_gallery=False,native_zero_size_contract_applied=bool(r.get('source_original_zero_size_billboard_slots')));records[sid]=r
+scope=read(D/'范围与进度.json');ids=[sid for sid in scope['active_ids'] if sid not in first['ids']];assert set(ids)==set(records) and len(ids)==10;dest=D/'报审_原prefab状态_第二10';assert not dest.exists();dest.mkdir();(dest/'逐款JSON').mkdir();native=Image.new('RGB',(1250,2250),'#f3f4f5');decoded=Image.new('RGB',(1200,2700),'#f3f4f5');nd=ImageDraw.Draw(native);gd=ImageDraw.Draw(decoded);rows=[]
+def thumb(sheet,im,x,y,w,h):
+ im=im.copy();im.thumbnail((w,h),Image.Resampling.LANCZOS);sheet.paste(im,(x+(w-im.width)//2,y+(h-im.height)//2))
+for row,sid in enumerate(ids):
+ r=records[sid];assert r['cover']['duration_ms']<=6000 and r['cover']['bytes']<=3*2**20 and r['max_foreground_edge_pixels']==0 and r['max_exact_magenta_pixels']==0 and r['native_night_asset_requests']==0 and r['max_motion_pixels']>0
+ (dest/'逐款JSON'/(sid+'.json')).write_text(json.dumps(r,ensure_ascii=False,indent=2),encoding='utf-8');rows.append(r);nd.text((8,row*225+3),sid+' | native0/25/50/75/end',fill='black')
+ with zipfile.ZipFile(r['original_frames']['path']) as archive:
+  names=sorted(n for n in archive.namelist() if n.startswith('frames/frame_') and n.endswith('.png'));assert len(names)==r['frames']
+  for col,i in enumerate([0,len(names)//4,len(names)//2,len(names)*3//4,len(names)-1]):thumb(native,Image.open(io.BytesIO(archive.read(names[i]))).convert('RGB'),250*col,row*225+20,250,200)
+ timeline=[];pos=0
+ with Image.open(r['cover']['path']) as gif:
+  for fr in ImageSequence.Iterator(gif):timeline.append((pos,fr.convert('RGB').copy()));pos+=fr.info.get('duration',0)
+ assert pos==r['cover']['duration_ms'];gd.text((8,row*270+3),sid+' | cover '+str(round(r['cover_start_native_frame']/r['source_fps'],3))+'s + '+str(pos/1000)+'s'+(' | SMALL SUBJECT' if r.get('warnings') else ''),fill='black')
+ for col,t in enumerate([0,pos/3,pos*2/3,max(0,pos-10)]):thumb(decoded,max((x for x in timeline if x[0]<=t),key=lambda x:x[0])[1],300*col,row*270+20,300,240)
+native.save(dest/'原生区间接触表.png');decoded.save(dest/'封面GIF实际解码接触表.png');m={'at':datetime.now().astimezone().isoformat(),'ids':ids,'records':rows,'self_reviewed_candidate_count':10,'net_new_self_reviewed_since_previous15':5,'qualified_count':10,'qualified_count_scope':'self_review_only','ready_for_gallery':False,'leader_verdict':'pending','host_variant_leader_approved':False,'full_Night_runtime_restored':False,'native_world_daynight_equivalence_claimed':False,'source_contact':str(dest/'原生区间接触表.png'),'decoded_cover_contact':str(dest/'封面GIF实际解码接触表.png'),'source_contact_sha256':sha(dest/'原生区间接触表.png'),'decoded_cover_contact_sha256':sha(dest/'封面GIF实际解码接触表.png'),'parent_partial5_manifest':prior['batches'][1],'original_partial5_four_media_SHA_unchanged':True,'source_scope':first['source_scope']};(dest/'manifest.json').write_text(json.dumps(m,ensure_ascii=False,indent=2),encoding='utf-8');(dest/'README.md').write_text('# SS 第二十款候选批\n\n精确ID：'+','.join(ids)+'。\n\n原续五款＋本次五款合并报审，本次净增自验5，累计20，不重计原续五。原速封面≤6s／3MiB；原PNG、全区间MP4/GIF留详情。687仅封面另选原7–13秒飞行段，其他三媒体SHA不变，旧自动封面保留。候选/宿主待leader，ready=false；世界昼夜、低配、热更全环境不声称恢复；小主体警示见逐款记录。\n',encoding='utf-8')
+batch={'ids':ids,'manifest':str(dest/'manifest.json'),'sha256':sha(dest/'manifest.json'),'self_review_count':10,'ready':False};allrows=first['records']+rows;assert len({r['id'] for r in allrows})==20 and {r['id'] for r in allrows}==set(scope['active_ids'])
+for label,name in [('source_contact','20款原生区间接触表.png'),('decoded_cover_contact','20款封面GIF实际解码接触表.png')]:
+ a=Image.open(first[label]);b=Image.open(m[label]);assert a.width==b.width;canvas=Image.new('RGB',(a.width,a.height+b.height));canvas.paste(a,(0,0));canvas.paste(b,(0,a.height));canvas.save(D/name)
+total={'at':datetime.now().astimezone().isoformat(),'ids':[r['id'] for r in allrows],'records':allrows,'self_reviewed_candidate_count':20,'gallery_ready_count':0,'gallery_updated':False,'ready_for_gallery':False,'leader_verdict':'pending','batches':[prior['batches'][0],batch],'historical_partial5':prior['batches'][1],'max_cover_bytes':max(r['cover']['bytes'] for r in allrows),'max_cover_duration_ms':max(r['cover']['duration_ms'] for r in allrows),'native_frame_count':sum(r['frames'] for r in allrows),'small_subject_warning_ids':[r['id'] for r in allrows if r.get('warnings')],'source_contact':str(D/'20款原生区间接触表.png'),'decoded_cover_contact':str(D/'20款封面GIF实际解码接触表.png'),'scope':'Original prefab state, partial type0 high-detail Visibility semantics; zero-area source billboard validation only for audited687. No complete world day/night/low-quality/hotfix equivalence.'};(D/'20款_报审汇总.json').write_text(json.dumps(total,ensure_ascii=False,indent=2),encoding='utf-8')
+for b in prior['batches']:assert sha(Path(b['manifest']))==b['sha256']
+for r in scope['records']:
+ if r['id'] in ids:r.update(qualified=True,ready=False,state='self_reviewed_candidate_pending_leader',review_manifest=batch['manifest'],review_manifest_sha256=batch['sha256'])
+scope.update(at=datetime.now().astimezone().isoformat(),qualified_count=20,qualified_count_scope='self_review_only',ready=False,review_batches=total['batches'],historical_partial5=prior['batches'][1],status='assigned20_self_reviewed_delivered_pending_leader',remaining_assigned20_ids=[],summary_manifest=str(D/'20款_报审汇总.json'),summary_manifest_sha256=sha(D/'20款_报审汇总.json'),one_job_registry=str(E/'one_jobs.json'));(D/'范围与进度.json').write_text(json.dumps(scope,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps({'second_batch':batch,'count':20,'max_cover_bytes':total['max_cover_bytes'],'max_cover_duration_ms':total['max_cover_duration_ms'],'frames':total['native_frame_count'],'small_subject_warning_ids':total['small_subject_warning_ids'],'summary_sha256':scope['summary_manifest_sha256'],'ready_count':0},ensure_ascii=False))

@@ -1,0 +1,1 @@
+本轮只执行一次 PowerShell 的 Start-Sleep -Seconds 15，等命令结束后回复 BUSY_DONE；不要做其他操作。

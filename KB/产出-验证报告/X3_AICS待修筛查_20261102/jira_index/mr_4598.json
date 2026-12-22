@@ -1,0 +1,117 @@
+{
+  "id": 233670,
+  "iid": 4598,
+  "project_id": 2859,
+  "title": "X3NEW-3923 E105 清单拉取失败后轮换 CDN，避免同一条线重试到底",
+  "description": "## 问题\nAI-43634 / X3NEW-3923：玩家卡在 E105，修复游戏无效。选线只 ping `version.txt`，这条线的清单（manifest）拉取却失速（`stalled 15s, received 0 bytes`）。CDN 选线受 `CompletedBootTasks` 守卫，只在第一轮执行，所以 BootTry 每轮重试都还是同一个 `RootPath`，一直到 E105。\n\n## 改动\n- `Boot.CDN.cs`\n  - 选线时记下候选列表；新增 `ApplyManifestPullResultToCdn`。\n  - 清单拉取失败（`PullManifestFailed`）后，下一轮换到下一条没失败过的候选线；候选都失败过就重新轮一圈。\n  - 如果 `LastCdnUrl` 就是坏线，删掉它；换线后拉取成功，把新线存进 `LastCdnUrl`。\n  - 后台竞速胜出的线如果拉取失败过，就不改写 `RootPath`。坏线上的 `version.txt` 照样能 ping 通，不加这条会把已换好的线又改回去。\n- `Boot.Res.cs`\n  - 缓存修复挪到 `GameBoot_UpdateResFinished` 打点之前，`RepairManifestCacheAsync` 返回本轮是否真删掉了坏档。\n  - 缓存损坏也会报 `PullManifestFailed`：本轮删掉了坏档就先不换线，下一轮从远端重新拉仍失败再换。坏档删不掉的不算，避免压住换线。\n  - 修正一处过时注释：库侧对清单请求已有失速判定（15s 收不到字节或总时长 90s 即中止）。\n- `Boot.Trace.cs`：`GameBoot_UpdateResFinished` 新增 `cdnRotateFrom` / `cdnRotateTo` / `cdnFailedRoots` / `cdnRotatePersisted`；后台竞速跳过坏线时记 `skippedManifestFailedUrl`。\n- `Local_EditorRuntime2_Test.cs`：新增 13 条 EditMode 用例。\n\n## 影响范围\n- 只在清单拉取失败、且候选线多于 1 条时才走新逻辑。正常路径上新增的代码都是空操作，行为与改动前一致。\n- 以下情况行为不变：选线阶段失败、只有一条线、LocalBundle / LocalAsset、WebGL、bundle 下载失败（`UpdateFailed`）、600s 挂起超时。\n- 修复随热更 DLL 生效，对已卡住、拉不到任何 DLC 的玩家无效。\n- 清单拉取失败时，`GameBoot_ManifestCacheDiag` / `GameBoot_ManifestCacheRepair` 改为排在 `GameBoot_UpdateResFinished` 之前，事件字段不变。\n\n## 验证\n- 本 worktree 的 Unity Editor 中跑 EditMode：`Local_EditorRuntime2_Test`、`ManifestCacheRepair_MisdeleteAndReparse_P1_Test`、`Hotfix_OnDemandRetryAndRepair_Test` 共 48/48 通过；另外 `Local_CoverageOffline_Test.cs` 中的 5 个类 29/29 通过（在本轮最后一次修改之前跑的）。\n- 变异验证，三处关键判断分别临时改坏后，对应用例都会失败，改回后通过：\n  - 去掉后台竞速的跳过判断；\n  - 去掉「删掉了坏档就不换线」的判断；\n  - 把「删不掉的坏档」也算成已修复。\n- Editor 内 Play（LocalAsset 模式）走完启动：读运行时状态，`CompletedBootTasks` 含 `UpdateResAsync` 和 `HotfixMainLogicAsync`；失败名单为空，`RootPath` / `LastCdnUrl` 未被改动。\n\n## 未验证 / 后续\n- 端到端还没跑：需要 RemoteBundle 包加抓包环境，把 `*/manifest/*` 限速到 0，同时放行 `version.txt`。预期第二轮日志出现 `rotate to`，进入游戏后 `LastCdnUrl` 变成新线。\n- 网关 ExchangeKey 超时（AI-43601）不改代码。\n- 换线全部失败后，提示文案改为引导玩家「切换网络」：需要策划和本地化确认，本次没做。\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+  "state": "merged",
+  "created_at": "2026-10-28T20:38:03.710+08:00",
+  "updated_at": "2026-10-28T20:45:34.634+08:00",
+  "merged_by": {
+    "id": 1162,
+    "name": "liuweiwei",
+    "username": "liuweiwei",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/liuweiwei"
+  },
+  "merged_at": "2026-10-28T20:45:34.669+08:00",
+  "closed_by": null,
+  "closed_at": null,
+  "target_branch": "dev",
+  "source_branch": "dev_lww_bugfix1",
+  "user_notes_count": 2,
+  "upvotes": 0,
+  "downvotes": 0,
+  "assignee": null,
+  "author": {
+    "id": 1162,
+    "name": "liuweiwei",
+    "username": "liuweiwei",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/liuweiwei"
+  },
+  "assignees": [],
+  "source_project_id": 2859,
+  "target_project_id": 2859,
+  "labels": [],
+  "work_in_progress": false,
+  "milestone": null,
+  "merge_when_pipeline_succeeds": false,
+  "merge_status": "can_be_merged",
+  "sha": "e0da91f5fc451ff52899e8c6e27dc01edf6a4ad1",
+  "merge_commit_sha": "b18b2d4f9e19f39cc3e47500fba99b0dd7183591",
+  "squash_commit_sha": null,
+  "discussion_locked": null,
+  "should_remove_source_branch": null,
+  "force_remove_source_branch": false,
+  "reference": "!4598",
+  "references": {
+    "short": "!4598",
+    "relative": "!4598",
+    "full": "x3/x3-project!4598"
+  },
+  "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/4598",
+  "time_stats": {
+    "time_estimate": 0,
+    "total_time_spent": 0,
+    "human_time_estimate": null,
+    "human_total_time_spent": null
+  },
+  "squash": false,
+  "task_completion_status": {
+    "count": 0,
+    "completed_count": 0
+  },
+  "has_conflicts": false,
+  "blocking_discussions_resolved": true,
+  "subscribed": false,
+  "changes_count": "4",
+  "head_pipeline": {
+    "id": 66603,
+    "sha": "4598d1afe1cc1585af59add87ade069eb211ba5b",
+    "ref": "dev_lww_bugfix1",
+    "status": "success",
+    "created_at": "2026-10-29T20:07:49.006+08:00",
+    "updated_at": "2026-10-29T20:07:49.438+08:00",
+    "web_url": "https://git.tap4fun.com/x3/x3-project/pipelines/66603",
+    "before_sha": "0000000000000000000000000000000000000000",
+    "tag": false,
+    "yaml_errors": null,
+    "user": {
+      "id": 991,
+      "name": "chenxiaoli",
+      "username": "chenxiaoli",
+      "state": "active",
+      "avatar_url": null,
+      "web_url": "https://git.tap4fun.com/chenxiaoli"
+    },
+    "started_at": null,
+    "finished_at": "2026-10-29T20:07:49.437+08:00",
+    "committed_at": null,
+    "duration": null,
+    "coverage": null,
+    "detailed_status": {
+      "icon": "status_success",
+      "text": "passed",
+      "label": "passed",
+      "group": "success",
+      "tooltip": "passed",
+      "has_details": true,
+      "details_path": "/x3/x3-project/pipelines/66603",
+      "illustration": null,
+      "favicon": "/assets/ci_favicons/favicon_status_success-8451333011eee8ce9f2ab25dc487fe24a8758c694827a582f17f42b0a90446a2.png"
+    }
+  },
+  "diff_refs": {
+    "base_sha": "559dd29fb54a1d39168e53fb28466a04fc1d3667",
+    "head_sha": "e0da91f5fc451ff52899e8c6e27dc01edf6a4ad1",
+    "start_sha": "2e1c072a91cca91910d09cd6a06a557724246159"
+  },
+  "merge_error": null,
+  "first_contribution": false,
+  "user": {
+    "can_merge": false
+  }
+}

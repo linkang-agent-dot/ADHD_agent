@@ -1,2 +1,6 @@
-$body = '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-Invoke-RestMethod -Uri 'http://localhost:18060/mcp' -Method POST -Body $body -ContentType 'application/json'
+try {
+    $r = Invoke-WebRequest -Uri 'http://localhost:18060/' -TimeoutSec 5 -UseBasicParsing
+    Write-Host "Status: $($r.StatusCode)"
+} catch {
+    Write-Host "Error: $($_.Exception.Message)"
+}

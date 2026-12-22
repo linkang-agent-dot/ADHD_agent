@@ -1,0 +1,306 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>纪念卡表现优化方案</title><style>
+body{background:#15110d;color:#eadfcb;font:16px/1.65 "Microsoft YaHei",sans-serif;max-width:1180px;margin:0 auto;padding:24px 16px}
+h1{color:#ffd88a;font-size:26px} h2{color:#ffcf7a;border-bottom:1px solid #4a3a26;padding-bottom:4px;margin-top:32px} h3{color:#f0c27a}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14.5px;display:block;overflow-x:auto} th,td{border:1px solid #4a3a26;padding:6px 8px;vertical-align:top} th{background:#2a2017;color:#ffd88a}
+code{background:#2a2017;padding:1px 4px;border-radius:3px;color:#ffd9a0} blockquote{border-left:4px solid #8a6a3a;margin:0;padding:4px 12px;color:#cdbfa6;background:#1d1711}
+img{max-width:100%;border:1px solid #4a3a26;border-radius:6px} figure{margin:14px 0} figcaption{font-size:13px;color:#a8977b} strong{color:#ffe2a6}
+</style></head><body><h1>X3 圣诞｜纪念卡表现优化：方案 v1（2026-11-17，待用户定）</h1>
+<blockquote>
+<p>需求原话（用户 11-03）：「纪念卡表现优化：加更高一级 + 卡里飞出的视频表现」。
+用在：海妖圣诞纪念卡（12-16 上线，跟第 2 包 12-09 封包）和阶段 3 打飞艇的新纪念卡。
+依据：origin/dev_festival f1f8740d9e7（11-17）的代码与配置只读摸底，加上纪念卡升级 Demo 的历史定案（<code>KB\产出-交互原型\X3_卡册优化\纪念卡Demo\_决策记录_纪念卡升级反馈.md</code>）。没动仓库，没用共享 Unity。</p>
+</blockquote>
+<h2>一句话结论</h2>
+<p><strong>推荐方案：新卡加第 7 级「珍藏影像」。</strong> 升到 LV7 时，卡里的画面冲出卡框变成全屏视频（6~8 秒），播完再缩回卡里，以后在详情页可以重看。
+- 「更高一级」：服务端 0 改动，只给新卡加一行 LV7 配置。卡框的升级（金→红金）照现在的做法画进卡图，程序不用改。
+- 「飞出视频」：客户端新开发约 <strong>6 人天</strong>，美术每张卡多出 1 条全屏视频。
+- 如果 <strong>11-24 前程序开工、12-01 前出第一条视频</strong>，能赶 12-09 封包。赶不上就先上「只加 LV7 属性 + 新框」，这部分不用改代码；飞出视频随第 3 包（12-23）补上。</p>
+<p><strong>要用户定的 3 件事</strong>（详见第 5 节）：① 「更高一级」按 A（新卡加 LV7）还是 B（新开品质档 T3）；② LV7 需要多少张卡、加多少属性；③ 飞出视频播什么内容。</p>
+<h2>效果图</h2><figure><img src="效果图/01_现役卡vs更高一级.png"><figcaption>01_现役卡vs更高一级.png</figcaption></figure><figure><img src="效果图/02_飞出视频关键帧.png"><figcaption>02_飞出视频关键帧.png</figcaption></figure><figure><img src="效果图/03_等级链LV1-LV7.png"><figcaption>03_等级链LV1-LV7.png</figcaption></figure><hr />
+<h2>1. 摸底：现役纪念卡是怎么做的</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>现状</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>表</td>
+<td><code>MemorialCard</code>（166 张）：卡面图 DK、第二卡面、两条动态视频、两段回忆、属性组。<code>MemorialCardLevel</code>（818 行）：每级需要的张数、属性、声望，以及 <code>UnlockContents</code> 解锁内容</td>
+<td>gdconfig/tsv</td>
+</tr>
+<tr>
+<td>等级</td>
+<td>新式卡（85~111）6 级；老卡最多 30 级。<strong>最高等级完全由配置决定</strong>：客户端和服务端都没有写死「6 级」，也没有按 6 开的数组</td>
+<td><code>MemorialCardUtils.GetMemorialCardMaxLevel</code>（MemorialCardUtils.cs:42-46）读 <code>GroupInfoMaxLevels</code></td>
+</tr>
+<tr>
+<td>解锁内容</td>
+<td><code>UnlockContents</code> 1~5 依次是：回忆 1、第二卡面、回忆 2、动态卡面 1、动态卡面 2，对应 LV2~LV6。<strong>只有客户端读这一列，服务端不读</strong></td>
+<td><code>MemorialCardContentType</code>（MemorialCardUpgradeTestContent.cs:7-15）</td>
+</tr>
+<tr>
+<td>品质</td>
+<td><strong>没有品质字段</strong>。紫卡（T1）和金卡（T2）的区别只是卡图里画的框，表里的 <code>DK_Frame</code> 列从没被读过。<code>MemoryShowcaseRarity</code> 属于约会回忆卡，跟纪念卡无关</td>
+<td>子代理全量 grep</td>
+</tr>
+<tr>
+<td>界面</td>
+<td>获得弹窗 <code>UIMemorialCardNew</code>（没有任何动画）；详情 <code>UIMemorialCard</code>（升级、内容按钮行，按钮行写死 4 个）；活动预览 <code>UIMemorialCardPreview</code>（逐级流程带）；卡面组件 <code>UIMemorialCardTemplate</code></td>
+<td>ContentActions.cs:23-58</td>
+</tr>
+<tr>
+<td>视频</td>
+<td>卡面动态视频嵌在卡图上层的 <code>VideoRoot</code> 里，用 <code>RVideoPlayer.PlayEmbedVideo</code> 播，<strong>不透明 H.264</strong>，循环 3 秒，24fps，无音轨。分辨率没统一：111 号是 680×1022，部分老卡是 1248×1664。全屏视频已有现成通道 <code>RVideoPlayer.PlayFullScreenVideo</code>（疗愈卡在用）</td>
+<td>UIMemorialCardTemplate.cs:244-301</td>
+</tr>
+<tr>
+<td>可借的动效</td>
+<td><code>UIHeartDiary</code> 有一段 DOTween：卡片飞入（位移、缩放、旋转、回弹）后播 CG，<strong>飞出过场就是把它倒过来做</strong>。俱乐部互动的 <code>UIHeroClub.DoPlayEmbedVideo</code> 支持 SBS 透明视频和交叉淡入</td>
+<td>UIHeartDiary.cs:140-183</td>
+</tr>
+<tr>
+<td>美术规格（现行）</td>
+<td>卡面 2:3（680×1022 交付，母版约 1024×1536），<strong>卡框画在卡图里</strong>；回忆 CG 576×1024；动态卡面是 3 秒循环，只有卡内角色动，框和镜头不动</td>
+<td>海妖卡 111 FINAL</td>
+</tr>
+</tbody>
+</table>
+<h2>2. 「加更高一级」：两种做法</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>A：新卡加 LV7（推荐）</strong></th>
+<th>B：新开品质档 T3（红卡）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>玩家看到</td>
+<td>新卡多出一级「LV7 珍藏影像」，卡框换成红金；老卡不变</td>
+<td>卡册里有「紫 / 金 / 红」三档，红卡在列表、获得弹窗里有专属光效</td>
+</tr>
+<tr>
+<td>配置</td>
+<td>新卡的等级组多写一行 LV7（张数、属性、声望，<code>UnlockContents=6</code>）；<code>MemorialCard</code> 加一列 <code>DK_FlyOutVideo</code></td>
+<td>A 的全部，再加一列品质（或者启用现成的空列 <code>DK_Frame</code>）</td>
+</tr>
+<tr>
+<td>服务端</td>
+<td><strong>0 改动</strong>：升级、一键满级、全满判定都按配置的最高等级走</td>
+<td>0 改动</td>
+</tr>
+<tr>
+<td>客户端</td>
+<td>内容类型加 6、解锁反馈、按钮行、预览流程带支持 7 个节点（见第 4 节）</td>
+<td>A 的全部，再加列表 / 获得弹窗按品质换底框和光效，约 +2 人天</td>
+</tr>
+<tr>
+<td>老卡兼容</td>
+<td>老卡等级组没有 LV7，最高等级读出来还是 6，行为不变</td>
+<td>同 A；老卡品质列默认 0，表现照旧</td>
+</tr>
+<tr>
+<td>美术</td>
+<td>新卡两面的卡框画成红金（照现在画金框的做法）</td>
+<td>同 A，再加 1 套通用的红卡列表框和光效</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么推荐 A</strong>：只加一行 LV7 就是「更高一级」，服务端不动，老卡零风险。差异化主要靠飞出视频和卡框，正好对上需求原话。B 要多做的是卡册列表和获得弹窗的整套品质表现，12-09 前加上去风险大，可以以后再加。</p>
+<h2>3. 「卡里飞出视频」：过场设计</h2>
+<p><strong>触发</strong>：① 首次升到 LV7，解锁反馈里点「立即观看」；② 之后在详情页点「重看影像」。
+<strong>获得弹窗 <code>UIMemorialCardNew</code> 首版不播</strong>：它现在没有动画，加了要另外做跳过和排队，留作后续可选项。</p>
+<table>
+<thead>
+<tr>
+<th>关键帧</th>
+<th>时间</th>
+<th>画面</th>
+<th>实现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>K1</td>
+<td>0s</td>
+<td>详情页静态卡</td>
+<td>现有界面</td>
+</tr>
+<tr>
+<td>K2</td>
+<td>0~0.4s</td>
+<td>卡框亮起，卡片放大到 1.08 倍</td>
+<td>DOTween 缩放 + 外发光（照 <code>FinishEffect</code>）</td>
+</tr>
+<tr>
+<td>K3</td>
+<td>0.4~0.9s</td>
+<td>卡框留在原位、淡出；卡内画面放大成全屏，带放射光</td>
+<td>卡图 RectTransform 从卡位插值到全屏（<code>UIHeartDiary</code> 倒着做），到点交给全屏视频，<strong>视频首帧 = 这一刻的画面</strong></td>
+</tr>
+<tr>
+<td>K4~K5</td>
+<td>0.9s 起，6~8 秒</td>
+<td>全屏视频：角色从卡里的场景走近镜头，一个贴近的小互动</td>
+<td><code>PlayFullScreenVideo</code>（已有通道，支持边下边播和首帧保护），可点击跳过</td>
+</tr>
+<tr>
+<td>K6</td>
+<td>最后 0.5s</td>
+<td>画面缩回卡框，回到详情页，按钮变成「重看影像」</td>
+<td>视频尾帧 = 首帧，反向插值回卡位</td>
+</tr>
+<tr>
+<td>兜底</td>
+<td>—</td>
+<td>视频加载失败就跳过 K4~K5，直接从 K3 缩回去</td>
+<td>现有 <code>PlayEmbedVideo</code> 失败保留静态图的逻辑照抄</td>
+</tr>
+</tbody>
+</table>
+<h3>视频资源规格（每张新卡 1 条）</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>规格</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>类型</td>
+<td><strong>不透明</strong>（不用 SBS）</td>
+<td>全屏播放不需要透明；SBS 体积翻倍，边缘还会有压缩脏边。全屏通道和卡面视频都是不透明的</td>
+</tr>
+<tr>
+<td>尺寸</td>
+<td><strong>1080×1920（9:16）</strong></td>
+<td>跟全屏通道和 UI 基准分辨率一致</td>
+</tr>
+<tr>
+<td>时长</td>
+<td><strong>6~8 秒</strong>，首帧 = 尾帧</td>
+<td>首尾相同，飞出和缩回才接得上，不会跳</td>
+</tr>
+<tr>
+<td>首帧</td>
+<td>卡图框内画面裁成 9:16、放大到 1080×1920（脚本裁，不另画）</td>
+<td>保证 K3 交接对得上。2:3 裁 9:16 左右各丢约 15%，<strong>画卡面时人物要居中</strong></td>
+</tr>
+<tr>
+<td>编码</td>
+<td>H.264 High，yuv420p，24 或 30fps，<strong>码率 ≤6Mbps</strong>（目标 4.5Mbps，8 秒约 4.5MB）</td>
+<td>用户规定的上限</td>
+</tr>
+<tr>
+<td>音频</td>
+<td>默认无音轨；要加音效的话，按规矩把响度对齐到 -20 LUFS</td>
+<td>跟卡面视频一致</td>
+</tr>
+<tr>
+<td>生成</td>
+<td>用 seadance 图生视频（动态卡面定版用的就是它），首尾帧都锁首帧</td>
+<td>方法见 <code>KB\方法论\X3_动态纪念卡面生成与验收.md</code>。跟动态卡面的区别：<strong>镜头可以推近</strong>，但首尾必须回到首帧</td>
+</tr>
+</tbody>
+</table>
+<h2>4. 工作量与能不能赶 12-09</h2>
+<table>
+<thead>
+<tr>
+<th>工作</th>
+<th>谁</th>
+<th>人天</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>内容类型 6「珍藏影像」：枚举、<code>GetUnlockLevel</code>、解锁反馈 <code>ResolveUnlock</code>/<code>CreateVisualFeedback</code>/主按钮</td>
+<td>客户端</td>
+<td>1</td>
+</tr>
+<tr>
+<td>详情页按钮行：现在写死 4 个按钮，要加第 5 个「重看影像」或改成自适应；锁定态和 Tips</td>
+<td>客户端</td>
+<td>1</td>
+</tr>
+<tr>
+<td>飞出过场组件：卡图插值到全屏 → 交给全屏视频 → 缩回；跳过、打断、失败兜底</td>
+<td>客户端</td>
+<td>2.5</td>
+</tr>
+<tr>
+<td>预览流程带支持 7 个节点（<code>LevelFlow</code> 现在按 4~6 个设计）+ 新文案 i18n</td>
+<td>客户端</td>
+<td>0.5</td>
+</tr>
+<tr>
+<td><code>MemorialCard</code> 加 <code>DK_FlyOutVideo</code> 列，重新生成 proto，导表</td>
+<td>客户端 / 配置</td>
+<td>0.5</td>
+</tr>
+<tr>
+<td>自测和真机（AWM 手机可以录飞出过程）</td>
+<td>客户端</td>
+<td>0.5</td>
+</tr>
+<tr>
+<td><strong>客户端合计</strong></td>
+<td></td>
+<td><strong>≈6 人天</strong></td>
+</tr>
+<tr>
+<td>服务端</td>
+<td>—</td>
+<td><strong>0</strong>（只需 QA 回归一键满级到 LV7）</td>
+</tr>
+<tr>
+<td>每张新卡：两面红金框（画进卡图）+ 1 条飞出视频</td>
+<td>美术</td>
+<td>每张约 1.5~2.5 天（视频含返工）</td>
+</tr>
+<tr>
+<td>LV7 数值行、视频 DK 注册</td>
+<td>配置</td>
+<td>0.5</td>
+</tr>
+<tr>
+<td>QA</td>
+<td>QA</td>
+<td>1~1.5</td>
+</tr>
+</tbody>
+</table>
+<p><strong>排期</strong>：今天 11-17，到 12-09 封包大约 15 个工作日。
+- 客户端 6 人天加联调，<strong>11-24 前开工</strong>就有余量。
+- 美术要在 <strong>12-01 前出海妖卡的第一条视频</strong>，才来得及真机验收。
+- <strong>风险</strong>：
+  - 飞出视频是新动作类型（镜头推近再回到首帧），没有定版先例，按动态卡面的经验要 2~3 轮返工。
+  - 详情页预制体要改，需要排共享 Unity 或独立 WT。
+- <strong>兜底</strong>：12-09 只上 A 的「LV7 属性 + 红金框」，这部分不用改代码；飞出视频随第 3 包 12-23 上。前提是 LV7 的 <code>UnlockContents</code> 留空，否则旧客户端遇到不认识的类型 6，可能出现空的解锁反馈（推断，未实测）。</p>
+<h2>5. 要用户定的</h2>
+<ol>
+<li><strong>更高一级按 A（新卡加 LV7）还是 B（新开品质档 T3）？</strong> 推荐 A。</li>
+<li><strong>LV7 的数值</strong>：海妖卡 111 前 6 级累计要 62 张（1/3/6/12/20/20），属性 250→3000。建议 LV7 要 30 张（累计 92 张），属性和声望照 LV5→LV6 的增量再加一档。最终由数值窗口按投放核对。</li>
+<li><strong>飞出视频的内容</strong>：A）同一场景里，角色从卡里走近镜头，做一个贴近的小动作（推荐，最容易保证首尾帧一致）；B）换场景的小剧情（更像回忆，但做不到首尾一致，过场要改成淡入淡出）。</li>
+</ol>
+<h2>6. 效果图（离线拼图，只用现有资源，没有 AI 新图）</h2>
+<p>素材：海妖卡 111「金冠之下」的 FINAL 卡面、回忆 CG、动态卡面首帧。脚本：<code>_tools\make_mockups.py</code>。
+- <code>效果图\01_现役卡vs更高一级.png</code>：左边是现役金卡满 6 级，右边是 LV7 红金框加外发光。<strong>红框是程序染色占位，只表示框的位置和层级差，正式框由美术重画。</strong>
+- <code>效果图\02_飞出视频关键帧.png</code>：K1~K6。<strong>K4、K5 用回忆 CG 代表视频画面</strong>，成片由美术按首帧出。
+- <code>效果图\03_等级链LV1-LV7.png</code>：现役 LV1~LV6 不变，新增 LV7。
+- 详情页是简化示意，只表现卡、等级角标和按钮的位置，不是正式 UI。</p>
+<h2>7. 决策记录（给接手人）</h2>
+<ul>
+<li><strong>为什么不用 SBS 透明</strong>：全屏播放没有透明需求，SBS 体积翻倍、有压缩脏边。只有「人物飞出、背景保留在卡外」这种表现才用得上透明，首版不做。</li>
+<li><strong>为什么获得弹窗首版不播</strong>：<code>UIMemorialCardNew</code> 现在没有任何动画，多张卡连续获得时要排队和跳过，工作量会翻倍。先在 LV7 和重看入口上验证效果。</li>
+<li><strong>为什么不启用 <code>DK_Frame</code> 做程序叠加框</strong>：现役卡的框都画在卡图里，再叠一层程序框，会是金框套红框两层。新卡直接把框画成红金最省事。只有走 B 方案统一品质表现时，才值得启用。</li>
+<li><strong>被否方案</strong>：给老卡（85~111）补 LV7。要给每张老卡补飞出视频，量太大，而且老卡没有为 9:16 裁切预留构图。</li>
+</ul></body></html>

@@ -11,3 +11,9 @@
 - 再犯 2026-08-20：扫描 detached worktree 时分支查询仍出现 null.Trim 异常
 
 - 再犯 2026-08-21：git branch --show-current 在 detached HEAD 返回空，随后 .Trim() 抛 null-valued expression，且循环变量沿用上一项值
+
+- 再犯 2026-09-05：worktree 远端核验中 git branch --show-current 对 detached 返回空，直接调用 Trim 报 null-valued expression，并使后续 exact SHA 字段出现 System.Object[]。
+
+- 再犯 2026-09-19：盘点 detached worktree 时 git branch --show-current 无输出，对空值调用 Trim 报错，随后上一轮分支变量残留到 detached 项。
+
+- 再犯 2026-10-30：对子任务只读查看SlotsConst时把-TotalCount 70接到git show后，git将70当revision报错。

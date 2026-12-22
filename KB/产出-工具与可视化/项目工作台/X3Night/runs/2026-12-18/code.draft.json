@@ -1,0 +1,56 @@
+{
+  "day": "2026-12-18",
+  "sha": "542852e441ea3aa2b5b6befffdc61b9c892b5be3",
+  "status": "partial",
+  "summary": "已审 checklist 中 code 部分的 C01 到 C08，8 项全部未核，本轮判为部分完成。原因有五条。一、资产静态预检还有 184 条引用链候选没有排除，另有 17 个非文本资源未解析，也没跑过 Unity 收集器，所以拿不到构建依据，不能确认拦包。二、圣夜纪念册视频目录（Res/Video/CollectCard）本轮刚标为按需下载，共 6 段、16.78MiB，最大单段 4.31MiB，但不在逐段拆分登记里，未证实分包；另有 11 个按需多段目录同样没有命中逐段规则。三、review-diffs 的缺口里，典藏返场转盘预制体（UIPayGachaRerun.prefab）和两个火花特效预制体（SpinSparks、TipSparks）没有差异正文，脚本类缺口另有 5 条（3 个 .agents 脚本、LowMemoryManager、Il2CppMemOptSelfTestRunner），还有 5 处敏感路径被略过。四、494b6ad 引入的 CS0103 编译错误到 HEAD 才修好，HEAD 本身没有编译、测试或真机证据。五、XmasCannon 服务端特权 3 档改为直接加到 30 级，但发放是否幂等、能否并发等服务端问题没有证据。已核实的部分：大富翁和打飞艇的预制体已不再直接挂视频（这正是 12-17 事故的修复方向），大富翁视频目录和 VideoRes/XmasCannon 视频目录已按段逐个拆包，这几次配置改动都在同一提交里重新导出了 bytes。",
+  "checks": [
+    {
+      "item": "C01",
+      "verdict": "未核",
+      "basis": "review-diffs.json:681（0fa4829 的 BundleMarkConfig.asset 新增 guid e06e9b9c… markType 1）、:1038（d989dc06 新增 d2faab8f…、36bd8133… markType 1）；目录标记.csv:32,80,90；review-diffs.json:842（UIActvMonsterMonopoly.prefab 删除 37 个 Clips 引用）、:849（UIXmasCannon.prefab 中 7 个 VideoPlayer 的 m_VideoClip 置 0，m_DataSource 改为 1）；结论.md:5,7；静态引用候选.csv:2-12 起；未解析.csv:2-18；视频目录.csv:35；review-diffs.json:6963-6979（gaps）；precheck-list.md:194-196",
+      "actual": "新标的三个 DOWNLOAD 目录（Res/UI/CollectCard、Res/Video/CollectCard、Res/Video/MonsterMonopoly）在标记表里都是 DOWNLOAD，但 guid 和目录的对应只能靠标记表间接推出，没有逐个用 meta 核对。白名单外还有 184 条静态路径候选没有排除，例如 EffectDurationConfig.asset 引向多个按需目录下的主城特效预制体；17 个二进制资源未解析；未跑 Unity 收集器，所以存续主包、构建条件、MarkedFolder、Context、MainPromotionGate 和保留清单都没有拿到同一提交的证据。Assets/Res/Video/XmasCannon 有 16 段、24.38MiB，继承 Res/Video 的 INSTALL 标记；预制体解除引用后它是否还会被收进主包，没有核实。UIXmasCannon.prefab 第 59924 行 RawImage 的贴图改成了 guid 4cda2256…，所在目录不明。UIPayGachaRerun.prefab 和 SpinSparks、TipSparks 两个特效预制体的差异在 gaps 里，依赖链无法反查。历史上对应 2026-12-17 的事故：纪念册资源让主包必下增加 143MiB，WindowBuilder 把 VideoClip 写进预制体导致 iOS 提审被卡。缺构建依据，不能确认拦包。"
+    },
+    {
+      "item": "C02",
+      "verdict": "未核",
+      "basis": "视频目录.csv:5、scan.json:2-11（registered 列表）与 :53-60；目录标记.csv:80；review-diffs.json:688（AssetBundleCollect.cs:477-482 中的 SeparateOnDemandVideoFolders 按精确路径匹配）、:695、:1003（Tools.cs 登记 CollectCardVideo 和 MonsterMonopolyVideo）、:1045（sync_raw_dirs.txt）、:1994-2081（CollectCard 视频从 StreamingAssets 迁到 Res/Video）；视频目录.csv:3,4,7,9,13,19,20,23,24,26,29；视频直引.csv:1（只有表头）",
+      "actual": "本轮新标按需的 Res/Video/CollectCard 有 6 段、16.78MiB，最大单段 4.31MiB，扫描结果判为「多段可能合包」，registered 的 8 个目录里没有它。按 AssetBundleCollect.cs:477 的注释，目录合包时，首次播放其中任一视频都会把整个目录的包下完；Tools.cs 的整目录登记能否改成逐段收集，没有证据，所以分包未证实。迁移这一侧：6 个 mp4 的 meta 都保留原 guid，导入器从 DefaultImporter 改为 VideoClipImporter；sync_raw_dirs 已加入 CollectCard 和 MonsterMonopoly，但没加 VideoRes/XmasCannon，上级 VideoRes 有没有在镜像清单里没核；DK、Catalog 和旧硬编码路径的残留也没核。本轮逐段拆分的目录：Res/Video/MonsterMonopoly 37 段、52.32MiB、最大 2.99MiB（csv:21）；Res/Video/VideoRes/XmasCannon 9 段、11.97MiB、最大 2.34MiB（csv:34）。本轮涉及的三个目录合计 81.07MiB，最大单段 4.31MiB。另有 11 个按需多段目录没命中逐段规则：HeroChat 56 段/205.01MiB/最大 7.04；Goddess 40/137.96/7.98；HeroSkinCG 12/49.45/5.68；Memory 38/20.1/1.36；FishingGame 8/12.35/3.72；ActvWineCup 3/8.31/3.12；BlackGoldSkinPack 3/8.22/4.78；MealOrder 3/5.48/2.64；IpoVideo 2/4.11/3.47；Character 4/2.22/1.02；FurnitureSuit 8/1.14/0.19。预制体没有直接引用视频（视频直引.csv 为空）。证据里没有参照基准 341a51d910f，无法对比。"
+    },
+    {
+      "item": "C03",
+      "verdict": "未核",
+      "basis": "review-diffs.json:891（MonsterMonopolyVideoStage.cs 第 245-283 行）、:9（542852e 第 309-312 行）；:1031（UICollectCardHost.Presentation.cs 第 921-930 行，ResolveVideoUrl）；:849（UIXmasCannon.prefab）；:926（UIXmasCannon 的 Perk 按钮先调 ReleaseRiseDecoder）",
+      "actual": "大富翁这边删掉了 VideoClip[] Clips 和 Editor 下的 VideoClip 回退，改成只走 URL 播放。等待解包时用 linked CTS，超出 generation、被跳过或 token 取消时会取消自己这份等待，再 Forget 掉；URL 为空直接返回 false，不再回退到 clip。HasClip(index) 的实现不在差异里，不能确认它已不依赖 Clips 数组；Editor 下 ResolvePlaybackUrl 能否给出可播路径也没核。纪念册的 ResolveVideoUrl 去掉了 Exists 拦截，未下载时回落到 res/ 裸流，这依赖 sync_raw_dirs 有镜像，CollectCard 已登记。XmasCannon 预制体改为 URL 数据源后，运行时由哪段代码设置 url，不在已读差异里；ReleaseRiseDecoder 只看到调用，没看到定义。已读的片段里没有新增对 VideoClip.length、width、height 的直接调用。弱网首播、切后台、下载失败回退都没有真机证据。"
+    },
+    {
+      "item": "C04",
+      "verdict": "未核",
+      "basis": "snapshot.json:7-75（17 个提交，含 d0c184a3、494b6ad、d989dc06、db04a94 四个合并）；review-diffs.json:1007,1021（d989dc06 的 bytes）、:1259,1273（db04a94 的 bytes）、:2148（936b9d8 的 bytes）、:1084-1196（1d5ffe6 只有 i18n 和 Md5，没有 Item.bytes）、:3961-4136（0f33cf9 重新导表）；:16、:1003（Tools.cs 同一段注释被两次改写）；:6963-6979（gaps）",
+      "actual": "配置和 bytes 同包：ActvBpFundReward、Reward、ActvOnline、ActvPayGachaReward 都在同一提交里重新导出了 bytes。1d5ffe6 改了 Item.tsv 却没在同一提交里更新 Item.bytes，0f33cf9 之后的重新导表里才出现 Item.bytes。Tools.cs 里 CollectCard 那段注释先后被 d989dc06 和 0fa4829 改写（图片目录从继承 INSTALL 改成标 DOWNLOAD），最终和 BundleMarkConfig 新增的 e06e9b9c 一致，但没有用 meta 反查这个 guid。dev 合入 dev_festival 后带来大量文件，其中 5 处敏感路径被略过，另有 5 条脚本缺口（3 个 .agents 脚本、LowMemoryManager、Il2CppMemOptSelfTestRunner）；DF、master、dev 之间的差异没做逐项区分，撤回和遗漏没法判。"
+    },
+    {
+      "item": "C05",
+      "verdict": "未核",
+      "basis": "review-diffs.json:961（server/GameServer.Hotfix/PlayerMeta/Activity/ActivityMeta.XmasCannon.cs 第 359-365 行）；bug-lib.md:280（复查项：自动炮击、特权包真发货、断线补发）",
+      "actual": "purchasedLevels 从 privilege>=2 时给 15 级，改为 privilege>=3 时给 30 级、等于 2 时给 15 级；state.level 用 Math.Min(30, …) 封顶，按 privilegeLevelsApplied 做差量补发。privilegeLevelsApplied 的回写和落库不在这段差异里，所以重入或并发重试时是否幂等没法确认。开关、活动时间、资格、背包已满、断线重连、跨日、结束补发都没有证据。"
+    },
+    {
+      "item": "C06",
+      "verdict": "未核",
+      "basis": "review-diffs.json:660（UIChatMessageUnit.CollectCard.cs 第 220-234 行）、:674（UICollectCardHost.cs 第 397-495 行、第 534-542 行）、:667（UICollectCardHost.Festival.cs 第 174-191 行）、:989（UIPayGachaRerun.cs 第 193-200 行、第 341 行、第 456-637 行）、:3915（ActivityMeta.cs 第 318-324 行）；gaps 中 :6964（UIPayGachaRerun.prefab）",
+      "actual": "已核：聊天卡面的异步回调判了 mCollectArt 是否为空和 ResKey 是否一致，能防对象复用串图；纪念册主界面异步补图用的是 GetCancellationTokenOnDestroy，并在 finally 里清掉 pending；mArtDirty 在有弹窗或视频时会推迟重建；大奖立绘对位用的是 hide 时取消的 token，加上 skinId 比对，隐藏时重置 mGrandPortraitSkin。未核：mGrandRoleRt=(RectTransform)mGrandRole.transform 和 VideoRoot 都没判空，依赖 Grand/Portrait/Role 这些节点存在，但预制体差异在 gaps 里；ActivityMeta 在 OnPostInit 里对 GetActivityData(id) 的返回值不判空就传给 UpdateServerBargainRedPoints，返回 null 的情况没有排除；获得窗要等转盘转完再弹的先后顺序，没有运行时证据。"
+    },
+    {
+      "item": "C07",
+      "verdict": "未核",
+      "basis": "review-diffs.json:975（PayGachaGrandVideoBounds.cs 按视频 DK 建表，查不到返回 false）；:3908-3936（服务器团购红点）；changes.json:17-21（db04a94 改了 ActvOnline 101046「26万圣节-限时抢购B」那一行，样例被截断）",
+      "actual": "立绘取景是按视频 DK 建的测量表，查不到就用默认框，不是针对单个皮肤 ID 的临时硬编码。团购红点分计分期和购买期两种提醒，已读状态按角色加活动 ID 存。旧活动 101046 被改动，但样例截断，看不出改的是哪一列、为什么改。旧资源的复用和入口是否真有功能，没有实机证据。"
+    },
+    {
+      "item": "C08",
+      "verdict": "未核",
+      "basis": "snapshot.json:10（542852e 修 CS0103）；review-diffs.json:891（494b6ad 删掉了 useUrl 定义）、:9（第 312 行日志仍在引用 useUrl）；history.json:2-6（2026-12-17 的 qa 和 repair 都为空）",
+      "actual": "494b6ad 删掉了 useUrl 变量，但超时日志还在引用它，所以从 494b6ad 到 0fa4829 之间的提交在客户端都编译不过，到 HEAD 542852e 才修好。HEAD 没有编译、导表、测试、热更或 DLC 构建的证据，前一天的历史记录也是空的。按规则，没有证据就不能记为通过。"
+    }
+  ]
+}

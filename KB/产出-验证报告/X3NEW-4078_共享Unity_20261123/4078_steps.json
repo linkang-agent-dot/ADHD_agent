@@ -1,0 +1,154 @@
+{
+ "title": "4078 双倍券支付分流 · 本地实机",
+ "rules": [
+  "真实客户端请求＋服务端预约／永久收据核对",
+  "金砖直购扣券一次；关窗／去补款不提前Prepare",
+  "Editor无真实SDK／网页收银台；该段交QA"
+ ],
+ "steps": [
+  {
+   "t": 0.01,
+   "state": "验证前置",
+   "note": "QA32886 / 3080；券3、金砖1000，实际价格199；客户端与Hotfix候选已加载。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 16.17,
+   "state": "1 金砖足够直购",
+   "note": "点击3740001当前真实购买按钮，预期金砖1000→801、券3→2。",
+   "verdict": "warn",
+   "issue": "等待服务端结果",
+   "shot": "blank.png"
+  },
+  {
+   "t": 18.67,
+   "state": "1 通过：精确扣费扣券",
+   "note": "金砖1000→801，券3→2，3740001已购1次；服务端收据与奖励见case1-gold-after-evidence.json。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 42.46,
+   "state": "准备金砖不足场景",
+   "note": "本地GM扣800测试金砖，余额801→1；定位未购3740002。",
+   "verdict": "warn",
+   "issue": "前置状态切换",
+   "shot": "blank.png"
+  },
+  {
+   "t": 66.88,
+   "state": "2 不足后直接关闭",
+   "note": "目标3740002实际价999、余额不足；操作前热预约0，永久收据2。",
+   "verdict": "warn",
+   "issue": "等待真实弹窗",
+   "shot": "blank.png"
+  },
+  {
+   "t": 92.71,
+   "state": "2 通过：关闭不占券",
+   "note": "真实不足窗关闭；券仍2、热预约0、永久收据仍2，没有新增Prepare。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 92.72,
+   "state": "3 前往获取金砖",
+   "note": "重新点未购礼包，执行现役BuyToken富文本链接处理器；只验证入口，不实际补款。",
+   "verdict": "warn",
+   "issue": "等待预约核对",
+   "shot": "blank.png"
+  },
+  {
+   "t": 94.88,
+   "state": "3 通过：补款入口不占券",
+   "note": "现役BuyToken处理器已调用并关闭不足窗；券2、热预约0、收据2。未实际付款。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  },
+  {
+   "t": 118.22,
+   "state": "4 不足窗确认现金",
+   "note": "确认前不Prepare；点击现金按钮后才申请服务端凭证，核对授权流入现役现金入口。",
+   "verdict": "warn",
+   "issue": "真实SDK扣款未核→交QA",
+   "shot": "blank.png"
+  },
+  {
+   "t": 121.89,
+   "state": "4 本地链路已走，平台段待QA",
+   "note": "确认前0预约；确认后真实Prepare与现金SDK调试入口。金砖1、券2均未扣，未付款不发奖；收银台与真实扣款未核。",
+   "verdict": "warn",
+   "issue": "SDK真实扣款／平台回调交QA",
+   "shot": "blank.png"
+  },
+  {
+   "t": 156.71,
+   "state": "5 quick网页支付前置",
+   "note": "使用本地在线玩家GM打开web，保留GP世界包体／快捷开关1／实际web档位；不造Ack。",
+   "verdict": "warn",
+   "issue": "等待四条件核对",
+   "shot": "blank.png"
+  },
+  {
+   "t": 229.51,
+   "state": "5 实际Editor quick不具备",
+   "note": "服务端web开关已开；Editor支付初始化不启用多渠道，SupportTokenWebPay=false，真实quick路径尚未运行。",
+   "verdict": "warn",
+   "issue": "Android包体能力＋网页收银台需QA；后续仅受控分支验证",
+   "shot": "blank.png"
+  },
+  {
+   "t": 255.75,
+   "state": "6 普通礼包不足／现金回归",
+   "note": "非券包800059，实际价499。先走普通ReqBuyGift不足窗并关闭，再切现金模式走原入口。",
+   "verdict": "warn",
+   "issue": "等待原行为／预约核对",
+   "shot": "blank.png"
+  },
+  {
+   "t": 284.34,
+   "state": "6 本地原路由通过",
+   "note": "普通礼包不足窗可关闭；现金模式走现役现金入口。未新增券Prepare／预约，券仍2。Editor未实付，平台段仍交QA。",
+   "verdict": "warn",
+   "issue": "真实SDK付款未核",
+   "shot": "blank.png"
+  },
+  {
+   "t": 318.9,
+   "state": "5 受控补验：Android多渠道能力",
+   "note": "仅临时把Editor的mIsMultiChannel能力标志设为true；服务器预约仍走真实请求，SDK／网页不因此变成真机。",
+   "verdict": "warn",
+   "issue": "此段为能力模拟，真实包体与收银台未核",
+   "shot": "blank.png"
+  },
+  {
+   "t": 322.48,
+   "state": "5 受控本地分支通过",
+   "note": "能力模拟下实际Prepare新增第二笔预约，进入WebKey支付边界，不重弹不足窗；券2／金砖1不变。真实Android与收银台仍未核。",
+   "verdict": "warn",
+   "issue": "仅本地能力模拟；实际网页交QA",
+   "shot": "blank.png"
+  },
+  {
+   "t": 322.81,
+   "state": "补充：已购礼包拒绝",
+   "note": "3740001已购，直接调用原生券入口应被校验拒绝，不再Prepare。",
+   "verdict": "warn",
+   "issue": "等待无新增预约核对",
+   "shot": "blank.png"
+  },
+  {
+   "t": 324.02,
+   "state": "已购边界通过",
+   "note": "真实已购SKU被拒，未新增预约／扣券。SDK与真实网页两段待QA；本次没有实付。",
+   "verdict": "ok",
+   "issue": "",
+   "shot": "blank.png"
+  }
+ ]
+}

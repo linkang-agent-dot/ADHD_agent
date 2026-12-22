@@ -19,3 +19,7 @@
 - 再犯 2026-08-20：链式调用只保留最后一步并报目标类型或实例错误
 
 - 再犯 2026-08-25：client.py describe --max-members 200 报 unrecognized arguments
+
+- 再犯 2026-08-28：client.py invoke 报缺少 --type/--member
+
+- 再犯 2026-08-31：同一复合命令里先 ping 遇 WinError 10054，后续 eval 虽返回 ok 但目标为 null，状态不可信。

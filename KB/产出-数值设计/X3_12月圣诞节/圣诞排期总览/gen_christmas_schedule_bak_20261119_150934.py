@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""X3 圣诞排期总览（计划版甘特）：版式照 万圣排期总览_20261014.html，排法照 黑五三周排期_v0.2 + 11-03 用户「大富翁模型堆料」。
+改排期＝改下面 ROWS（名称, 副标题, 状态, 说明, 起D, 止D, 是否深度坑）；状态：已定/建议/待定/要开发。
+改版＝改 VER + OUT_DATE（旧版 HTML 留档）；改分工/封包＝改 OWNERS（谁, 类型, 项, 封包, 上线, 现状）；新单＝TICKETS；待定＝ASK。底部自动算「每天同时开的深度坑数」，检查每天 ≥2。运行：python -X utf8 gen_christmas_schedule.py（出 HTML 并打开）"""
+import datetime, html, os, webbrowser
+
+D0 = datetime.date(2026, 12, 8); DAYS = 24
+SEG = [(0, 7, "s1"), (8, 12, "s2"), (13, 17, "s3"), (18, 23, "s4")]
+HL = {datetime.date(2026, 12, 25): "圣诞"}
+ST = {"已定": "ok", "建议": "warn", "待定": "pend", "要开发": "miss"}
+VER = "v0.9 · 2026-11-19（猜酒杯提前 + 私密与纪念卡全程）"
+OUT_DATE = "20261119"  # 改版时改这里，旧版 HTML 留档
+CHANGES = [
+    "猜酒杯挪到阶段1（12-08~15），与开箱一起上；第1包12-02封包，负责人力总；优化如果赶不上，先上包装版。",
+    "私密皮肤第一个挂全程累充（12-08~12-31）；第二个仍放阶段3打飞艇，投法待定。",
+    "纪念卡改版（新纪念卡：更高一级 + 飞出视频）贯穿全程，第1包12-02封包、12-08上，负责人linkang。",
+]
+
+# (名称, 副标题, 状态, 说明, 起D, 止D, 深度坑?)；起D=None 表示没定时间
+SECTIONS = [
+    ("阶段1 · 开箱 + 猜酒杯 + 小额随机转盘（8 天，12-08 ~ 12-15）", [
+        ("圣诞开箱 · 福箱", "阶段1 付费主力", "已定", "4000 次必得传说皮", 0, 7, True),
+        ("猜酒杯 · 圣诞包装", "阶段1 · 与开箱一起上", "已定", "👤力总；用户11-19挪到阶段1，第1包12-02封包、12-08上；优化如果赶不上，先上包装版", 0, 7, True),
+        ("福箱通行证", "跟福箱", "已定", "照万圣", 0, 7, False),
+        ("最佳酒馆（跨服积分赛）", "", "已定", "照万圣段1", 0, 7, False),
+        ("许愿池", "", "已定", "全节只开一次", 0, 7, False),
+        ("🆕小额随机转盘（P2 21127377 小额随机·转盘形式）", "阶段1 · 补大R $100 以下入口", "要开发", "👤我（linkang）；用户 11-19：投养成（照 P2，不投外显）；新开 $24.99 价位（iOS 要提审，到 12-02 没审过就先隐藏这一档）；摸底 6–9 人天", 0, 7, False),
+    ]),
+    ("阶段2 · 圣诞寻宝 + 挖孔海妖 + 异族B + 掉落合成（10 天，12-16 ~ 12-25）；外显＝主城特效 + 高级主城皮 + 海妖皮肤", [
+        ("圣诞寻宝（深海探宝圣诞版，从 P2 搬）", "阶段2 全程 · 投主城特效 + 高级主城皮", "已定", "👤力总；11-18 建议照 P2 万圣 W2 版（没有免费档，$1.99/$4.99/$9.99 低档可复购，P2 ARPC $30）；不投行军皮肤；需摸底估人天", 8, 17, True),
+        ("🆕异族大富翁（P2 21127704 旧版，B 原版完整玩法）", "阶段2 · 28 格跑圈 + 战斗循环", "要开发", "👤我（linkang）；用户 11-19 定 B（17–25 人天）、放第二周；包装待想；不带 P2 现在的农场版；⚠️和现役大富翁第 2/3 期（12-15~24）同时开", 8, 17, True),
+        ("🆕掉落合成（P2 搬）", "阶段2", "要开发", "👤力总；用户 11-18 加搬、先做；11-19 定放阶段2；P2 音乐节收入第一（$12.6 万，超R 人均 $410）；未摸底", 8, 17, True),
+        ("挖孔 · 海妖圣诞皮肤 + 海妖纪念卡（换包装）", "2a · 12-16 ~ 12-20", "已定", "用户 11-03 定内容；放 2a", 8, 12, True),
+        ("省省卡（黑五先上，圣诞复用）", "从阶段2 开", "已定", "👤力总；用户 11-03：黑五就能上，圣诞直接复用；用户 11-03：等第二轮开；黑五 X3NEW-3736 仍待分配；窗口到哪天待定", 8, 17, False),
+        ("外显 · 主城特效 + 高级主城皮", "挂圣诞寻宝", "已定", "用户 11-03 改：原 $49.99 原阶梯皮肤礼包换成高级主城皮", 8, 17, False),
+        ("外显 · 主城皮肤选款（套装功能已有）", "高级版挂圣诞寻宝、普通版挂预购（用户 11-03）；选哪款待定", "待定", "P2 候选页：X3_12月圣诞节/P2主城套装候选_20261103.html", None, None, False),
+        ("外显 · 海妖圣诞皮肤", "挂挖孔", "已定", "11-02 曾定圣诞暂不做 → 11-03 用户放回，挂挖孔", 8, 12, False),
+        ("船只套装（已有功能）", "只投放", "已定", "用户 11-03：功能已做完，配置 + 美术投放即可", 8, 17, False),
+        ("主城特效系统（已有功能）", "只投放", "已定", "用户 11-03：功能已做完（Jira 3751 状态没更新）；圣诞投主城特效二期", 8, 17, False),
+    ]),
+    ("阶段3 · 二期换装（6 天，12-26 ~ 12-31）", [
+        ("外显 · 私密皮肤第二个", "挂打飞艇 · 投法待定", "已定", "用户11-19再次确认：第二个仍放打飞艇，具体投法待定", 18, 23, False),
+        ("英雄皮肤换装版本", "二期换装 · 阶段3 主做项", "要开发", "👤我（linkang）；用户 11-17：按黑五至尊黑金（哈妮 103603）的表现来；需求草案 11-17 已出，待拍", 18, 23, True),
+        ("新抽奖形式 ＝ 打飞艇（原样搬 P2 飞艇击落战）+ 挂一套新纪念卡", "用户 11-03：做打飞艇，不做大富翁版异族（操作更直接）", "要开发", "👤我（linkang）；服务端 12–17 + 客户端 18–27 人天；11-17 出大改方案（NIKKE 背身视角，雪橇/飞艇/礼物怪 3 版效果图），待拍", 18, 23, True),
+        ("🆕贬值转盘（P2 搬）", "阶段3", "要开发", "👤力总；用户 11-18 加搬、先做；11-19 定放阶段3；P2 周年 $9.5 万、渗透 45%；未摸底；⚠️阶段3 6 天内有 3 个抽奖（打飞艇/战车/贬值转盘）", 18, 23, True),
+        ("外显 · 行军皮肤", "挂战车抽奖", "已定", "基于 X3 现有船出圣诞款；11-03 从圣诞寻宝挪到战车抽奖", 18, 23, False),
+        ("战车抽奖（从 P2 搬）＝不放回抽奖", "阶段3 · 投行军皮肤", "要开发", "👤力总；用户 11-03「加一个战车抽奖，那就冲」；11-02 的不放回抽奖本来就参考 P2 战车抽奖（公开奖池、抽完必得、每抽涨价），合成一项；P2 搬运 11-02 暂停过，现恢复，需摸底；界面形式用户 11-03 定：照「雪鸮夜曲」开门格子（一排排门，点探索开一扇、开过标已获得，右侧大奖展示 + 奖励预览），简单直接，参考图在 参考图/", 18, 23, True),
+    ]),
+    ("贯穿 / 短窗", [
+        ("纪念卡表现优化：加更高一级 + 卡里飞出的视频表现", "新纪念卡改版 · 贯穿全程", "要开发", "👤我（linkang）；用户11-19定第1包12-02封包、12-08上，贯穿12-08~12-31；海妖纪念卡和打飞艇新卡共用；具体方案与球星卡化待拍项保留", 0, 23, False),
+        ("外显 · 私密皮肤第一个", "挂全程累充 · 12-08~12-31", "已定", "👤我（linkang）· 配置投放；用户11-19确认第一个为全程，第1包12-02封包、12-08上", 0, 23, False),
+        ("大富翁 4 期 + 通行证 + 集卡册", "5/5/5/7：12-10~14 / 15~19 / 20~24 / 25~31", "已定", "用户 11-03 定 5557；本体衰减不强就不动；最后一期配回收；起点 12-10（照万圣 D3 起，正好收在 12-31）", 2, 23, True),
+        ("限时抢购 · 第1次（周末）", "12-12 ~ 12-13", "已定", "", 4, 5, False),
+        ("限时抢购 · 第2次（圣诞）", "12-24 ~ 12-25", "已定", "", 16, 17, False),
+        ("限时抢购 · 第3次（跨年）", "12-30 ~ 12-31", "已定", "节日收在 12-31，挪前一天", 22, 23, False),
+        ("节日全程累充 · 送私密皮肤", "全程 · 第一个私密皮肤投放位", "已定", "用户11-19确认第一个私密皮肤全程投放，12-08~12-31；第1包12-02封包，负责人linkang", 0, 23, False),
+        ("团购礼包（已做完）", "复用", "待定", "用户 11-03：团购礼包已做完，可进圣诞；放哪段待定", None, None, False),
+        ("预购连锁礼包", "全程 · 投普通主城皮", "已定", "用户 11-03：普通主城皮走预购礼包", 0, 23, False),
+        ("每日礼包", "每周一期", "已定", "", 0, 23, False),
+        ("签到 2 期", "", "已定", "", 0, 23, False),
+    ]),
+    ("待定 / 搁置", [
+        ("倒数日历 / 联盟圣诞树", "—", "待定", "", None, None, False),
+        ("新语音互动版本", "原阶段3", "待定", "用户 11-03：先待定，阶段3 主做皮肤系统换装", None, None, False),
+    ]),
+]
+
+# 四个方向（用户 11-03）：①搬运往大富翁付费模型靠 ②堆料到有付费空间的周 ③搬 P2 最新效果好的 ④英雄皮肤加新权益
+DIRS = {"①": "搬运往大富翁付费模型靠", "②": "堆料到有付费空间的周", "③": "搬 P2 最新效果好的", "④": "英雄皮肤加新权益"}
+TAG = [("异族", "①③"), ("掉落合成", "②③"), ("贬值转盘", "②③"), ("小额随机", "②③"), ("大富翁", "①"), ("圣诞寻宝", "①②③"), ("挖孔", "①②"), ("猜酒杯", "①②"), ("省省卡", "②③"), ("打飞艇", "①③"),
+       ("纪念卡表现", "④"), ("英雄皮肤换装", "④"), ("新语音互动", "④"), ("战车抽奖", "②③"), ("船只套装", "②"),
+       ("外显", "②"), ("主城特效系统", "②"), ("圣诞开箱", "②")]
+tag_of = lambda nm: next((t for k, t in TAG if k in nm), "")
+# 新单子（Jira 尚无圣诞单；省省卡/主城特效可沿用黑五单）：(单名, 给谁, 类型, 方向, 现状)
+TICKETS = [
+    ("【12月圣诞·搬运】打飞艇（P2 飞艇击落战）+ 新纪念卡", "👤我（linkang）", "搬运", "①③", "📦第3包 12-23；用户 11-03：直接先做；服 12–17 + 客 18–27 人天；付费点改成大富翁模型（P2 原卖弹药包）"),
+    ("【12月圣诞·搬运】圣诞寻宝（P2 深海探宝）", "👤力总", "搬运", "①②③", "📦第2包 12-09；未摸底；投主城特效 + 高级主城皮"),
+    ("【12月圣诞·复用】省省卡（黑五 3736 先上）", "👤力总", "复用", "②③", "📦第2包 12-09；用户 11-03：黑五就能上"),
+    ("【12月圣诞·搬运】战车抽奖（P2，＝不放回抽奖）投行军皮肤", "👤力总", "搬运", "②③", "📦第3包 12-23；P2 万圣26 战车 GACHA；需摸底估人天"),
+    ("【12月圣诞·新增】纪念卡表现优化：更高一级 + 卡里飞出视频", "👤我（linkang）· 客户端 + 美术（视频）", "新增", "④", "📦第1包12-02封包、12-08上；贯穿12-08~12-31；海妖纪念卡、打飞艇新卡共用"),
+    ("【12月圣诞·新增】皮肤系统·英雄皮肤换装版本", "👤我（linkang）", "新增", "④", "📦第3包 12-23；阶段3 主做项；需求未写"),
+    ("【12月圣诞·投放】主城特效二期 / 船只套装 / 主城皮肤套装（功能都已做完）", "👤我（linkang）· 配置 + 美术", "投放", "②", "主城皮选款待定（P2 候选页）；高级版挂圣诞寻宝、普通版挂预购"),
+    ("【12月圣诞·复用】圣诞开箱福箱换皮", "👤我（linkang）· 配置", "复用", "②", ""),
+    ("【12月圣诞·复用】挖孔 · 海妖圣诞皮肤 + 海妖纪念卡换包装", "👤我（linkang）· 配置", "复用", "①②", ""),
+    ("【12月圣诞·复用】猜酒杯圣诞包装", "👤力总", "复用", "①②", "📦第1包12-02封包、12-08上；阶段1 12-08~15，与开箱一起上；优化如果赶不上，先上包装版"),
+    ("【12月圣诞·新增】猜酒杯优化", "👤力总", "新增", "①②", "📦第1包12-02；随阶段1 12-08上线争取完成；优化如果赶不上，先上包装版；优化内容待定"),
+    ("【12月圣诞·复用】大富翁 4 期（5/5/5/7）+ 通行证 + 集卡册", "👤我（linkang）· 配置", "复用", "①", ""),
+    ("【12月圣诞·复用】全程累充（送私密皮肤）", "👤我（linkang）· 配置", "复用", "②", "📦第1包12-02封包、12-08上；第一个私密皮肤贯穿12-08~12-31；单档投放，照万圣$600档参考"),
+    ("【12月圣诞·复用】贯穿：预购 / 每日礼包 / 签到 / 限时抢购×3 / 最佳酒馆 / 许愿池", "👤我（linkang）· 配置", "复用", "", ""),
+    ("【12月圣诞·搬运】🆕异族大富翁（B 原版完整玩法）", "👤我（linkang）", "搬运", "①③", "📦第2包 12-09；17–25 人天；包装待想；X3NEW-4053"),
+    ("【12月圣诞·搬运】🆕小额随机转盘（投养成 + 新开 $24.99）", "👤我（linkang）", "搬运", "②③", "📦第1包 12-02；6–9 人天；X3NEW-4054；$24.99 要运营建 SKU"),
+    ("【12月圣诞·搬运】🆕掉落合成", "👤力总", "搬运", "②③", "📦第2包 12-09；未摸底"),
+    ("【12月圣诞·搬运】🆕贬值转盘", "👤力总", "搬运", "②③", "📦第3包 12-23；未摸底"),
+    ("【12月圣诞·美术】海妖圣诞皮肤 / 圣诞行军皮肤（X3 现有船）/ 海妖纪念卡包装 + 新卡卡面 / 纪念卡飞出视频 / 主城特效二期 / 圣诞→新年包装", "美术", "美需", "②④", "12 月批 DDL 11-30"),
+]
+segof = lambda d: next(c for a, b, c in SEG if a <= d <= b)
+day = lambda i: D0 + datetime.timedelta(i)
+head = "".join('<th class="d %s%s">D%d<br><span>%s%s</span></th>' % (
+    segof(i), " today" if day(i) in HL else "", i, f"{day(i).month}-{day(i).day}", "<br>" + HL[day(i)] if day(i) in HL else "")
+    for i in range(DAYS))
+body = []; cnt = {k: 0 for k in ST}; strong = [0] * DAYS
+for title, rows in SECTIONS:
+    body.append('<tr class="sec"><td colspan="%d">%s</td></tr>' % (DAYS + 3, html.escape(title)))
+    for nm, sub, st, note, a, b, deep in rows:
+        cnt[st] += 1
+        win = f"{day(a).month}-{day(a).day} ~ {day(b).month}-{day(b).day}" if a is not None else "时间未定"
+        cells = []
+        for i in range(DAYS):
+            on = a is not None and a <= i <= b
+            if on and deep: strong[i] += 1
+            cells.append('<td class="c %s">%s</td>' % (segof(i), '<i class="bar %s"></i>' % ST[st] if on else ""))
+        body.append('<tr><td class="n"><b>%s</b>%s<small>%s · %s</small></td><td class="st"><span class="tag %s">%s</span></td><td class="note">%s</td>%s</tr>' % (
+            html.escape(nm), (' <span class="dir">%s</span>' % tag_of(nm)) if tag_of(nm) else '', html.escape(sub), win, ST[st], st, html.escape(note), "".join(cells)))
+body.append('<tr class="sec"><td colspan="3">每天同时开的深度坑数（目标 ≥2）</td>%s</tr>' % "".join(
+    '<td class="c %s" style="text-align:center;font-weight:700;color:%s">%d</td>' % (segof(i), "var(--miss)" if strong[i] < 2 else "var(--ok)", strong[i]) for i in range(DAYS)))
+
+ASK = ["🆕异族大富翁和现役大富翁第 2/3 期（12-15~24）同时开：要不要让异族顶掉其中一期普通大富翁",
+       "🆕阶段3 只有 6 天，却有 3 个抽奖（打飞艇、战车抽奖、贬值转盘），还加上英雄换装，第3包 12-23 最重",
+       "🆕林康这条线：打飞艇 30–44 + 异族 17–25 + 小额转盘 6–9 人天，再加上换装、纪念卡和全部复用配置，程序谁写、并行几条线",
+       "🆕$24.99 新价位今天就要找运营提（iOS 提审），赶不上就先隐藏这一档；异族包装最好下周前定（赶 11-30 美术开单）",
+       "待拍方案：打飞艇大改（NIKKE 视角）、英雄换装草案、纪念卡 v5、集卡册×纪念卡球星卡化、圣诞皮肤与纪念卡人设",
+       "主城皮选哪款（高级版挂圣诞寻宝、普通版挂预购）；打飞艇里那个私密皮肤怎么投",
+       "省省卡开到哪天：只开阶段2，还是一直开到 12-31",
+       "圣诞寻宝、战车抽奖还没摸底，人天未估",
+       "大R 有 36% 节日花不到 $100（P2 17%），目前没有专门拉这批人的入口"]
+# 分工表（用户 11-03）：(谁, 类型, 项, 封包, 上线, 现状)
+OWNERS = [
+    ("我（linkang）", "开发", "纪念卡表现优化（更高一级 + 卡里飞出视频）", "第1包 12-02", "12-08~12-31（全程）", "用户11-19提前；未估，视频要美术"),
+    ("我（linkang）", "开发", "打飞艇（P2 飞艇击落战）+ 新纪念卡", "第3包 12-23", "12-26", "已摸底：服 12–17 + 客 18–27 人天"),
+    ("我（linkang）", "开发", "皮肤系统 · 英雄皮肤换装版本", "第3包 12-23", "12-26", "未估；需求未写"),
+    ("我（linkang）", "复用", "福箱 + 通行证、最佳酒馆、许愿池", "第1包 12-02", "12-08", "配置换皮"),
+    ("我（linkang）", "复用", "大富翁 4 期 + 通行证 + 集卡册、全程累充、预购（普通主城皮）、每日、签到、限时抢购 ×3", "第1包 12-02（后续期随包）", "12-08 起", "配置换皮"),
+    ("我（linkang）", "复用", "私密皮肤第一个 · 挂全程累充", "第1包 12-02", "12-08~12-31（全程）", "用户11-19确认全程投放"),
+    ("我（linkang）", "复用", "挖孔 · 海妖圣诞皮 + 海妖纪念卡", "第2包 12-09", "12-16", "配置换皮"),
+    ("我（linkang）", "复用", "主城特效二期 / 船只套装 / 主城皮投放", "第2包 12-09", "12-16", "功能已有，只投放"),
+    ("力总", "搬运", "圣诞寻宝（P2 深海探宝）", "第2包 12-09", "12-16", "未摸底"),
+    ("力总", "复用", "省省卡（黑五先上）", "第2包 12-09", "12-16", "黑五就能上，圣诞复用"),
+    ("力总", "复用+开发", "猜酒杯圣诞包装 + 优化", "第1包 12-02", "12-08~12-15（阶段1）", "优化如果赶不上，先上包装版；优化内容待定"),
+    ("力总", "搬运", "战车抽奖（＝不放回抽奖）+ 行军皮", "第3包 12-23", "12-26", "未摸底"),
+    ("我（linkang）", "🆕搬运", "小额随机转盘（投养成 + 新开 $24.99）", "第1包 12-02", "12-08", "已摸底：6–9 人天"),
+    ("我（linkang）", "🆕搬运", "异族大富翁（B 原版完整玩法）", "第2包 12-09", "12-16", "已摸底：17–25 人天；包装待想"),
+    ("力总", "🆕搬运", "掉落合成", "第2包 12-09", "12-16", "未摸底"),
+    ("力总", "🆕搬运", "贬值转盘", "第3包 12-23", "12-26", "未摸底"),
+]
+OWNHTML = "".join(f"<tr><td style='padding:6px 10px;white-space:nowrap'><b>{html.escape(a)}</b></td><td style='padding:0 8px;white-space:nowrap'>{b}</td><td style='padding:0 8px'>{html.escape(c)}</td><td style='padding:0 8px;white-space:nowrap'>{html.escape(d)}</td><td style='padding:0 8px;white-space:nowrap'>{html.escape(e)}</td><td class='note'>{html.escape(f)}</td></tr>" for a, b, c, d, e, f in OWNERS)
+def _cov(d):
+    rows = [nm for _, rs in SECTIONS for nm, *_ in rs if d in tag_of(nm)]
+    return f"<li><b>{d} {DIRS[d]}</b>：{'、'.join(html.escape(x) for x in rows) if rows else '<span style=\'color:var(--miss)\'>没有</span>'}</li>"
+DIRHTML = "".join(_cov(d) for d in DIRS)
+TKHTML = "".join(f"<tr><td style='padding:6px 10px'>{html.escape(a)}</td><td style='padding:0 8px'>{html.escape(b)}</td><td style='padding:0 8px;white-space:nowrap'>{c}</td><td style='padding:0 8px'><span class='dir'>{d}</span></td><td class='note'>{html.escape(e)}</td></tr>" for a, b, c, d, e in TICKETS)
+CHANGEHTML = "".join(f"<li>{html.escape(change)}</li>" for change in CHANGES)
+page = f"""<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>圣诞排期总览</title><style>:root{{--bg:#fbfaf7;--fg:#1d1b18;--mut:#6b665e;--line:#e6e1d8;--s1:#eef6ee;--s2:#fff3e3;--s3:#fdeceb;--s4:#e9f1ff;--ok:#2f8f5b;--warn:#d08a17;--miss:#c9382f;--pend:#7a7f8a;--card:#fff}}
+@media (prefers-color-scheme:dark){{:root:not([data-theme="light"]){{--bg:#16151a;--fg:#ece8e1;--mut:#9a948a;--line:#2c2a31;--s1:#18261b;--s2:#2b2216;--s3:#2d1a1a;--s4:#16222f;--card:#1e1d23}}}}
+:root[data-theme="dark"]{{--bg:#16151a;--fg:#ece8e1;--mut:#9a948a;--line:#2c2a31;--s1:#18261b;--s2:#2b2216;--s3:#2d1a1a;--s4:#16222f;--card:#1e1d23}}
+body{{margin:0;padding:24px 16px;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"Microsoft YaHei",sans-serif}}
+h1{{font-size:22px;margin:0 0 4px}}.sub{{color:var(--mut);margin-bottom:16px}}
+.cards{{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}}.card{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:90px}}.card b{{font-size:22px;display:block}}
+.gaps{{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:10px 16px;margin-bottom:18px}}.gaps ul{{margin:6px 0 0;padding-left:18px}}
+.wrap{{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}}
+table{{border-collapse:collapse;min-width:1500px;width:100%}}th,td{{border-bottom:1px solid var(--line)}}
+th{{font-weight:600;font-size:12px;padding:6px 2px;position:sticky;top:0;background:var(--card)}}th.d span{{color:var(--mut);font-weight:400}}
+th.s1,td.s1{{background:var(--s1)}}th.s2,td.s2{{background:var(--s2)}}th.s3,td.s3{{background:var(--s3)}}th.s4,td.s4{{background:var(--s4)}}th.s0,td.s0{{background:#eeeeee}}th.today{{outline:2px solid var(--miss)}}
+td.n{{padding:6px 10px;min-width:240px;position:sticky;left:0;background:var(--card);z-index:1}}td.n small{{display:block;color:var(--mut)}}
+td.st{{padding:0 6px;white-space:nowrap}}td.note{{padding:0 8px;color:var(--mut);font-size:12px;min-width:220px;max-width:320px}}
+td.c{{width:34px;padding:0;position:relative;height:34px}}.bar{{position:absolute;left:0;right:0;top:11px;height:12px}}
+.bar.ok{{background:var(--ok)}}.bar.warn{{background:var(--warn)}}.bar.miss{{background:repeating-linear-gradient(45deg,var(--miss) 0 6px,transparent 6px 10px)}}.bar.pend{{background:var(--pend);opacity:.6}}
+tr.sec td{{background:var(--bg);font-weight:700;padding:8px 10px}}
+.tag{{font-size:12px;padding:1px 7px;border-radius:9px;color:#fff}}.tag.ok{{background:var(--ok)}}.tag.warn{{background:var(--warn)}}.tag.miss{{background:var(--miss)}}.tag.pend{{background:var(--pend)}}.dir{{font-size:11px;color:#1c5cab;background:#e9f1ff;border-radius:6px;padding:0 5px;margin-left:4px;white-space:nowrap}}</style></head><body>
+<h1>X3 圣诞节排期总览（计划版 {VER}）</h1>
+<div class="gaps" style="border-left-color:var(--ok)"><b>本次改动 · v0.9（11-19下午用户定）</b><ul>{CHANGEHTML}</ul></div>
+<div class="sub">沿用v0.8已定加搬：小额随机转盘→阶段1、异族大富翁B + 掉落合成→阶段2、贬值转盘→阶段3。<br>三阶段：阶段1 开箱 + 猜酒杯 + 小额随机转盘 8天（12-08~15）· 阶段2 圣诞寻宝 + 挖孔海妖 + 异族B + 掉落合成 10天（12-16~25）· 阶段3 二期换装6天（12-26~31）· 私密皮肤第一个与纪念卡改版贯穿全程<br>📦 封包：第1包 <b>12-02</b>（阶段1：开箱/猜酒杯/小额转盘 + 全程项：纪念卡改版/私密累充等）· 第2包 <b>12-09</b>（阶段2：圣诞寻宝/挖孔海妖/异族B/掉落合成/省省卡）· 第3包 <b>12-23</b>（阶段3）；12-16仅留作其他未赶上项补包，不作为猜酒杯原定上线包；美术DDL 11-30<br>
+排法：用户 11-03 四个方向——①搬运往大富翁付费模型靠 ②堆料到有付费空间的周 ③搬 P2 最新效果好的 ④英雄皮肤加新权益；每行名字后的蓝色小标＝对应方向 ｜ 唯一入口：KB\\产出-数值设计\\X3_12月圣诞节\\_目录说明.md</div>
+<div class="cards">{"".join(f'<div class="card"><b>{cnt[k]}</b>{k}</div>' for k in ST)}</div>
+<div class="gaps" style="border-left-color:var(--ok)"><b>四个方向（用户 11-03）· 目标：大R 从 $100–400 推到 $300–800，超R 不停在 $300 以下</b><ul>{DIRHTML}</ul></div><div class="gaps"><b>要先定的</b><ul>{"".join(f"<li>{html.escape(x)}</li>" for x in ASK)}</ul></div>
+<div class="wrap"><table><thead><tr><th style="text-align:left;padding-left:10px">活动</th><th>状态</th><th>说明</th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>
+<h2 style="font-size:18px;margin:22px 0 8px">分工表（同步至11-19下午用户决定）</h2><div class="wrap"><table style="min-width:900px"><thead><tr><th style="text-align:left;padding:6px 10px">谁</th><th>类型</th><th style="text-align:left">项</th><th>封包</th><th>上线</th><th style="text-align:left">现状</th></tr></thead><tbody>{OWNHTML}</tbody></table></div>
+<h2 style="font-size:18px;margin:22px 0 8px">新单子清单（草稿，Jira 尚无圣诞单；未建单）</h2><div class="wrap"><table style="min-width:900px"><thead><tr><th style="text-align:left;padding:6px 10px">单名</th><th>给谁</th><th>类型</th><th>方向</th><th style="text-align:left">现状</th></tr></thead><tbody>{TKHTML}</tbody></table></div>
+<p class="sub">计划版：条形按排期计划画，实际开关时间以 iGame 提单为准。绿＝已定 · 黄＝建议（待拍）· 红斜纹＝要开发 · 灰＝待定。</p></body></html>"""
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"圣诞排期总览_{OUT_DATE}.html")
+open(out, "w", encoding="utf-8").write(page)
+print(out, cnt, "每天深度坑:", strong)
+if "--no-open" not in os.sys.argv:
+    webbrowser.open(out)

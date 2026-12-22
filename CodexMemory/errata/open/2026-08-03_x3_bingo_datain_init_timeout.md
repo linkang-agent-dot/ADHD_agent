@@ -7,3 +7,13 @@
 - 处理：保留原查询口径；辅助检索超时后不阻塞，使用已验证的 X3 `TRINO_HF / v1090` 视图做小样本探查并逐步恢复。
 - 后续绕道：在 PowerShell 参数中嵌套 JSON 双引号时，`query_trino.py --sql` 被拆成多参数并报 `unrecognized arguments`；改用不含嵌套引号的 `LIKE '%actvType%18%'`，避免 shell 转义层干扰。
 - 状态：open
+
+- 再犯 2026-09-01：get_game_info.py 请求 datain-api.tap4fun.com 在15秒读取窗口内超时，未返回权限信息
+
+- 再犯 2026-09-11：X3 数仓查询前执行 get_game_info.py 时 HTTPS 请求 15 秒超时
+
+- 再犯 2026-10-30：资产按玩家道具原因聚合恰好返回50000行，导致部分玩家消耗为0并与榜分不符
+
+- 再犯 2026-11-05：本轮games可读但tables API默认15秒读取超时；SQL执行已返回33行
+
+- 再犯 2026-11-06：X3道具投放查证，get_game_info的games可读但tables请求read timeout15秒

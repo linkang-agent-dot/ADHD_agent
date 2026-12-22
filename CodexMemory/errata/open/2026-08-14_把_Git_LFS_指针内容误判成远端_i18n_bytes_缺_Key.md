@@ -13,3 +13,9 @@
 - 再犯 2026-08-24：核对PNG的LFS指针时直接Get-Content工作区文件，工作区已被smudge为真实PNG，产生大量二进制输出。
 
 - 再犯 2026-08-24：远端 dev_festival 有 8 月 21 日互动视频和背景提交，但凌霜 RoleF1043_104303_idle_sbs.mp4 仍是 8 月 20 日旧对象；此前向用户泛称新视频已上传。
+
+- 再犯 2026-10-30：隔离分支PNG替换前断言工作区文件等于git show HEAD失败，未发生覆盖。
+
+- 再犯 2026-11-17：视频SHA等于HEAD LFS oid，git diff为空但status仍标5个M，开工断言被挡
+
+- 再犯 2026-12-02：Meteor兼容检查找不到VersionControl，稀疏工作树ProtoGen部分为LFS指针

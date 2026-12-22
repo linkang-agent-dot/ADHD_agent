@@ -1,0 +1,346 @@
+using System.Collections.Generic;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Random;
+using TFW;
+using cspb;
+
+namespace GameCommon.Endow
+{
+    public static partial class EndowHelper
+    {
+        public const int REWARD_ITEM_TYPE_ITEM = 1; // 道具
+
+        public const int REWARD_ITEM_TYPE_BLUEPRINT = 2; // 蓝图
+
+        public const int REWARD_ITEM_TYPE_SUB_GIFT = 3; // 子礼包
+
+        public const int REWARD_ITEM_TYPE_CARD = 4; // 集卡册卡牌（EndowItemData.itemID = cardCfgID，由 StorageMeta.HandleEndowItemDatas 分发到 ShopCardGalleryMeta.AddCard）
+
+        public const int REWARD_ITEM_TYPE_CARD_SUPPLEMENT = 5; // 集卡册补卡（CReward.ExtParams1=候选 cardCfgID 列表, ExtParams2[0]=perGive；EndowItemData.itemID=rewardCfg.ID，num=触发次数）
+
+        public const int REWARD_ITEM_TYPE_CARD_BY_QUALITY = 6; // 集卡册按品质抽卡（CReward.ExtParams1[0]=quality, ExtParams2[0]=designatedBookCfgID?；EndowItemData.itemID=rewardCfg.ID，num=抽卡次数）
+
+        public const int REWARD_ITEM_TYPE_TRAIN_HERO_PIECE = 7; // 自选英雄信物（CReward.ItemID=保底英雄信物, ExtParams1[0]=槽位 TRAIN_HERO_SLOT_*；EndowItemData.itemID=rewardCfg.ID，发奖时 StorageMeta.HandleEndowItemDatas、预览时 GetPreviewEndowItems 按玩家该槽位所选英雄换成普通道具）
+
+        public const int TRAIN_HERO_SLOT_MONTH_CARD = 1; // 自选英雄槽位：超值月卡每日奖励
+
+        public const int TRAIN_HERO_SLOT_LOGIN_GIFT = 2; // 自选英雄槽位：登录好礼（积分 BP）豪华 / 至尊奖励
+
+        public const int MAGIC_NUM = 10000000;
+
+        public static int GenNewID(int itemType, int itemID)
+        {
+            return (itemType - 1) * MAGIC_NUM + itemID;
+        }
+
+        /// <summary>
+        /// CDrop 叶子 Typ（DropConst.DROP_TYP_*）→ EndowItemData.itemType（REWARD_ITEM_TYPE_*）。
+        /// x3 资源（rss）与 LastEnd 场景命中的击杀 buff（killer_buff）当前同样以道具表达，统一映射为 REWARD_ITEM_TYPE_ITEM；
+        /// 后续若新增蓝图/卡牌等掉落叶子类型，在此集中补映射，调用方不再写死 itemType。
+        /// </summary>
+        public static int DropTypToItemType(string dropTyp)
+        {
+            switch (dropTyp)
+            {
+                case DropConst.DROP_TYP_ITEM:
+                case DropConst.DROP_TYP_RSS:
+                case DropConst.DROP_TYP_KILLER_BUFF:
+                    return REWARD_ITEM_TYPE_ITEM;
+                default:
+                    D.I?.ErrorFormat("DropTypToItemType unknown dropTyp={0}", dropTyp);
+                    return REWARD_ITEM_TYPE_ITEM;
+            }
+        }
+
+#if !_CLIENTLOGIC_
+        /// <summary>
+        /// 计算投放奖励
+        /// </summary>
+        /// <param name="gids">{gid: num}</param>
+        /// <returns></returns>
+        public static List<EndowItemData> EndowReward(IReadOnlyDictionary<int, int> gids)
+        {
+            var endowItems = new Dictionary<int, EndowItemData>();
+
+            foreach (var kv in gids)
+            {
+                var gid = kv.Key;
+                var num = kv.Value;
+
+                for (var i = 0; i < num; i++)
+                {
+                    DoEndowReward(gid, endowItems);
+                }
+            }
+            return endowItems.Values.ToList();
+        }
+
+        public static List<EndowItemData> EndowReward(IReadOnlyList<int> gids)
+        {
+            var endowItems = new Dictionary<int, EndowItemData>();
+
+            foreach (var gid in gids)
+            {
+                DoEndowReward(gid, endowItems);
+            }
+
+            return endowItems.Values.ToList();
+        }
+
+        private static void DoEndowReward(int gid, Dictionary<int, EndowItemData> result)
+        {
+            if (!CheckGIDAvaliable(gid))
+            {
+                return;
+            }
+
+            var rewardInfo = CReward.Instance.RewardInfos[gid];
+
+            // IDs 中记录的是每次随机的编号
+            var rewardIDs = rewardInfo.IDs;
+
+            // 处理每次随机的情况
+            foreach (var rewardID in rewardIDs)
+            {
+                var rewardCfg = CReward.I(rewardID);
+
+                // 策划配置的是万分比
+                var randomNum = RandomUtils.Range(0, 10000);
+
+                if (randomNum > rewardCfg.DropParaVal)
+                {
+                    continue;
+                }
+
+                AddEndowItem(rewardID, result);
+            }
+
+            // 处理从多个奖励中随机一个的情况
+            if (rewardInfo.RandomIDs.Count > 0)
+            {
+                var randomRewardID = RandomUtils.GetWeightRandom(rewardInfo.RandomIDs, rewardInfo.Weights);
+                AddEndowItem(randomRewardID, result);
+            }
+        }
+
+        private static void AddEndowItem(int rewardID, Dictionary<int, EndowItemData> result)
+        {
+            var rewardCfg = CReward.I(rewardID);
+
+            if (rewardCfg.ItemType == REWARD_ITEM_TYPE_SUB_GIFT)
+            {
+                DoEndowReward(rewardCfg.ItemID, result);
+            }
+            else if (rewardCfg.ItemType == REWARD_ITEM_TYPE_CARD_SUPPLEMENT || rewardCfg.ItemType == REWARD_ITEM_TYPE_CARD_BY_QUALITY
+                     || rewardCfg.ItemType == REWARD_ITEM_TYPE_TRAIN_HERO_PIECE)
+            {
+                // 集卡册掉落：itemID 存 rewardCfg.ID，StorageMeta.HandleEndowItemDatas 回查 ExtParams1/2 调用 ShopCardGalleryMeta
+                // 自选英雄信物：同样存 rewardCfg.ID（存 ItemID 会丢掉 ExtParams1 的槽位），HandleEndowItemDatas 再按槽位换成实际信物
+                var newId = GenNewID(rewardCfg.ItemType, rewardCfg.ID);
+
+                if (!result.TryGetValue(newId, out var endowItem))
+                {
+                    endowItem = new EndowItemData
+                    {
+                        itemType = rewardCfg.ItemType,
+                        itemID = rewardCfg.ID
+                    };
+                    result[newId] = endowItem;
+                }
+
+                var numList = rewardCfg.NumList;
+                var num = numList.Count == 1 ? numList[0] : CalcRandomValue(numList[0], numList[1]);
+                endowItem.num += num;
+            }
+            else
+            {
+                var newId = GenNewID(rewardCfg.ItemType, rewardCfg.ItemID);
+
+                if (!result.TryGetValue(newId, out var endowItem))
+                {
+                    endowItem = new EndowItemData
+                    {
+                        itemType = rewardCfg.ItemType,
+                        itemID = rewardCfg.ItemID
+                    };
+                    result[newId] = endowItem;
+                }
+
+                var numList = rewardCfg.NumList;
+                var num = numList.Count == 1 ? numList[0] : CalcRandomValue(numList[0], numList[1]);
+                endowItem.num += num;
+            }
+        }
+#endif
+
+        #region 自选英雄信物（REWARD_ITEM_TYPE_TRAIN_HERO_PIECE）
+
+        private sealed class TrainHeroFallbackCache
+        {
+            public CReward Owner;
+            public Dictionary<int, int> Pieces;
+        }
+
+        // 服务端多线程读：整份建好再用 Volatile 发布引用，不在原字典上改；两个线程同时重建只是各建一份一样的
+        private static TrainHeroFallbackCache sTrainHeroFallbackCache;
+
+        /// <summary>自选英雄信物奖励行的槽位（ExtParams1[0]）；不是该类型返回 0</summary>
+        public static int GetTrainHeroSlot(CRewardCfg rewardCfg)
+        {
+            if (rewardCfg is not { ItemType: REWARD_ITEM_TYPE_TRAIN_HERO_PIECE, ExtParams1: { Count: > 0 } })
+            {
+                return 0;
+            }
+
+            return rewardCfg.ExtParams1[0];
+        }
+
+        /// <summary>
+        /// 槽位的保底信物 = 配置里该槽位自选英雄信物奖励行写的 ItemID（同一槽位各行一致，取第一条）。
+        /// 返回 0 表示配置里还没有这个槽位的自选奖励（两步上线的第一步：代码先上、奖励仍是普通道具），调用方据此隐藏入口。
+        /// </summary>
+        public static int GetTrainHeroFallbackPiece(int slot)
+        {
+            var reward = CReward.Instance;
+            var cache = System.Threading.Volatile.Read(ref sTrainHeroFallbackCache);
+
+            if (cache == null || !ReferenceEquals(cache.Owner, reward))
+            {
+                var pieces = new Dictionary<int, int>();
+
+                foreach (var cfg in reward.Configs.Values)
+                {
+                    var cfgSlot = GetTrainHeroSlot(cfg);
+
+                    if (cfgSlot > 0 && !pieces.ContainsKey(cfgSlot))
+                    {
+                        pieces[cfgSlot] = cfg.ItemID;
+                    }
+                }
+
+                cache = new TrainHeroFallbackCache { Owner = reward, Pieces = pieces };
+                System.Threading.Volatile.Write(ref sTrainHeroFallbackCache, cache);
+            }
+
+            return cache.Pieces.TryGetValue(slot, out var piece) ? piece : 0;
+        }
+
+        /// <summary>
+        /// 奖励组里有没有该槽位的自选英雄信物（只看本组直属的行，不展开子礼包）。
+        /// 界面据此决定要不要出「切换英雄」入口——同一个界面也给别的礼包 / 活动用（加速周卡、其它积分 BP）。
+        /// </summary>
+        public static bool HasTrainHeroReward(int gid, int slot)
+        {
+            if (!CReward.Instance.RewardInfos.TryGetValue(gid, out var rewardInfo))
+            {
+                return false;
+            }
+
+            foreach (var rewardID in rewardInfo.IDs)
+            {
+                if (GetTrainHeroSlot(CReward.I(rewardID)) == slot)
+                {
+                    return true;
+                }
+            }
+
+            foreach (var rewardID in rewardInfo.RandomIDs)
+            {
+                if (GetTrainHeroSlot(CReward.I(rewardID)) == slot)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>保底英雄 = 名单（CDailyPackHero）里信物等于保底信物的那个英雄；找不到返回 0</summary>
+        public static int GetTrainHeroFallbackHeroID(int fallbackPieceID)
+        {
+            foreach (var cfg in CDailyPackHero.Instance.Configs.Values)
+            {
+                if (cfg.PiecesID == fallbackPieceID)
+                {
+                    return cfg.ID;
+                }
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// 该英雄能不能作为自选英雄发放：保底英雄永远可以（不用拥有）；其余须在名单里、服务器匹配、已拥有。
+        /// 与每日特惠不同，这里不看名单的 Have 列——海瑟（Have=0）在月卡 / 登录好礼也要拥有。
+        /// </summary>
+        public static bool CanUseTrainHero(int heroCfgID, int fallbackPieceID, System.Func<int, bool> isHaveHero, int serverID)
+        {
+            var cfg = CDailyPackHero.I(heroCfgID);
+
+            if (cfg == null)
+            {
+                return false;
+            }
+
+            if (cfg.PiecesID == fallbackPieceID)
+            {
+                return true;
+            }
+
+            if (cfg.ServerList.Count > 0)
+            {
+                var matched = false;
+
+                for (var i = 0; i < cfg.ServerList.Count; i++)
+                {
+                    if (cfg.ServerList[i] == serverID)
+                    {
+                        matched = true;
+                        break;
+                    }
+                }
+
+                if (!matched)
+                {
+                    return false;
+                }
+            }
+
+            return isHaveHero(heroCfgID);
+        }
+
+        /// <summary>按所选英雄算实际发放的信物：选了且可用 → 她的信物；否则保底信物</summary>
+        public static int ResolveTrainHeroPiece(int heroCfgID, int fallbackPieceID, System.Func<int, bool> isHaveHero, int serverID)
+        {
+            return heroCfgID > 0 && CanUseTrainHero(heroCfgID, fallbackPieceID, isHaveHero, serverID)
+                ? CDailyPackHero.I(heroCfgID).PiecesID
+                : fallbackPieceID;
+        }
+
+        #endregion
+
+        public static bool CheckGIDAvaliable(int gid)
+        {
+            if (!CReward.Instance.RewardInfos.ContainsKey(gid))
+            {
+                D.I?.ErrorFormat("gid {0} is not existed", gid);
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 获取随机的数量
+        /// </summary>
+        /// <param name="min"></param>
+        /// <param name="max"></param>
+        /// <returns></returns>
+        public static int CalcRandomValue(int min, int max)
+        {
+            // RandomUtils.Range是左闭右开的
+            return RandomUtils.Range(min, max + 1);
+        }
+    }
+}

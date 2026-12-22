@@ -1,0 +1,247 @@
+﻿using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using HEngine;
+
+namespace Play
+{
+    public partial class GiftMeta
+    {
+        public override void OnDayUpdate(int dayPassed, long now)
+        {
+            Data.receivedDailyReward = false;
+            Data.RemoveDailyGifts();
+            Data.dailyDeathSoldierCount = 0;
+            Data.dailyPushFreeSoldierPack = false;
+            HandleStallDayData();
+
+            foreach (var packID in CConstCfg.Instance.ActvHeroExchangePack)
+            {
+                RemoveGift(packID, false);
+            }
+
+            ResetActvWindowFreePack();
+            ResetHeroSkillCdPack();
+            ResetShipPackData();
+            ResetWeekSpecialDaily();
+            ResetShipSkillShopDaily();
+        }
+
+        /// <summary>
+        /// 每日 UTC0 重置活动窗内礼包（<see cref="GiftConst.PACK_TYPE_ACTV_WINDOW"/>）中**免费档**的购买记录。
+        /// TimeCycle 只控制礼包售卖窗口每天重开，不会清购买次数，不清就永远显示售罄。
+        /// 只认无 Price 且无 GemPrice 的纯免费档——付费档的限购是"活动期内总限购"，
+        /// 跟着跨天一起重置等于白送（这点与欢乐派对不同，那边全部档位都是每日限购）。
+        /// </summary>
+        private void ResetActvWindowFreePack()
+        {
+            if (!CPack.Instance.PackTypeIndexIDs.TryGetValue(GiftConst.PACK_TYPE_ACTV_WINDOW, out var packIDs))
+            {
+                return;
+            }
+
+            foreach (var packID in packIDs.Vals)
+            {
+                var packCfg = CPack.I(packID);
+                if (packCfg == null)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(packCfg.Price) || packCfg.GemPrice > 0)
+                {
+                    continue;
+                }
+
+                RemoveGift(packID, false);
+            }
+        }
+
+        public void AddDeathSoldierCount(int count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            Data.dailyDeathSoldierCount += count;
+
+            if (!GetMeta<FunctionUnlockMeta>().IsUnlock(FunctionType.SoldierPack))
+            {
+                return;
+            }
+
+            TriggerFreeSoldierPack();
+            TriggerSoldierPack();
+        }
+
+        private void TriggerFreeSoldierPack()
+        {
+            if (Data.dailyPushFreeSoldierPack)
+            {
+                return;
+            }
+
+
+            var giftCfgID = GeSoldierGiftCfgID(Data.dailyDeathSoldierCount, true);
+
+            if (giftCfgID <= 0)
+            {
+                return;
+            }
+
+            var now = GameTime.Time;
+            var endTime = GetModule<ClockMgr>().GetNextFireTime(CommonConst.CLOCK_ID_DAY_UPDATE);
+            var result = TriggerNewGiftOpenNtf(giftCfgID, now, endTime, SysOpReason.FREESOLDIER_GIFT);
+
+            if (result.Item2 == ErrCodeCommon.ErrCodeSuccess)
+            {
+                Data.dailyPushFreeSoldierPack = true;
+            }
+        }
+
+        private void TriggerSoldierPack()
+        {
+            var now = GameTime.Time;
+
+            if (now - Data.lastSoldierPackTime < CConstCfg.Instance.SoldierPackCD)
+            {
+                return;
+            }
+
+            var giftCfgID = GeSoldierGiftCfgID(Data.dailyDeathSoldierCount);
+
+            if (giftCfgID <= 0)
+            {
+                return;
+            }
+
+            var endTime = now + CConstCfg.Instance.SoldierPackCD;
+            var result = TriggerNewGiftOpenNtf(giftCfgID, now, endTime, SysOpReason.SOLDIER_GIFT);
+
+            if (result.Item2 == ErrCodeCommon.ErrCodeSuccess)
+            {
+                Data.lastSoldierPackTime = now;
+                Data.dailyDeathSoldierCount = 0;
+            }
+        }
+
+        private int GeSoldierGiftCfgID(int deathCount, bool isFree = false)
+        {
+            var maxSoldierLevel = Math.Max(GetMeta<SoldierMeta>().GetMaxSoldierLevel(), 1);
+
+            foreach (var cfgID in CSoldierPack.Instance.SortedIDs)
+            {
+                var cfg = CSoldierPack.I(cfgID);
+
+                if (deathCount >= cfg.PowerMin)
+                {
+                    if (isFree)
+                    {
+                        if (cfg.GemPack.Count > 0)
+                        {
+                            var index = Math.Min(maxSoldierLevel, cfg.GemPack.Count);
+                            return cfg.GemPack[index - 1];
+                        }
+                    }
+                    else
+                    {
+                        if (cfg.Pack.Count > 0)
+                        {
+                            var index = Math.Min(maxSoldierLevel, cfg.Pack.Count);
+                            return cfg.Pack[index - 1];
+                        }
+                    }
+
+                    return 0;
+                }
+            }
+
+            return 0;
+        }
+
+        private void ResetHeroSkillCdPack()
+        {
+            if (!CPack.Instance.PackTypeIndexIDs.TryGetValue(GiftConst.PACK_TYPE_HERO_SKILL_CD, out var packIDs))
+            {
+                return;
+            }
+
+            foreach (var packID in packIDs.Vals)
+            {
+                ResetGiftPurchaseNum(packID);
+            }
+        }
+
+        [MsgHandler]
+        private void OnChangeDailyPackHeroReq(ChangeDailyPackHeroReq req)
+        {
+            var ack = new ChangeDailyPackHeroAck() { heroCfgID = req.heroCfgID, slot = req.slot };
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+
+            // slot != 0：月卡 / 登录好礼的自选英雄（GiftMeta.TrainHero.cs），每日特惠走下面原逻辑、一字不改
+            if (req.slot != 0)
+            {
+                ack.errCode = ChangeTrainHero(req.slot, req.heroCfgID);
+                return;
+            }
+
+            var errCode = CheckCanChangeDailyPackHero(req.heroCfgID);
+
+            if (errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                ack.errCode = errCode;
+                return;
+            }
+
+            Data.dailyPackSelectedHeroID = req.heroCfgID;
+        }
+
+
+        [MsgHandler]
+        private void OnReceiveDailyGiftRewardReq(ReceiveDailyGiftRewardReq req)
+        {
+            var ack = new ReceiveDailyGiftRewardAck();
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+
+            if (Data.receivedDailyReward)
+            {
+                ack.errCode = ErrCode.ErrCodeAlreadyGetDailyGiftReward;
+                return;
+            }
+
+            Data.receivedDailyReward = true;
+            GetMeta<StorageMeta>().EndowReward(CConstCfg.Instance.DailyPackFreeReward, false, SysOpReason.ReceiveDailyGiftReward);
+        }
+
+
+        private ErrorCode CheckCanChangeDailyPackHero(int heroCfgID)
+        {
+            var cfg = CDailyPackHero.I(heroCfgID);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeInvalidDailyPackHeroID;
+            }
+
+            if (cfg.Have)
+            {
+                if (!GetMeta<HeroMeta>().IsHaveHero(heroCfgID))
+                {
+                    return ErrCode.ErrCodeHeroNotGain;
+                }
+            }
+
+            if (cfg.ServerList.Count > 0)
+            {
+                if (!cfg.ServerList.Contains(Config.ServerID))
+                {
+                    return ErrCode.ErrCodeDailyPackHeroServerNotMatch;
+                }
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+    }
+}

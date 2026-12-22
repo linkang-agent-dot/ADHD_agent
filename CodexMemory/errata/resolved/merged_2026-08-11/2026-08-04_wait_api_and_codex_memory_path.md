@@ -17,3 +17,7 @@
 - 再犯 2026-08-24：把 Path_*.asset 作为 rg 路径参数导致 Windows 路径语法错误
 
 - 再犯 2026-08-24：functions.wait恢复编译cell 2851时报exec cell not found
+
+- 再犯 2026-08-27：第三次在非必要 workdir 字段使用反斜杠路径导致 functions.exec 解析失败
+
+- 再犯 2026-11-20：一次functions.wait误传未返回的占位cell_id，未读取或更改任何任务。

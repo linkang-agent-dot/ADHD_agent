@@ -9,3 +9,7 @@
 - 再犯 2026-08-20：调用jq解析历史会话JSONL时系统提示命令不存在
 
 - 再犯 2026-08-20：读取 ToolTrigger JSON 后按外层数组遍历，单触发项被展开为四个标量，访问 t[3] 得到 null array
+
+- 再犯 2026-10-31：只读before_purchase快照时ConvertFrom-Json因gift中EndTime与endTime同存失败
+
+- 再犯 2026-11-06：只读候选JSON的原始TSV行保留空字符串列名，PowerShell默认ConvertFrom-Json报空属性名错误

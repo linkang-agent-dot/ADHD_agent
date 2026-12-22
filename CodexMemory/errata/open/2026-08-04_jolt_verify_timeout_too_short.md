@@ -18,3 +18,7 @@
 - 再犯 2026-08-25：jolt_verify.py dev 在 /api/login 连接 172.20.110.33:8901 超时，随后仅读到旧 lastBuild #3027 SUCCESS
 
 - 再犯 2026-08-26：按常规调用--help时脚本直接把它作为branch参数进入Jolt流程
+
+- 再犯 2026-08-31：jolt_verify.py qa 登录172.20.110.33:8901超时，exit 1，仅看到lastBuild #3167 building=True。
+
+- 再犯 2026-10-29：jolt_verify.py dev_festival_11 返回任务不存在 excel，未触发新构建

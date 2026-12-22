@@ -1,0 +1,157 @@
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.GM;
+namespace Play
+{
+    [Name(MetaName.SERVER_ACTIVITY_BASIC)]
+    public class ServerActivityBasicMeta : ServerActivityMetaBase, IServerActivityBasicMeta
+    {
+
+        public override void OnPostInit(bool isNew)
+        {
+            base.OnPostInit(isNew);
+
+            if (isNew)
+            {
+                CreateGroupActivityIds();
+            }
+
+            CheckActivityBegin();
+
+        }
+
+
+        public long ProgressScore
+        {
+            get
+            {
+                var activityType = Master.ActivityType;
+
+                return activityType switch
+                {
+                    ActivityConst.TRIGGER_TYPE_FISHING => GetMeta<ServerActivityFishingMeta>().ProgressScore,
+                    _ => 0
+                };
+            }
+        }
+
+
+        public override void OnStart()
+        {
+            base.OnStart();
+        }
+
+        private void CreateGroupActivityIds()
+        {
+            if (Master.IsGlobal)
+            {
+                return;
+            }
+            var cfgIds = CActvGroupSchedule.Instance.ContentIndexIds.GetValueOrDefault(Master.CfgId)?.Vals;
+
+            if (cfgIds == null || cfgIds.Count == 0)
+            {
+                return;
+            }
+
+            Master.Data.groupRelatedCfgIds ??= new HashSet<int>();
+            var groupRelatedCfgIds = Master.Data.groupRelatedCfgIds;
+            var startTime = Master.StartTime;
+            var endTime = Master.EndTime;
+
+            var activityMgr = GetModule<ActivityMgr>();
+
+            foreach (var cfgId in cfgIds)
+            {
+                if (groupRelatedCfgIds.Contains(cfgId))
+                {
+                    continue;
+                }
+                var cfg = CActvGroupSchedule.I(cfgId);
+                var actvCfgId = cfg.ActvID;
+                var actvStartTime = startTime + cfg.StartTime;
+                var actvEndTime = endTime;
+
+                // 持续时间
+                if (cfg.DurationType == 1)
+                {
+                    actvEndTime = actvStartTime + cfg.DurationTime - GameTime.ONE_SEC;
+                }
+
+                // 同 cfgId 并存闸：运营先在 iGame 单独手开了这个子活动、主活动随后才部署时，此处会再 fan-out 一份，客户端就渲染出重复页签。
+                // 命中冲突只跳过这一个子活动（不影响主活动与同组其它子活动），且不写入 groupRelatedCfgIds ——
+                // 手开那份结束后仍可由 GMRefreshGroupActivityIds 补建回来。
+                var overlapping = activityMgr.FindOverlappingActivity(actvCfgId, Master.OriginSeaArea, actvStartTime, actvEndTime, Master.ArkActivityId);
+
+                if (overlapping != null)
+                {
+                    Logger.InfoFormat(
+                        "CreateGroupActivityIds skip duplicated sub activity: mainCfgId {0} mainActivityId {1} subCfgId {2} [{3} ~ {4}) conflicts with existing activityId {5} arkActivityId {6} [{7} ~ {8})",
+                        Master.CfgId, Master.ID, actvCfgId, GameTime.GetUtcDateTime(actvStartTime), GameTime.GetUtcDateTime(actvEndTime),
+                        overlapping.ID, overlapping.ArkActivityId, GameTime.GetUtcDateTime(overlapping.StartTime), GameTime.GetUtcDateTime(overlapping.EndTime));
+                    continue;
+                }
+
+                var serverActivity = activityMgr.CreateNewServerActivity(actvCfgId, Master.OriginSeaArea, actvStartTime, actvEndTime, arkActivityId: Master.ArkActivityId);
+
+                if (serverActivity != null)
+                {
+                    groupRelatedCfgIds.Add(cfgId);
+                }
+            }
+        }
+
+        public void CheckActivityBegin()
+        {
+            CancelTimer();
+            var time = GameTime.Time;
+
+            if (Master.StartTime > time)
+            {
+                mStartTimer = Timer.AddTimer(Master.StartTime - time, OnStartActivityImp);
+            }
+        }
+
+        public override void OnDestroy()
+        {
+            CancelTimer();
+            base.OnDestroy();
+        }
+
+        private void OnStartActivityImp(float _)
+        {
+            CancelTimer();
+            Master.OnActivityTimeStart();
+
+            if (ActivityConst.SeaAreaUnionActivityTypes.Contains(Master.ActivityType))
+            {
+                GetModule<UnionMgr>().OnSeaAreaActivityStart(Master.SeaArea, Master.ID);
+            }
+            GetModule<PlayerMgr>().OnSeaAreaActivityStart(Master.SeaArea, Master.ID);
+
+            // 延迟开启路径：定时器到点时活动正式进入运行态，对位 x2 OnActvStart → EventActvStart。
+            GetModule<ActivityMgr>().OnServerActivityStart?.Invoke(Master);
+        }
+
+        private void CancelTimer()
+        {
+            if (mStartTimer > 0)
+            {
+                Timer.DelTimer(mStartTimer);
+                mStartTimer = 0;
+            }
+        }
+
+        [GMHandler("[活动_活动]刷新单服活动组", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMRefreshGroupActivityIds(long activityId)
+        {
+            CreateGroupActivityIds();
+            return (ErrCodeCommon.ErrCodeSuccess, "刷新单服活动组成功");
+        }
+
+
+        private long mStartTimer;
+
+    }
+}

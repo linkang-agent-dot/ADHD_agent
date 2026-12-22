@@ -1,0 +1,1 @@
+SELECT order_id,user_id,server_id,iap_id,created_at,currency_type,pay_price,actual_charge,pay_status FROM v1090.ods_user_order WHERE partition_date='2026-11-22' AND user_id='2631772' AND server_id='2700' ORDER BY created_at DESC LIMIT 1000

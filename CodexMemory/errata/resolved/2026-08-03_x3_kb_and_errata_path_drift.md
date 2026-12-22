@@ -87,3 +87,15 @@
 - 再犯 2026-08-20：whisper --help 输出含特殊字符时触发 UnicodeEncodeError gbk
 
 - 再犯 2026-08-27：在gdconfig工作区执行 scripts\\tsv_edit.py --help 报文件不存在
+
+- 再犯 2026-08-28：为确认接口误传 --help，脚本把它当分支名并尝试触发导表。
+
+- 再犯 2026-10-29：按x3-config-export技能文档尝试在C:\x3\gdconfig确认分支，目录不存在；随后读取共享memory发现9月已迁到x3-project/gdconfig。
+
+- 再犯 2026-11-06：按AGENTS旧Codex memory路径读取X3 timecycle失败；打印透明验证工具输出因GBK不支持勾号报错。
+
+- 再犯 2026-11-16：首轮只交竞品清单后停等优先级确认，用户明确催继续当前WOS拆解
+
+- 再犯 2026-11-20：当前PowerShell调用awm self-update与skill check报命令不存在。
+
+- 再犯 2026-12-07：用户让切回已有 Team，未先查本机此前的 OneHub 切换记录，误发起浏览器登录，用户纠正只需改原配置。

@@ -31,6 +31,22 @@ tags: [kind/方法论, domain/美术媒体, proj/X3, year/2026-06]
 ---
 
 ## 2. 演出脚本：站在角色视角，钩眼为王
+
+### POV 固定规则（2026-08-10 用户定调）
+
+- 所有皮肤展示、入场、待机和互动视频默认固定第一视角机位：禁止推拉、摇移、升降、跟随、变焦和镜头抖动。
+- 画面变化只来自人物动作、服装二级运动、道具和特效；只有用户明确要求镜头表演时才开放 POV 运动。
+- 魔法道具出现不能直接跳出：按“虚影轮廓→半透明结构→实体材质→内容物/能量注入”连续表现，并约束全程只存在一个目标道具。
+
+### 多层互动的视频优先规则（2026-08-10 用户定调）
+
+- 多层亲密互动禁止先分别生静态首帧再驱动视频：静态起点会过早锁死脸、手臂姿势和构图，三层容易同质化。
+- 正确顺序是：各层只共同参考皮肤设计图，彼此不引用、独立生成视频 → 分别优化动作 → 从每段视频自身的最佳时刻截图作为首帧。
+- 层与层之间不复用视频截图或首帧；“距离递进”写进各自表演目标，由人物主动靠近固定 POV 实现。
+- 截图只负责记录已经成立的动作状态，不再反向限制视频表演。
+- **视频第 0 秒必须已经进入本层剧情**：关系距离、人物站位和场景状态直接成立，不做“远处站定→走过来→才开始互动”的入场式交代。
+- 除非剧情本身就是追逐/迎接，互动视频不写强制走路、迈步、调整站位；人物只做该层核心互动所必需的自然重心变化。
+
 做之前先问三句（以足球宝贝为例）：
 - **给谁看**：纠结冲不冲榜的付费玩家 + 已拥有反复欣赏的鲸鱼。**视频=转化面/炫耀面，不是壁纸。**
 - **什么心态**：我是这届世界杯的奖赏，我知道你在看我、且享受——自信带撩，"你想要我？去赢我。"
@@ -82,7 +98,7 @@ kling `ref_types="首帧图像,尾帧图像"` + **同一张主稿传两次** →
 **当前最优·英文（v1 实跑）**
 ```
 Subtle looping idle animation of the same character, identical to the reference image.
-Locked camera, the character stays standing in the exact same pose and position, no walking, no turning, no big gestures.
+Completely locked POV and camera, the character stays standing in the exact same pose and position, no walking, no turning, no big gestures. Absolutely no zoom, pan, tilt, dolly, tracking or camera shake.
 Motion budget — keep it MINIMAL and natural:
 1) gentle breathing: chest rises and falls softly (a subtle, alluring breathing dynamic), shoulders lift and settle very slightly;
 2) ONE single natural wink (one eye closes and opens once, smoothly);

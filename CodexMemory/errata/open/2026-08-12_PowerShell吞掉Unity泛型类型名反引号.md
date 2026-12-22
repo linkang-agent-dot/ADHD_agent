@@ -13,3 +13,5 @@
 - 再犯 2026-08-20：Unity MCP类型Singleton泛型解析成Singleton1并报TypeAccessException
 
 - 再犯 2026-08-27：活动窗内界面复测后调用invoke-chain时WinError10061
+
+- 再犯 2026-11-09：查Unity辅助源码时使用不存在的TFW与Storage路径，并将MemorialCardMeta通配符放到rg路径参数

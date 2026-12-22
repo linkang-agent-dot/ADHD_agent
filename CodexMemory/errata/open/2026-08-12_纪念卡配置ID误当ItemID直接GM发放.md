@@ -11,3 +11,7 @@
 - 再犯 2026-08-18：全仓依赖检查报告 Item 5304002 不存在
 
 - 再犯 2026-08-20：通用 TSV→PSCustomObject 解析 Item__Item.tsv 时空字段名导致对象转换失败，部分行列数少于表头
+
+- 再犯 2026-09-02：按记忆直接读取 Item.tsv/ActvExchange.tsv，实际仓库文件名为 Item__Item.tsv、ActvExchange__ActvExchange.tsv
+
+- 再犯 2026-11-02：candidate_matrix探索矩阵把Reward备注列当道具名称，源表备注本身错位过期，导致52003等错名

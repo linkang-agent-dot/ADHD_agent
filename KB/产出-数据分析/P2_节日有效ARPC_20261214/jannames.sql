@@ -1,0 +1,1 @@
+select distinct iap_type,substr(iap_id_name,1,14) nm from v1041.dim_iap where regexp_like(iap_id_name,'盖楼|摩天计划|全垒打|一棒登月|农庄|特殊肥料') limit 12

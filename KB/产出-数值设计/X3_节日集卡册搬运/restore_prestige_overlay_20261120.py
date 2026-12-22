@@ -1,0 +1,38 @@
+"""Restore only the explicitly authorized overlay, keeping new files in private rollback evidence."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+root=Path(r'D:\X3PrestigeRuntime_20261120');main=Path(r'C:\x3-project')
+revision=sys.argv[1] if len(sys.argv)>1 else ''
+suffix=('-'+revision) if revision else ''
+baseline=json.loads((root/'file-baseline.json').read_text(encoding='utf-8'))
+overlay=json.loads((root/'overlay-applied.json').read_text(encoding='utf-8'))
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def git(*args):return subprocess.check_output(['git','-C',str(main),*args],env=dict(os.environ,GIT_OPTIONAL_LOCKS='0'))
+assert git('rev-parse','HEAD')==(root/'head-original.bin').read_bytes()
+assert git('ls-files','-s','-z')==(root/'index-original.bin').read_bytes()
+for rel,item in overlay.items():assert sha(main/rel)==item['sha256'],'Later source edit detected: '+rel
+changed=[];new=[]
+for rel,item in baseline.items():
+    path=main/rel;assert not Path(rel).is_absolute() and '..' not in Path(rel).parts,rel
+    if item['exists']:
+        assert sha(root/'original'/rel)==item['sha256']
+        if not path.exists() or sha(path)!=item['sha256']:changed.append(rel)
+    elif path.exists():
+        assert rel in overlay,rel
+        new.append(rel)
+(root/('restore-plan'+suffix+'.json')).write_text(json.dumps({'restore_from_backups':changed,'preserve_new_overlay_files_on_D':new},ensure_ascii=False,indent=2),encoding='utf-8')
+for rel in changed:
+    dest=main/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(root/'original'/rel,dest)
+for rel in new:
+    assert (main/rel).resolve().is_relative_to(main.resolve()),rel
+    dest=root/('retired-overlay-files'+suffix)/rel;assert not dest.exists();dest.parent.mkdir(parents=True,exist_ok=True);shutil.move(str(main/rel),str(dest))
+bad=[rel for rel,item in baseline.items() if (not (main/rel).exists() or sha(main/rel)!=item['sha256']) if item['exists']]
+assert not bad,bad
+receipt={'restored_existing_files':len(changed),'new_overlay_files_preserved_on_D':len(new),'baseline_files_checked':len(baseline),'file_mismatches':bad,'head_exact':git('rev-parse','HEAD')==(root/'head-original.bin').read_bytes(),'index_exact':git('ls-files','-s','-z')==(root/'index-original.bin').read_bytes(),'status_exact':git('status','--porcelain=v1','-z','--untracked-files=all')==(root/'status-original.bin').read_bytes()}
+(root/('restore-files-receipt'+suffix+'.json')).write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf-8')
+print(json.dumps(receipt))

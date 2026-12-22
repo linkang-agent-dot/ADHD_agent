@@ -1,5 +1,7 @@
+# 用法: relink_server_junctions.ps1 [-ServerRoot <worktree>\server]  默认主仓；稀疏 worktree 编服务端时传 worktree 路径
+param([string]$ServerRoot = "C:\x3-project\server")
 $ErrorActionPreference = "Continue"
-$srv = "C:\x3-project\server"
+$srv = $ServerRoot
 
 # 与 MakeLink.py 的 link_config 一一对应（key=链接路径, value=目标路径）
 $links = [ordered]@{

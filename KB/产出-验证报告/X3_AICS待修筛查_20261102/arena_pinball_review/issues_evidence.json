@@ -1,0 +1,151 @@
+[
+  {
+    "key": "X3NEW-3951",
+    "url": "https://jira.tap4fun.com/browse/X3NEW-3951",
+    "summary": "【线上问题】竞技场对手列表显示兵力约 243 万,开战后对手实际兵力超过 320 万,玩家开局即败。",
+    "description": "[复现优先级 P2] 暂无稳定复现步骤，别死磕，先记录观察，再出现/能复现再升级\n[评级依据] 单玩家个案 + 显示类 → 等级C/优先级低\n前置信息: 玩家1929946 · 服2120 · android · session 6ae62d58f46a02\n【客服原单】AI-43934 (https://jira.tap4fun.com/browse/AI-43934 含玩家原话全文/截图/设备信息)\n【玩家原话】hi Bella, new data of the Arena issue, where i challenged a player at around 5 minutes ago called [SSO]opa where the p is some Russian character. he had in the list 2433398 troops, but when the battle started he had over 3.2 million  of troops.\ncan you add it to the case? / ok, thank you\n【客户端环境】客户端环境(BI 最近一次登录):ANDROID 0.10.4692 · samsung SM-X210 · OS 16\n\n【排查结论】玩家称挑战对手 [SSO]opa 时,列表显示兵力 2433398,开战后实际超过 320 万,并且开局即败;这是玩家对已有工单的补充数据。策划层和研发层都没有能解释\"列表与实战兵力不同\"的设计说明。数据层未采集,所以只能判疑似,不能定性。\n\n【策划层】命中(仅关键词级命中:竞技场活动、每日挑战次数等常量配置;未见\"列表兵力与实战兵力应不同\"的规则说明)\n【研发层】已查无命中(研发文档/源码预览均与竞技场兵力显示无关,仅合服方案等泛匹配)\n【数据层】➖不涉及(本 intent 不涉数据层,未采集;无任何流水/战报数据可核)\n\n【建议去向】转研发排查:核对该次竞技场战报中对手开战兵力与对手列表快照兵力是否一致,并关联玩家此前已提交的竞技场工单。\n(auto-L2 自动建单 · 已过自评reviewer:YELLOW)",
+    "status": "处理中",
+    "status_category": "indeterminate",
+    "resolution": null,
+    "assignee": "蒋冠爵",
+    "assignee_name": "jiangguanjue",
+    "created": "2026-11-01T02:11:00.000+0800",
+    "updated": "2026-11-02T11:33:22.000+0800",
+    "fix_versions": [
+      "线上版本"
+    ],
+    "issue_type": "缺陷/故障",
+    "ai_keys": [
+      "AI-43909",
+      "AI-43934",
+      "AI-44005"
+    ],
+    "aics_ticket_ids": [],
+    "session_prefixes": [
+      "6ae62d58f46a02",
+      "6ae76d59f46a02"
+    ],
+    "user_ids": [
+      "1929946"
+    ],
+    "server_ids": [
+      "2120"
+    ],
+    "function": "竞技场对手列表显示兵力约 243 万,开战后对手实际兵力超过 320 万,玩家开局即败。",
+    "latest_comments": [
+      {
+        "created": "2026-11-02T00:51:06.000+0800",
+        "author": "邹翰翎",
+        "body": "auto-L2: 又一玩家反馈同类问题 (session 6ae76d59f46a02, 玩家1929946/服2120, 客服原单 AI-44005)。玩家补充两场竞技场战斗:列表显示约 280 万,开战后实际超过 350 万。与老单 X3NEW-3951(列表约 243 万、开战超 320 万)是同一类现象。配置层和研发层没有解释这个差异的规则,数据层未采集,所以不能判成机制设计。"
+      },
+      {
+        "created": "2026-11-02T11:19:55.000+0800",
+        "author": "龚亮",
+        "body": "运营分诊（龚亮）：代码类问题，转刘为为排查。关联客服单：AI-43909、AI-43934、AI-44005。配置侧无相关改动。"
+      },
+      {
+        "created": "2026-11-02T11:33:22.000+0800",
+        "author": "李映荷",
+        "body": "转蒋冠爵处理（与 X3NEW-3699 修复相关）。初查结论（推断，把握中高）：a374fa1902c（3699，10-28 进 master）在 TroopMeta.GetReplayFightInfo 开战时，把防守方技能有变化的英雄整份替换成当前数据（等级、星级、突破、装备一起换），但竞技场列表显示的 ArenaMeta.Data.combatPower 只在 SetArenaTroopInfo 时计算（ArenaMeta.cs:447 / OnInit :32），OnGetArenaFightInfoReq 返回的仍是旧值（:407），于是列表兵力约 243 万、开战超过 320 万。实例：对手 2790048 10-26 设阵容后做了 30 次技能升级、14 次升星、11 次突破。可选改法：挑战 / 拉取对手信息时用刷新后的阵容重算 combatPower 并更新缓存（服务端 Hotfix）；另外防守方英雄以设阵容时为准还是以当前为准的口径需要确定，目前只看技能是否变化，属于半刷新。"
+      }
+    ],
+    "repair_claims_in_comments": [
+      {
+        "at": "2026-11-02T11:33:22.000+0800",
+        "author": "李映荷",
+        "text": "转蒋冠爵处理（与 X3NEW-3699 修复相关）。初查结论（推断，把握中高）：a374fa1902c（3699，10-28 进 master）在 TroopMeta.GetReplayFightInfo 开战时，把防守方技能有变化的英雄整份替换成当前数据（等级、星级、突破、装备一起换），但竞技场列表显示的 ArenaMeta.Data.combatPower 只在 SetArenaTroopInfo 时计算（ArenaMeta.cs:447 / OnInit :32），OnGetArenaFightInfoReq 返回的仍是旧值（:407），于是列表兵力约 243 万、开战超过 320 万。实例：对手 2790048 10-26 设阵容后做了 30 次技能升级、14 次升星、11 次突破。可选改法：挑战 / 拉取对手信息时用刷新后的阵容重算 combatPower 并更新缓存（服务端 Hotfix）；另外防守方英雄以设阵容时为准还是以当前为准的口径需要确定，目前只看技能是否变化，属于半刷新。"
+      }
+    ],
+    "git_links": [],
+    "issue_links": [],
+    "stage": "open_or_in_progress_needs_followup",
+    "online_recovery": "not_inferred_from_jira_state",
+    "has_aics_reference": true
+  },
+  {
+    "key": "X3NEW-3958",
+    "url": "https://jira.tap4fun.com/browse/X3NEW-3958",
+    "summary": "【线上问题】【客户端】10-30~11-01 杂项：4号船槽位不显示/恋爱等级奖励按钮消失/Maid Club红点无内容/海螺好感按钮消失/海马资源点消失",
+    "description": "客服单汇总（运营侧无法处理，转客户端/服务端排查）：\n- AI-43780 · 2710服 · uid 2688717 · ru · 0.10.4343.4690：4号船界面槽位不显示英雄和装备。 玩家反馈4号船Корабль 4ур 44已装备英雄和装备但在Корабль界面中所有槽位显示为空提示Нажмите чтобы добавить героягероиню英雄和装备均不显示玩家确认物品并未真正丢失只是界面不显示且该现象已多次出现非首次玩家设备为安卓 RedmiM2006C3MNG \n- AI-43800 · 2420服 · uid 2277659 · ru · 0.10.4692.4697：更新后恋爱等级奖励按钮消失。 在游戏更新后界面出现了用于联系的贝壳所有女英雄的获得提升恋爱等级奖励的按钮消失了玩家报告说之前按钮是存在的但更新后消失了 \n- AI-43919 · 2610服 · uid 2547939 · en · 0.10.3849.3941：Maid和Made Club红点无内容。 玩家反馈游戏最新更新后Maid Club 和 Made Club 界面出现感叹号通知提示红点但点击后没有任何可执行可操作的内容玩家提供了一张 Maid Club 界面截图显示右上角有带感叹号的提示图标右侧为 Friendly心形数字25Skins 等功能按钮底部为 LilyNysisZoeMonicaAdina 等角\n- AI-43826 · 2120服 · uid 1921708 · en · 0.10.4654.4699：完成conch介绍后无提升好感度按钮。 玩家反馈完成 conch 介绍后界面上没有用于提升好感度affection level的按钮希望恢复该按钮另外玩家咨询使用 conch 能获得什么收益作用知识库中无相关资料请开发人员协助解答问题发生时间玩家未提供具体时间按反馈日期记录 \n- AI-43943 · 2740服 · uid 2673762 · en · 0.10.4692.4710：更新后海马资源点消失。 玩家反馈游戏更新后地图上的 Race Seahorse 资源点消失无法在屏幕上看到玩家提供了两张截图第一张显示在 Monster Graveyard 地图靠近 Maelstrom 风暴涡旋区域边缘有一个 Race Seahorse 资源点旁边有蓝色宝石资源数量24第二张为当前游戏画面地图上已看不到该 SeaHorse\n\n备注：AI-43826 与 10-30 海螺通讯上线时间吻合；AI-43943 客服判定\"资源点被采空\"无数据支撑，需查资源点刷新状态。",
+    "status": "处理中",
+    "status_category": "indeterminate",
+    "resolution": null,
+    "assignee": "刘为为",
+    "assignee_name": "liuweiwei",
+    "created": "2026-11-02T11:20:10.000+0800",
+    "updated": "2026-11-02T11:20:10.000+0800",
+    "fix_versions": [
+      "线上版本"
+    ],
+    "issue_type": "缺陷/故障",
+    "ai_keys": [
+      "AI-43780",
+      "AI-43800",
+      "AI-43826",
+      "AI-43919",
+      "AI-43943"
+    ],
+    "aics_ticket_ids": [],
+    "session_prefixes": [],
+    "user_ids": [
+      "1921708",
+      "2277659",
+      "2547939",
+      "2673762",
+      "2688717"
+    ],
+    "server_ids": [],
+    "function": "【客户端】10-30~11-01 杂项：4号船槽位不显示/恋爱等级奖励按钮消失/Maid Club红点无内容/海螺好感按钮消失/海马资源点消失",
+    "latest_comments": [],
+    "repair_claims_in_comments": [],
+    "git_links": [],
+    "issue_links": [],
+    "stage": "open_or_in_progress_needs_followup",
+    "online_recovery": "not_inferred_from_jira_state",
+    "has_aics_reference": true
+  },
+  {
+    "key": "X3NEW-3949",
+    "url": "https://jira.tap4fun.com/browse/X3NEW-3949",
+    "summary": "【线上问题】玩家在弹珠玩法中,穿过闸门的部分弹珠卡在左下角,长时间不动。",
+    "description": "[复现优先级 P2] 暂无稳定复现步骤，别死磕，先记录观察，再出现/能复现再升级\n[评级依据] 单玩家个案 + 显示类 → 等级C/优先级低\n前置信息: 玩家2077865 · 服2290 · android · session 6ae536b8f46a02\n【客服原单】AI-43874 (https://jira.tap4fun.com/browse/AI-43874 含玩家原话全文/截图/设备信息)\n【玩家原话】it appears some of the pinballs  got stuck in the bottom left corner that did go throw a gate. / today roughly 5 minutes ago. they appear to be stuck and not moving.\n【客户端环境】客户端环境(BI 最近一次登录):ANDROID 0.10.4654 · samsung SM-S911U · OS 16,与同平台主流 0.10.4654 同版\n\n【排查结论】玩家称弹珠穿过闸门后卡在左下角、约5分钟前发生、持续不动,并提供了截图(对话里截图条目文本为空,内容未见)。对话中客服/官方只说「已记录并转开发」,不是「已修复/已补偿」,不触发非bug判定。证据包里没有任何配置或研发资料能解释该现象,所以按客户端表现问题转研发。\n\n【策划层】命中(n=未采集):证据包只给出弹珠相关的活动奖励/兑换/排期配置,是道具发放配置,没有弹珠物理、闸门或碰撞相关配置,与\"弹珠卡住\"这一现象无直接对应。\n【研发层】已查无命中:研发层查询成功(status=ok),命中仅为活动类型登记文档和奖励评估资料,没有弹珠玩法/闸门/碰撞的相关实现说明。\n【数据层】➖不涉及(数据层 collected=false,原因:本 intent 不涉数据层;这是客户端表现问题,不依赖流水)\n\n【建议去向】转研发排查(客户端):请研发查看玩家截图,核对弹珠穿过闸门后在左下角停滞的物理/碰撞表现;并请客服补问玩家具体是哪个小游戏界面、卡住的弹珠数量、是否可复现、是否重进后恢复。\n(auto-L2 自动建单 · 已过自评reviewer:YELLOW)",
+    "status": "处理中",
+    "status_category": "indeterminate",
+    "resolution": null,
+    "assignee": "刘为为",
+    "assignee_name": "liuweiwei",
+    "created": "2026-10-31T08:41:04.000+0800",
+    "updated": "2026-11-02T11:19:54.000+0800",
+    "fix_versions": [
+      "线上版本"
+    ],
+    "issue_type": "缺陷/故障",
+    "ai_keys": [
+      "AI-43874"
+    ],
+    "aics_ticket_ids": [],
+    "session_prefixes": [
+      "6ae536b8f46a02"
+    ],
+    "user_ids": [
+      "2077865"
+    ],
+    "server_ids": [
+      "2290"
+    ],
+    "function": "玩家在弹珠玩法中,穿过闸门的部分弹珠卡在左下角,长时间不动。",
+    "latest_comments": [
+      {
+        "created": "2026-11-02T11:19:54.000+0800",
+        "author": "龚亮",
+        "body": "运营分诊（龚亮）：代码类问题，转刘为为排查。关联客服单：AI-43874。配置侧无相关改动。"
+      }
+    ],
+    "repair_claims_in_comments": [],
+    "git_links": [],
+    "issue_links": [],
+    "stage": "open_or_in_progress_needs_followup",
+    "online_recovery": "not_inferred_from_jira_state",
+    "has_aics_reference": true
+  }
+]

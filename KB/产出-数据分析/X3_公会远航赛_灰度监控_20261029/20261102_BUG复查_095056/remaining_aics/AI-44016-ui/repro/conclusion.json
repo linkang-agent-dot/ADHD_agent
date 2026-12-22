@@ -1,0 +1,65 @@
+{
+  "case_id": "AI-44016-ui",
+  "phase": "隔离复现可行性已核；按约束停止，未执行遮挡测试",
+  "classification": "明确玩家UI遮挡反馈；仍待运行时复现，不足以认定已确诊UI BUG",
+  "can_run_existing_fixture_without_reload": false,
+  "blockers": [
+    {
+      "type": "ExistingFixtureNotLoaded",
+      "evidence": "fixture_type.json",
+      "detail": "DebugUtils describe无法解析X3.Tests.EditMode.BugRepro.MarqueeSafeAreaOverlapTests；反射解析器会遍历已加载程序集，故不是省略命名空间造成。"
+    },
+    {
+      "type": "SparseSourceAndAssemblyConstraint",
+      "evidence": "fixture_source_inventory.json / X3.Tests.MarqueeSafeArea.asmdef.txt",
+      "detail": "固定master有测试源码和asmdef，但两者均未落当前稀疏工作区；asmdef为autoReferenced=false且UNITY_INCLUDE_TESTS约束。不能在不加载/编译的条件下直接调用该现成夹具。"
+    },
+    {
+      "type": "LoadedProductDiffersFromPinnedSource",
+      "evidence": "production_type.json",
+      "detail": "当前GameMainLogic中的UI.UIMarqueeRuntip可解析，但方法列表无PositionRunTip、RefreshRunTipLayout，字段无mGoRunTipBackground；不能调用固定master源码实际避让方法，不能用自写算法冒充。"
+    },
+    {
+      "type": "FixtureNotPreviewSceneIsolated",
+      "evidence": "MarqueeSafeAreaOverlapTests.cs.txt:194/198/268/275/306",
+      "detail": "既有CreatePanel直接Object.Instantiate prefab，没有NewPreviewScene或MoveGameObjectToScene；UpdateState/Position调用全局Canvas.ForceUpdateCanvases；Dispose只销毁两个实例。原样执行会在当前编辑器场景中创建对象，不符合本轮隔离要求。"
+    },
+    {
+      "type": "BridgeExpressionLimit",
+      "evidence": "DebugUtils SKILL / x3-feature-test references/client-runtime.md",
+      "detail": "现有eval仅链式属性/方法，明确不支持new/typeof/lambda/局部语句；无法不加承载代码就把新PreviewScene夹具、真实PositionRunTip调用与try/finally清理组合成原子操作。"
+    }
+  ],
+  "what_was_checked": [
+    "逐行复核现成Fixture的BuildFixture/CreatePanel/UpdateState/Position/Dispose，未假定它使用PreviewScene。",
+    "真实桥读取isPlaying=false；describe测试类和生产类，保存完整返回。",
+    "固定master源码和asmdef归档并保存SHA256/是否在工作区的存在性证据。"
+  ],
+  "what_was_not_done": [
+    "未EnterPlay、未改活动/场景或全局UIRoot",
+    "未创建PreviewScene或临时GameObject",
+    "未触发AssetDatabase.Refresh、recompile、domain reload或加载测试DLL",
+    "未调用测试方法、布局变更、Canvas.ForceUpdateCanvases或改变分辨率"
+  ],
+  "next_step": "后续在独立测试工程/专用Editor准备与目标版本一致的生产程序集和包含远航计数断言的PreviewScene夹具，再测真实RunTip最终矩形/Canvas与截图；本轮共享Editor约束内无可安全执行的现成路径。无需把玩家补截图作为承认问题的前提。",
+  "validation": {
+    "checked_at": "2026-11-02T10:36:16.121565",
+    "fixture_type_resolved": false,
+    "product_type_resolved": true,
+    "product_assembly": "GameMainLogic",
+    "positionRunTip_present": false,
+    "existing_fixture_uses_preview_scene": false,
+    "fixture_source_present_in_worktree": false,
+    "test_executed": false,
+    "runtime_rect_intersections_observed": false,
+    "editor_mutations": 0
+  },
+  "evidence": [
+    "state_play.json",
+    "fixture_type.json",
+    "production_type.json",
+    "fixture_source_inventory.json",
+    "MarqueeSafeAreaOverlapTests.cs.txt",
+    "X3.Tests.MarqueeSafeArea.asmdef.txt"
+  ]
+}

@@ -14,3 +14,5 @@
 - 再犯 2026-08-27：已检测 .igame-credentials-dev.json 不存在，复合命令仍继续执行 igame_activity.py 并 FileNotFoundError
 
 - 再犯 2026-08-27：使用 .igame-auth-dev.json 调 activity/submit 返回 HTTP 401 Unauthorized
+
+- 再犯 2026-08-28：按igame-skill常用接口表调用player/playerInfo/getPlayerInfo，工具返回接口不存在

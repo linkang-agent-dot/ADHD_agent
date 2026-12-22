@@ -1,0 +1,36 @@
+{
+  "personal_and_union_layout": "同一任务板Refresh同时FillTiles个人和公会两组；不存在此文件内“切个人/公会页自动改变任务身份”的逻辑。点击格子只改mSelType/mSelSlot。",
+  "normal_completed_task_hidden_by_selection": {
+    "condition": "若curTask有效指向个人slot0/quest1且completed=true，对应personalTasks[0].questId也为1，则该格Done；选中公会slot10仍按另一格Available显示0/目标与接取按钮。",
+    "observable": "选回个人slot0后应出现领奖按钮并发送type1/slot0/quest1 TaskRewardReq；客户端没有全局自动跳回当前任务。",
+    "anchors": [
+      "UIActvGuildRegattaBoard.cs:127",
+      "UIActvGuildRegattaBoard.cs:285",
+      "UIActvGuildRegattaBoard.cs:350",
+      "UIActvGuildRegattaBoard.cs:394",
+      "UIActvGuildRegattaBoard.cs:493"
+    ]
+  },
+  "reopen_board": {
+    "condition": "OnShown重置mSelSlot=-1，只清选中态，未更改curTask。",
+    "observable": "重新进任务板默认无详情领奖按钮，必须点中当前任务格；不能据此认定curTask丢失。",
+    "anchors": [
+      "UIActvGuildRegattaBoard.cs:54",
+      "UIActvGuildRegattaBoard.cs:374"
+    ]
+  },
+  "identity_mismatch": {
+    "condition": "仅当curTask(type/slot/questId)与板中对应task不一致/槽缺失，IsMine=false，完成状态和领奖入口可能无处显示，服务端仍因curTask非空拒绝新接取。",
+    "observable": "同时比服务端/客户端curTask与personalTasks[slot]或unionData.tasks[slot]，缺一不能确诊。",
+    "not_confirmed": "历史无Refresh/GiveUp/TaskRewardReq，未证实本玩家slot0发生变化；普通选格不会造成identity mismatch。",
+    "anchors": [
+      "UIActvGuildRegattaBoard.cs:279",
+      "UIActvGuildRegattaBoard.cs:285",
+      "UIActvGuildRegattaBoard.cs:290",
+      "ActivityMeta.GuildRegatta.cs:183"
+    ]
+  },
+  "server_semantics": "CanAccept先判curTask非空再判剩余次数；完成仅标completed不清curTask；合法领奖后才补个人槽/questId++并ClearCurTask。当前个人槽禁止Refresh；买次数没有清curTask功能。",
+  "ack_handling": "客户端TaskOpAck交OnGuildRegattaAck：非0弹错误，再刷UI；服务端请求日志不包含Ack，0条Ack日志不是成功或无错误证据。",
+  "production_limit": "上述仅固定master源码的可验证条件，未取得玩家实际客户端程序集/生产服务端版本，不把本源码当生产实证。"
+}

@@ -9,3 +9,5 @@
 - 状态：open
 
 - 再犯（由 2026-08-10_gantt_embedded_thumbnail_blurry_at_110_percent.md 合并，2026-08-11）
+
+- 再犯 2026-10-30：分享版原图已内嵌且静态解码通过，浏览器等待document.images全有尺寸仍超时

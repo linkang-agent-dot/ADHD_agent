@@ -1,0 +1,42 @@
+{
+  "issue_key": "X3NEW-3952",
+  "player_id": "2639734",
+  "server_id": "2700",
+  "classification": "同名不同道具；本次未证实计数BUG",
+  "summary": "750张流水已对上：实际消耗约会纪念票1020用于回忆升级，70张任务要求同游票140033；两者英文同为Date Ticket。",
+  "root_cause_status": "已证消费对象不同；英文同名构成明确歧义，是否因此误操作属于高可信解释而非玩家心理实证",
+  "confirmed_facts": [
+    "70张门槛任务9311125/9312625为TaskType440、Parameter1=140033、Count=70；玩家确切接取ID未有运行时状态取证。",
+    "11/1 00:54:01.296—00:56:10.687北京时间，1020有10笔65及1笔100扣除，合计750，reason_id=date_memory_upgrade_level。",
+    "10/29—11/1所查窗口无140033资产流水；2700服资产数据水位11/1 09:59:58.943。",
+    "英文Text：1020约会纪念票与140033同游票均为Date Ticket；通用440描述为Use {0} of {1} total。",
+    "140033 IsCount=1；TravelDate正常扣除经ReduceItem和ResMeta.TriggerUsedItem进入440指定道具计数。CommonTaskUpdater按Parameter1精确匹配，1020不会增加140033任务进度。",
+    "800是约会抽卡次数；DateMemory抽卡扣1022永生玫瑰、另触发DateCardDrawCount；与70张同游票任务不同。",
+    "AICS原单玩家首次反馈时间11/1 01:05:50北京时间，与750扣除相隔约10分钟；原单无附件。"
+  ],
+  "unconfirmed_hypotheses": [
+    "玩家受两个Date Ticket同名误导；证据高度一致但未直接询问玩家核实。",
+    "玩家所说comparative screen具体页面未实机定位，不能把它直接写成某个确定界面。",
+    "任务前往失败：候选任务Jump=0，走通用UseItem；140033为虚拟资产，多获取途径。源码能解释跳获取途径，未用该玩家客户端复现“无入口”。",
+    "远程master源码不是线上2700部署包版本证明；本次未读Mongo或生产运行时curTask，未证明全服同游票计数无缺陷。"
+  ],
+  "recommendation": "优先由策划/本地化区分1020与140033的英文名和任务说明，并补明确的“与她同游”前往入口；先确认命名方案，再按i18n/配置流程落地。无需把1020纳入140033计数。",
+  "next_step": "监控标为“750消费已核／同名不同道具，非已确证计数BUG”；向研发提名词消歧和入口验证项。测试接70张任务后花1020应仍0，花140033应增加实扣数，重登保持；若140033真扣且仍0，再升级计数故障调查。",
+  "validation": {
+    "asset_rows": 65,
+    "spend_rows_1020": 11,
+    "spend_total_1020": 750,
+    "rows_140033": 0,
+    "source_ref": "ccb609c6482d314d311a96cf5ab170a6044360a3",
+    "source_scope": "本地缓存远程跟踪origin/master对应ccb609c；git show读取，未使用有在途改动的本地GuildRegatta源作为证据；不等于线上部署版本证明。",
+    "runtime_reproduction": "未做，当前为只读调查结论，非修复验收",
+    "snapshot_18709a4_task_rows_match": true
+  },
+  "actual_changes": "无代码、配置、生产、Jira或消息修改；仅新调查目录保存证据与结论。",
+  "evidence_files": [
+    "asset_player.json",
+    "watermark.json",
+    "aics_messages.json",
+    "source_evidence.json"
+  ]
+}

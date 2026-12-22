@@ -11,3 +11,5 @@
 - 再犯 2026-08-19：用eval调用CalculateTransformPath并传入GameObject.Find嵌套表达式解析失败；GetComponent字符串重载出现AmbiguousMatchException
 
 - 再犯 2026-08-19：GetComponent字符串调用触发 AmbiguousMatchException，候选含泛型、Type、String 三个重载
+
+- 再犯 2026-09-01：反射调用GameObject.GetComponent时即使传了字符串实参仍报3个重载AmbiguousMatchException

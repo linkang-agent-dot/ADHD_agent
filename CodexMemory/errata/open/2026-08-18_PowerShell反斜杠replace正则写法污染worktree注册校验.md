@@ -9,3 +9,5 @@
 - 再犯 2026-08-19：worktree删除前注册校验使用 -replace 反斜杠，正则模式无效并在首个删除前退出
 
 - 再犯 2026-08-20：worktree 清理复查用 -replace 转换反斜杠时正则模式无效，产生多条 InvalidOperation
+
+- 再犯 2026-09-01：rg 报 regex parse error: unclosed group

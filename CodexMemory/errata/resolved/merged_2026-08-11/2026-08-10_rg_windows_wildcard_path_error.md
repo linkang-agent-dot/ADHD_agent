@@ -7,3 +7,5 @@
 - 处理：直接把 `references` 目录作为搜索根，或用 `-g '*.md'` 过滤；后续不在 rg 路径参数中写 Windows 通配符。
 - 状态：open
 
+
+- 再犯 2026-11-09：TgsHelper*.cs作为rg路径报os error123

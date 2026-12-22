@@ -1,0 +1,4 @@
+SELECT user_id, max(activity_step) lv, max(activity_score) sc, max_by(activity_step, created_at) last_lv, max_by(activity_score, created_at) last_sc, count(*) n
+FROM v1090.ods_user_activity
+WHERE partition_date BETWEEN '2026-11-22' AND '2026-11-30' AND activity_type='5' AND json_extract_scalar(attribute1,'$.activityCfgID')='102278'
+GROUP BY 1 HAVING max(activity_step)>1

@@ -1,0 +1,86 @@
+{
+  "case": "AI45301_7710601263657779205_FULLDEBT_V2",
+  "prepared_at": "2026-11-23T21:39:19.155563+08:00",
+  "status": "PREPARED_WAIT_LEADER_REVIEW_AND_EXECUTE",
+  "order_id": "7710601263657779205",
+  "sku": 3740007,
+  "server": "2880",
+  "user": "2803199",
+  "environment": "prod",
+  "gameid": 1090,
+  "regionid": 201,
+  "authorization": "2026-11-23 21:27派单：仅本单覆盖封顶规则，全额回收不足形成欠账；先交执行单待leader确认",
+  "overrides": "v1 ceiling/writeoff/no-debt policy and old customer drafts are obsolete only for this order",
+  "method": "GMAddDebt direct existing DebtRecycleMeta; no config/code change, no MR and no hotfix for primary route",
+  "full_reclaim": [
+    {
+      "item_id": 52003,
+      "amount": 22,
+      "quality": 0
+    },
+    {
+      "item_id": 1002,
+      "amount": 10000,
+      "quality": 0
+    },
+    {
+      "item_id": 1008,
+      "amount": 28000,
+      "quality": 0
+    },
+    {
+      "item_id": 2022,
+      "amount": 100,
+      "quality": 0
+    }
+  ],
+  "policy": "Add full debt exactly once; immediately collect holdings, persist remaining debt, future same item incoming is intercepted. Inventory need not show a negative number. Never use reduceitems/negative additem as equivalent.",
+  "vip2022": {
+    "mode": "100 units Item2022 debt, not removal of VIP level or10000VIP numeric points",
+    "purge_check": true,
+    "incoming_debt_before_autouse": true,
+    "existing_vip_effect": "not rolled back; future Item2022 is withheld until100units debt is cleared"
+  },
+  "refund": [
+    {
+      "item_id": 1700,
+      "amount": 1999
+    },
+    {
+      "item_id": 3740000,
+      "amount": 1
+    }
+  ],
+  "execution_order": "read/querydebt baseline -> submit4adddebt commands -> verify all4applied/registered via GM detail+querydebt+server logs -> only then submit/approve same-case mail -> verify sentAt and claim separately",
+  "same_batch": {
+    "business_batch_key": "AI45301_7710601263657779205_FULLDEBT_V2",
+    "mail_remark": "AI45301_7710601263657779205_FULLDEBT_V2",
+    "gm_opids": [],
+    "mailId": null,
+    "api_transaction": false,
+    "no_refund_only_guard": "mail not submitted until all4 full debits/debts verified"
+  },
+  "idempotence": "GMAddDebt is additive and has no order nonce. Never retry blindly; record each item result; on timeout reconcile op detail/logs first; no full fallback config if any GM already applied.",
+  "preexisting_debt": "querydebt before any add; if any target item has pre-existing debt, stop automatic accounting for leader review; never clear existing debts",
+  "quota_reset": false,
+  "quota_note": "ordinary resets cannot clear coupon-specific purchased/settled ledgers; sameSKU remains purchased; no fake cash refund",
+  "platform_approval": "GM/mail may await actual iGame approval; success submission is not execution",
+  "production_mutations_performed": 0,
+  "gate": "leader reviews v2 and explicitly says 执行; config fallback additionally needs user approval/hotfix owner",
+  "static_checks": {
+    "GMAddDebt_registered": true,
+    "GMAddDebt_AddDebts": true,
+    "AddDebts_scans_inventory": true,
+    "unpaid_remainder_persisted": true,
+    "2022_effect2_reward": true,
+    "2022_not_auto_purged": true,
+    "debt_before_AUTO_use": true
+  },
+  "source_ref": "origin/master@25c5ffc497260fb15b743a1e2bdb7475a614e196",
+  "files": {
+    "gm_debt_payload.json": "16deb279c4ba7fbe4811db7e365db2d79144a0d2e8cb89b0e5b30e34de59170f",
+    "gm_querydebt_payload.json": "f3f158e93c5adf2ebd12a6959c8eb2dfb9644f6c2662bee67c86ddadeb48cea0",
+    "mail_payload.json": "381a44b7a342af6edf0dcd2fac20dae354a9235286c5c23c17e2aba621af21e7",
+    "fallback_debt_config_proposal.json": "e950e32d50abe124790c64c2ef27eeac63a57eb8a666f90ce4314a3045309de2"
+  }
+}

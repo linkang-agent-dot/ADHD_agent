@@ -1,0 +1,13 @@
+if(!UnityEditor.EditorApplication.isPlaying||Logic.G.PlayerID!=__UID__L||Logic.G.ServerID!=__SID__)
+    throw new System.Exception("wrong next-round QA");
+var remaining=new System.Collections.Generic.List<string>();
+foreach(var go in UnityEngine.Resources.FindObjectsOfTypeAll<UnityEngine.GameObject>()){
+    if(!go.scene.IsValid()||!go.name.StartsWith("UIGuide [state:"))continue;
+    if(go.name.StartsWith("UIGuide [state: Hidden,")){go.SetActive(false);continue;}
+    if(go.activeInHierarchy)remaining.Add(go.name);
+}
+if(remaining.Count!=0)throw new System.Exception("visible guide remains; do not record: "+string.Join(",",remaining));
+var page=UI.WndMgr.Get<UI.UIActvSmallRandomPack>();
+if(page==null||!page.IsActive)throw new System.Exception("wheel must be visibly open for the preflight shot");
+UnityEngine.ScreenCapture.CaptureScreenshot(@"__OUTPUT__/preflight-clean.png");
+return "PREFLIGHT_SHOT_QUEUED_REVIEW_BEFORE_START";

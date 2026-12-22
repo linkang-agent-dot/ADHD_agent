@@ -1,0 +1,9 @@
+from pathlib import Path
+p=Path(__file__).with_name('apply_runtime_v6.py');s=p.read_text(encoding='utf-8')
+s=s.replace('build-v6','build-v7').replace('overlay-v6-plan','overlay-v7-plan').replace('overlay-v6-before','overlay-v7-before').replace('overlay-v6-receipt','overlay-v7-receipt').replace('APPLIED V6','APPLIED V7')
+s=s.replace("'overlay-v4-receipt.json']:","'overlay-v4-receipt.json','overlay-v6-receipt.json']:")
+s=s.replace(" if rel in prior:assert trial.digest(repo/rel)==prior[rel], 'Concurrent source change: '+rel", " if not (repo/rel).exists():\n  assert not trial.git(repo,'ls-files','--',rel).strip(),'Tracked source unexpectedly absent: '+rel\n elif rel in prior:assert trial.digest(repo/rel)==prior[rel], 'Concurrent source change: '+rel")
+s=s.replace("  dst=run/'baseline/original'/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(repo/rel,dst)","  if (repo/rel).is_file():\n   dst=run/'baseline/original'/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(repo/rel,dst)")
+s=s.replace("  dst=backup/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(repo/rel,dst)\n  shutil.copy2(wt/rel,repo/rel);assert trial.digest(wt/rel)==trial.digest(repo/rel)","  dst=backup/rel;dst.parent.mkdir(parents=True,exist_ok=True)\n  if (repo/rel).is_file():shutil.copy2(repo/rel,dst)\n  (repo/rel).parent.mkdir(parents=True,exist_ok=True)\n  shutil.copy2(wt/rel,repo/rel);assert trial.digest(wt/rel)==trial.digest(repo/rel)")
+s=s.replace(" if refresh_held:ed('call','AllowAutoRefresh',typ='UnityEditor.AssetDatabase')\n if held:"," if refresh_held:\n  try:ed('call','AllowAutoRefresh',typ='UnityEditor.AssetDatabase',timeout=35)\n  except Exception as e:print('AllowAutoRefresh ack unavailable; still release owned reload hold:',str(e)[:160],flush=True)\n if held:")
+Path(__file__).with_name('apply_runtime_v7.py').write_text(s,encoding='utf-8')

@@ -1,0 +1,1 @@
+select d.iap_id_name nm,round(sum(o.pay_price),2) rev from v1041.ods_user_order o join v1041.dim_iap d on o.iap_id=d.iap_id where o.partition_date between '2026-08-12' and '2026-08-20' and o.pay_status=1 and d.iap_type='混合-节日活动' and d.iap_id_name like '%挖孔%' group by 1 order by 2 desc limit 5

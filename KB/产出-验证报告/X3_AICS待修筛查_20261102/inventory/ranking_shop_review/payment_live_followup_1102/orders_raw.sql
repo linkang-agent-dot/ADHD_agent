@@ -1,0 +1,1 @@
+SELECT * FROM v1090.ods_user_order WHERE partition_date BETWEEN '2026-10-29' AND '2026-11-02' AND user_id IN ('2167197','2625964') ORDER BY created_at LIMIT 200

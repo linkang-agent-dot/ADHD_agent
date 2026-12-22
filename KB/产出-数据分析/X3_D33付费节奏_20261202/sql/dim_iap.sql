@@ -1,0 +1,1 @@
+SELECT iap_id,max_by(iap_id_name,row(coalesce(etl_time,TIMESTAMP '2000-01-01 00:00:00'),coalesce(iap_id_name,''))) name,max_by(iap_type,etl_time) line,max_by(iap_type2,etl_time) form,max_by(iap_type3,etl_time) scene,max_by(iap_type4,etl_time) family,count(*) dim_rows FROM v1090.dim_iap GROUP BY 1

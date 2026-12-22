@@ -211,6 +211,19 @@ def ensure_grid(spreadsheet_id, tab, rows=None, cols=None):
     return rc == 0 and '"error"' not in text
 
 
+def add_tab(spreadsheet_id, tab, rows=1000, cols=26):
+    """在已有表里**新增页签**（幂等：已存在则直接返回 True）。返回 bool。
+    ⚠️ ensure_grid / update_range 都**不会**自动建页签——往不存在的页签写会整块失败（返回 False），
+    必须先 add_tab。（2026-09-02 教训：数值文档 5 个页签全写失败，就是漏了这步。）"""
+    if get_sheet_gid(spreadsheet_id, tab) is not None:
+        return True
+    rc, text, err = _call(['sheets', 'spreadsheets', 'batchUpdate', '--params',
+        json.dumps({'spreadsheetId': spreadsheet_id})],
+        jb={"requests": [{"addSheet": {"properties": {
+            "title": tab, "gridProperties": {"rowCount": rows, "columnCount": cols}}}}]})
+    return rc == 0 and '"error"' not in text
+
+
 # ---------- 新建表 ----------
 def create_spreadsheet(title, tabs=None):
     """新建 GSheet。tabs=页签名列表(可选,默认1个Sheet1)。返回 (spreadsheet_id, url)，失败 (None, None)。"""

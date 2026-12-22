@@ -1,0 +1,25 @@
+
+tableData = {
+	'CfgCount': 18,
+	'Configs': {
+		100:{'ID': 100, 'Group': 3901, 'SortId': 1, 'TaskType': 321, 'Count': 1, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		101:{'ID': 101, 'Group': 3901, 'SortId': 2, 'TaskType': 2014, 'Count': 1, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		102:{'ID': 102, 'Group': 3901, 'SortId': 3, 'TaskType': 2011, 'Count': 1, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		103:{'ID': 103, 'Group': 3901, 'SortId': 4, 'TaskType': 1100, 'Count': 1, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		104:{'ID': 104, 'Group': 3901, 'SortId': 5, 'TaskType': 1100, 'Count': 2, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		105:{'ID': 105, 'Group': 3901, 'SortId': 6, 'TaskType': 1102, 'Count': 1, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		106:{'ID': 106, 'Group': 3901, 'SortId': 7, 'TaskType': 1102, 'Count': 2, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		107:{'ID': 107, 'Group': 3901, 'SortId': 8, 'TaskType': 2001, 'Count': 1, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		108:{'ID': 108, 'Group': 3901, 'SortId': 9, 'TaskType': 2001, 'Count': 3, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		109:{'ID': 109, 'Group': 3901, 'SortId': 10, 'TaskType': 420, 'Count': 100, 'Parameter1': 0, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720001},
+		110:{'ID': 110, 'Group': 3902, 'SortId': 1, 'TaskType': 901, 'Count': 1, 'Parameter1': 105, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720002},
+		111:{'ID': 111, 'Group': 3903, 'SortId': 1, 'TaskType': 901, 'Count': 1, 'Parameter1': 105, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720003},
+		112:{'ID': 112, 'Group': 3904, 'SortId': 1, 'TaskType': 901, 'Count': 1, 'Parameter1': 105, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720004},
+		113:{'ID': 113, 'Group': 3905, 'SortId': 1, 'TaskType': 901, 'Count': 1, 'Parameter1': 105, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720005},
+		114:{'ID': 114, 'Group': 3906, 'SortId': 1, 'TaskType': 901, 'Count': 1, 'Parameter1': 105, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 15720006},
+		115:{'ID': 115, 'Group': 3907, 'SortId': 1, 'TaskType': 901, 'Count': 1, 'Parameter1': 105, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 66051},
+		116:{'ID': 116, 'Group': 3909, 'SortId': 1, 'TaskType': 901, 'Count': 1, 'Parameter1': 105, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 66187},
+		119:{'ID': 119, 'Group': 3908, 'SortId': 1, 'TaskType': 901, 'Count': 1, 'Parameter1': 105, 'Parameter2': 0, 'PreTrace': 1, 'Reward': 67121},
+	},
+	'GroupIds': {3901: {'Vals': [109, 108, 107, 106, 105, 104, 103, 102, 101, 100]}, 3902: {'Vals': [110, ]}, 3903: {'Vals': [111, ]}, 3907: {'Vals': [115, ]}, 3909: {'Vals': [116, ]}, 3908: {'Vals': [119, ]}, 3904: {'Vals': [112, ]}, 3905: {'Vals': [113, ]}, 3906: {'Vals': [114, ]}},
+}

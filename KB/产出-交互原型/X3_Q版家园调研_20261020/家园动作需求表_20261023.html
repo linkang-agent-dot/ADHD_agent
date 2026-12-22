@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>家园动作需求表</title>
+<style>
+:root { --bg:#faf6ef; --card:#fff; --ink:#3b2a1c; --sub:#7a6450; --line:#e5d8c5; --acc:#b4652b; --ok:#3d8a1f; --todo:#c07a12; --no:#a33; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#1f1a15; --card:#2a231c; --ink:#f0e6d8; --sub:#c2ad95; --line:#46392c; --acc:#e09a5b; --ok:#7fc65a; --todo:#e3b04b; --no:#e87070; } }
+:root[data-theme="dark"] { --bg:#1f1a15; --card:#2a231c; --ink:#f0e6d8; --sub:#c2ad95; --line:#46392c; --acc:#e09a5b; --ok:#7fc65a; --todo:#e3b04b; --no:#e87070; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+main { max-width:1100px; margin:0 auto; padding:24px 16px 60px; }
+h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:18px; margin:28px 0 10px; border-left:4px solid var(--acc); padding-left:8px; }
+.sub { color:var(--sub); font-size:13px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+.wrap { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; min-width:760px; font-size:14px; }
+th, td { border-bottom:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:top; }
+th { color:var(--sub); font-weight:600; font-size:13px; white-space:nowrap; }
+.tag { display:inline-block; font-size:12px; padding:1px 7px; border-radius:9px; border:1px solid currentColor; white-space:nowrap; }
+.ok { color:var(--ok); } .todo { color:var(--todo); } .no { color:var(--no); }
+ul { margin:6px 0; padding-left:20px; }
+code { font-size:12.5px; background:rgba(127,127,127,.12); padding:1px 4px; border-radius:4px; }
+</style>
+</head>
+<body>
+<main>
+<h1>X3 Q版家园 · 每英雄动作需求表</h1>
+<div class="sub">2026-10-23 · 第一版 12 个（覆盖 demo 全部玩法）+ 完整版扩展 8~13 个 · 动作做成一套标准库，自动套到每个英雄</div>
+
+<div class="card">
+<b>结论</b>：第一版每个英雄 <b>12</b> 个动作；完整版 <b>20~25</b> 个，随家具互动种类和社交玩法增加。
+动作只做一套标准库（Mixamo 标准骨），新英雄 = 出模型 → 自动重定向这 12 个 → 逐个查穿模（裙子/家具）。
+</div>
+
+<h2>通用硬要求（每个动作都要满足）</h2>
+<div class="card"><ul>
+<li><b>骨架一致</b>：骨架对象缩放 = 1，骨骼尺寸与该英雄的待机模型一致；只允许 Hips 带位移曲线，Root/Armature 不带位移和缩放（否则 Unity 里切动作人会忽大忽小）。</li>
+<li><b>位移在动作里</b>：跟家具交互的动作，身体怎么进座位/上床要由动作本身带（Hips 位移），程序不平移根；程序只按动作末帧反推站位。</li>
+<li><b>首尾帧</b>：「回到待机」的动作首/末帧 = 待机姿势；循环动作末帧 = 首帧；衔接对：上一段末帧与下一段首帧骨盆位置差 &lt; 3 cm、朝向差 &lt; 5°。</li>
+<li><b>贴地</b>：站姿脚贴地（误差 &lt; 2 cm）；坐姿脚不陷地。</li>
+<li><b>帧率</b> 24 fps；面数随模型 ≈ 3000 三角面；贴图 512~1024。</li>
+<li><b>验收</b>：家园真机镜头（FOV 60 / 俯 40° / 高 10 m）下录屏：路线不穿家具、站位不在家具占地里、播放全程根不平移、落座躺下骨盆在正中、挪/转家具后复测。</li>
+</ul></div>
+
+<h2>第一版 12 个</h2>
+<div class="card wrap"><table>
+<tr><th>#</th><th>动作</th><th>用途</th><th>时长</th><th>循环</th><th>首帧</th><th>末帧</th><th>位移要求</th><th>对应家具</th><th>现状</th></tr>
+<tr><td>1</td><td>idle 待机</td><td>默认站立</td><td>4~6 s</td><td>是</td><td colspan="2">首=末</td><td>原地</td><td>—</td><td><span class="tag ok">有</span></td></tr>
+<tr><td>2</td><td>walk 走路</td><td>寻路行走</td><td>1~1.3 s</td><td>是</td><td colspan="2">首=末</td><td>原地走（程序推进）</td><td>—</td><td><span class="tag ok">有</span></td></tr>
+<tr><td>3</td><td>pet 被摸反应</td><td>点人物</td><td>2~3 s</td><td>否</td><td>待机</td><td>待机</td><td>原地</td><td>—</td><td><span class="tag ok">有</span></td></tr>
+<tr><td>4</td><td>greet 打招呼</td><td>拜访/进门</td><td>2~3 s</td><td>否</td><td>待机</td><td>待机</td><td>原地</td><td>—</td><td><span class="tag todo">评估现成挥手</span></td></tr>
+<tr><td>5</td><td>stand_to_sit 站到坐</td><td>坐沙发/椅子</td><td>1.5~2.5 s</td><td>否</td><td>待机（背对座位站在前沿外）</td><td>= 坐着循环首帧</td><td>骨盆后移 0.3~0.45 m、降到座高</td><td>沙发、椅子（Furniture_Sit）</td><td><span class="tag todo">在做</span></td></tr>
+<tr><td>6</td><td>sit_loop 坐着</td><td>坐着待机</td><td>4~6 s</td><td>是</td><td colspan="2">首=末</td><td>原地</td><td>同上</td><td><span class="tag ok">有</span></td></tr>
+<tr><td>7</td><td>sit_to_stand 坐到站</td><td>起身</td><td>1.5~2.5 s</td><td>否</td><td>= 坐着循环</td><td>待机</td><td>骨盆前移回站位</td><td>同上</td><td><span class="tag todo">在做</span></td></tr>
+<tr><td>8</td><td>get_into_bed 上床躺下</td><td>去睡觉</td><td>3~4 s</td><td>否</td><td>待机（站在床长边旁）</td><td>仰躺 = 睡觉循环首帧</td><td>骨盆横移 0.5~0.9 m 到床中、升到床面</td><td>床（Sheep）</td><td><span class="tag todo">在做</span></td></tr>
+<tr><td>9</td><td>sleep_loop 睡觉</td><td>躺着</td><td>4~6 s</td><td>是</td><td colspan="2">首=末，与 #8 末帧一致</td><td>原地</td><td>床</td><td><span class="tag todo">在做（现有的朝向差 90°，不能用）</span></td></tr>
+<tr><td>10</td><td>get_out_of_bed 起床下床</td><td>叫她起床</td><td>3~4 s</td><td>否</td><td>= 睡觉循环</td><td>待机（站回床边）</td><td>骨盆横移回床边</td><td>床</td><td><span class="tag todo">在做</span></td></tr>
+<tr><td>11</td><td>idle_fidget 待机小动作</td><td>闲时随机</td><td>3~5 s</td><td>否</td><td>待机</td><td>待机</td><td>原地</td><td>—</td><td><span class="tag todo">在做</span></td></tr>
+<tr><td>12</td><td>sit_doze 坐着打盹</td><td>坐久了</td><td>4~6 s</td><td>是</td><td colspan="2">首=末 = 坐着循环首帧</td><td>原地</td><td>沙发、椅子</td><td><span class="tag todo">在做</span></td></tr>
+</table></div>
+
+<h2>完整版扩展（第二阶段，按家具和玩法加）</h2>
+<div class="card wrap"><table>
+<tr><th>类别</th><th>动作</th><th>个数</th><th>依据</th></tr>
+<tr><td>特殊家具</td><td>坐着喝东西、骑木马、躺椅、跳舞（及对应的进/出动作）</td><td>4~6</td><td>配置表家具 HeroShow 已有：Furniture_Sit / Sheep / Furniture_SitDrink / Furniture_Trojan / Furniture_Summer / Furniture_Dance / SalespersonShow</td></tr>
+<tr><td>情绪</td><td>开心、害羞、生气/撒娇</td><td>2~3</td><td>摸多了、换皮肤后反馈</td></tr>
+<tr><td>多人同屋</td><td>两人聊天、挥手、并排坐</td><td>2~4</td><td>一个房间 3 个英雄</td></tr>
+</table></div>
+
+<h2>生产方式与成本</h2>
+<div class="card"><ul>
+<li>动作库只做一次：Mixamo 标准动作 → 套到 T 字源模型 → 本机重定向到各英雄（流程见 <code>reference_x3_ai3d_character_pipeline</code>）。</li>
+<li>每个新英雄：GRFal 出模型 2 次调用（首帧 + 带骨模型）→ 减面到 ~3000 面并重烘贴图 → 自动套 12 个动作 → 人工查穿模（主要是裙子和家具）。</li>
+<li>主要人工成本在穿模检查和家具对位验收，不在出动作。</li>
+</ul></div>
+
+<div class="sub">真源：KB\产出-交互原型\X3_Q版家园调研_20261020\_决策记录.md「10-23 下午 动作坑点复盘」</div>
+</main>
+</body>
+</html>

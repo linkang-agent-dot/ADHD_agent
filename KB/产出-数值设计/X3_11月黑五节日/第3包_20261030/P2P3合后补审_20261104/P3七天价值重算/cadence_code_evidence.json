@@ -1,0 +1,72 @@
+{
+  "ref": "3bd27a15b84586fdd7741768965abe9399be9457",
+  "source_repo": "D:\\X3Worktrees\\bf-p3-merge-df11-20261104",
+  "files": [
+    {
+      "path": "server/GameServer.Hotfix/PlayerMeta/Gift/GiftMeta.Activity.cs",
+      "sha256": "ae5cd55c0c7e9f2f6bce360f7af8c19c16afb5ee8c19c922f65ebc79115411ed",
+      "excerpts": [
+        {
+          "first_line": 213,
+          "last_line": 232,
+          "text": "213:         public void CreateActivityProgressPack(int cfgId, long endTime, ActivityProgressPackData progressPackData)\n214:         {\n215:             if (CActvPack.I(cfgId) is not { } cfg)\n216:             {\n217:                 return;\n218:             }\n219: \n220:             for (var i = 0; i < cfg.PackList.Count; i++)\n221:             {\n222:                 var packId = cfg.PackList[i];\n223:                 var giftId = IdGenerater.Instance.GenerateId();\n224:                 progressPackData.dayItems[packId] = new ActivityProgressPackDayItem()\n225:                 {\n226:                     day = i,\n227:                     giftId = giftId,\n228:                     packCfgId = packId\n229:                 };\n230:                 CreateActivityPack(giftId, packId, endTime);\n231:             }\n232:         }"
+        }
+      ]
+    },
+    {
+      "path": "server/GameServer.Hotfix/PlayerMeta/Activity/ActivityMeta.Pack.cs",
+      "sha256": "758f7d3ff07a2ddb945828cf9bd39981ca059a8bfce796367084c69dacfff933",
+      "excerpts": [
+        {
+          "first_line": 46,
+          "last_line": 76,
+          "text": "46:         }\n47: \n48:         public ActivityProgressPackDayStatus GetProgressPackDayStatus(long activityId, int packId)\n49:         {\n50:             var packDayItem = GetProgressPackPackDayItem(activityId, packId);\n51:             if (packDayItem == null)\n52:             {\n53:                 return ActivityProgressPackDayStatus.Lock;\n54:             }\n55: \n56:             var startTime = GetActivityStartTime(activityId);\n57:             var startDate = GameTime.GetUtcDateTime(startTime);\n58:             var nowDate = GameTime.GetUtcDateTime();\n59:             var passDay = (nowDate - startDate).Days;\n60:             if (packDayItem.day > passDay)\n61:             {\n62:                 return ActivityProgressPackDayStatus.Lock;\n63:             }\n64: \n65:             var giftData = GetMeta<GiftMeta>().GetGiftInfoByID(packDayItem.giftId);\n66:             if (giftData is { purchaseNum: > 0 })\n67:             {\n68:                 return ActivityProgressPackDayStatus.Bought;\n69:             }\n70: \n71:             return ActivityProgressPackDayStatus.UnLock;\n72:         }\n73:         \n74:         private ErrorCode ReceiveFinalReward(long activityId)\n75:         {\n76:             var activityData = GetActivityData(activityId);"
+        },
+        {
+          "first_line": 78,
+          "last_line": 143,
+          "text": "78:             {\n79:                 return ErrCode.ActivityDataNotFound;\n80:             }\n81:             \n82:             var progressPackData = activityData.progressPackData;\n83:             if (progressPackData == null)\n84:             {\n85:                 return ErrCode.ActivityProgressPackDataNotFound;\n86:             }\n87: \n88:             if (progressPackData.finalRewardReceived)\n89:             {\n90:                 return ErrCode.ActivityProgressPackFinalRewardAlreadyReceived;\n91:             }\n92:             \n93:             var cfg = GetActivityCfg(activityId);\n94:             if (cfg == null)\n95:             {\n96:                 return ErrCode.ErrCodeActivityCfgNotFound;\n97:             }\n98: \n99:             if (CActvPack.I(cfg.ContentID) is not {} aPackCfg)\n100:             {\n101:                 return ErrCode.ErrCodeActivityActvPackCfgNotFound;\n102:             }\n103: \n104:             var boughtCount = 0;\n105:             foreach (var packId in aPackCfg.PackList)\n106:             {\n107:                 var status = GetProgressPackDayStatus(activityId, packId);\n108:                 if (status == ActivityProgressPackDayStatus.Bought)\n109:                 {\n110:                     boughtCount++;\n111:                 }\n112:             }\n113: \n114:             if (boughtCount < aPackCfg.PackList.Count)\n115:             {\n116:                 return ErrCode.ActivityProgressPackNotAllBought;\n117:             }\n118: \n119:             var code = GetMeta<StorageMeta>().EndowReward(aPackCfg.FinalReward, true, SysOpReason.ITEM_OP_ACTIVITY_PROGRESS_PACK_FINAL_REWARD, needShowTip: true);\n120:             if (code != ErrCodeCommon.ErrCodeSuccess)\n121:             {\n122:                 return code;\n123:             }\n124: \n125:             progressPackData.finalRewardReceived = true;\n126: \n127:             return ErrCodeCommon.ErrCodeSuccess;\n128:         }\n129:         \n130:         [MsgHandler]\n131:         private void OnReceiveActivityProgressPackFinalRewardReq(ReceiveActivityProgressPackFinalRewardReq req)\n132:         {\n133:             var ack = new ReceiveActivityProgressPackFinalRewardAck()\n134:             {\n135:                 activityId = req.activityId,\n136:             };\n137:             using var _ = Defer.DeferCall(() => SendMsgToClient(ack));\n138:             ack.errCode = ReceiveFinalReward(req.activityId);\n139:         }\n140:     }\n141: }"
+        }
+      ]
+    },
+    {
+      "path": "server/GameServer.Hotfix/PlayerMeta/Activity/ActivityMeta.cs",
+      "sha256": "a8560d4fe6374f8a7c309afc4a766149f6b086478eb1aad5fbd5a4e32df881ad",
+      "excerpts": [
+        {
+          "first_line": 215,
+          "last_line": 246,
+          "text": "215:         public override void OnDayUpdate(int dayPassed, long now)\n216:         {\n217:             RefreshFishingGameBindings();\n218:             mLastDailyRefreshTime = now;\n219:             Data.dailyOnlineTime = 0;\n220:             Data.ClearExtraRewardData();\n221:             ResetDailyOnlineTimeEvents(now);\n222: \n223:             foreach (var condition in mTriggerConditions.Values)\n224:             {\n225:                 condition.OnDayUpdate(dayPassed, now);\n226:             }\n227: \n228:             var giftMeta = GetMeta<GiftMeta>();\n229: \n230:             foreach (var activityItem in Data.activityDict.Values)\n231:             {\n232:                 activityItem.receivedDailyFreeReward = false;\n233:                 var activityId = activityItem.activityId;\n234:                 var cfg = GetActivityCfg(activityItem.activityId);\n235: \n236:                 if (cfg == null)\n237:                 {\n238:                     continue;\n239:                 }\n240: \n241:                 if (cfg.ChainPackID > 0 && cfg.PackDailyRefresh)\n242:                 {\n243:                     giftMeta.ResetDayChainGift(activityId);\n244:                 }\n245:             }\n246: "
+        }
+      ]
+    },
+    {
+      "path": "server/GameServer.Hotfix/PlayerMeta/Activity/ActivityMeta.Msg.cs",
+      "sha256": "146780a9b96b42a73ed5361ced2568dd3073faa13426611d2b86143fe8d32b6b",
+      "excerpts": [
+        {
+          "first_line": 867,
+          "last_line": 889,
+          "text": "867:         private void OnReceiveActivityDailyFreeRewardReq(ReceiveActivityDailyFreeRewardReq req)\n868:         {\n869:             var activityId = req.activityId;\n870:             var ack = new ReceiveActivityDailyFreeRewardAck()\n871:             {\n872:                 activityId = activityId,\n873:             };\n874: \n875:             using var _ = Defer.DeferCall(() => SendMsgToClient(ack));\n876:             ack.errCode = CheckCanReceiveActivityDailyFreeReward(activityId);\n877: \n878:             if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)\n879:             {\n880:                 return;\n881:             }\n882: \n883:             var cfg = GetActivityCfg(activityId);\n884:             var activityItem = Data.activityDict[activityId];\n885:             activityItem.receivedDailyFreeReward = true;\n886:             using var _rewardsScope = ListPool<EndowItemData>.Get(out var outEndowItemDatas);\n887:             GetMeta<StorageMeta>().EndowReward(cfg.DailyReward, true, SysOpReason.ITEM_OP_ACTIVITY_DAILY_FREE_REWARD, outEndowItemDatas);\n888:             LogActivityRewardBI(activityId, activityItem, cfg.ID, cfg.ActvType, outEndowItemDatas);\n889:         }"
+        },
+        {
+          "first_line": 1274,
+          "last_line": 1306,
+          "text": "1274:         private ErrorCode CheckCanReceiveActivityDailyFreeReward(long activityId)\n1275:         {\n1276:             var config = GetActivityCfg(activityId);\n1277: \n1278:             if (config == null)\n1279:             {\n1280:                 return ErrCode.ErrCodeActivityCfgNotFound;\n1281:             }\n1282: \n1283:             if (!Data.activityDict.TryGetValue(activityId, out var activityItem))\n1284:             {\n1285:                 return ErrCode.ErrCodeActivityIsNotOpened;\n1286:             }\n1287: \n1288:             if (activityItem.actvFinish)\n1289:             {\n1290:                 return ErrCode.ErrCodeActivityAlreadyFinish;\n1291:             }\n1292: \n1293:             if (config.DailyReward == 0)\n1294:             {\n1295:                 return ErrCode.ErrCodeActivityNotHaveDailyFreeReward;\n1296:             }\n1297: \n1298:             if (activityItem.receivedDailyFreeReward)\n1299:             {\n1300:                 return ErrCode.ErrCodeActivityAlreadyGetReward;\n1301:             }\n1302: \n1303:             return ErrCodeCommon.ErrCodeSuccess;\n1304:         }\n1305: \n1306:         private ErrorCode CheckCanReceiveActivityReward(long activityId, int subId)"
+        }
+      ]
+    },
+    {
+      "path": "client/Assets/Scripts/CSSharedHotfix/Game/Activity/ActivityTriggerConditions/ActivityProgressPackCondition.cs",
+      "sha256": "8e0030d715702fe7ba7577fad036e973103d032de52bccd37e1f0660b67bab4a",
+      "excerpts": [
+        {
+          "first_line": 37,
+          "last_line": 57,
+          "text": "37: #if _SERVERLOGIC_\n38:         public override void OnAddActivity(ActivityItem activityItem, ServerActivityBaseInfo serverActivityBaseInfo = null, long relationActivityId = 0)\n39:         {\n40:             // AB 实验分流由 ABTestSplit.ActivityBindings + ActivityMeta.AddNewActivityIds 主循环统一过滤,本回调到达即说明活动已通过 AB 门禁,无需在此重复判定。\n41:             var progressPackData = new ActivityProgressPackData();\n42:             activityItem.progressPackData ??= progressPackData;\n43:             GetMeta<GiftMeta>().CreateActivityProgressPack(GetContentId(activityItem.activityId), activityItem.endTime, activityItem.progressPackData);\n44:         }\n45: \n46:         public override void OnRemoveActivity(ActivityItem activityItem)\n47:         {\n48:             var progressPackData = activityItem.progressPackData;\n49: \n50:             if (progressPackData is { dayItems.Count: > 0 })\n51:             {\n52:                 foreach (var dayItem in progressPackData.dayItems.Values)\n53:                 {\n54:                     GetMeta<GiftMeta>().RemoveGift(dayItem.giftId);\n55:                 }\n56:             }\n57:         }"
+        }
+      ]
+    }
+  ],
+  "runtime_verified": false
+}

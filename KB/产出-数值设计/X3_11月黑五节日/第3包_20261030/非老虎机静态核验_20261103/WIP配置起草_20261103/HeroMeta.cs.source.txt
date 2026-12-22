@@ -1,0 +1,1223 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using cspb;
+using DataModel;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Hero;
+using GameCommon.Numeric;
+using GameCommon.Pool;
+using GameEvent;
+using Red;
+using UI;
+
+namespace Logic
+{
+    [Name("hero")]
+    public sealed partial class HeroMeta : PlayerMetaBase<HeroesData>
+    {
+        public bool ShowCommonLevel => mShowCommonLevel;
+        public bool IsUnlockCommonLevel => Data.isUnlockCommonLevel;
+        public int CommonLevel => Data.commonLevel;
+
+
+        public override void OnInit()
+        {
+            base.OnInit();
+            Data.InitData();
+            Data.OnInit();
+            Event.RegisterEvent(TEventType.OnSetKvkSeasonData, OnSetKvkSeasonData, this);
+            Event.RegisterEvent(TEventType.OnClearKvkSeasonData, OnClearKvkSeasonData, this);
+            UpdateCommonLevel();
+        }
+
+        public override void OnPostInit()
+        {
+            base.OnPostInit();
+            var buffMeta = GetMeta<BuffMeta>();
+            if (buffMeta.HasPlayerBuff(CConstCfg.Instance.SkillReciprocalTreatyID))
+            {
+                ReqGetAddSkillTradeResReward();
+                RefreshReciprocalTreatyNPC();
+            }
+            EventMgr.I.RegisterEvent(TEventType.RemoveBuff, OnRemoveBuff, this);
+            EventMgr.I.RegisterEvent(TEventType.AddClientBuff, AddClientBuff, this);
+        }
+
+        public override void OnDayUpdate(long now)
+        {
+            Data.freeSkillCount = CConstCfg.Instance.HeroActiveSkillDailyFreeCounts;
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.FreeHeroSkillCount);
+        }
+
+        #region API
+
+        public HeroData GetHeroWithID(long id)
+        {
+            return Data.GetHeroWithID(id);
+        }
+
+        /// <summary>
+        /// 通过英雄配置ID获取英雄数据（最终以HeroGroup获取英雄数据）
+        /// </summary>
+        /// <param name="cfgID"></param>
+        /// <returns></returns>
+        public HeroData GetHeroWithCfgID(int cfgID)
+        {
+            return Data.GetHeroWithCfgID(cfgID);
+        }
+
+        /// <summary>
+        /// 获取包含指定cfgID的英雄数据（包括晋升英雄）
+        /// </summary>
+        /// <param name="cfgID"></param>
+        /// <returns></returns>
+        public HeroData GetHeroContainCfgID(int cfgID)
+        {
+            var isContain = IsHaveHero(cfgID);
+            return isContain ? GetHeroWithCfgID(cfgID) : null;
+        }
+
+        public TroopCalcNumericExtraData GetTroopCalcNumericExtraData(long heroID)
+        {
+            TroopCalcNumericExtraData extraData = null;
+            var numericMeta = GetMeta<NumericMeta>();
+            var subIds = CBuffTemplate.Instance.Parent2SubNumericIDs.GetValueOrDefault(NumericType.SkillValueMultiplier);
+
+            if (subIds != null && subIds.Vals.Count > 0)
+            {
+                foreach (var subId in subIds.Vals)
+                {
+                    var subVal = numericMeta.NumericData.GetAsLong(subId);
+
+                    if (subVal == 0)
+                    {
+                        continue;
+                    }
+                    var skillID = (int)NumericUtils.SpecialID(subId);
+                    extraData ??= new TroopCalcNumericExtraData();
+                    extraData.skillAdditions[skillID] = subVal;
+                }
+            }
+
+            return extraData;
+        }
+
+        public HeroExtraInfo GetHeroExtraInfo(int cfgID)
+        {
+            var extraInfo = Data.GetHeroExtraInfo(cfgID);
+            var hero = GetHeroWithCfgID(cfgID);
+            var heroID = hero?.id ?? 0;
+            var troopExtraData = GetTroopCalcNumericExtraData(heroID);
+            if (troopExtraData != null)
+            {
+                extraInfo ??= new HeroExtraInfo();
+                extraInfo.extraData = troopExtraData;
+            }
+
+            FillUnlockInteractLayers(cfgID, ref extraInfo);
+            return extraInfo;
+        }
+
+        /// <summary>
+        /// 把「已解锁的专属互动层」填进 <see cref="HeroExtraInfo"/>。
+        /// <para>
+        /// 真相源是 <c>HeroClubData.heroInteractLayerUnlock</c>，<see cref="HeroesData"/> 推导不出来，
+        /// 故必须在 Meta 层借 <see cref="HeroClubMeta"/> 补。层1 共饮不入（随至尊皮、不给属性）。
+        /// </para>
+        /// </summary>
+        private void FillUnlockInteractLayers(int cfgID, ref HeroExtraInfo extraInfo)
+        {
+            if (GetMeta<HeroClubMeta>() is not { } clubMeta)
+            {
+                return;
+            }
+
+            // GetHeroExtraInfo 现在每次都 new 一个新对象（HeroesData.cs），所以本方法天然幂等。
+            // 这句 Clear 是「契约万一改成缓存复用」时的唯一防线 —— 那种情况下不清就会每次重复
+            // 追加层号、属性随调用次数无限膨胀。零成本，留着
+            extraInfo?.unlockInteractLayers.Clear();
+
+            for (var layer = HeroClubUtils.InteractLayerWhisper; layer <= HeroClubUtils.InteractLayerIntimate; layer++)
+            {
+                if (!clubMeta.IsInteractLayerUnlocked(cfgID, layer))
+                {
+                    continue;
+                }
+
+                extraInfo ??= new HeroExtraInfo();
+                extraInfo.unlockInteractLayers.Add(layer);
+            }
+        }
+
+        // 检测是否拥有英雄或晋升英雄
+        public bool IsHaveHero(int cfgID)
+        {
+            var hero = GetHeroWithCfgID(cfgID);
+            if (hero == null)
+            {
+                return false;
+            }
+
+            return HeroUtils.IsContainsHero(hero.cfgID, cfgID);
+        }
+
+        // 检测是否拥有英雄组的英雄
+        public bool IsHaveGroupHero(int cfgID)
+        {
+            var hero = GetHeroWithCfgID(cfgID);
+            return hero != null;
+        }
+
+        public bool IsHaveHero(long heroID)
+        {
+            return Data.heroes.ContainsKey(heroID);
+        }
+
+        public bool HaveAnyHero()
+        {
+            return Data.heroes.Count > 0;
+        }
+
+        public HeroData GetAnyHero()
+        {
+            return Data.heroes.Count > 0 ? Data.heroes.First().Value : null;
+        }
+
+        public long GetSeasonHeroVal(int heroCfgID)
+        {
+            var heroGroup = HeroUtils.GetHeroGroupIDByCfgID(heroCfgID);
+            var seasonHeroNumeric =
+                NumericUtils.NewNumericTypeID(0, SpecialNumericConvertType.SPECIAL_TYPE_HERO_TYPE, SpecialNumericConvertType.SUB_TYPE_HERO_SEASON_HERO, heroGroup);
+            var seasonHeroVal = GetMeta<NumericMeta>().NumericData.GetAsLong(seasonHeroNumeric);
+            return seasonHeroVal;
+        }
+
+        /// <summary>
+        /// 获取最强的英雄
+        /// </summary>
+        /// <param name="num"></param>
+        /// <param name="sceneType"></param>
+        /// <param name="excludeHeroIds"></param>
+        /// <param name="recommendSoldierType"></param>
+        /// <param name="checkInTroop"></param>
+        /// <param name="includeInInjured"></param>
+        /// <returns></returns>
+        public ValueTuple<List<long>, List<int>> GetStrongestHeroInfos(int num, HeroRecommendSceneType sceneType, List<long> excludeHeroIds,
+            int recommendSoldierType, Func<long, bool> checkInTroop, bool includeInInjured = false)
+        {
+            if (num <= 0)
+            {
+                return (new List<long>(), null);
+            }
+
+            var selectHeroIDs = new List<long>(num);
+            var selectHeroCfgIDs = new List<int>(num);
+            var excludeHashIds = excludeHeroIds != null ? new HashSet<long>(excludeHeroIds) : new HashSet<long>();
+            if (sceneType != HeroRecommendSceneType.None)
+            {
+                var heroCfgIDs = CHero.Instance.RecommendScene2HeroIDs.GetValueOrDefault((int)sceneType)?.Vals ?? new List<int>();
+                // ⚠ 名单顺序**不是**强弱顺序：它来自导出器按配置表行序 append（hero_def.py:84-89，
+                // 且只收 HeroPromotion == 0 的基础版），等价于英雄上线先后。名额不够时直接按这个顺序截断，
+                // 会把真正管用的那几个漏在名单尾部 —— 采集场景实测：名单前 4 位是品质 2 的
+                // 1001/1002/1005/1006（技能 Lv100 +30.4%），品质 3 的 1007/1037（+45.6%）排在第 5、第 7 位，
+                // 满编 5 人时 1037 永远进不来（2026-09-20 调查）。故先收候选再按「对该场景的实际贡献」排序。
+                var candidates = new List<RecommendCandidate>(heroCfgIDs.Count);
+                for (var i = 0; i < heroCfgIDs.Count; i++)
+                {
+                    var cfgID = heroCfgIDs[i];
+                    var heroData = GetHeroWithCfgID(cfgID);
+                    if (heroData == null || checkInTroop(heroData.id))
+                    {
+                        continue;
+                    }
+
+                    if (!includeInInjured && IsInjured(heroData.id))
+                    {
+                        continue;
+                    }
+
+                    if (excludeHashIds.Contains(heroData.id))
+                    {
+                        continue;
+                    }
+
+                    candidates.Add(new RecommendCandidate
+                    {
+                        heroID = heroData.id,
+                        cfgID = cfgID,
+                        order = i,
+                        score = CalcRecommendSceneScore(heroData, sceneType),
+                    });
+                }
+
+                // List.Sort 不稳定，故并列时显式按原始名单序兜底 —— 同分英雄的相对顺序与改动前一致
+                candidates.Sort(static (a, b) => a.score != b.score ? b.score.CompareTo(a.score) : a.order.CompareTo(b.order));
+
+                foreach (var candidate in candidates)
+                {
+                    if (!excludeHashIds.Add(candidate.heroID))
+                    {
+                        continue;
+                    }
+
+                    selectHeroIDs.Add(candidate.heroID);
+                    selectHeroCfgIDs.Add(candidate.cfgID);
+                    if (selectHeroIDs.Count >= num)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            // 天赋英雄
+            if (selectHeroCfgIDs.Count < num)
+            {
+                foreach (var cfgId in selectHeroCfgIDs)
+                {
+                    var heroData = GetHeroWithCfgID(cfgId);
+                    if (heroData == null || CHero.I(cfgId) is not { } heroCfg)
+                    {
+                        continue;
+                    }
+
+                    var heroGroup = heroCfg.HeroGroup;
+                    var marchIds = CHero.Instance.MarchHeroIds.GetValueOrDefault(heroGroup)?.Vals;
+                    if (marchIds == null || marchIds.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    foreach (var marchId in marchIds)
+                    {
+                        var marchHero = GetHeroWithCfgID(marchId);
+                        if (marchHero == null || checkInTroop(marchHero.id))
+                        {
+                            continue;
+                        }
+
+                        if (!includeInInjured && IsInjured(marchHero.id))
+                        {
+                            continue;
+                        }
+
+                        if (excludeHashIds.Contains(heroData.id))
+                        {
+                            continue;
+                        }
+
+                        if (selectHeroIDs.Contains(marchHero.id))
+                        {
+                            continue;
+                        }
+
+                        if (CHero.I(heroData.cfgID) is { } cfg && cfg.HeroTalent.Count > 0 && heroData.unlockTalentIDs.Count > 0)
+                        {
+                            foreach (var talentID in heroData.unlockTalentIDs)
+                            {
+                                var talentCfg = CHeroTalent.I(talentID);
+                                if (talentCfg == null || talentCfg.MarchType == 0)
+                                {
+                                    continue;
+                                }
+
+                                if (!CheckCanMatchHeroTalent(heroData.id, talentID, marchHero.id))
+                                {
+                                    continue;
+                                }
+                                selectHeroIDs.Add(marchHero.id);
+                                break;
+                            }
+
+                        }
+                        else
+                        {
+                            if (marchHero.unlockTalentIDs.Count > 0)
+                            {
+                                selectHeroIDs.Add(marchHero.id);
+                            }
+                        }
+                    }
+                }
+            }
+
+            var selectNum = num - selectHeroIDs.Count;
+            if (selectNum <= 0)
+            {
+                return (selectHeroIDs, null);
+            }
+
+            var heroDatas = Data.heroes.Values.Where(data =>
+                !excludeHashIds.Contains(data.id) && !selectHeroIDs.Contains(data.id) && !checkInTroop(data.id) && (includeInInjured || !IsInjured(data.id)));
+            HeroUtils.GetStrongestHeroIds(SeasonNum, Data, heroDatas, recommendSoldierType, selectNum, out var heroIds, out var soldierTypes);
+            selectHeroIDs.AddRange(heroIds);
+            return (selectHeroIDs, soldierTypes);
+        }
+
+        private struct RecommendCandidate
+        {
+            public long heroID;
+            public int cfgID;
+            public int order;
+            public long score;
+        }
+
+        // 单元素复用，省掉每个候选一次 List 分配（本方法只在推荐求值时跑，不重入）
+        private readonly List<long> mScoreHeroIDBuffer = new();
+
+        /// <summary>
+        /// 白名单英雄对该场景的实际贡献分，用于 <see cref="GetStrongestHeroInfos"/> 第一段的排序。<br/>
+        /// 采集看 <see cref="NumericType.ExploreEfficiency"/>：采集**不吃**技能场景倍率
+        /// （<c>CHeroSkillInfo.PropMultipleScene</c> 全表 10 条里一条都不是 Gather，2026-09-20 核过配置），
+        /// 采多少由兵和船的载重决定、采多快才由这个数值决定，powerCap 对它零相关，
+        /// 用 powerCap 排采集等于随机排。<br/>
+        /// 其余场景看 powerCap —— 与兜底段 <see cref="HeroUtils.CompareHero"/> 的首键同一把尺子，不另起口径。
+        /// </summary>
+        /// <remarks>
+        /// 采集分**只含这个英雄自己**的贡献（不含船零件与玩家全局数值）。那两项对同一次推荐里的所有候选是常量，
+        /// 不影响相对顺序；但绝对值因此不等于面板上显示的采集效率，勿直接拿去展示。
+        /// </remarks>
+        private long CalcRecommendSceneScore(HeroData heroData, HeroRecommendSceneType sceneType)
+        {
+            if (sceneType != HeroRecommendSceneType.Gather)
+            {
+                return heroData.powerCap;
+            }
+
+            mScoreHeroIDBuffer.Clear();
+            mScoreHeroIDBuffer.Add(heroData.id);
+            // skillTriggerScene 传 NONE，与 TroopMeta.CalcExploreEfficiency 的取数口径一致：
+            // 收「部队生效」类技能，主动技（如 1022 阿迪娜的 9022 刹那丰收）由 CheckSkillInCD 自行决定在不在。
+            var numericData = GetHeroesNumericData(mScoreHeroIDBuffer, SkillConst.SKILL_USE_SCENE_NONE, sceneType);
+            if (numericData == null)
+            {
+                return 0;
+            }
+
+            var numericID = NumericType.ExploreEfficiency;
+            // 与 CalcExploreEfficiency 同一条公式：pct/finalPct 要有基数才乘得出来，故基数取配置初值
+            var initVal = NumericUtils.GetNumericInitVal(numericID);
+            return NumericFormula.BaseCalcNumericVal(initVal, numericData.GetNumericAbs(numericID), numericData.GetNumericPct(numericID),
+                numericData.GetNumericFinalPct(numericID));
+        }
+
+        public NumericValueDictionary GetHeroesNumericData(IEnumerable<long> heroIDs, int skillTriggerScene, HeroRecommendSceneType sceneType, bool includeTryOutHero = false,
+            bool useSeasonNumeric = true, TroopCalcNumericExtraData extraData = null)
+        {
+            if (heroIDs == null)
+            {
+                return null;
+            }
+
+            var heroMeta = GetMeta<HeroMeta>();
+            var allHeroMapNumericData = new MapNumericData();
+            var attrVals = allHeroMapNumericData.attrVals;
+
+            using var _ = HashSetPool<int>.Get(out var selectedHeroCfgIds);
+            using var __ = HashSetPool<long>.Get(out var unlockTalentHeroIds);
+            foreach (var heroID in heroIDs)
+            {
+                if (heroID <= 0)
+                {
+                    continue;
+                }
+
+                var heroData = heroMeta.GetHeroWithID(heroID);
+                if (heroData == null && !includeTryOutHero)
+                {
+                    continue;
+                }
+
+                heroData ??= HeroUtils.GetMaxHeroData((int)heroID, excludeSkinSkill: includeTryOutHero);
+                if (heroData == null)
+                {
+                    continue;
+                }
+
+                selectedHeroCfgIds.Add(heroData.cfgID);
+
+                if (heroData.unlockTalentIDs.Count > 0 && heroData.id > 0)
+                {
+                    foreach (var talentID in heroData.unlockTalentIDs)
+                    {
+                        var talentCfg = CHeroTalent.I(talentID);
+                        var marchType = talentCfg?.MarchType ?? 0;
+
+                        if (marchType <= 0)
+                        {
+                            continue;
+                        }
+                        unlockTalentHeroIds.Add(heroData.id);
+                        break;
+                    }
+                }
+
+                var mapNumericData = heroMeta.GetHeroMapNumericData(heroID, skillTriggerScene, sceneType, includeTryOutHero, useSeasonNumeric, extraData);
+                if (mapNumericData == null)
+                {
+                    continue;
+                }
+
+                foreach (var kv in mapNumericData.attrVals)
+                {
+                    attrVals[kv.Key] = attrVals.GetValueOrDefault(kv.Key) + kv.Value;
+                }
+            }
+
+            using var ___ = HashSetPool<int>.Get(out var selectedHeroGroupIDs);
+            HeroUtils.GetHeroGroupIDsByCfgIDs(selectedHeroCfgIds, selectedHeroGroupIDs);
+            foreach (var heroID in unlockTalentHeroIds)
+            {
+                var heroData = heroMeta.GetHeroWithID(heroID);
+                if (heroData == null && !includeTryOutHero)
+                {
+                    continue;
+                }
+
+                heroData ??= HeroUtils.GetMaxHeroData((int)heroID, excludeSkinSkill: includeTryOutHero);
+                if (heroData == null || heroData.unlockTalentIDs.Count == 0)
+                {
+                    continue;
+                }
+
+                foreach (var talentCfgID in heroData.unlockTalentIDs)
+                {
+                    var talentCfg = CHeroTalent.I(talentCfgID);
+
+                    var marchType = talentCfg?.MarchType;
+
+                    if (marchType <= 0 || !CheckCanMatchHeroTalent(heroID, talentCfgID, selectedHeroGroupIDs))
+                    {
+                        continue;
+                    }
+
+                    foreach (var affixInfo in talentCfg.AffixInfos)
+                    {
+                        var affixID = affixInfo.Key;
+                        var affixVal = affixInfo.Value;
+                        var buffCfg = CBuffTemplate.I(affixID);
+                        var newNumericID = NumericUtils.GetNewNumericType(buffCfg.AttrID, buffCfg.AffixCalcType);
+                        attrVals[newNumericID] = attrVals.GetValueOrDefault(newNumericID) + affixVal;
+                    }
+                }
+            }
+
+            return NumericUtils.ConvertMapNumericDataToNumericValueDictionary(allHeroMapNumericData);
+        }
+
+        public MapNumericData GetHeroMapNumericData(long heroID, int skillTriggerScene, HeroRecommendSceneType sceneType, bool includeTryOutHero = false,
+            bool useSeasonNumeric = true, TroopCalcNumericExtraData extraData = null)
+        {
+            var heroData = GetHeroWithID(heroID);
+            if (heroData == null && !includeTryOutHero)
+            {
+                return null;
+            }
+
+            heroData ??= HeroUtils.GetMaxHeroData((int)heroID, excludeSkinSkill: includeTryOutHero);
+            MapNumericData numericData = null;
+            using var _ = DictionaryPool<int, long>.Get(out var affixInfos);
+            var seasonHeroVal = GetSeasonHeroVal(heroData.cfgID);
+            HeroUtils.GetHeroAffixInfos(SeasonNum, seasonHeroVal, Data, heroData, affixInfos, HeroNumericEffectType.Troop, skillTriggerScene, sceneType, useSeasonNumeric,
+                extraData, GetHeroExtraInfo(heroData.cfgID));
+
+            if (affixInfos.Count > 0)
+            {
+                numericData = NumericUtils.ConvertAffixToMapNumericData(NumericChangeSourceType.Hero, heroData.id, affixInfos, useSeasonNumeric);
+            }
+
+            var heroCfg = CHero.I(heroData.cfgID);
+
+            if (heroCfg?.HeroGroup > 0)
+            {
+                var heroGroup = heroCfg.HeroGroup;
+                var numericMeta = GetMeta<NumericMeta>();
+
+                var heroAtkNumeric = NumericUtils.NewNumericTypeID(0, SpecialNumericConvertType.SPECIAL_TYPE_HERO_TYPE, SpecialNumericConvertType.SUB_TYPE_HERO_ATK_PCT,
+                    heroGroup);
+                var atkPct = numericMeta.NumericData.GetAsLong(heroAtkNumeric);
+
+                var heroDefNumeric = NumericUtils.NewNumericTypeID(0, SpecialNumericConvertType.SPECIAL_TYPE_HERO_TYPE, SpecialNumericConvertType.SUB_TYPE_HERO_DEF_PCT,
+                    heroGroup);
+                var defPct = numericMeta.NumericData.GetAsLong(heroDefNumeric);
+
+                if (atkPct > 0 || defPct > 0)
+                {
+                    numericData ??= new MapNumericData() { sourceKey = NumericUtils.GetSourceKey(NumericChangeSourceType.Hero, heroData.id) };
+
+                    var soldierType = heroData.SoldierType;
+
+                    if (atkPct > 0)
+                    {
+                        var atkNumeric = NumericUtils.NewNumericTypeID(0, SpecialNumericConvertType.SPECIAL_TYPE_SOLDIER, NumericType.ATK, soldierType);
+                        atkNumeric = NumericUtils.GetNewNumericType(atkNumeric, NumericConstType.PctType);
+                        numericData.attrVals[atkNumeric] = numericData.attrVals.GetValueOrDefault(atkNumeric) + atkPct;
+                    }
+
+                    if (defPct > 0)
+                    {
+                        var defNumeric = NumericUtils.NewNumericTypeID(0, SpecialNumericConvertType.SPECIAL_TYPE_SOLDIER, NumericType.DEF, soldierType);
+                        defNumeric = NumericUtils.GetNewNumericType(defNumeric, NumericConstType.PctType);
+                        numericData.attrVals[defNumeric] = numericData.attrVals.GetValueOrDefault(defNumeric) + defPct;
+                    }
+                }
+            }
+
+
+            return numericData;
+        }
+
+        public void GetHighPowerFreeHeroData(List<HeroData> heroDatas, int highPowerCount = 5)
+        {
+            using var _1 = ListPool<HeroData>.Get(out var heroTemp);
+            heroTemp.AddRange(Data.heroes.Values);
+            heroTemp.Sort((x, y) =>
+            {
+                var yPowerCap = GetHeroPowerCap(y.id);
+                var xPowerCap = GetHeroPowerCap(x.id);
+                return yPowerCap.CompareTo(xPowerCap);
+            });
+            var troopMeta = GetMeta<TroopMeta>();
+            for (var i = 0; i < heroTemp.Count; i++)
+            {
+                if (heroDatas.Count >= highPowerCount)
+                {
+                    break;
+                }
+
+                if (!troopMeta.IsInTroop(heroTemp[i].id))
+                {
+                    heroDatas.Add(heroTemp[i]);
+                }
+            }
+        }
+
+        public IEnumerable<long> EnumerateHeroIDs()
+        {
+            return Data.EnumerateHeroIDs();
+        }
+
+        /// <summary>
+        /// 获取所有未拥有的英雄配置ID
+        /// </summary>
+        /// <returns></returns>
+        public IEnumerable<int> GetNotHaveHeroCfgIDs()
+        {
+            var timeCycle = GetMeta<TimeCycleMeta>();
+            var notHaveHeroCfgIDs = new List<int>(CHero.Instance.Configs.Count);
+            foreach (var cfg in CHero.Instance.Configs.Values)
+            {
+                if (IsHaveHero(cfg.ID))
+                {
+                    continue;
+                }
+
+                if (cfg.ShowTimecycleID == -1)
+                {
+                    continue;
+                }
+
+                if (cfg.ShowTimecycleID == 0)
+                {
+                    notHaveHeroCfgIDs.Add(cfg.ID);
+                }
+
+                if (timeCycle.IsTimeCycleOpen(cfg.ShowTimecycleID))
+                {
+                    notHaveHeroCfgIDs.Add(cfg.ID);
+                }
+            }
+
+            notHaveHeroCfgIDs.Sort(UIHelper.CompareNotHaveHero);
+            return notHaveHeroCfgIDs;
+        }
+
+        public ErrorCode CheckHeroLevelUpWithCfgID(int heroCfgID, bool showObtain = false)
+        {
+            if (Data.GetHeroWithCfgID(heroCfgID) is not { } heroData)
+            {
+                return ErrCode.ErrCodeHeroCfgNotFound;
+            }
+
+            return CheckHeroLevelUp(heroData.id, showObtain);
+        }
+
+        /// <summary>
+        /// 检查英雄能否升级
+        /// </summary>
+        /// <param name="heroID"></param>
+        /// <param name="showObtain">材料不足时显示获取途径</param>
+        /// <returns></returns>
+        public ErrorCode CheckHeroLevelUp(long heroID, bool showObtain = false)
+        {
+            if (Data.GetHeroWithID(heroID) is not { } heroData)
+            {
+                return ErrCode.ErrCodeHeroCfgNotFound;
+            }
+
+            if (HeroUtils.IsMaxLevel(heroData.cfgID, heroData.level))
+            {
+                return ErrCode.ErrCodeHeroMaxLevel;
+            }
+
+            var levelLimit = HeroUtils.GetHeroLevelUpperLimit(heroData.cfgID, heroData.breakLevel);
+            var heroLvLimit = GetMeta<BuildingMeta>().GetCurHeroLvLimit();
+            if (heroData.level >= levelLimit || heroData.level >= heroLvLimit)
+            {
+                return ErrCode.ErrCodeHeroLevelUpperLimit;
+            }
+
+            using var _ = DictionaryPool<int, int>.Get(out var materials);
+            if (!HeroUtils.GetHeroLevelUpMaterials(heroData.cfgID, heroData.level, materials))
+            {
+                return ErrCode.ErrCodeHeroLevelConfigNotFound;
+            }
+
+            var storageMeta = GetMeta<StorageMeta>();
+            foreach (var (itemID, count) in materials)
+            {
+                var errCode = storageMeta.CheckItemEnough(itemID, count, showObtain: showObtain);
+                if (!errCode)
+                {
+                    return errCode;
+                }
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        public ErrorCode CheckHeroBreakWithCfgID(int heroCfgID, bool showObtain = false)
+        {
+            if (Data.GetHeroWithCfgID(heroCfgID) is not { } heroData)
+            {
+                return ErrCode.ErrCodeHeroCfgNotFound;
+            }
+
+            return CheckHeroBreak(heroData.id, showObtain);
+        }
+
+        /// <summary>
+        /// 检查英雄能否突破
+        /// </summary>
+        /// <param name="heroID"></param>
+        /// <param name="showObtain">材料不足时，显示获取途径</param>
+        /// <returns></returns>
+        public ErrorCode CheckHeroBreak(long heroID, bool showObtain = false)
+        {
+            if (Data.GetHeroWithID(heroID) is not { } heroData)
+            {
+                return ErrCode.ErrCodeHeroCfgNotFound;
+            }
+
+            if (HeroUtils.IsMaxBreakLevel(heroData.cfgID, heroData.breakLevel))
+            {
+                return ErrCode.ErrCodeHeroMaxBreakLevel;
+            }
+
+            if (!HeroUtils.HeroCanBreak(heroData.cfgID, heroData.breakLevel, heroData.level))
+            {
+                return ErrCode.ErrCodeHeroBreakNotEnoughLevel;
+            }
+
+            var heroLvLimit = GetMeta<BuildingMeta>().GetCurHeroLvLimit();
+            if (heroData.level >= heroLvLimit)
+            {
+                return ErrCode.ErrCodeHeroLevelUpperLimit;
+            }
+
+            using var _ = DictionaryPool<int, int>.Get(out var materials);
+            if (!HeroUtils.GetHeroBreakMaterials(heroData.cfgID, heroData.breakLevel, materials))
+            {
+                return ErrCode.ErrCodeHeroLevelConfigNotFound;
+            }
+
+            var storageMeta = GetMeta<StorageMeta>();
+            foreach (var (itemID, count) in materials)
+            {
+                var errCode = storageMeta.CheckItemEnough(itemID, count, showObtain: showObtain);
+                if (!errCode)
+                {
+                    return errCode;
+                }
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        /// <summary>
+        /// 请求获得英雄
+        /// </summary>
+        /// <param name="heroCfgID"></param>
+        /// <returns></returns>
+        public ErrorCode RequestGainHero(int heroCfgID)
+        {
+            if (Data.GetHeroWithCfgID(heroCfgID) is { })
+            {
+                return ErrCode.ErrCodeHeroAlreadyExists;
+            }
+
+            var req = new GainHeroReq() { heroCfgID = heroCfgID };
+            SendGameMsg(req);
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        /// <summary>
+        /// 请求英雄升级
+        /// </summary>
+        /// <param name="heroID"></param>
+        /// <returns></returns>
+        public ErrorCode RequestHeroLevelUp(long heroID)
+        {
+            var errCode = CheckHeroLevelUp(heroID, true);
+            if (errCode)
+            {
+                var req = new HeroLevelUpReq() { heroID = heroID };
+                SendGameMsg(req);
+            }
+
+            return errCode;
+        }
+
+        /// <summary>
+        /// 请求英雄突破
+        /// </summary>
+        /// <param name="heroID"></param>
+        /// <returns></returns>
+        public ErrorCode RequestHeroBreak(long heroID)
+        {
+            var errCode = CheckHeroBreak(heroID, true);
+            if (errCode)
+            {
+                var req = new HeroBreakReq() { heroID = heroID };
+                SendGameMsg(req);
+            }
+
+            return errCode;
+        }
+
+        public ErrorCode RequestCommonLevelUp()
+        {
+            if (!Data.isUnlockCommonLevel)
+            {
+                return ErrCode.ErrCodeCommonLevelNotUnlock;
+            }
+
+            if (Data.commonLevel >= CHeroPublicLevel.Instance.MaxLevel)
+            {
+                return ErrCode.ErrCodeCommonLevelMax;
+            }
+
+            if (CHeroPublicLevel.I(Data.commonLevel + 1) is not { } levelCfg)
+            {
+                return ErrCode.ErrCodeCommonLevelConfigNotFound;
+            }
+
+            var code = GetMeta<StorageMeta>().CheckItemEnough(ResID.HERO_EXP, levelCfg.NeedExp);
+            if (!code)
+            {
+                return code;
+            }
+
+            var req = new CommonLevelUpReq();
+            SendGameMsg(req);
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        /// <summary>
+        /// 更换英雄皮肤
+        /// </summary>
+        /// <param name="heroID"></param>
+        /// <param name="dressCfgID"></param>
+        /// <returns></returns>
+        public ErrorCode ChangeDress(long heroID, int dressCfgID)
+        {
+            if (Data.GetHeroWithID(heroID) is not { } heroData)
+            {
+                return ErrCode.ErrCodeHeroCfgNotFound;
+            }
+
+            var skinIDs = GetCanUseHeroSkin(heroData.cfgID);
+            if (skinIDs.Count == 0)
+            {
+                return ErrCode.ErrCodeNoHaveOtherHeroDress;
+            }
+
+            if (!skinIDs.Contains(dressCfgID))
+            {
+                return ErrCode.ErrCodeHeroDressNotFound;
+            }
+
+            if (heroData.dressCfgID == dressCfgID)
+            {
+                return ErrCode.ErrCodeHeroDressAlreadyExists;
+            }
+
+            var req = new HeroChangeDressReq() { heroID = heroID, dressCfgID = dressCfgID };
+            SendGameMsg(req);
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        #endregion
+
+        #region RedPoint
+
+        public bool ReadPointHeroUpgrade()
+        {
+            foreach (var heroID in Data.heroes.Keys)
+            {
+                if (CheckHeroLevelUp(heroID) || CheckHeroBreak(heroID))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool RedPointHeroGift()
+        {
+            foreach (var heroID in Data.heroes.Keys)
+            {
+                if (GetAllHaveAndCanGiveGiftNumByHeroID(heroID) > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool RedPointHeroUpgradeSkill()
+        {
+            foreach (var heroID in Data.heroes.Keys)
+            {
+                if (CheckHeroSkillUp(heroID))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool RedPointCommonLevelUp()
+        {
+            if (!IsUnlockCommonLevel)
+            {
+                return false;
+            }
+
+            if (CHeroPublicLevel.I(CommonLevel + 1) is not { } nextLevelCfg)
+            {
+                return false;
+            }
+
+            return GetMeta<StorageMeta>().CheckItemEnough(ResID.HERO_EXP, nextLevelCfg.NeedExp, showObtain: false);
+        }
+
+        public bool RedPointFreeHeroSkill()
+        {
+            if (FreeSkillCount <= 0)
+            {
+                return false;
+            }
+
+            var now = GameTime.Time;
+            var allInCd = Data.SkillTriggerInfos.Count > 0 && Data.SkillTriggerInfos.Values.All(activeSkill => activeSkill.cdEndTime > 0 && activeSkill.cdEndTime <= now);
+            return !allInCd;
+        }
+
+        #endregion
+
+        #region Msg
+
+        [MsgHandler]
+        private void OnUpdateHeroInjureInfoNtf(UpdateHeroInjureInfoNtf ntf)
+        {
+            if (ntf.isRemove)
+            {
+                Data.injureHeroEndTimes.Remove(ntf.heroID);
+            }
+            else
+            {
+                Data.injureHeroEndTimes[ntf.heroID] = ntf.endTime;
+            }
+
+            Event.FireEvent(TEventType.HeroHurtChanged, ntf.heroID);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.HeroInjured);
+        }
+
+        [MsgHandler]
+        private void OnGainHeroAck(GainHeroAck msg)
+        {
+            Event.FireEvent(TEventType.GainHero, msg.errCode, msg.heroCfgID, msg.heroID);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.Adventure);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.HeroStickerUnlock);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.HeroStickerHeroUnlock);
+        }
+
+        [MsgHandler]
+        private void OnHeroLevelUpAck(HeroLevelUpAck msg)
+        {
+            if (msg.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                // 按住连升靠回包减在途计数，被拒也要通知，否则计数只增不减
+                Event.FireEvent(TEventType.OnHeroLevelUpRejected, msg.heroID);
+                return;
+            }
+
+            var heroData = Data.GetHeroWithID(msg.heroID);
+            if (heroData == null)
+            {
+                return;
+            }
+
+            heroData.level = msg.toLevel;
+            UpdateHeroNumeric(heroData);
+            if (heroData.level >= CConstCfg.Instance.HeroPublicLevelNeedHeroLevelUnlock)
+            {
+                UpdateCommonLevel();
+            }
+
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.HeroUpgrade);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.Character);
+            Event.FireEvent(TEventType.HeroLevelUp, msg.heroID, msg.errCode, msg.fromLevel, msg.toLevel);
+        }
+
+        [MsgHandler]
+        private void OnCommonLevelUpAck(CommonLevelUpAck ack)
+        {
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+
+            Data.commonLevel = ack.commonLevel;
+            Event.FireEvent(TEventType.RefreshCommonLevelUp);
+        }
+
+        [MsgHandler]
+        private void OnHeroBreakAck(HeroBreakAck msg)
+        {
+            if (msg.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+
+            var heroData = Data.GetHeroWithID(msg.heroID);
+            if (heroData == null)
+            {
+                return;
+            }
+
+            heroData.breakLevel = msg.toBreakLevel;
+            UpdateHeroNumeric(heroData);
+
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.HeroUpgrade);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.Character);
+            Event.FireEvent(TEventType.HeroBreak, msg.heroID, msg.errCode, msg.fromBreakLevel, msg.toBreakLevel);
+        }
+
+        [MsgHandler]
+        private void OnAddHeroNtf(AddHeroNtf msg)
+        {
+            foreach (var hero in msg.heroes)
+            {
+                var oldHero = Data.GetHeroWithID(hero.id);
+                var oldHeroCfgID = oldHero?.cfgID ?? 0;
+                Data.SetHero(hero);
+                if (CHero.I(oldHeroCfgID) is { } oldHeroCfg && CHero.I(hero.cfgID) is { } heroCfg && heroCfg.HeroPromotion > oldHeroCfg.HeroPromotion)
+                {
+                    WndMgr.Push<UIGetHeroShow>(new UIGetHeroData() { HeroCfgID = hero.cfgID, FromHeroCfgID = oldHeroCfgID });
+                }
+                Event.FireEvent(TEventType.GainHero, ErrCodeCommon.ErrCodeSuccess, hero.cfgID, hero.id);
+
+                RedPointManager.Instance.UpdateReadData(RedPointType.CityTroopEdit, hero.cfgID, true);
+            }
+
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.HeroUpgrade);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.HeroGift);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.HeroGacha);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.Character);
+            Event.FireEvent(TEventType.RefreshRedPoint, RedPointType.Activity);
+        }
+
+        [MsgHandler]
+        private void OnUpdateHeroBuildingLevelNtf(UpdateHeroBuildingLevelNtf ntf)
+        {
+            var heroData = Data.GetHeroWithID(ntf.heroId);
+            if (heroData == null)
+            {
+                return;
+            }
+
+            heroData.buildingLevel = ntf.buildingLevel;
+            UpdateHeroNumeric(heroData);
+            Event.FireEvent(TEventType.UpdateHeroBuildingLevel, ntf.heroId, ntf.buildingLevel);
+        }
+
+        private void UpdateHeroNumeric(HeroData hero)
+        {
+            if (hero == null)
+            {
+                return;
+            }
+
+            var numericData = GetMeta<NumericMeta>().NumericData;
+            var specialAffixInfo = HeroUtils.GetHeroEquipSpecialAffixInfos(Data, hero);
+
+            var oldConvertedSoldierType = hero.convertedSoldierType;
+            hero.convertedSoldierType = 0;
+            if (specialAffixInfo.TryGetValue(HeroConst.HERO_EQUIP_AFFIX_SOLDIER_CONVERT, out var soldierType))
+            {
+                hero.convertedSoldierType = (int)soldierType;
+            }
+
+            var addHeroLevel = specialAffixInfo.GetValueOrDefault(NumericConst.HERO_LEVEL_AFFIX_ID, 0);
+            var addLevel = (int)(numericData.HeroLevel + addHeroLevel);
+            if (addLevel > 0)
+            {
+                var maxLevel = HeroUtils.GetMaxLevel(hero.cfgID);
+                hero.extraLevel = Math.Min(addLevel, maxLevel - hero.level);
+            }
+            else
+            {
+                hero.extraLevel = 0;
+            }
+
+            var addHeroSkillLevel = specialAffixInfo.GetValueOrDefault(NumericConst.HERO_SKILL_LEVEL_AFFIX_ID, 0);
+            addLevel = (int)(numericData.HeroSkillLevel + addHeroSkillLevel);
+            if (addLevel > 0)
+            {
+                var maxLevel = HeroUtils.GetMaxMainSkillLevel(hero.cfgID);
+                var mainSkillLevel = HeroUtils.GetHeroMainSkillLevel(hero, true);
+                hero.extraMainSkillLevel = Math.Min(addLevel, maxLevel - mainSkillLevel);
+            }
+            else
+            {
+                hero.extraMainSkillLevel = 0;
+            }
+
+            var seasonNum = G.Player.GetMeta<ExpdMeta>().ExpdSeasonCfgID;
+            var seasonHeroVal = GetSeasonHeroVal(hero.cfgID);
+            var extraData = GetTroopCalcNumericExtraData(hero.id);
+            hero.UpdateHeroNumeric(seasonNum, seasonHeroVal, extraData);
+
+            if (oldConvertedSoldierType != hero.convertedSoldierType)
+            {
+                Event.FireEvent(TEventType.HeroSoldierTypeChanged, hero.cfgID);
+            }
+        }
+
+        #endregion
+
+        #region Numeric
+
+        [NumericWatcher(NumericType.HeroLevel)]
+        private void OnHeroLevelChanged(long numericType, long oldValue, long newValue)
+        {
+            UpdateAllHeroNumeric();
+        }
+
+        [NumericWatcher(NumericType.HeroSkillLevel)]
+        private void OnHeroSkillLevelChanged(long numericType, long oldValue, long newValue)
+        {
+            UpdateAllHeroNumeric();
+        }
+
+        private void UpdateAllHeroNumeric()
+        {
+            foreach (var hero in Data.heroes.Values)
+            {
+                UpdateHeroNumeric(hero);
+            }
+        }
+
+        [NumericWatcher(SpecialNumericConvertType.SPECIAL_TYPE_HERO_TYPE, SpecialNumericConvertType.SUB_TYPE_HERO_SEASON_HERO)]
+        private void OnSeasonHeroNumericChanged(long heroGroup, long oldValue, long newValue)
+        {
+            var hero = GetHeroWithCfgID((int)heroGroup);
+            if (hero != null)
+            {
+                UpdateHeroNumeric(hero);
+            }
+        }
+
+        #endregion
+
+        private void UpdateCommonLevel()
+        {
+            if (Data.isUnlockCommonLevel)
+            {
+                mShowCommonLevel = true;
+                return;
+            }
+
+            var maxLevelHeroCount = 0;
+            foreach (var heroData in Data.heroes.Values)
+            {
+                if (!Data.isUnlockCommonLevel && heroData.level >= CConstCfg.Instance.HeroPublicLevelNeedHeroLevelUnlock)
+                {
+                    mShowCommonLevel = true;
+                    maxLevelHeroCount++;
+                    if (maxLevelHeroCount >= CConstCfg.Instance.HeroPublicLevelNeedHeroUnlock)
+                    {
+                        Data.isUnlockCommonLevel = true;
+                    }
+                }
+            }
+        }
+
+        #region KvkSeason
+
+        private void OnSetKvkSeasonData(long activityID, int seasonCfgID)
+        {
+            UpdateKvkSeasonHeroNumerics(seasonCfgID);
+        }
+
+        private void OnClearKvkSeasonData(long activityID, int seasonCfgID)
+        {
+            foreach (var equip in Data.storageEquips.Values)
+            {
+                equip.enchantLevel = 0;
+                if (equip.heroId > 0)
+                {
+                    UpdateHeroEquipEnchantNumeric(equip);
+                }
+            }
+
+            UpdateKvkSeasonHeroNumerics(seasonCfgID);
+        }
+
+        private void UpdateKvkSeasonHeroNumerics(int seasonCfgID)
+        {
+            var heroCfgIDs = HeroUtils.GetSeasonHeroIDs(seasonCfgID);
+
+            if (heroCfgIDs == null || heroCfgIDs.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var cfgID in heroCfgIDs)
+            {
+                var hero = Data.GetHeroWithCfgID(cfgID);
+
+                if (hero == null)
+                {
+                    continue;
+                }
+
+                UpdateHeroNumeric(hero);
+            }
+        }
+
+        #endregion
+
+        private bool mShowCommonLevel;
+    }
+}

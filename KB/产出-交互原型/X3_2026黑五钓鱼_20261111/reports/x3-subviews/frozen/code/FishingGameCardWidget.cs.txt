@@ -1,0 +1,62 @@
+using System;
+using GameCommon;
+using GameCommon.Cfg;
+using Game.Config;
+using Logic;
+using Red;
+using TFW.UI;
+using UnityEngine;
+
+namespace UI
+{
+    /// <summary>源鱼卡的 X3 Widget：容器管理生命周期，配置物品提供图标。</summary>
+    public sealed class FishingGameCardWidget : UIWidget
+    {
+        public int FishId { get; private set; }
+        protected override void OnLoad()
+        {
+            // P2 UIBase 在挂载时恢复缩放；原生 Widget 保留 prefab 值，源模板的零缩放需局部恢复。
+            if (GameObject.transform.localScale == Vector3.zero) GameObject.transform.localScale = Vector3.one;
+            mFish = Find<TFWImage>("Item/FishImg");
+            mBackground = GameObject.GetComponent<TFWImage>();
+            mUnknown = Find<TFWImage>("Item/None");
+            mSelect = FindObject("Select");
+            mCover = FindObject("cover");
+            mCheck = FindObject("Check");
+
+            UIHelper.AddListener(TFW.EventTriggerType.Click, GameObject, (_, _) => mOnClick?.Invoke(FishId));
+        }
+
+        public void Bind(int fishId, bool reveal, bool selected, Action<int> onClick, bool checkedFish = false, bool showReward = false)
+        {
+            FishId = fishId;
+            mOnClick = onClick;
+            var cfg = CActvFishingGameFish.I(fishId);
+            var item = cfg == null ? null : CItem.I(cfg.ItemID);
+            if (cfg != null) FishingGameQualityArt.SetFrame(mBackground, cfg.Quality);
+            if (mFish != null)
+            {
+                mFish.enabled = reveal && item != null;
+                mFish.gameObject.SetActive(reveal && item != null);
+                if (item != null) UIHelper.SetImageWithDisplayKey(mFish, item.DKIcon);
+            }
+            if (mUnknown != null)
+            {
+                mUnknown.enabled = !reveal;
+                mUnknown.gameObject.SetActive(!reveal);
+            }
+            mSelect?.SetActive(selected);
+            mCover?.SetActive(checkedFish);
+            mCheck?.SetActive(checkedFish);
+            if (showReward)
+                GameObject.AddRedPoint(RedPointType.FishingGameReward, 0L, (int)FishingGameRedPointKind.Fish, fishId, RedPointMode.Point, true);
+        }
+
+        protected override void OnHide() => mOnClick = null;
+        private T Find<T>(string path) where T : Component => GameObject.transform.Find(path)?.GetComponent<T>();
+        private GameObject FindObject(string path) => GameObject.transform.Find(path)?.gameObject;
+        private TFWImage mFish, mUnknown, mBackground;
+        private GameObject mSelect, mCover, mCheck;
+        private Action<int> mOnClick;
+    }
+}

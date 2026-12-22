@@ -1,0 +1,1 @@
+select user_id,count(distinct date(created_at-interval '8' hour)) nd from v1041.ods_user_asset where partition_date between '2026-10-22' and '2026-10-31' and created_at>=timestamp '2026-10-23 08:00:00' and created_at<timestamp '2026-10-28 08:00:00' and change_type='2' and reason_id='pinball_stage' and asset_id='111140052' group by 1

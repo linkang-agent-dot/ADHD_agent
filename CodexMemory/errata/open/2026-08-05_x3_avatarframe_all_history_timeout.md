@@ -17,3 +17,7 @@
 - 再犯 2026-08-13：actv_lookup 102206 无命中导致其余三条确定性只读结果被 Promise.all 吞掉
 
 - 再犯 2026-08-14：为定位 TFWText 脚本 GUID，在整个 client/Assets 的所有 meta 中扫描，超过一分钟未返回并终止。
+
+- 再犯 2026-11-06：rg -n -E pattern被解释为encoding报unknown encoding
+
+- 再犯 2026-11-20：收口脚本索引sources[client/Assets/...]时KeyError

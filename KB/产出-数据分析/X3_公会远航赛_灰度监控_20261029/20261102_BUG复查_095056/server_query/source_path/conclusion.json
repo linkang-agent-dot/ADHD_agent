@@ -1,0 +1,60 @@
+{
+  "goal": "为官方服务器查询定位既有玩家远航数据只读字段链与离线DB读取契约，不重复网络查询。",
+  "verified_at": "2026-11-02T10:45:53.510647+08:00",
+  "source_ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+  "memory_read": {
+    "entity_module": "HEngine.EntityModule",
+    "method": "GetEntity<Play.ServerPlayer>(2599280L)",
+    "semantics": "only mEntities.GetValueOrDefault; no entity initialization",
+    "component_name": "activity",
+    "meta_type": "Play.ActivityMeta",
+    "activity_id": "7701995844969693184",
+    "field_chain": "GetMeta<Play.ActivityMeta>()?.GetActivityData(7701995844969693184L)?.guildRegattaData",
+    "expression_candidate": "HEngine.Helper.ModuleHelper.GetModule<HEngine.EntityModule>().GetEntity<Play.ServerPlayer>(2599280L)?.GetMeta<Play.ActivityMeta>()?.GetActivityData(7701995844969693184L)?.guildRegattaData",
+    "not_yet_network_contract": "该表达式仅代码侧候选，需官方服务器查询界面/接口确认表达式语法与结果编码后由主对话统一执行。",
+    "null_boundary": "null表示未加载或活动缺失，不能直接判玩家无任务；不调用GetPlayerAsync强加载。",
+    "dirty_boundary": "Data getter会标记mDirty，属于常规框架读取行为，不改任务/资产等业务值；按root明确口径不为此绕反射。"
+  },
+  "offline_read": {
+    "module": "HEngine.DBSlaveModule",
+    "read_preference": "SecondaryPreferred",
+    "database_name": "Config.CommonCfg.gameDB + _ + Config.ServerID",
+    "method": "DBModuleBase.FindRawAsync(FilterDefinition<BsonDocument> filter, SortDefinition<BsonDocument> sort=null, int limit=100, List<string> projectionFields=null,string colName=null)",
+    "arguments": {
+      "filter": {
+        "_id": 2599280
+      },
+      "limit": 1,
+      "projectionFields": [
+        "activity.activityDict"
+      ],
+      "colName": "ServerPlayer"
+    },
+    "behavior": "Mongo Find/Limit/Project/ToListAsync only; no entity registration/load/settlement/save.",
+    "expression_candidate": "await HEngine.Helper.ModuleHelper.GetModule<HEngine.DBSlaveModule>().FindRawAsync(MongoDB.Driver.Builders<MongoDB.Bson.BsonDocument>.Filter.Eq(\"_id\",2599280L),limit:1,projectionFields:new System.Collections.Generic.List<string>{\"activity.activityDict\"},colName:\"ServerPlayer\")",
+    "encoding_boundary": "返回QueryResult<List<BsonDocument>>；官方查询器如何显示/JSON编码待契约验证，不臆造endpoint。取activityDict后本地选本期，避免猜long-key字典在BSON为对象还是k/v数组。",
+    "freshness": "读的是持久化从库快照，可能落后在线内存状态，不能当故障时历史快照。"
+  },
+  "fields_needed": [
+    "curTask.cfgId",
+    "curTask.type",
+    "curTask.slot",
+    "curTask.questId",
+    "curTask.progress",
+    "curTask.completed",
+    "unionData.tasks[15]",
+    "usedTimes",
+    "buyTimes",
+    "completedTasks",
+    "score"
+  ],
+  "unhelpful_existing_routes": {
+    "ArkModule.Players.OnGetPlayerCustomInfo": "仅Delay后return，无活动数据实现。",
+    "ArkModule.TmpCfg.OnTmpCfgGetData": "仅枚举临时配置覆盖，不读玩家活动。"
+  },
+  "searched_scope": "GameServer及Hotfix模块、ServerCommon实体/DB/通用Telnet、共享Ark模块；先列文件后定点读取。所查范围未见QueryHandler命名，不能据此宣称不存在前端服务器查询功能。",
+  "network_queries_executed": 0,
+  "game_modifications": false,
+  "gm_submitted_or_approved": false,
+  "next_step": "另一agent定位官方前端服务器查询API契约后，由其统一对两玩家执行已有只读读取；优先内存当前值，缺实体时使用官方离线组件查询或上述现成DB只读投影，不GetPlayerAsync强加载。"
+}

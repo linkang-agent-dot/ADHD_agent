@@ -1,0 +1,25 @@
+"""Explicit <=15min worker queue fallback authorized by leader. Native source still verified AWM."""
+raise SystemExit('AWM_POLICY_1710_BLOCK: old queue-cancel fallback retired. Use lw_light_sprint_local_encode_01a1f6a7.py; no new remote encoder jobs or automatic cancellation.')
+import argparse,hashlib,json,os,re,shutil,subprocess,sys,time
+from pathlib import Path
+from datetime import datetime
+R=Path(__file__).resolve().parent;E=Path(os.environ['LW_LIGHT_BATCH_ROOT']);AWM=str(Path.home()/'AppData/Local/awm/bin/awm.exe');read=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest();run=lambda args,**kw:subprocess.run(args,capture_output=True,encoding='utf-8',errors='replace',check=True,**kw);ap=argparse.ArgumentParser();ap.add_argument('--id',required=True);a=ap.parse_args();sid=a.id;regp=E/'encode_jobs.json';reg=read(regp) if regp.exists() else {};entry=reg.get(sid);gate=E/'offline_queue_fallback.json'
+if entry:
+ assert not entry.get('verified');s=json.loads(run([AWM,'status',entry['job'],'--json']).stdout)
+ if s['state']=='passed':print('ALREADY_PASSED_COLLECT_NORMAL');raise SystemExit(2)
+ age=(datetime.now().astimezone()-datetime.fromisoformat(entry['at'])).total_seconds()
+ assert age>=900 and (s['state'] in ['queued','cancelled'] or s.get('phase')=='waiting-lock'),('Do not cancel active or fresh work',s['state'],age)
+ if s['state']!='cancelled':run([AWM,'cancel',entry['job']]);assert json.loads(run([AWM,'status',entry['job'],'--json']).stdout)['state']=='cancelled'
+ gate.write_text(json.dumps({'at':datetime.now().astimezone().isoformat(),'authority':'Leader10:35 worker slot queue<=15min then cancel own and go offline','own_cancelled_queued_job':entry['job'],'age_seconds':age},indent=2),encoding='utf-8')
+else:
+ assert gate.is_file(),'Batch offline fallback requires actual own queue timeout evidence'
+ p=R/'lw_light_sprint_encode_01a1f6a7.py';s=p.read_text(encoding='utf-8-sig');anchor=" temp=E/'awm_temp';r=run([AWM";end=s.index(anchor,s.index("if a.mode=='submit':"));s=s[:end]+"\n print('OFFLINE_INPUT_PREPARED')\n";prior=sys.argv;sys.argv=[str(p),'submit','--id',sid]
+ try:exec(compile(s,str(p),'exec'),{'__file__':str(p),'__name__':'offline_staging'})
+ finally:sys.argv=prior
+target=E/'encode_inputs'/sid;assert target.is_dir();native=read(E/'jobs.json')['jobs'][sid];assert native['released'] and native['native_captured'];v=json.loads(run([AWM,'verify',native['job'],'--json'],cwd=native['input']).stdout);assert v['matches'];old=read(target/'metadata.json')['old']['original_frames'];assert shutil.disk_usage(E).free>old['bytes']*3+512*2**20
+raw=E/'offline_native'/native['job'];raw.mkdir(parents=True,exist_ok=True);run([AWM,'fetch',native['job'],'--to',str(raw)]);receipt=read(raw/'out/receipt.json');assert receipt['uninstall']=='Success' and not receipt['viewer_present_after'] and receipt['runs'][0]['captured']
+work=E/'offline_encode'/sid;assert not work.exists();shutil.copytree(target,work,copy_function=os.link,ignore=shutil.ignore_patterns('wheels'));(work/'native').mkdir();shutil.copytree(raw/'out',work/'native/out',copy_function=os.link)
+source=(target/'encode.py').read_text(encoding='utf-8-sig');start=source.index("deps=Path('_deps');");end=source.index('import numpy as np');code=source[:start]+"sys.path.insert(0,'D:/gamelab_cache/tools/python-libs')\n"+source[end:];compile(code,str(work/'encode_offline.py'),'exec');(work/'encode_offline.py').write_text(code,encoding='utf-8');started=datetime.now().astimezone().isoformat();p=subprocess.run([sys.executable,'-X','utf8','encode_offline.py'],cwd=work,capture_output=True,encoding='utf-8',errors='replace',timeout=20*60);(work/'process.json').write_text(json.dumps({'started':started,'ended':datetime.now().astimezone().isoformat(),'exit_code':p.returncode,'stdout':p.stdout,'stderr':p.stderr,'original_encoder_sha256':sha(target/'encode.py'),'offline_encoder_sha256':sha(work/'encode_offline.py'),'only_adaptation':'Use already installed matching local numpy/Pillow rather than cp310 worker wheels; native timing/RGB processing identical.','native_verify':v},ensure_ascii=False,indent=2),encoding='utf-8');assert p.returncode==0,p.stderr[-1800:];m=read(work/'out/manifest.json')
+for k in ['cover','detail','mp4','original_frames','comparison','cover_decoded']:
+ f=work/'out'/m[k]['path'];assert sha(f)==m[k]['sha256'] and f.stat().st_size==m[k]['bytes'];m[k]['path']=str(f)
+(work/'local_manifest.json').write_text(json.dumps(m,ensure_ascii=False,indent=2),encoding='utf-8');reg=read(regp);reg[sid]={'job':'LOCAL_OFFLINE_'+sid,'execution_kind':'local_offline_after_own_worker_queue_timeout','input':str(target),'result':str(work),'source_job':native['job'],'verified':True,'native_input_matches':True,'local_exit_code':0,'prior_queued_AWM':entry,'fallback_evidence':str(gate),'process_receipt':str(work/'process.json'),'at':datetime.now().astimezone().isoformat()};regp.write_text(json.dumps(reg,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps({'id':sid,'offline_encoded':True,'cover_bytes':m['cover']['bytes'],'result':str(work)},ensure_ascii=False))

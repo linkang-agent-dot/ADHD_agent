@@ -1,0 +1,12 @@
+"""Freeze retained FXQuality7 against fresh R10 build and exact original PPtr graphs."""
+from pathlib import Path
+p=Path(__file__).with_name('ss_back_stage_nexgen8_01a1f32a_20261120.py');s=p.read_text(encoding='utf-8')
+changes={"P=E/'UnityProjectNexgenR1'":"P=E/'UnityProjectNightR6'","O=E/'脚本8'":"O=E/'FXQuality7'","out=E/'原生输入/ss_back_nexgen7_r1'":"out=E/'原生输入/ss_back_fxquality7_r10'","原脚本闭包_仅ParticleSimple.json":"原脚本闭包_仅FXQuality.json","len(roots)==8":"len(roots)==7","{'Kingsgroup.NexgenDragonFramework.Runtime::NexgenDragon.ParticleVisualEffect','Kingsgroup.NexgenDragonFramework.Runtime::NexgenDragon.SimpleVisualEffect'}":"{'Assembly-CSharp::NexgenDragon.FXQualityPlayer'}","if seconds>60:":"if seconds>180:","compiled R1 host60s bound":"compiled R10 host180s bound","D/'Nexgen8新宿主待运行.json'":"D/'FXQuality7_R10待运行.json'","'seconds':seconds,'padding':1.35,'capture':capture":"'seconds':seconds if capture else 3,'padding':1.35,'pixelFit':True,'capture':capture","leader08:33+08:59 own111; original Android Particle/SimpleVisualEffect method restoration, individual runtime and visual acceptance required":"Retained91 excludes all delegated IDs. Original FXQuality OnEnable/Play(2) and authored LOD arrays, source manager-uninitialized resource-host branch. No game SettingModule value/manual Play() supplied. Full native and visual review remain required.","current111 only; eligible original pure wrapper roots, typed Android source methods restored, no host-triggered Play added":"Retained91 exact seven FXQuality roots. Preserve original enabled/active fields and clips/PS. No source override, no host-triggered Play. Not game map quality or environment equivalent."}
+for old,new in changes.items():
+ assert s.count(old)>=1,(old,s.count(old));s=s.replace(old,new)
+anchor='runs=[];blocked=[]';assert s.count(anchor)==1
+s=s.replace(anchor,"worker=out/'device_batch.py';worker_code=worker.read_text(encoding='utf-8');assert worker_code.count('time.monotonic()-start<360')==1;worker.write_text(worker_code.replace('time.monotonic()-start<360','time.monotonic()-start<900'),encoding='utf-8')\n"+anchor)
+anchor='def link(source,dest):dest.parent.mkdir(parents=True,exist_ok=True);os.link(source,dest)'
+assert s.count(anchor)==1
+s=s.replace(anchor,'def link(source,dest):dest.parent.mkdir(parents=True,exist_ok=True);(os.link if source.drive.lower()==dest.drive.lower() else shutil.copyfile)(source,dest)')
+exec(compile(s,str(p),'exec'))

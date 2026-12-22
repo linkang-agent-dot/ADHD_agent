@@ -1,0 +1,23 @@
+using GameCommon;
+using MongoDB.Driver;
+namespace HEngine
+{
+    [Order(ModuleOrder.DB_MODULE)]
+    public sealed class DBModule : DBModuleBase
+    {
+        protected override void Init()
+        {
+            var url = Config.CommonCfg.dbUrls;
+
+            if (!url.StartsWith("mongodb://"))
+            {
+                url = "mongodb://" + url;
+            }
+
+            var dbName = string.Format("{0}_{1}", Config.CommonCfg.gameDB, Config.ServerID);
+            var mongoUrl = new MongoUrl(url);
+            mClient = new MongoClient(mongoUrl);
+            mDB = mClient.GetDatabase(dbName);
+        }
+    }
+}

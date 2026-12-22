@@ -1,0 +1,21 @@
+using UI;
+using Cysharp.Threading.Tasks;
+using System.Text.Json;
+using System.Reflection;
+var events=new List<object>();
+var launcher=new Launcher();
+MarbleManager manager=null;
+int settlementCount=0;
+manager=new MarbleManager(_=>{},()=>{settlementCount++;events.Add(new{type="settle",count=settlementCount,slots=manager.LastSlots.ToArray(),collide=manager.CollideNums.ToArray()});manager.ResetState();},_=>{},_=>{},(_,_)=>{});
+manager.OnInit(2);manager.BindLauncher(launcher);
+manager.LaunchMarble(0,new List<int>{-90},default);
+TestClock.Tick(); // Actual LaunchOne creates the first simulated marble via stub Launcher.
+var old=launcher.spawned[0];
+for(int i=0;i<10;i++)TestClock.Tick(); // Actual watchdog reaches 10 seconds, settles and ResetState runs.
+events.Add(new{type="after_watchdog",settlementCount,state=manager.GameState.ToString(),oldBallStillPresent=!old.destroyed,oldCallbacksStillBound=old.recordSlot!=null&&old.destroyMarble!=null});
+if(settlementCount!=1||manager.GameState!=MarbleManager.State.Normal)throw new Exception("watchdog setup failed");
+manager.LaunchMarble(0,new List<int>{-90},default); // new game is Gaming; its first launch delay has not elapsed.
+old.recordSlot(6,0);old.addReward(1);old.destroyMarble(6); // Real manager private callbacks retained by previous ball.
+events.Add(new{type="old_ball_crossed_next_game",settlementCount,newBallLaunched=launcher.spawned.Count>1,state=manager.GameState.ToString()});
+if(settlementCount!=2||launcher.spawned.Count!=1)throw new Exception("red example did not reproduce");
+Console.WriteLine(JsonSerializer.Serialize(new{source="unmodified master MarbleManager.cs",scope="callback/state lifecycle only, no Unity physics simulation",reproduced=true,events},new JsonSerializerOptions{WriteIndented=true}));

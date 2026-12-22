@@ -14,3 +14,5 @@
 - 再犯 2026-08-12：用浏览器打开本地英雄UI Demo的file URL被URL policy拒绝，无法自动点击和截图
 
 - 再犯 2026-08-12：尝试接管已打开的file:///C:/x3-wt-hero-demo页面时被浏览器URL安全策略拒绝。
+
+- 再犯 2026-11-11：url-reader的Playwright抓取公司demo等待networkidle超时，无法提取已内嵌的网页源码。

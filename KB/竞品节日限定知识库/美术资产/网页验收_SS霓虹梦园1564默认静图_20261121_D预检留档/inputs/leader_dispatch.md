@@ -1,0 +1,1 @@
+LEADER_DISPATCH 2026-11-21 04:30 leader linkang-25明确批准29201564霓虹梦园为合格A主城静图，仅原生t=0默认帧159×168，卡面“默认形态·部分动态未还原·原资源低分辨”，从施工中名单移出。原长区间诊断仍未通过，不把PNG计GIF，不改原manifest/ready或诊断qualified旗标。

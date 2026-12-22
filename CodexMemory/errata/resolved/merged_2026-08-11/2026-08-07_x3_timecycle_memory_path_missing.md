@@ -7,3 +7,7 @@
 - 教训：知识库路径可能因 `.Codex`/`.claude` 迁移变化，固定路径失效时先搜索同名文件；不要在同一次输出中拼接多个长文件。
 
 - 再犯 2026-08-27：Get-Content Editor.log | Select-Object -Skip 397690读取40万行日志时Insufficient memory
+
+- 再犯 2026-11-04：git ls-files列出AGENTS.md后直接Get-Content，稀疏WT未检出导致找不到路径
+
+- 再犯 2026-11-05：首批Test-Path已显示x3-config-review/mr不在.agents，后续又Get-Content同路径失败。

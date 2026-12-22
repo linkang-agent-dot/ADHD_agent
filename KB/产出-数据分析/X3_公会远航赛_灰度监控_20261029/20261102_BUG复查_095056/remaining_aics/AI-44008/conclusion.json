@@ -1,0 +1,181 @@
+{
+  "goal": "明确AI-44008玫瑰进度0是否存在已证功能BUG，给分类及最小下一步。只读取证。",
+  "created_at": "2026-11-02T10:27:53.033247+08:00",
+  "ticket": "AI-44008",
+  "user_id": "2599280",
+  "server_id": "2660",
+  "activity_id": "7701995844969693184",
+  "classification": "高优先级待证BUG",
+  "confirmed_functional_bug": false,
+  "is_normal_mechanism": false,
+  "summary": "玩家接取后14次约会抽卡及14朵玫瑰消耗已证；进度0尚缺接取成功、实际任务cfg和curTask。没有找到确定代码缺陷，也没有后来完成/玩家自解证据，不能判正常或已修复。",
+  "new_evidence": {
+    "aics_message_count": 26,
+    "aics_queried_at": "2026-11-02T10:25:24.556695+08:00",
+    "last_player_bjt": "2026-11-02T02:54:59.481000+08:00",
+    "last_player_quote": "задания в регате гильдий начало выдавать, НО, принял задание потратить 15 роз на свидание, выполнил, а результат не засчитали, счетчик показывает 0",
+    "post_request_draws": 5,
+    "post_request_draw_count": 14,
+    "post_request_rose_consume": 14,
+    "player_task_rewards": [
+      {
+        "created_at_str": "2026-11-02 02:50:46.954000000000",
+        "server_id": "2660",
+        "user_id": "2599280",
+        "activity_id": "7701995844969693184",
+        "activity_type": "20",
+        "attribute1": "{\"unionId\":7670052056451776515,\"groupId\":7702243879331039720,\"league\":1,\"taskType\":1,\"slot\":0,\"taskCfgId\":9315001,\"contentClass\":1,\"baseScore\":60,\"finalScore\":63,\"personalScore\":63,\"activityCfgID\":109401}"
+      }
+    ],
+    "guild_rewards_count": 9,
+    "guild_rewards_all_personal": true,
+    "accept_requests": [
+      {
+        "timestamp": "2026-11-02T02:50:57.960999965+08:00",
+        "line": "ServerPlayer[2599280].ActivityMeta->GuildRegattaTaskOpReq:{\"activityId\":7701995844969693184,\"type\":2,\"slot\":15,\"questId\":6,\"op\":0}"
+      },
+      {
+        "timestamp": "2026-11-02T02:50:38.957000017+08:00",
+        "line": "ServerPlayer[2599280].ActivityMeta->GuildRegattaTaskOpReq:{\"activityId\":7701995844969693184,\"type\":2,\"slot\":15,\"questId\":6,\"op\":0}"
+      }
+    ],
+    "accept_window": "2026-11-02 02:49:00–02:55:30 +08:00",
+    "other_player_regatta_accept_requests_in_same_server_window": 0,
+    "warning_error_rows_in_window": 0,
+    "log_row_counts": {
+      "guild_accept_window": 131,
+      "player_accept_all": 162,
+      "accept_warnings": 0,
+      "guild_bi_window": 5
+    },
+    "warehouse_watermarks": [
+      {
+        "source": "event",
+        "latest": "2026-11-02 09:59:56.870000000000"
+      },
+      {
+        "source": "activity",
+        "latest": "2026-11-02 09:59:55.269000000000"
+      }
+    ],
+    "patch_version_bjt_nov2": "4710 for all 4 observed logins; no observed rollback in this window",
+    "version_boundary": "attribute4仅为登录上报patchVer；同设备哈希不证明资源文件/安装完整。没有把本案归为DLC回退。"
+  },
+  "source_review": {
+    "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "result": "固定源码未见可证计数丢失缺陷；未运行镜像测试或修改共享运行环境。",
+    "chain": [
+      "DateMemoryMeta.Msg.cs OnDateMemoryDateReq把req.times原值传入TryDate。",
+      "DateMemoryMeta.cs:373-374 TryDate成功分支先TriggerDateDrawTimes(times)，随后记录DateDrawCard(times)。十连传10，无按一次请求只加1的固定逻辑。",
+      "TriggerMeta.cs:903-905向DateCardDrawCount派发drawTimes；TaskDataHandler.AddTriggerData使用增量value派发。",
+      "ActivityGuildRegattaCondition.cs:60以ComparedNew刷新TaskManager；AFRESH初始化0被忽略，后续CommonTaskUpdater.ModifyTaskProgress用curProgress+value，Count15时应累计到14且未完成。",
+      "server ActivityMeta.GuildRegatta.cs:494-562仅在联盟成功Ack后创建curTask并刷新监听；Req不等于接取成功。",
+      "client UIActvGuildRegattaBoard.cs:285 IsMine要求curTask.type/slot/questId均匹配选中格；:398否则详情显示0。未取得本玩家选中状态，不能把此机制定为本案原因。"
+    ],
+    "source_hashes": [
+      {
+        "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\rose_case\\source\\DateMemoryMeta.cs",
+        "sha256": "ac8e3ebc187b97941ea288c048279a5437aee7b5dddf9403373327c7c43178a0"
+      },
+      {
+        "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\rose_case\\source\\TriggerMeta.cs",
+        "sha256": "0d3d0d5a9859023cbd2c5ab60654f8163832ffb224811d80844899f5eb7a00cc"
+      },
+      {
+        "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\rose_case\\source\\TaskDataHandler.cs",
+        "sha256": "abf2e57f19b16300747e9ba440973bc70a910f7fbd5c3eaaaa61cfd5036416fe"
+      },
+      {
+        "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\rose_case\\source\\CommonTaskUpdater.cs",
+        "sha256": "0bfb6b8bf451a3e5c52f23892c0b50acc4bf7f199a9d9018dc45ad7df7a4944c"
+      },
+      {
+        "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\rose_case\\source\\TaskManager.cs",
+        "sha256": "d8567538968b99efa15283a2bcb8d2b455f3185edfa8817fbbdfe2376ee901a5"
+      },
+      {
+        "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\rose_case\\source\\ActivityGuildRegattaCondition.cs",
+        "sha256": "eb3cbaaa6a7c5bdacc731559e8090868f3452b617c343edd551c5a58bd2a5f25"
+      },
+      {
+        "path": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\rose_case\\source\\ActivityMeta.GuildRegatta.cs",
+        "sha256": "2000acbc03fbd19a20f36227031407346de2696a9f321e66ffd4ed230f089621"
+      }
+    ]
+  },
+  "rejected_conclusions": [
+    "14不足15只解释未完成，不能解释进度0；不能据此排除BUG。",
+    "两次请求不证明两次接取成功；02:50:38在旧任务领奖前，02:50:57在领奖后，均无成功Ack。",
+    "同窗无竞争请求/异常、同公会正常完成个人任务，不证明该公会slot15接取成功或该任务计数正常。",
+    "未取得远航截图，原两附件是黑市周常；不能确认玩家看到的是自己的当前任务。",
+    "源码链连通与上报版本稳定不能替代生产实际配置、运行时监听状态和复现证据。"
+  ],
+  "unresolved": [
+    "实际接取成功Ack及cfgId（9312571仅候选）",
+    "故障时服务端curTask.progress/completed/type/slot/questId及客户端选中格",
+    "生产实际运行源码/资源及任务监听状态"
+  ],
+  "minimal_next_step": "请有获准存档/只读诊断权限的负责人获取故障时该玩家guildRegattaData.curTask完整字段与公会slot15/quest6快照、对照客户端选中格。若progress14则查显示/同步；若实际800任务progress0且接取成功则查服务端监听。当前已有官方只读接口未提供任务状态，不猜路径、不写GM、不让玩家追加消耗验证。",
+  "changes": {
+    "code": "none",
+    "config": "none",
+    "production": "none",
+    "jira": "none",
+    "outbound_messages": "none",
+    "artifacts": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-44008"
+  },
+  "validation": {
+    "status": "PASS for evidence integrity, functional defect remains unconfirmed",
+    "checks": [
+      "最新AICS26条且无新完成回报",
+      "新查询14抽=14消耗，与上轮扣1022的89→75一致",
+      "玩家远航领奖仅旧任务9315001一次",
+      "同公会当日9次领奖全为个人任务，无本slot/cfg旁证",
+      "四组Loki均exit0且未达1000，无时间跨度超过24h",
+      "数仓覆盖投诉窗口到09:59",
+      "仅只读源码与查询，无构建/部署/清库/生产修改"
+    ]
+  },
+  "evidence_files": [
+    {
+      "file": "accept_warnings.json",
+      "sha256": "c80968361ad435144b976cb74220b84a7c69e9199ce67d699de4528aeba3caeb"
+    },
+    {
+      "file": "aics_latest.json",
+      "sha256": "a2d6a6d5f6888db5e920833eae6d7688afa6c4dfabd70ade652e6c2d0713788e"
+    },
+    {
+      "file": "guild_accept_window.json",
+      "sha256": "550389f7f234b431b170103af35b9b1c2f981ccfdeed003c78c4f49a7b32733e"
+    },
+    {
+      "file": "guild_bi_window.json",
+      "sha256": "2ec1ba2e881a2a700fd6e97c6d8d5bd693cb50d174702edb7ae287b2d2de24af"
+    },
+    {
+      "file": "guild_task_rewards.json",
+      "sha256": "2a77aeb30781cc79b753c8eba7820e2d18a5ebc3f767fd8d08e20647d9a278c3"
+    },
+    {
+      "file": "latest_activity.json",
+      "sha256": "be2d951e216c2b9a4b7d06ed42e721b3da111e54632a2b71fe6c95433073a328"
+    },
+    {
+      "file": "latest_date_events.json",
+      "sha256": "72b9ea001f3046a837c6e4955985eb809456768f39edd95b63c2b98b642c2428"
+    },
+    {
+      "file": "login_versions.json",
+      "sha256": "dae04ed68a305b512cec4c842f051a7e765532c34c31d699d611a56221d7d6b5"
+    },
+    {
+      "file": "player_accept_all.json",
+      "sha256": "f68e0b56bf9fb18095f9c05e2d0e72299735604646c44fa77585c3d8b5841da6"
+    },
+    {
+      "file": "watermarks.json",
+      "sha256": "313e6f1db7fd3419fa590baa3b826d901f369755333ac6903da83286b6a519c4"
+    }
+  ]
+}

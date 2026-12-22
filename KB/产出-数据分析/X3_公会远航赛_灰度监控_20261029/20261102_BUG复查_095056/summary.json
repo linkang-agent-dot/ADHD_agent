@@ -1,0 +1,144 @@
+{
+  "observed_at": "2026-11-02T10:02:35.004887+08:00",
+  "new_feedback_count": 4,
+  "all_known_feedback_count": 8,
+  "linked_dev_issues": 3,
+  "new_case_ids": [
+    "AI-43971",
+    "AI-43992",
+    "AI-44008",
+    "AI-44016"
+  ],
+  "no_game_code_config_production_jira_changes": true,
+  "archive": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056",
+  "backup": "D:\\CodexEvidence\\X3_Regatta\\20261102_BUG复查_095056",
+  "followups": {
+    "AICS-6ae748e8f46a0266109d208e": {
+      "title": "AI-43992 · 钻石消费计数链已核，原玩家任务仍待状态",
+      "jira_keys": [],
+      "phase": "排查中",
+      "diagnosis": "买次数的600钻在已接440／1002任务后应计入，真实6场景已验证100→300→600。原话仅无法完成，没有明确说不能接或显示0。目标格最早Req后到投诉仅600，低于当前最小目标5000；Req不证成功或实际cfg，不能判原案非BUG。",
+      "evidence": "目标格最早请求11/1 22:05；21:51两笔1000＋5000在此前，不可拼给后来新接任务。接后至投诉仅100＋200＋300，后续又10，最多610；全用途206资产流水已核。",
+      "plan": [
+        "按真实cfg和成功接取时点过滤Item1002消费，不按消费用途排除买次数",
+        "已激活消耗钻石任务且进度未增长才追异常；若进度600／目标5000则是正常未完成",
+        "继续以服务器查询或实际任务页面核cfg／progress／开始时间；不将原话改写成进度0或无法接取"
+      ],
+      "next_step": "缺的是实际任务cfg／成功接取时刻／progress，而不是再证明买次数是否能计数；不要求玩家额外花钻试错。",
+      "milestones": {
+        "code": "尚无本次游戏修复提交",
+        "merge": "尚无关联MR",
+        "hotfix": "未安排本次修复",
+        "verification": "本地逻辑探针非Unity/线上验收",
+        "investigation": "真实消费链6场景通过；旧接取障碍推断已撤回"
+      },
+      "verified_online": false,
+      "evidence_file": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\purchase_cases\\diamond_followup\\diamond_counter\\conclusion.json",
+      "updated_at": "2026-11-02T11:32:54.224813+08:00",
+      "classification": "消费计数机制正常已复现，原案未定",
+      "read_only_gm": {
+        "operation_id": 6995,
+        "status": "pending_review",
+        "executed": false
+      }
+    },
+    "AICS-6ae77bd5f46a0266109d55c5": {
+      "title": "AI-44016 · 买满6次后＋消失；跑马灯遮挡待核",
+      "jira_keys": [],
+      "phase": "待验证",
+      "diagnosis": "买满本期6次隐藏＋符合机制；跑马灯遮计数是玩家真实原话。固定源码有运行时避让，静态重叠不足定案，当前Editor已加载代码不匹配且缺隔离夹具，未强改共享状态。",
+      "evidence": "10/28旧修复AI-43290只保护头像／资源栏／安全区，未明确覆盖远航计数；DLC4710无构建映射，不能据旧修复标题认本单已修。",
+      "plan": [
+        "购买上限按正常机制解释；不承诺每日重置或无限购买",
+        "独立测试Editor加载匹配版本，用真实两窗和每帧避让验证计数／BtnBuy最终矩形与点击",
+        "现有共享Editor缺匹配代码／PreviewScene夹具，不拿静态位置或其他目标测试冒充本案复现"
+      ],
+      "next_step": "从AI-43290旧避让基线补远航计数保护断言；需匹配版本的专用Editor复现，不改共享WIP。",
+      "milestones": {
+        "code": "上限无需功能修复；UI待取证",
+        "merge": "尚无关联MR",
+        "hotfix": "未安排本次修复",
+        "verification": "待当前体验及跑马灯画面确认",
+        "investigation": "购买上限符合设计；遮挡未核"
+      },
+      "verified_online": false,
+      "evidence_file": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-44016-ui\\repro\\conclusion.json",
+      "updated_at": "2026-11-02T10:38:45.402957+08:00",
+      "classification": "购买上限正常；独立UI遮挡待复现"
+    },
+    "AICS-6ae6e50cf46a0266109b689c": {
+      "title": "AI-43971 · 远航赛消失，已查到同设备DLC回退",
+      "jira_keys": [],
+      "phase": "回退已定位",
+      "diagnosis": "玩家说远航赛活动不见，未指明具体入口。已证同设备标识的DLC／配置／协议版本回退并恢复；旧源码旁证支持旧资源影响可见性，实际包体及入口因果待证。",
+      "evidence": "11/1北京08:52为4710／113137／2651，10:21降4615／109951／2638，18:14恢复；15:07是反馈提交而非消失起始。24条BI登录与数仓一致。",
+      "plan": [
+        "核实际4615／4710的manifest、ActvOnline.bytes和热更DLL，确认109401配置及type93 UI映射",
+        "隔离测试设备验证高版→清缓存／回退→低版→恢复时的活动实例、配置和最终入口；历史源码候选不能代替实际包体",
+        "追08:52—10:21的客户端启动更新日志；设备标识稳定仍不能排除同设备重装或清缓存",
+        "本人11/2已完成3任务，保留参与恢复证据；不将后续可参与写成历史根因已修复"
+      ],
+      "next_step": "用户已接受DLC回退结论，本轮按回退归类，不再继续追实际包体或新增远航业务BUG；保留原始因果边界。",
+      "milestones": {
+        "code": "尚无本次游戏修复提交",
+        "merge": "尚无关联MR",
+        "hotfix": "未安排本次修复",
+        "verification": "已有参与反证，待客户端入口核实",
+        "investigation": "同设备版本回退已证；旧资源影响入口仍待包体／运行时验证"
+      },
+      "verified_online": false,
+      "evidence_file": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\entrance_case\\dlc_followup\\conclusion.json",
+      "updated_at": "2026-11-02T10:33:08.250772+08:00",
+      "classification": "资源回退（用户认可本轮收口）",
+      "needs_bugfix": false
+    },
+    "AICS-6ae76dd1f46a0266109d5006": {
+      "title": "AI-44008 · 接取恢复后，约会任务仍显示0",
+      "jira_keys": [],
+      "phase": "排查中",
+      "diagnosis": "14抽14玫瑰消费已核，但15次约会与15张同游票均为配置候选，原话无法锁定实际cfg。新旧三版关键源码相同，hook非近期才加；同服同公会50次约会成功领奖可排全链断线，不足以替本玩家定案。",
+      "evidence": "正对照5次十连＝50，cfg9312572／Type800成功领奖304分；反馈玩家池711与15次场景不同。358任务无Item1022直接消费型；无任务截图、成功Ack和实际curTask，14不足15不解释0。",
+      "plan": [
+        "先核真实任务图标／正式文字或服务器cfg，分清15次约会与15张同游票，不能凭玩家口述认800",
+        "若确800且进度14，查选中格／显示同步；若已接800却0，查个体监听与初始化",
+        "线上同公会正对照仅排全部800断线；不拿master正常、14不足15或相同槽接取请求判本案非BUG"
+      ],
+      "next_step": "按用户偏好的服务器查询或实际任务页取得cfg／progress／选中格；现有证据仍不能定BUG或非BUG，不再追加消费试错。",
+      "milestones": {
+        "code": "尚无本次游戏修复提交",
+        "merge": "尚无关联MR",
+        "hotfix": "未安排本次修复",
+        "verification": "非生产实机复现，尚未定案",
+        "investigation": "版本/hook差异与全800断线已排，实际cfg及个体0进度未证"
+      },
+      "verified_online": false,
+      "evidence_file": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\remaining_aics\\AI-44008\\rose_counter_recheck\\conclusion.json",
+      "updated_at": "2026-11-02T11:32:54.224813+08:00",
+      "classification": "约会计数有线上正对照，实际任务身份／0进度仍待证",
+      "read_only_gm": {
+        "operation_id": 6994,
+        "status": "pending_review",
+        "executed": false
+      }
+    }
+  },
+  "followups_updated_at": "2026-11-02T10:38:45.402957+08:00",
+  "distinct_players": 7,
+  "latest_evidence": {
+    "AI-43971": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\entrance_case\\dlc_followup\\conclusion.json",
+    "AI-43992": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\purchase_cases\\diamond_followup\\conclusion.json"
+  },
+  "latest_classification": "remaining_aics/triage_summary.json",
+  "production_workflow_note": "后续新增6994／6995两条纯读取GM审核记录，尚未执行；未修改玩家业务数据",
+  "latest_counter_rechecks": {
+    "ticket": "remaining_aics/AI-43926-ticket-recheck/conclusion.json",
+    "diamond": "purchase_cases/diamond_followup/diamond_counter/conclusion.json",
+    "rose": "remaining_aics/AI-44008/rose_counter_recheck/conclusion.json"
+  },
+  "updated_at": "2026-11-02T11:37:49.863238+08:00",
+  "user_confirmed_known_bugs": [
+    "同游券（AI-43926关联范围待查）"
+  ],
+  "confirmed_new_server_bug_count": 0,
+  "known_travel_ticket_bug_scope": "Jira明确同名本地化BUG，非以850错币排除整单"
+}

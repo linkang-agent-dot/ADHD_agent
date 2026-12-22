@@ -1,0 +1,282 @@
+using System;
+using System.Collections.Generic;
+using cspb;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Pool;
+using GameCommon.Task;
+using GameEvent;
+
+#if _CLIENTLOGIC_
+using Logic;
+using UI;
+#endif
+
+namespace GameCommon.Activity
+{
+    [ActivityTriggerCondition(ActivityConst.TRIGGER_TYPE_TASK)]
+    public class ActivityTaskCondition : ActivityTriggerConditionBase, ITaskDataProvider
+    {
+        protected override void OnInit()
+        {
+        }
+
+        protected override void OnStart(long now)
+        {
+#if !_CLIENTLOGIC_
+            RefreshActivities(now);
+#endif
+        }
+
+#if !_CLIENTLOGIC_
+        private void RefreshActivities(long now)
+        {
+            foreach (var activityId in ActivityIds)
+            {
+                if (!Master.CheckIsCanStartTaskCount(activityId, now))
+                {
+                    continue;
+                }
+
+                var activityData = Master.GetActivityData(activityId);
+
+                var contentId = GetContentId(activityId);
+
+                if (!CActvTask.Instance.ContentIndexIds.TryGetValue(contentId, out var ids))
+                {
+                    continue;
+                }
+
+                using var _ = ListPool<int>.Get(out var taskIds);
+
+                taskIds.AddRange(ids.Vals);
+
+                if (taskIds.Count == 0)
+                {
+                    continue;
+                }
+
+                if (mTaskManagers.TryGetValue(activityId, out var taskManager))
+                {
+                    taskManager?.Destroy();
+                }
+
+                taskManager = new TaskManager(this, EventTriggerDataProvider, CActvTask.FileName);
+                mTaskManagers[activityId] = taskManager;
+
+                var taskType = activityData.isNew ? TaskProgressInitType.New : TaskProgressInitType.None;
+                taskManager.RefreshTasks(taskIds, taskType, activityId);
+
+                if (activityData.isNew)
+                {
+                    Master.ChangeActivityNewState(activityId, false);
+                }
+            }
+        }
+#endif
+
+
+        protected override void OnDestroy()
+        {
+#if !_CLIENTLOGIC_
+            foreach (var manager in mTaskManagers.Values)
+            {
+                manager?.Destroy();
+            }
+            mTaskManagers.Clear();
+#endif
+            base.OnDestroy();
+        }
+
+        public override int GetTotalSubActivityCount(int cfgId)
+        {
+            var contentId = CActvOnline.I(cfgId)?.ContentID ?? 0;
+
+            if (contentId == 0)
+            {
+                return 0;
+            }
+
+            if (!CActvTask.Instance.ContentIndexIds.TryGetValue(contentId, out var subActivityMsg))
+            {
+                return 0;
+            }
+            return subActivityMsg.Vals.Count;
+        }
+
+        public override IReadOnlyList<int> GetPrivilegeIds(int subActivityId)
+        {
+            
+            var cfg = CActvTask.I(subActivityId);
+            return cfg != null ? cfg.Privilege : null;
+        }
+
+        #region Interface Impl
+
+        void ITaskDataProvider.SetTaskProgress(int taskCfgID, long progress, bool isCompleted, bool isInit, long activityId)
+        {
+#if !_CLIENTLOGIC_
+            if (progress == 0 && isInit)
+            {
+                return;
+            }
+
+            if (!Master.CheckIsCanStartTaskCount(activityId))
+            {
+                return;
+            }
+
+            GetEventMgr().FireEvent(TEventType.OnUpdateSubActivityProgress, activityId, taskCfgID, 0, progress, isCompleted);
+#endif
+        }
+
+        long ITaskDataProvider.GetTaskProgress(int taskCfgID, long activityId)
+        {
+#if !_CLIENTLOGIC_
+            return Master.GetSubActivityProgress(activityId, taskCfgID);
+#else
+            return 0;
+#endif
+        }
+
+        ITaskCfg ITaskDataProvider.GetTaskCfg(int taskCfgID)
+        {
+            return CActvTask.I(taskCfgID);
+        }
+
+        bool ITaskDataProvider.IsCompleted(int taskCfgID, long activityId)
+        {
+#if !_CLIENTLOGIC_
+            return Master.GetSubActivityProgressFinished(activityId, taskCfgID);
+#else
+            return false;
+#endif
+        }
+
+        #endregion
+
+        /// <summary>
+        /// 当新活动开启时，检查是否有活动可以领取
+        /// </summary>
+        /// <param name="activityIds"></param>
+        public override void OnActivityStart(IList<long> activityIds, long now)
+        {
+#if !_CLIENTLOGIC_
+            RefreshActivities(now);
+#endif
+        }
+
+        public override IReadOnlyList<int> GetReward(long activityId, int subActivityId)
+        {
+            var cfg = CActvTask.I(subActivityId);
+            return cfg != null ? new List<int>() { cfg.Reward } : null;
+        }
+
+        public override bool CheckAllSubActivityFinished(long activityId)
+        {
+            var contentId = GetContentId(activityId);
+
+            if (!CActvTask.Instance.ContentIndexIds.TryGetValue(contentId, out var subActivityMsg))
+            {
+                return true;
+            }
+
+            return CheckAllSubActivityFinishedBase(activityId, subActivityMsg.Vals.Count);
+        }
+
+
+#if _CLIENTLOGIC_
+        public override Type GetActivityUIType() => typeof(UIActvTaskTemplate);
+        
+        public override void GetSubActivityData(long activityId, ref List<UISubActivityData> allSubActivityDatas)
+        {
+            allSubActivityDatas.Clear();
+            var contentId = GetContentId(activityId);
+            
+            if (!CActvTask.Instance.ContentIndexIds.TryGetValue(contentId, out var subActivityMsg))
+            {
+                return;
+            }
+            
+            var activityMeta = G.Player.GetMeta<ActivityMeta>();
+
+            using var _ = ListPool<UISubActivityData>.Get(out var receivedSubItems);
+            foreach (var subActivityId in subActivityMsg.Vals)
+            {
+                var finished = activityMeta.CheckSubActivityFinished(activityId, subActivityId);
+                var received = false;
+                if (finished)
+                {
+                    received = activityMeta.CheckSubActivityReceived(activityId, subActivityId);
+                }
+
+                var cfg = CActvTask.I(subActivityId);
+                var uiSubActivityData = new UISubActivityData()
+                {
+                    ActivityId = activityId,
+                    SubActivityId = subActivityId,
+                    Finished = finished,
+                    Received = received,
+                    Rewards = new List<int>(){ cfg.Reward },
+                    Progress = activityMeta.GetSubActivityProgress(activityId, subActivityId),
+                    TotalProgress = cfg.Count
+                };
+                if (received)
+                {
+                    receivedSubItems.Add(uiSubActivityData);
+                }
+                else
+                {
+                    allSubActivityDatas.Add(uiSubActivityData);
+                }
+            }
+
+            allSubActivityDatas.Sort((a, b) => -CActvTask.I(a.SubActivityId).Order.CompareTo(CActvTask.I(b.SubActivityId).Order));
+            receivedSubItems.Sort((a, b) => -CActvTask.I(a.SubActivityId).Order.CompareTo(CActvTask.I(b.SubActivityId).Order));
+            allSubActivityDatas.AddRange(receivedSubItems);
+        }
+        
+        public override string GetSubActivityDesc(long activityId, int subActivityId)
+        {
+            var cfg = CActvTask.I(subActivityId);
+            if (cfg == null)
+            {
+                return string.Empty;
+            }
+            if (!string.IsNullOrEmpty(cfg.CustomTaskText))
+            {
+                if (cfg.ContentID == 34304)
+                {
+                    var count = cfg.TaskType == TaskType.FishingGameSpeedupMilliseconds
+                        ? UI.UIHelper.FormatShortTimeStr(cfg.Count)
+                        : UI.UIHelper.ThreeDigitsCommaSeparated(cfg.Count);
+                    return TFW.Localization.LocalizationMgr.Format(cfg.CustomTaskText, count);
+                }
+                return cfg.CustomTaskText;
+            }
+            return UI.UIHelper.GetTaskDesc(cfg);
+        }
+        
+        public override IReadOnlyList<int> GetPreviewRewardIds(int contentId, out IReadOnlyList<int> itemIds)
+        {
+            var rewardIds = new List<int>();
+            itemIds = null;
+            if (!CActvTask.Instance.ContentIndexIds.TryGetValue(contentId, out var taskMsg))
+            {
+                return rewardIds;
+            }
+
+            foreach (var taskID in taskMsg.Vals)
+            {
+                var reward = CActvTask.I(taskID)?.Reward ?? 0;
+                if(reward > 0 && !rewardIds.Contains(reward)){
+                    rewardIds.Add(reward);
+                }
+            }
+            return rewardIds;
+        }
+#else
+        private Dictionary<long, TaskManager> mTaskManagers = new();
+#endif
+    }
+}

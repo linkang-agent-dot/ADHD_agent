@@ -1,0 +1,118 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>集卡册续册开发方案</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f6;color:#1b2938;font:15px/1.7 "Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:28px auto;padding:32px 42px;background:white;border-top:6px solid #226554;border-radius:8px}
+h1{font-size:28px;margin:0 0 18px}h2{font-size:20px;margin:28px 0 12px;color:#226554}p{margin:12px 0}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:14px;margin:14px 0}th,td{padding:10px 12px;border:1px solid #d8e1e8;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{background:#edf5f1}th:first-child,td:first-child{width:19%}code{font-size:12px;overflow-wrap:anywhere;color:#374f70}a{color:#256783}li{margin:6px 0}
+@media(max-width:720px){main{margin:0;padding:22px 16px}h1{font-size:24px}table{font-size:12px}td,th{padding:7px}}
+@media print{body{background:white}main{margin:0;padding:10px;border:0}h2, tr{break-inside:avoid}}
+</style><main><h1>集卡册续册（集齐后再来一轮）开发方案</h1>
+<p><strong>给用户看的重点：毕业后还能再收一轮，但控制奖励总量；今天先做默认关闭的功能骨架，数值和上线节日另定。</strong></p>
+<ol>
+<li>本轮唯一实锤的“集齐后清空再收、后续奖励提高”先例是 <strong>Monopoly GO Prestige</strong>（非 SLG）；七家目标 SLG 未查到同等证据，不代表它们绝对没有。</li>
+<li>已核实的 SLG 样本主要延长收藏目标、保留图鉴或升级藏品；Last War 的赛季重置不等于集齐即重开。</li>
+<li>X3 建议采用<strong>限轮续册</strong>：先只给节日册开放，建议共 2 轮，避免无限重复领取。证据见<a href="竞品集齐后机制调研_20261119.md">昨晚调研</a>及 <a href="https://monopolygo.wiki/monopoly-games-overview">Prestige 历史规则</a>。</li>
+</ol>
+<h2>玩法规则草案（可调）</h2>
+<p><strong>集齐本轮 → 领完页奖、领取整本奖 → 明确确认续册 → 收集进度归零，进入下一轮 → 重新集齐，领取更高奖励。</strong></p>
+<table>
+<thead>
+<tr>
+<th>规则</th>
+<th>建议与开发边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>适用与轮数</td>
+<td>只开节日册，共 2 轮（含首轮）；开关默认关闭，上限读配置。今天占位值不代表数值定案。</td>
+</tr>
+<tr>
+<td>奖励</td>
+<td>首轮完全沿用现有奖励；第 2 轮页奖用已有 <code>CardGallaryGroup.RewardsFollow</code>，整本奖新增后续轮奖励配置。递增幅度待用户定，不在代码硬算倍率。缺失后续奖励时禁止开启下一轮，防清空后无奖。</td>
+</tr>
+<tr>
+<td>清空范围</td>
+<td>仅当前册关联卡的数量、当轮页奖和当轮整本领奖状态归零；轮次与历史完成记录保留，其他册不受影响。已领个人荣誉、卡片首次奖励与 BP 首次领奖记录不重置。</td>
+</tr>
+<tr>
+<td>重复卡与回收</td>
+<td>建议续册消耗当前册全部卡片副本，先提示玩家可回收多余卡；清空不自动发回收币，已有币和未开卡包保留。仍使用本册配置的回收币，避免同一张卡既回收又清空补币。具体消耗口径可调。</td>
+</tr>
+<tr>
+<td>安全操作</td>
+<td>续册为独立、明确的确认操作，不能把重发的整本领奖请求当作续册；服务器校验册仍开放、已领奖、未达上限及待领页奖，重复请求不得多发奖励或跳轮。</td>
+</tr>
+<tr>
+<td>旧玩家</td>
+<td>无轮次记录视为第 1 轮；已毕业玩家保留原奖与收藏，开启功能后需主动确认才进入第 2 轮，禁止登录自动清空。节日结束沿用原清册时机，新轮次记录同步处理。</td>
+</tr>
+</tbody>
+</table>
+<h2>改动点与代码位置</h2>
+<p>以下路径均相对 <code>x3-project</code>；以今日最新 <code>dev_festival</code>（<code>c9f29fb577bb</code>）现查为准。</p>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>改动与位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>配置</td>
+<td><code>gdconfig/tsv/CardGallaryBook__CardGallaryBook.tsv</code> 新增续册开关、最大轮数和后续整本奖励；页奖复用 <code>CardGallaryGroup__CardGallaryGroup.tsv</code> 的 <code>RewardsFollow</code>。通过本地官方 ExportTable 生成协议/配置类，禁止手写生成文件。</td>
+</tr>
+<tr>
+<td>服务端</td>
+<td><code>server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.Msg.cs:57/101</code> 的页奖/整本领奖路由按轮次选奖；新增受校验的续册入口、轮次/历史完成记录及局部清空。<code>ShopCardGalleryMeta.cs</code>、<code>.Notify.cs</code> 同步零数量与未领奖状态；<code>client/Assets/Scripts/CSShared/Game/DataModel/ShopCardGalleryData.cs</code> 增加可兼容旧存档的记录。首次卡奖、BP 权益与其他册保持原状。</td>
+</tr>
+<tr>
+<td>客户端</td>
+<td><code>client/Assets/Scripts/UI/CardBook/UICardBook.cs:132</code> 恢复后续轮 <code>RewardsFollow</code> 预览；同查节日册 <code>UICardBookFestival.cs</code>、手册 <code>UICardBookHandbook.cs</code> 和 <code>CardBook/CardMgr.cs</code>。显示第 N 轮、正确的当轮页/册奖与续册确认；请求和状态归 Meta 管，UI 不自行改存档。</td>
+</tr>
+</tbody>
+</table>
+<h2>风险与验收重点</h2>
+<ul>
+<li><strong>存档与旧客户端</strong>：旧存档默认首轮；默认关闭时旧逻辑不变。状态同步与客户端发布必须配套，不能只热更服务端就开功能。</li>
+<li><strong>重复领奖/回收币</strong>：重发、重连、连续点击只允许一次成功；清空本身不返币，保留首次奖/BP 领奖记录；有待领奖项不能静默丢弃。</li>
+<li><strong>集齐过快修复叠加</strong>：保留现役“同星独立抽”逻辑，续轮不重置保底/抽取策略；回归首轮及续轮缺卡分布，不凭编译通过声称概率已验收。</li>
+<li><strong>节日结束</strong>：结束后禁止续册；按原周期清除当前节日数据，保留应留历史荣誉；跨节日不能继承错误轮次或复领旧奖。</li>
+</ul>
+<h2>工时与今天交付</h2>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th style="text-align: right;">粗估（人日，可调）</th>
+<th>今天目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>配置字段、生成与校验</td>
+<td style="text-align: right;">0.25～0.5</td>
+<td>默认关闭、奖励/轮数标“待用户定”；自己 worktree 本地 ExportTable exit0。</td>
+</tr>
+<tr>
+<td>服务端轮次、局部清空、兼容与防重</td>
+<td style="text-align: right;">0.75～1</td>
+<td>完成离线骨架与针对性校验，取得编译证据；遇协议/依赖阻塞如实报告。</td>
+</tr>
+<tr>
+<td>客户端展示、预览、确认</td>
+<td style="text-align: right;">0.5～0.75</td>
+<td>完成代码与离线编译；共享 Unity 未授权，不占用主仓做实机验收。</td>
+</tr>
+<tr>
+<td>联调验收</td>
+<td style="text-align: right;">0.5～1</td>
+<td>待安排独立测试环境，覆盖旧档、两轮领奖、防重、回收、关闭开关、节日结束。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>总计约 2～3.25 人日；今天目标是可审代码骨架、配置导出和离线编译，不把实机/上线写成已完成。</strong></p>
+<h2>需用户拍板</h2>
+<p><strong>① 共 2 轮还是更多；② 第 2 轮页奖/整本奖提高多少；③ 是否仅节日册；④ 首次上线是否圣诞。</strong> 以上未拍不阻塞默认关闭的骨架开发；启用与上线另行确认。</p>
+<p>开发位置：<code>D:\X3Worktrees\cardbook-prestige-20261120</code>；分支 <code>feature/cardbook-prestige-20261120</code>。不改主仓、不部署、不合 MR；本地提交逐块回报，<strong>push 前请 leader 确认目标分支</strong>。</p></main></html>

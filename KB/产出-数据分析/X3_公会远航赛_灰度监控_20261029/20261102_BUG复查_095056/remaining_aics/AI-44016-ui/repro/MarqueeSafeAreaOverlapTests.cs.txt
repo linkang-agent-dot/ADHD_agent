@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using TFW;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace X3.Tests.EditMode.BugRepro
+{
+    public class MarqueeSafeAreaOverlapTests
+    {
+        [TestCase(101331, 1080, 2436, 108, "175")]
+        [TestCase(101336, 1080, 2436, 108, "999999999")]
+        [TestCase(101331, 1080, 1920, 0, "0")]
+        [TestCase(101336, 720, 1600, 80, "12345")]
+        public static void DemonSeaTokenRemainsReadableWhileTipPlaysAndActivityReopens(int activityCfgID, int width, int height, int topInset, string amount)
+        {
+            using var fixture = BuildFixture(false, width, height, topInset, false, 1f, activityCfgID);
+            fixture.PopularityNumber.GetComponent<Text>().text = amount;
+            var text = fixture.Viewport.Find("MarqueeText").GetComponent<Text>();
+            text.text = "Поздравляем JonnyShadow с получением праздничной награды!";
+            foreach (var textX in new[] { 1080f, 0f, -2000f })
+            {
+                text.rectTransform.localPosition = new Vector3(textX, 0, 0);
+                fixture.Position();
+                AssertProtectedTextsReadable(fixture);
+            }
+
+            var first = WorldRect(fixture.Background);
+            // 顶条切走再恢复，跑马灯仍在播；重新进入活动后不能保留旧偏移。
+            fixture.Top.SetActive(false);
+            fixture.Position();
+            fixture.Top.SetActive(true);
+            fixture.UpdateState(false, topInset);
+            fixture.Position();
+            AssertProtectedTextsReadable(fixture);
+            Assert.That(WorldRect(fixture.Background), Is.EqualTo(first));
+        }
+
+        [Test]
+        public static void OriginalLayoutReallyOverlapsDemonSeaToken()
+        {
+            using var fixture = BuildFixture(true, 1080, 2436, 108, false, 1f, 101331);
+            Assert.That(WorldRect(fixture.Background).Overlaps(WorldRect(fixture.PopularityNumber)), Is.True,
+                "AI-40227 反证必须覆盖魔海代币1122的真实数值节点。");
+        }
+
+        [Test, Explicit("AI-40227 修复前反证：旧布局应无法通过同一条可读性断言。")]
+        public static void OriginalDemonSeaLayoutFailsTheSameReadabilityAssertion()
+        {
+            using var fixture = BuildFixture(true, 1080, 2436, 108, false, 1f, 101331);
+            AssertProtectedTextsReadable(fixture);
+        }
+
+        [TestCase(1080, 1920, 0, false, 1f)]
+        [TestCase(1080, 2400, 108, false, 1f)]
+        [TestCase(1080, 2400, 180, false, 1f)]
+        [TestCase(1170, 2532, 141, true, 1f)]
+        [TestCase(1080, 2400, 108, true, 0.75f)]
+        public static void RunningTipLeavesPopularityAndSkillTimeReadable(int width, int height, int topInset, bool showAvatar, float scale)
+        {
+            using var fixture = BuildFixture(false, width, height, topInset, showAvatar, scale);
+            fixture.Position();
+            AssertProtectedTextsReadable(fixture);
+        }
+
+        [Test]
+        public static void PlayingTipTracksHostAndSafeAreaChangesWithoutAccumulatedOffset()
+        {
+            using var fixture = BuildFixture(false, 1080, 2400, 0, false, 1f);
+            foreach (var state in new[] { (false, 108), (true, 108), (true, 180), (false, 0), (false, 108) })
+            {
+                fixture.UpdateState(state.Item1, state.Item2);
+                fixture.Position();
+                AssertProtectedTextsReadable(fixture);
+            }
+            var first = WorldRect(fixture.Background);
+            fixture.Position();
+            Assert.That(WorldRect(fixture.Background), Is.EqualTo(first), "重复刷新不能累计纵向偏移。");
+        }
+
+        [Test]
+        public static void BaselineControlReallyOverlapsPopularityInTwoDimensions()
+        {
+            using var fixture = BuildFixture(true, 1080, 2400, 108, false, 1f);
+            var background = WorldRect(fixture.Background);
+            var number = WorldRect(fixture.PopularityNumber);
+            LogIntersection("baseline BG/popularity", background, number);
+            Assert.That(background.Overlaps(number), Is.True,
+                "反证夹具必须确实覆盖实际1003数值；仅仅在其上方不能作为复现。");
+        }
+
+        [Test, Explicit("仅用于修复前反证，单独指定此方法运行；预期red，不属于正常回归运行范围。")]
+        public static void OriginalLayoutFailsTheSameReadabilityAssertion()
+        {
+            using var fixture = BuildFixture(true, 1080, 2400, 108, false, 1f);
+            AssertProtectedTextsReadable(fixture);
+        }
+
+        [TestCase(1080, 1920, 0)]
+        [TestCase(1080, 2400, 108)]
+        public static void WonderTipGeometryMatchesUnmodifiedPrefab(int width, int height, int topInset)
+        {
+            using var original = BuildFixture(true, width, height, topInset, true, 1f);
+            using var current = BuildFixture(false, width, height, topInset, true, 1f);
+            current.Position();
+            var originalWonder = (RectTransform)original.Marquee.transform.Find("Root/WonderTip");
+            var currentWonder = (RectTransform)current.Marquee.transform.Find("Root/WonderTip");
+            Assert.That(WorldRect(currentWonder), Is.EqualTo(WorldRect(originalWonder)), "本修复不改变奇观分支的几何。");
+        }
+
+        private static SceneFixture BuildFixture(bool baseline, int width, int height, int topInset, bool showAvatar, float scale, int activityCfgID = 0)
+        {
+            var fixture = new SceneFixture(height);
+            try
+            {
+                fixture.Marquee = CreatePanel(baseline ? BASELINE_PATH : MARQUEE_PATH, width, height, scale);
+                fixture.Top = CreatePanel(TOP_PATH, width, height, scale);
+                fixture.Tip = fixture.Marquee.GetComponentsInChildren<RectTransform>(true).Single(t => t.name == "NormorTip");
+                fixture.Tip.gameObject.SetActive(true);
+                fixture.Marquee.transform.Find("Root/WonderTip").gameObject.SetActive(false);
+                fixture.Background = (RectTransform)fixture.Tip.Find("Animation/BG");
+                fixture.Viewport = (RectTransform)fixture.Tip.Find("Animation/Viewport");
+                fixture.Avatar = (RectTransform)fixture.Top.transform.Find("content/AvatarRoot");
+                fixture.TopContent = (RectTransform)fixture.Top.transform.Find("content/TopContent");
+                fixture.ActivityHost = activityCfgID != 0;
+                fixture.PopularityNumber = CreateActualResourceEntries(fixture.Top, activityCfgID);
+                fixture.SkillTime = (RectTransform)fixture.Top.transform.Find("content/AvatarRoot/LoopScrollBuff/Viewport/Content/BuffItem/Effect");
+                fixture.VipNumber = (RectTransform)fixture.Top.transform.Find("content/AvatarRoot/Vip/VipLevel");
+                fixture.SkillTime.GetComponent<Text>().text = "10m";
+                fixture.UpdateState(showAvatar, topInset);
+                return fixture;
+            }
+            catch
+            {
+                fixture.Dispose();
+                throw;
+            }
+        }
+
+        private static RectTransform CreateActualResourceEntries(GameObject top, int activityCfgID)
+        {
+            var shop = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Res/UI/Prefab/Sell/ShopSell.prefab");
+            var config = shop.GetComponents<MonoBehaviour>().Single(c => c != null && c.GetType().FullName == "UI.UITopResourceActiveConfig");
+            var property = new SerializedObject(config).FindProperty("showResIDs");
+            var ids = new List<int>();
+            for (var i = 0; i < property.arraySize; i++)
+            {
+                ids.Add(property.GetArrayElementAtIndex(i).intValue);
+            }
+            CollectionAssert.AreEquivalent(new[] { 1001, 1002, 1003 }, ids, "按真实售卖页资源清单构建夹具。");
+            if (activityCfgID != 0)
+            {
+                // 与 UIActvMainPanel.OnClickActivityTab 相同，从活动配置读取资源清单。
+                var cfg = FindType("GameCommon.Cfg.CActvOnline").GetMethod("I").Invoke(null, new object[] { activityCfgID });
+                Assert.That(cfg, Is.Not.Null);
+                ids = new List<int>((IReadOnlyList<int>)cfg.GetType().GetProperty("TopResource").GetValue(cfg));
+                CollectionAssert.AreEqual(new[] { 1122, 1002 }, ids, "魔海宝藏应显示魔海代币和宝石。");
+            }
+            var energy = (int)FindType("GameCommon.Const.ResID").GetField("ENERGY").GetRawConstantValue();
+            Assert.That(energy, Is.EqualTo(1003));
+            var normalized = (IReadOnlyList<int>)FindType("UI.UITopResourcePanel").GetMethod("NormalizeGoldGemOrder", STATIC_PRIVATE)
+                .Invoke(null, new object[] { ids });
+            var entryType = FindType("UI.UITopResource").GetNestedType("ResEntry", BindingFlags.NonPublic);
+            var template = top.transform.Find("content/TopContent/TopResources/Root/Template").gameObject;
+            top.transform.Find("content/TopContent/TopResources/VerticalRoot").gameObject.SetActive(false);
+            template.SetActive(false);
+            RectTransform popularity = null;
+            for (var i = normalized.Count - 1; i >= 0; i--)
+            {
+                var id = normalized[i];
+                var clone = Object.Instantiate(template, template.transform.parent, false);
+                // 使用真实Widget的OnLoad与Set；不Show/Refresh，避免读取登录玩家StorageMeta。
+                var entry = Activator.CreateInstance(entryType, new object[] { clone });
+                entryType.GetMethod("Set").Invoke(entry, new object[] { id, id == energy });
+                Assert.That((int)entryType.GetProperty("ResID").GetValue(entry), Is.EqualTo(id));
+                Assert.That(clone.name, Is.EqualTo(id.ToString()));
+                var number = (RectTransform)clone.transform.Find("Num/Txt");
+                number.GetComponent<Text>().text = id == energy ? "12345/20000" : "12345";
+                clone.SetActive(true);
+                if (id == (activityCfgID != 0 ? 1122 : energy))
+                {
+                    popularity = number;
+                }
+            }
+            Assert.That(popularity, Is.Not.Null);
+            return popularity;
+        }
+
+        private static GameObject CreatePanel(string path, int width, int height, float scale)
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            Assert.That(asset, Is.Not.Null, path);
+            var panel = Object.Instantiate(asset);
+            panel.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            panel.GetComponent<CanvasScaler>().enabled = false;
+            var rect = (RectTransform)panel.transform;
+            rect.pivot = Vector2.zero;
+            rect.sizeDelta = new Vector2(width, height);
+            rect.position = Vector3.zero;
+            rect.localScale = Vector3.one * scale;
+            return panel;
+        }
+
+        private static void AssertProtectedTextsReadable(SceneFixture fixture)
+        {
+            var targets = new List<RectTransform> { fixture.PopularityNumber };
+            if (fixture.Avatar.gameObject.activeSelf)
+            {
+                targets.Add(fixture.SkillTime);
+                targets.Add(fixture.VipNumber);
+            }
+            foreach (var visible in new[] { fixture.Background, fixture.Viewport })
+            {
+                var visibleRect = WorldRect(visible);
+                foreach (var target in targets)
+                {
+                    var targetRect = WorldRect(target);
+                    LogIntersection($"{visible.name}/{target.name}", visibleRect, targetRect);
+                    Assert.That(visibleRect.Overlaps(targetRect), Is.False,
+                        $"普通提示{visible.name}不得遮挡{target.parent.name}/{target.name}；必须是二维不相交。");
+                }
+            }
+        }
+
+        private static void LogIntersection(string label, Rect first, Rect second)
+        {
+            var x = Mathf.Max(0, Mathf.Min(first.xMax, second.xMax) - Mathf.Max(first.xMin, second.xMin));
+            var y = Mathf.Max(0, Mathf.Min(first.yMax, second.yMax) - Mathf.Max(first.yMin, second.yMin));
+            TestContext.WriteLine($"{label}: first={first}, second={second}, crossX={x}, crossY={y}, area={x * y}");
+        }
+
+        private static Rect WorldRect(RectTransform rect)
+        {
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+        }
+
+        private static Type FindType(string name)
+        {
+            return AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name)).Single(t => t != null);
+        }
+
+        private static void ApplyHostVisibility(GameObject top, bool mainHost, bool activityHost)
+        {
+            var hostPath = activityHost ? "Assets/Res/UI/Prefab/Activity/UIActvMainPanel.prefab" :
+                mainHost ? "Assets/Res/UI/Prefab/UIMain.prefab" : "Assets/Res/UI/Prefab/Sell/ShopSell.prefab";
+            var hostAsset = AssetDatabase.LoadAssetAtPath<GameObject>(hostPath);
+            var config = hostAsset.GetComponents<MonoBehaviour>().Single(c => c != null && c.GetType().FullName == "UI.UITopResourceActiveConfig");
+            var serialized = new SerializedObject(config);
+            var avatar = top.transform.Find("content/AvatarRoot");
+            avatar.gameObject.SetActive(serialized.FindProperty("showPlayerHead").boolValue);
+            avatar.Find("Red").gameObject.SetActive(serialized.FindProperty("showRedPoint").boolValue);
+            top.transform.Find("content/Soldier").gameObject.SetActive(serialized.FindProperty("showSoldierCount").boolValue);
+            // RefreshMenuBtn：主城夹具假设菜单已解锁且非建造模式；售卖宿主不显示菜单。
+            top.transform.Find("content/TopContent/MenuBtn").gameObject.SetActive(mainHost);
+            // RefreshRechargeMode：这两个宿主均不是商城上下文，因此不显示切换支付模式按钮。
+            var hostType = FindType(activityHost ? "UI.UIActvMainPanel" : mainHost ? "UI.UIMain" : "UI.ShopSell");
+            Assert.That(FindType("UI.IRechargeContextUI").IsAssignableFrom(hostType), Is.False);
+            top.transform.Find("content/TopContent/BtnRechargeMode").gameObject.SetActive(false);
+        }
+
+        private sealed class SceneFixture : IDisposable
+        {
+            internal SceneFixture(int height)
+            {
+                Height = height;
+            }
+
+            internal void UpdateState(bool showAvatar, int topInset)
+            {
+                ApplyHostVisibility(Top, showAvatar, ActivityHost);
+                SafeArea = new Rect(0, 0, Screen.width, Screen.height * (1f - (float)topInset / Height));
+                foreach (var panel in new[] { Top, Marquee })
+                {
+                    foreach (var safeArea in panel.GetComponentsInChildren<UISafeArea>(true))
+                    {
+                        typeof(UISafeArea).GetField("Panel", INSTANCE_PRIVATE).SetValue(safeArea, safeArea.GetComponent<RectTransform>());
+                        typeof(UISafeArea).GetMethod("ApplySafeArea", INSTANCE_PRIVATE).Invoke(safeArea, new object[] { SafeArea });
+                    }
+                }
+                // TopContent外层LayoutGroup也会改写嵌套TopResources的anchor/位置，必须一起完成布局。
+                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)Top.transform);
+                Canvas.ForceUpdateCanvases();
+            }
+
+            internal void Position()
+            {
+                var method = FindType("UI.UIMarqueeRuntip").GetMethod("PositionRunTip", STATIC_PRIVATE);
+                Assert.That(method, Is.Not.Null, "必须调用本次实际产品布局方法，不能在测试中重写同一算法。");
+                // 只注入codegen字段，调用顶条实际边界接口；不初始化依赖登录玩家的完整UI生命周期。
+                var panelType = FindType("UI.UITopResourcePanel");
+                var panel = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(panelType);
+                panelType.GetField("mGoAvatarRoot", INSTANCE_PRIVATE).SetValue(panel, Avatar.gameObject);
+                panelType.GetField("mGoTopResources", INSTANCE_PRIVATE).SetValue(panel, TopContent.Find("TopResources").gameObject);
+                var header = (RectTransform)panelType.GetMethod("GetMarqueeAvoidanceRect").Invoke(panel, null);
+                method.Invoke(null, new object[] { Background, (RectTransform)Marquee.transform, header, SafeArea });
+                Canvas.ForceUpdateCanvases();
+            }
+
+            public void Dispose()
+            {
+                if (Marquee != null)
+                {
+                    Object.DestroyImmediate(Marquee);
+                }
+                if (Top != null)
+                {
+                    Object.DestroyImmediate(Top);
+                }
+            }
+
+            internal GameObject Marquee { get; set; }
+            internal GameObject Top { get; set; }
+            internal RectTransform Tip { get; set; }
+            internal RectTransform Background { get; set; }
+            internal RectTransform Viewport { get; set; }
+            internal RectTransform TopContent { get; set; }
+            internal RectTransform Avatar { get; set; }
+            internal RectTransform PopularityNumber { get; set; }
+            internal RectTransform SkillTime { get; set; }
+            internal RectTransform VipNumber { get; set; }
+            internal Rect SafeArea { get; private set; }
+            internal bool ActivityHost { get; set; }
+            private readonly int Height;
+        }
+
+        private const BindingFlags STATIC_PRIVATE = BindingFlags.Static | BindingFlags.NonPublic;
+        private const BindingFlags INSTANCE_PRIVATE = BindingFlags.Instance | BindingFlags.NonPublic;
+        private const string BASELINE_PATH = "Assets/Tests/EditMode/BugRepro/MarqueeSafeArea/Fixtures/MarqueeBeforeFix.prefab";
+        private const string MARQUEE_PATH = "Assets/Res/UI/Prefab/Marquee/UIMarqueeRuntip.prefab";
+        private const string TOP_PATH = "Assets/Res/UI/Prefab/Public/UITopResource.prefab";
+    }
+}

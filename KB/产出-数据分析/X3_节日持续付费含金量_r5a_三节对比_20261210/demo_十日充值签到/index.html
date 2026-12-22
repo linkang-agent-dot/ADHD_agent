@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X3 十日充值签到 demo v3（藏宝图）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#16171c;color:#eee;display:flex;gap:28px;justify-content:center;padding:20px;flex-wrap:wrap}
+.phone{width:450px;height:830px;border-radius:6px;overflow:hidden;position:relative;box-shadow:0 16px 50px #000a;display:flex;flex-direction:column;background:linear-gradient(#6b4529,#4a2f1b)}
+.top{height:44px;flex:none;background:linear-gradient(#7a5233,#4d321e);border-bottom:2px solid #2c1c10;display:flex;align-items:center;justify-content:space-between;padding:0 12px}
+.top b{font-size:20px;color:#fff3d6;text-shadow:0 2px 0 #2a170a}
+.cur{display:flex;align-items:center;gap:4px;background:#2b1a0e;border-radius:12px;padding:2px 4px 2px 8px;font-size:12px}
+.cur i{font-style:normal;background:#e9b93c;color:#4a2a0a;border-radius:3px;width:18px;text-align:center;font-weight:bold}
+/* 横幅：大奖皮肤立绘 */
+.banner{position:relative;height:214px;flex:none;margin:6px 8px 0;border:3px solid #a57a45;border-radius:4px;background:url(img/stage.png) center 30%/cover;overflow:hidden}
+.banner::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 76% 50%,#ffcf6b55,transparent 45%);pointer-events:none}
+.skin{position:absolute;right:-6px;top:4px;height:300px;z-index:1;filter:drop-shadow(0 0 12px #ffcf6b88);cursor:pointer}
+.bt{position:absolute;left:12px;top:14px;width:240px;z-index:2}
+.bt h2{font-family:Georgia,"Times New Roman",serif;font-size:28px;color:#ffe9b0;text-shadow:0 2px 0 #6b3d0f,0 0 10px #000;line-height:1.1}
+.bt p{font-size:12px;color:#fff;margin-top:6px;line-height:1.5;text-shadow:0 1px 2px #000}
+.bt p em{font-style:normal;color:#5fe36a;font-weight:bold}
+.tag{position:absolute;right:148px;top:8px;z-index:2;background:#d8382a;color:#fff;font-size:11px;font-weight:bold;padding:2px 8px;border-radius:10px;box-shadow:0 2px 0 #7a160c}
+.cnt{position:absolute;left:12px;bottom:36px;z-index:2;font-size:12px;color:#eee;text-shadow:0 1px 2px #000;display:flex;align-items:baseline;gap:6px}
+.cnt b{font-size:26px;color:#ffd36b;text-shadow:0 2px 0 #3a1d00}
+.timer{position:absolute;left:12px;bottom:10px;z-index:2;font-size:12px;color:#ffd36b;font-weight:bold;text-shadow:0 1px 2px #000}
+.pv{position:absolute;right:10px;bottom:8px;z-index:2;font-size:11px;color:#ffe39a;background:#000a;border:1px solid #c9a15a;border-radius:10px;padding:2px 9px;cursor:pointer}
+/* 藏宝图 */
+.mapwrap{flex:1;margin:6px 8px 0;border:3px solid #a57a45;border-radius:4px;overflow-y:auto;overflow-x:hidden;position:relative;background:#d9bf8a;scroll-behavior:smooth}
+.mapwrap::-webkit-scrollbar{width:0}
+.map{position:relative;width:100%;height:1020px;background:url(img/map.jpg) center/100% 100% no-repeat}
+.map svg{position:absolute;inset:0}
+.node{position:absolute;transform:translate(-50%,-50%);width:50px;height:50px;border-radius:50%;cursor:pointer;display:flex;flex-direction:column;line-height:1;align-items:center;justify-content:center;font-weight:bold;font-size:18px;color:#5a3a1a;
+ background:radial-gradient(#f5e2b8,#d8b47a);border:3px solid #8a5a2b;box-shadow:0 3px 0 #5a3a1a;transition:transform .15s}
+.node:hover{transform:translate(-50%,-50%) scale(1.08)}
+.node.ms{width:58px;height:58px;border-color:#c98a1c;background:radial-gradient(#fff0c4,#e7b85a)}
+.node.done{background:radial-gradient(#d8463a,#9a1f17);border-color:#6a120c;color:#fff}
+.node.done::after{content:"✔";position:absolute;right:-6px;bottom:-4px;font-size:14px;background:#3aa65a;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;color:#fff}
+.node.claim .dot{position:absolute;right:-3px;top:-3px;width:12px;height:12px;border-radius:50%;background:#ff3a2a;border:2px solid #fff}
+.node.cur{box-shadow:0 0 0 4px #ffd84a,0 0 18px #ffd84a}
+.chip{position:absolute;transform:translate(0,-50%);width:34px;height:34px;border-radius:5px;border:2px solid #c9a15a;overflow:hidden;box-shadow:0 2px 3px #0005;pointer-events:none}
+.chip img{width:100%;height:100%}
+.chip.got{filter:grayscale(1) brightness(.8)}
+.dl{position:absolute;transform:translate(-50%,0);font-size:11px;color:#5a3a1a;font-weight:bold;white-space:nowrap;text-shadow:0 0 3px #f5e2b8}
+.ship{position:absolute;transform:translate(-50%,-100%);font-size:30px;pointer-events:none;transition:left .6s,top .6s;filter:drop-shadow(0 2px 2px #0008);z-index:3}
+.ship span{display:block;font-size:10px;text-align:center;background:#d8382a;color:#fff;border-radius:6px;padding:0 4px;margin-top:-4px}
+.treasure{position:absolute;left:50%;top:22px;transform:translateX(-50%);width:200px;text-align:center;cursor:pointer}
+.treasure .bx{width:112px;filter:drop-shadow(0 0 14px #ffd84a)}
+.treasure .hd{position:absolute;left:50%;top:-4px;transform:translateX(-50%);width:54px;height:54px;border-radius:50%;border:3px solid #ffd84a;overflow:hidden;background:#3d1f78;box-shadow:0 0 12px #ffd84a}
+.treasure .hd img{width:100%;height:100%;object-fit:cover;object-position:top}
+.treasure .lb{display:inline-block;margin-top:-6px;background:linear-gradient(90deg,#5b33a8,#7d4fc4);color:#ffe39a;font-size:12px;font-weight:bold;border-radius:10px;padding:2px 10px;border:2px solid #ffd84a}
+.treasure .ten{position:absolute;left:12px;top:56px;width:36px;height:36px;border-radius:50%;background:#7d4fc4;border:3px solid #ffd84a;color:#fff;font-weight:bold;display:flex;align-items:center;justify-content:center}
+.treasure.done .ten{background:#d8463a}
+/* 气泡 */
+.pop{position:absolute;z-index:5;width:220px;background:#fbeed0;border:3px solid #8a5a2b;border-radius:8px;box-shadow:0 6px 16px #0007;padding:8px;color:#4a2e14;display:none}
+.pop h4{font-size:13px;display:flex;justify-content:space-between;margin-bottom:6px}
+.pop h4 small{font-weight:normal;font-size:11px;color:#8a5a2b}
+.pop .its{display:flex;gap:6px}
+.pop .its img{width:46px;height:46px;border-radius:5px;border:2px solid #c9a15a}
+.pop .x{position:absolute;right:4px;top:-12px;width:22px;height:22px;border-radius:50%;background:#8a5a2b;color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.pop button{margin-top:6px;width:100%;height:28px;border-radius:6px;border:2px solid #8a5512;background:linear-gradient(#ffd45a,#e3962a);color:#fff;font-weight:bold;text-shadow:0 1px 0 #6b3d0f;cursor:pointer}
+/* 底部 */
+.foot{flex:none;margin:6px 8px 0;background:linear-gradient(#f3e3c0,#e7d0a2);border:3px solid #a57a45;border-radius:4px;padding:6px 10px 8px;color:#4a2e14;display:flex;align-items:center;gap:10px}
+.foot .pg{flex:1;font-size:12px}
+.foot .row{display:flex;justify-content:space-between;margin-bottom:3px}
+.foot .row b{color:#b5421f}
+.bar{height:13px;border-radius:7px;background:#5c3b20;border:1px solid #3a2412;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(#ffd96b,#e39a24);transition:width .4s}
+.foot .note{font-size:10.5px;color:#7a5a36;margin-top:3px}
+.btn{width:110px;height:44px;border-radius:7px;border:2px solid #2f6b1f;background:linear-gradient(#8fd45a,#4c9a2e);color:#fff;font-size:18px;font-weight:bold;text-shadow:0 1px 0 #24521a;cursor:pointer;box-shadow:0 3px 0 #24521a;flex:none}
+.btn.claim{background:linear-gradient(#ffd45a,#e3962a);border-color:#8a5512;text-shadow:0 1px 0 #6b3d0f;box-shadow:0 3px 0 #6b3d0f}
+.tabs{height:70px;flex:none;display:flex;align-items:flex-end;gap:4px;padding:0 6px 4px}
+.tabs div{flex:1;height:56px;border-radius:6px 6px 3px 3px;background:linear-gradient(#7a5233,#4d321e);border:2px solid #2c1c10;font-size:10px;color:#fbe7c0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;text-align:center;line-height:1.15}
+.tabs div.on{background:linear-gradient(#e9b93c,#a5701f);color:#fff;height:64px}
+.toast{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);background:#000d;border:2px solid #c9a15a;color:#ffe39a;padding:12px 18px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;text-align:center;width:78%;z-index:9;line-height:1.6}
+.toast.show{opacity:1}
+.mask{position:absolute;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:8;flex-direction:column;gap:8px;cursor:pointer}
+.mask img{height:560px}
+.mask span{color:#ffe39a;font-size:13px}
+.side{width:430px;display:flex;flex-direction:column;gap:12px}
+.box{background:#262932;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.7}
+.box h3{font-size:14px;color:#ffd36b;margin-bottom:6px}
+.ctrl button{margin:3px 4px 3px 0;padding:5px 10px;border-radius:7px;border:1px solid #555;background:#333845;color:#eee;cursor:pointer;font-size:12px}
+.log{max-height:170px;overflow:auto;font-size:12px;color:#bbb;background:#1c1e25;border-radius:8px;padding:8px;font-family:Consolas,monospace;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+td,th{border-bottom:1px solid #3a3d48;padding:4px 6px;text-align:left}
+th{color:#aaa;font-weight:normal}
+.hl{color:#ffd36b}.dim{color:#888;font-size:12px}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="top"><b>圣诞节</b><div class="cur">20,012,898 <i>+</i></div></div>
+  <div class="banner">
+    <div class="bt">
+      <h2>圣诞寻宝航线</h2>
+      <p>累计 10 天充值达标，沿航线抵达终点，<br>领取私密皮肤-<em>圣诞小红帽</em>！</p>
+    </div>
+    <div class="tag">终极大奖</div>
+    <img class="skin" src="img/skin_full.webp" onclick="preview()">
+    <div class="cnt">已完成 <b id="litN">0</b>/ 10 天</div>
+    <div class="timer">◷ <span id="timer">13D 23:59:59</span></div>
+    <div class="pv" onclick="preview()">👁 预览皮肤</div>
+  </div>
+
+  <div class="mapwrap" id="mapwrap">
+    <div class="map" id="map">
+      <svg id="svg" viewBox="0 0 428 1020" preserveAspectRatio="none"></svg>
+      <div class="treasure" id="treasure" onclick="openPop(9)">
+        <div class="hd"><img src="img/skin_ch.webp" onerror="this.src='img/skin_full.webp'"></div>
+        <img class="bx" id="bx" src="img/box_close.png"><br>
+        <span class="lb">Day 10 · 私密皮肤</span>
+        
+      </div>
+      <div id="nodes"></div>
+      <div class="ship" id="ship">⛵<span>当前</span></div>
+      <div class="pop" id="pop"></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="pg">
+      <div class="row"><span>当前充值进度</span><span><b id="bk">$0.00</b> / $50</span></div>
+      <div class="bar"><i id="bar" style="width:0"></i></div>
+      <div class="note" id="note">满 $50 完成 1 天；未满的金额会保留，不会清零</div>
+    </div>
+    <button class="btn" id="btn" onclick="act()">前往</button>
+  </div>
+  <div class="tabs"><div>圣诞<br>拼图</div><div class="on">寻宝<br>航线</div><div>节日<br>礼包</div><div>节日<br>酒馆</div><div>珍宝<br>集市</div></div>
+  <div class="toast" id="toast"></div>
+  <div class="mask" id="mask" onclick="this.style.display='none'"><img src="img/skin_full.webp"><span>私密皮肤「圣诞小红帽」（占位）· 点击关闭</span></div>
+</div>
+
+<div class="side">
+  <div class="box ctrl">
+    <h3>演示操作（模拟玩家去节日礼包购买，游戏内没有这几个按钮）</h3>
+    <button onclick="pay(4.99)">买 $4.99</button><button onclick="pay(19.99)">买 $19.99</button><button onclick="pay(49.99)">买 $49.99</button><button onclick="pay(99.99)">买 $99.99</button>
+    <button onclick="nextDay()">⏭ 下一天</button><button onclick="auto()">▶ 快进 10 天</button><button onclick="reset()">↺ 重置</button>
+    <div class="log" id="log"></div>
+  </div>
+  <div class="box">
+    <h3>v3 改动（12-10 用户意见）</h3>
+    ① 大奖换成<span class="hl">皮肤立绘</span>（占位：圣诞小红帽透明立绘），不用纪念卡原画。<br>
+    ② 1~10 天改成<span class="hl">纵向滑动的藏宝图航线</span>：从底部第 1 站沿虚线一路往上，终点是宝箱 + 私密皮肤。小船停在当前站，达成一站就往前走一站，走过的航线变红。<br>
+    ③ 每站只挂 1 个代表奖励图标，<span class="hl">点站点弹气泡</span>看当天全部奖励、领取；Day 3/6/9 是大奖励节点；节点统一标 DAY1~DAY10（12-10 用户定）。<br>
+    ④ 底部只有进度条 + 「前往」（跳节日礼包），有可领奖励时变「领取」。<br>
+    <span class="dim">原生素材：藏宝图 = 远航赛 BP 地图 img_regatta_bp_map；宝箱 = 周年礼盒 img_Activity_anniv_box；舞台 / 道具图标从 X3 验收截图抠取。</span>
+  </div>
+  <div class="box">
+    <h3>黑五回放（10 天 × $50，白名单 1,756 付费人）</h3>
+    <table><tr><th>规则</th><th>10 天达成</th></tr>
+    <tr><td>旧：总累充 $800</td><td>90</td></tr>
+    <tr><td>单日 ≥$50</td><td>24</td></tr>
+    <tr><td class="hl">跨天累计·点亮清 0（现规则）</td><td class="hl">42</td></tr>
+    <tr><td>跨天累计·溢出结转次日</td><td>80</td></tr></table>
+    <div class="dim" style="margin-top:4px">来源 route_sim2_output.txt</div>
+  </div>
+</div>
+
+<script>
+const N=10,DAYS=14,GATE=50,H=1020;
+// 站点坐标（第 1 站在底部，第 10 站=顶部宝箱）
+const P=[[110,960],[290,890],[200,800],[80,710],[220,640],[340,560],[200,470],[80,390],[230,300],[214,120]];
+const R=[['diamond2','compass2'],['star','key'],['orb','vcoin','ticket'],['diamond2','compass'],['star','key'],
+ ['orb','vcoin','ticket'],['diamond2','compass2'],['star','compass'],['orb','vcoin','ticket'],['skin_head','diamond2','orb']];
+const MS=new Set([2,5,8]);
+let S,popK=-1;
+function reset(){S={day:1,bucket:0,lit:0,litToday:false,claimed:new Set()};document.getElementById('log').innerHTML='';closePop();log('活动开始');render();scrollTo(0)}
+function log(t){const l=document.getElementById('log');l.innerHTML=`<div>D${S.day} · ${t}</div>`+l.innerHTML}
+function toast(t){const e=document.getElementById('toast');e.innerHTML=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1500)}
+function preview(){document.getElementById('mask').style.display='flex'}
+function scrollTo(k){const w=document.getElementById('mapwrap');w.scrollTop=Math.max(0,P[Math.min(k,9)][1]-w.clientHeight*0.6)}
+function pay(a){
+  if(S.day>DAYS)return;
+  if(S.litToday||S.lit>=N){log(`购买 $${a}（今日已前进，不计入）`);toast('今天已经前进过了<br><small>明天继续</small>');return}
+  S.bucket+=a;
+  if(S.bucket>=GATE){S.lit++;S.litToday=true;S.bucket=0;log(`购买 $${a} → 完成 Day ${S.lit}`);toast(S.lit==N?'🎉 抵达终点！<br>私密皮肤可领取':`⛵ 抵达 Day ${S.lit}！`);render();scrollTo(S.lit);return}
+  log(`购买 $${a} → 进度 $${S.bucket.toFixed(2)}/$50`);render();
+}
+function nextDay(){if(S.day>=DAYS){S.day=DAYS+1;log('活动结束');render();return}S.day++;S.litToday=false;log(S.bucket>0?`新的一天，保留 $${S.bucket.toFixed(2)}`:'新的一天');render()}
+function auto(){reset();let d=0;const t=setInterval(()=>{pay(49.99);pay(4.99);d++;if(d>=10){clearInterval(t)}else nextDay()},350)}
+function firstClaim(){for(let k=0;k<S.lit;k++)if(!S.claimed.has(k))return k;return -1}
+function claim(k){S.claimed.add(k);toast(k==9?'获得私密皮肤「圣诞小红帽」！':`领取 Day ${k+1} 奖励`);log(`领取 Day ${k+1}`);closePop();render()}
+function act(){const k=firstClaim();if(k>=0){scrollTo(k);openPop(k)}else{toast('跳转 → 节日礼包');log('点击前往 → 节日礼包')}}
+function closePop(){popK=-1;document.getElementById('pop').style.display='none'}
+function openPop(k){
+  popK=k;const p=document.getElementById('pop'),[x,y]=P[k];
+  const done=k<S.lit,got=S.claimed.has(k);
+  const st=got?'已领取':done?'可领取':k==S.lit?'下一天':'未抵达';
+  p.innerHTML=`<div class="x" onclick="closePop()">✕</div><h4>${k==9?'Day 10 · 私密皮肤':`Day ${k+1}${MS.has(k)?' · 大奖励':''}`}<small>${st}</small></h4>
+   <div class="its">${R[k].map(n=>`<img src="img/${n}.png">`).join('')}</div>${done&&!got?`<button onclick="claim(${k})">领取</button>`:''}
+   ${!done?`<div style="font-size:11px;margin-top:6px;color:#8a5a2b">再达成 ${k+1-S.lit} 天充值即可抵达</div>`:''}`;
+  p.style.display='block';
+  const left=Math.min(Math.max(x-110,6),428-226);p.style.left=left+'px';
+  p.style.top=(k==9?y+40:(y>200?y-150:y+40))+'px';
+}
+function render(){
+  document.getElementById('litN').textContent=S.lit;
+  document.getElementById('timer').textContent=S.day>DAYS?'已结束':`${DAYS-S.day}D 23:59:59`;
+  // 航线
+  let d=`M${P[0][0]},${P[0][1]+60}`;const pts=[[P[0][0],P[0][1]+60],...P];
+  const seg=(a,b)=>{const mx=(a[0]+b[0])/2;return ` Q${mx+(b[1]%2?40:-40)},${(a[1]+b[1])/2} ${b[0]},${b[1]}`};
+  let all='',doneP=`M${pts[0][0]},${pts[0][1]}`;
+  for(let i=1;i<pts.length;i++){all+=seg(pts[i-1],pts[i]);if(i<=S.lit)doneP+=seg(pts[i-1],pts[i])}
+  document.getElementById('svg').innerHTML=`<path d="M${pts[0][0]},${pts[0][1]}${all}" fill="none" stroke="#7a4a1e" stroke-width="4" stroke-dasharray="10 8" opacity=".8"/>
+    ${S.lit?`<path d="${doneP}" fill="none" stroke="#c4271b" stroke-width="5" stroke-dasharray="10 8"/>`:''}`;
+  // 站点
+  let h='';
+  for(let k=0;k<9;k++){
+    const [x,y]=P[k],done=k<S.lit,cl=done&&!S.claimed.has(k),cur=k==S.lit;
+    const right=x<214;
+    h+=`<div class="node ${MS.has(k)?'ms':''} ${done?'done':''} ${cl?'claim':''} ${cur?'cur':''}" style="left:${x}px;top:${y}px" onclick="openPop(${k})"><small style="font-size:9px">DAY</small>${k+1}${cl?'<i class="dot"></i>':''}</div>
+     <div class="chip ${S.claimed.has(k)?'got':''}" style="left:${right?x+32:x-66}px;top:${y}px"><img src="img/${R[k][0]}.png"></div>
+     <div class="dl" style="left:${x}px;top:${y+30}px">${MS.has(k)?'★ 大奖励':''}</div>`;
+  }
+  document.getElementById('nodes').innerHTML=h;
+  const tr=document.getElementById('treasure');tr.classList.toggle('done',S.lit>=N);
+  document.getElementById('bx').src=S.claimed.has(9)?'img/box_open.png':'img/box_close.png';
+  // 小船
+  const sp=S.lit==0?[P[0][0],P[0][1]+70]:P[Math.min(S.lit,10)-1];
+  const sh=document.getElementById('ship');sh.style.left=(sp[0]+(S.lit>=N?60:0))+'px';sh.style.top=(sp[1]-22)+'px';
+  document.getElementById('bar').style.width=(S.litToday?100:S.bucket/GATE*100)+'%';
+  document.getElementById('bk').textContent=S.litToday?'今日已前进':`$${S.bucket.toFixed(2)}`;
+  document.getElementById('note').textContent=S.litToday?'今日已完成，明天继续':S.bucket>0?`已累计 $${S.bucket.toFixed(2)}，未满部分会保留到明天`:'满 $50 完成 1 天；未满的金额会保留，不会清零';
+  const b=document.getElementById('btn'),c=firstClaim()>=0;b.textContent=c?'领取':'前往';b.className='btn'+(c?' claim':'');
+  if(popK>=0)openPop(popK);
+}
+reset();
+setTimeout(()=>scrollTo(0),50);
+</script>
+</body>
+</html>

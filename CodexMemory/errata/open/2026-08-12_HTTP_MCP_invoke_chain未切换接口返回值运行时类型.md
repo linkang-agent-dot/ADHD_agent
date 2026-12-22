@@ -8,3 +8,9 @@
 - 状态：open
 - 强制新建理由：true
 - 再犯 2026-08-12：重置赛米拉/柳柳两张纪念卡时，虽已读到本条记录，仍先尝试 `Logic.G.Player → GetMeta → SetUpgradeTestState` 链，桥再次把后续方法解析在 `Logic.G` 上并报 `MissingMethodException`。此后必须直接调用已编译的静态窄探针，或先补探针静态方法，禁止再试该链。
+
+- 再犯 2026-08-28：invoke-chain 调用 GameObject.FindByFullPath 报 MissingMethodException
+
+- 再犯 2026-09-01：调用带两个可选参数的 ShowMechaSkinStory 时只传必填 int，反射按单参签名查找并报 MissingMethodException
+
+- 再犯 2026-09-01：用client.py eval执行Logic.G.Player.GetMeta链式表达式，反射器将GetMeta落到Logic.G类型并报MissingMethodException

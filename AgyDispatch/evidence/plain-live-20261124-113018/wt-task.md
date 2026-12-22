@@ -1,0 +1,1 @@
+只回复 WINDOWS_TERMINAL_PONG，不做其他操作。

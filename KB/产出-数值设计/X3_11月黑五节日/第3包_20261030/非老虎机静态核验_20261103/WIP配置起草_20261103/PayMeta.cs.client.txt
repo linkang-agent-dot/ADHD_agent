@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using cspb;
+using DataModel;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Gift;
+using GameEvent;
+using Red;
+using TFW;
+using TFW.Google.Protobuf;
+using UI;
+using UnityEngine;
+using Utils;
+#if !(UNITY_WEBGL && !UNITY_EDITOR)
+using Firebase.Analytics;
+#endif
+using TGS;
+using UI;
+
+namespace Logic
+{
+    [Name("pay")]
+    public sealed partial class PayMeta : PlayerMetaBase<PayData>
+    {
+        /// <summary>
+        /// 累计充值金额 * 100
+        /// </summary>
+        public long TotalPayMoney => Data.newTotalPayMoney;
+
+        public double RealTotalPayMoney => Math.Round(TotalPayMoney / 100D, 2);
+
+        // InnerCurrency 已合并到 ResMeta[GOLD_BRICK]，API 内部重定向
+        public long InnerCurrency => GetMeta<ResMeta>().GetRes(ResID.GOLD_BRICK);
+
+        public string ShowInnerCurrency => $"{Math.Round(InnerCurrency / 100D, 2)}";
+
+        public bool IsGoldBrickMode => Data.purchaseMode == PayConst.MODE_GOLD_BRICK;
+
+        public int PurchaseMode => Data.purchaseMode;
+
+        public bool IsGoldStoreVisible() =>
+            Data.availableStores != null && Data.availableStores.Contains(PayConst.STORE_TAG_GOLD);
+
+        public bool IsCashStoreVisible() =>
+            Data.availableStores != null && Data.availableStores.Contains(PayConst.STORE_TAG_CASH);
+
+        public bool IsBothStoresAvailable() => IsCashStoreVisible() && IsGoldStoreVisible();
+
+        /// <summary>代币 web 支付是否对本玩家开启：包体能力(TgsHelper.Pay 判定仅 GP 国际包) + 服务端权威(全局开关+服白名单+等级+注册天数)</summary>
+        public bool IsTokenWebPayOpen() => TgsHelper.Instance.SupportTokenWebPay && Data.webPayOpen;
+
+        /// <summary>OAP 月卡未领取数量，由服务端查 pay2 后下发；0 表示不展示红点</summary>
+        public int OapPassUnclaimedCount => Data.oapPassUnclaimedCount;
+
+        public ErrorCode RequestSwitchShopMode(int target)
+        {
+            if (Data.purchaseMode == target)
+            {
+                return ErrCodeCommon.ErrCodeParamError;
+            }
+
+            if (target == PayConst.MODE_GOLD_BRICK && !IsGoldStoreVisible())
+            {
+                return ErrCode.ErrCodeShopNotAvailable;
+            }
+
+            if (target == PayConst.MODE_CASH && !IsCashStoreVisible())
+            {
+                return ErrCode.ErrCodeShopNotAvailable;
+            }
+
+            // Data.purchaseMode = target;
+            SendGameMsg(new ChangePurchaseModeReq() { mode = target });
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        public override void OnPostInit()
+        {
+            base.OnPostInit();
+            try
+            {
+                if (Data.deliveryProductRecords?.Count > 0)
+                {
+                    foreach (var ntf in Data.deliveryProductRecords)
+                    {
+                        TracePurchase(ntf);
+                    }
+
+                    Data.deliveryProductRecords.Clear();
+                }
+            }
+            catch (Exception e)
+            {
+                D.I?.ErrorFormat("PayMeta.OnPostInit: {0}", e.ToString());
+            }
+        }
+
+        public void SdkBuyProduct(string priceId, BuyType buyType, long id, int cfgId, BuyGiftExtraInfo extraInfo, Action<ErrorCode, string> onItemBought = null,
+            string provider = null, string overrideProductId = null, string productName = null, string productDesc = null, string autoPay = null)
+        {
+            // 旧 InnerCurrency 快速通道删除：合并到 GoldBrick 后，福利账号默认进 GoldBrick 模式
+            // 由 GiftMeta.ReqBuyGift 走金砖支付路径；这里只剩真实 IAP 平台支付
+            // overrideProductId：web 档位下单用 WebPrice.WebKey（aggregate 渠道商品 id），现金走 M.GetProductId
+            var productId = string.IsNullOrEmpty(overrideProductId) ? M.GetProductId(priceId) : overrideProductId;
+            D.I?.Info($"SdkBuyProduct {priceId}, {buyType}, {cfgId}, {productId}, {id}, extraInfo = {extraInfo}");
+            // Web 版：TGS WebGL SDK 支持聚合 H5 支付（WebGL 下 mPayProvider 落 AGGREGATE），与移动端同走 SDK 下单；
+            // 编辑器与 Windows 落到下面的 SdkBuyProductImp 直接发 BuyGiftReq（PC 调试用，不付钱）
+#if (UNITY_ANDROID || UNITY_IPHONE || UNITY_WEBGL) && !UNITY_EDITOR
+            TgsHelper.Instance.BuyProduct(productId, new BuyProductExtension((int)buyType, cfgId, priceId, id, extraInfo), (errCode, message) =>
+            {
+                D.I?.Info($"BuyProduct {productId} errCode = {errCode}");
+                onItemBought?.Invoke(errCode, message);
+            }, provider, productName, productDesc, autoPay);
+#else
+            SdkBuyProductImp(buyType, id, cfgId, extraInfo, onItemBought);
+#endif
+        }
+
+        private void SdkBuyProductImp(BuyType buyType, long id, int cfgId, BuyGiftExtraInfo extraInfo, Action<ErrorCode, string> onItemBought = null)
+        {
+            switch (buyType)
+            {
+                case BuyType.Gift:
+                    {
+                        SendGameMsg(new BuyGiftReq() { giftType = buyType, giftID = id, giftCfgID = cfgId, extarInfo = extraInfo });
+                    }
+                    break;
+            }
+
+            onItemBought?.Invoke(ErrCodeCommon.ErrCodeSuccess, "");
+        }
+
+        [MsgHandler]
+        private void OnNotifyDeliveryReq(cspb.DeliveryProductNtf ntf)
+        {
+            TracePurchase(ntf);
+        }
+
+        [MsgHandler]
+        private void OnInnerCurrencyChangeNtf(cspb.InnerCurrencyChangeNtf ntf)
+        {
+        }
+        
+        [MsgHandler]
+        private void OnTotalPayMoneyChangeNtf(TotalPayMoneyChangeNtf ntf)
+        {
+            Data.newTotalPayMoney = ntf.newTotalPayMoney;
+            EventMgr.I.FireEvent(TEventType.OnTotalPayMoneyChange);
+        }
+
+        [MsgHandler]
+        private void OnWebPayOpenChangeNtf(WebPayOpenChangeNtf ntf)
+        {
+            Data.webPayOpen = ntf.open;
+        }
+
+        [MsgHandler]
+        private void OnOapPassUnclaimedCountNtf(OapPassUnclaimedCountNtf ntf)
+        {
+            Data.oapPassUnclaimedCount = ntf.unclaimedCount;
+            RedPointManager.Instance.Refresh(RedPointType.OapPassUnclaimed);
+        }
+
+        [MsgHandler]
+        private void OnChangePurchaseModeAck(ChangePurchaseModeAck ack)
+        {
+            Data.purchaseMode = ack.mode;
+            EventMgr.I.FireEvent(TEventType.PurchaseModeChanged);
+        }
+
+        [MsgHandler]
+        private void OnPurchaseModeChangeNtf(PurchaseModeChangeNtf ntf)
+        {
+            Data.purchaseMode = ntf.mode;
+            EventMgr.I.FireEvent(TEventType.PurchaseModeChanged);
+        }
+
+        private void TracePurchase(cspb.DeliveryProductNtf ntf)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // 网页打点走 JS 互操作，异常不能跳过下面的 TGS/Firebase 购买打点
+            try
+            {
+                WebBI.PaymentDelivered(ntf.orderID, ntf.currency, ntf.amount, ntf.payChannel);
+            }
+            catch (Exception e)
+            {
+                D.I?.ErrorFormat("TracePurchase WebBI: {0}", e.ToString());
+            }
+
+#endif
+            try
+            {
+                var paramInfos = new Dictionary<string, object>() { { "orderID", ntf.orderID }, };
+                SdkManager.Instance.TracePurchase(ntf.currency, ntf.amount, paramInfos);
+
+#if !(UNITY_WEBGL && !UNITY_EDITOR)
+                var purchaseEvent = FirebaseAnalytics.EventPurchase;
+                var purchaseParams = new List<Parameter>();
+                var amount = ntf.amount;
+                if (float.TryParse(amount, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var price))
+                {
+                    price = (float)System.Math.Round(price, 2);
+                    purchaseParams.Add(new Parameter(FirebaseAnalytics.ParameterValue, price));
+                    purchaseParams.Add(new Parameter(FirebaseAnalytics.ParameterTransactionID, ntf.orderID));
+                    var currency = ntf.currency.ToUpper();
+                    purchaseParams.Add(new Parameter(FirebaseAnalytics.ParameterCurrency, currency));
+                    purchaseParams.Add(new Parameter(FirebaseAnalytics.ParameterAffiliation, ntf.payChannel));
+                    FirebaseAnalytics.LogEvent(purchaseEvent, purchaseParams.ToArray());
+                }
+#endif
+            }
+            catch (Exception e)
+            {
+                D.I?.ErrorFormat("TracePurchase: {0}", e.ToString());
+            }
+        }
+    }
+}

@@ -1,0 +1,1 @@
+select min(created_at) st,max(created_at) en,count(distinct user_id) n from v1041.ods_user_asset where partition_date between '2026-09-20' and '2026-10-03' and change_type='2' and reason_id='treasure_dive_dig' and asset_id='111140031'

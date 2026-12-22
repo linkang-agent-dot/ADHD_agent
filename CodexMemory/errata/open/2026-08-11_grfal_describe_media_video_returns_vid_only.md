@@ -10,3 +10,9 @@
 - 再犯 2026-08-14：人物-only Seedance视频已success，但主对话未立即派SBS，用户再次追问进度
 
 - 再犯 2026-08-21：调用call_grfal.py --view-logs查询指定结果ID返回HTTP 403，需要grfal:logs:read scope。
+
+- 再犯 2026-08-27：GRFal remove_background 的RGBA统计通过，但官方mask吞掉主城外圈半透明水花，初步几乎按success收口，用户目视纠正。
+
+- 再犯 2026-11-13：generate_video后端900秒仍下载生成的视频，完整任务信封无outputs/provider URL，日志403缺grfal:logs:read
+
+- 再犯 2026-11-16：harvest任务submit-only在30秒超时，返回submitted_maybe=true，无服务端ID。

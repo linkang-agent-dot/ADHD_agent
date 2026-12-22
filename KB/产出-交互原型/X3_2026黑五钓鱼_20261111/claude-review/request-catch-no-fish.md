@@ -1,0 +1,6 @@
+请真实Claude只读审本轮最新用户改口，不运行/写文件、不操作桌面Unity。根C:/ADHD_agent/KB/产出-交互原型/X3_2026黑五钓鱼_20261111。
+用户13:50：“不要有真鱼出来，有拉线动画，真鱼跟着飞到鱼篓”。leader指c6将出无鱼V7d+线头离水帧；V7d之前明确允许V7c把鱼遮住或截掉。不能沿用旧“银鱼共用演出变真实鱼图”的接受口径。
+本轮本地ffmpeg物理只保留原V7c前12帧0–11共0.5s。原片约0.54秒鱼鼻露出，所以没用原来0.75秒候选。原c6源不改、未生成媒体。最终视频全部12帧证据reports/catch-no-fish/placeholder-all-12-frames.jpg；source-info.json。注意同目录source-safe-last-frame17和safe-prefix-contact是排查候选，里面鱼鼻已被判不可用，不是最终片。
+读取revision-v2/motion-approved.json、motion-slots.json和native.js scene/playRodLift/flyToBasket。真实UI鱼从pendingCatch.spotlight对应A.fish图（与图鉴同一个atlas_icons.tsv DKIcon真源）从线/水点520440起飞，0.4583s为当前短占位安全端点，非冒称c6 V7d精确线头离水帧；80ms线性显现，660ms弧线落鱼篓口474924.742。只生一个img且data-fish为实际ID，+N/弹跳和落板放大保持。无视频鱼，移除原来为银鱼交叉淡化设计的中间姿态节点；切idle用150ms短溶解。fallback catch/basket静态基底改idle避免视频解码失败时出现烤鱼画面。
+最新实际普通2+传说1录屏脚本reports/catch-no-fish/record_no_fish.py（可能尚在跑），会验唯一UI鱼及实际ID、源blob确为prefix、起点/落点/品质。若results尚未落盘，先按代码和已出的截图看，不声称测试已通过。
+请重点P0/P1：有没有视频真鱼残留/出现两条、起飞是否钓点、鱼图是否真实本竿、事件重置与重复奖励、prefix前0.5s是否仍可见鱼鼻（看最终12帧，不用候选17帧误判）。时间/点是V7d到前占位并已如实标明，不把缺未来V7d误判不能交当前授权占位。简洁结论及证据，必要P2列出。

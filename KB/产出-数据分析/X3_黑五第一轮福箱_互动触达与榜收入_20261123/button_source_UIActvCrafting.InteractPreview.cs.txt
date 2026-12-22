@@ -1,0 +1,44 @@
+using UnityEngine;
+
+namespace UI
+{
+    /// <summary>
+    /// 福箱「互动预览」入口（黑五 11-12）：这期至尊皮配了俱乐部「亲昵」层 QTE 时间轴时，
+    /// 在宣传 CG（▶）按钮正下方露出「互动预览」。按钮搭建 / 显隐 / 点开小窗都在共用的 <see cref="HeroClubQtePreviewEntry"/>
+    /// （星璃老虎机复用同一份，见 UISlotMachine.InteractPreview.cs）；这里只给福箱的位置和刷新时机。
+    /// 效果图：<c>效果图_互动预览_20261110\A_福箱页_加互动预览按钮.png</c>。
+    /// </summary>
+    public partial class UIActvCrafting
+    {
+        /// <summary>文字样式源：至尊套装入口下方那行标签（游戏字体 + 描边），复制使用。</summary>
+        private const string InteractPreviewTextTemplatePath = "Root/Animation/FeatureEntries/SetEntry/Text";
+
+        /// <summary>
+        /// 放在宣传 CG（▶）按钮正下方：两颗按钮中心的竖直间距（用户 11-12「互动预览按钮可以放在播片下面」；
+        /// 11-12 实机：185 时标签压到下方「惊喜奖励」宝箱，收到 130 正好卡在 ▶ 和宝箱之间）。宣传 CG 按钮不显示时就占它的位置。
+        /// </summary>
+        private static readonly Vector2 InteractPreviewOffset = new Vector2(0f, -130f);
+
+        private HeroClubQtePreviewEntry mInteractPreview;
+
+        /// <summary>按这期至尊皮刷新「互动预览」入口；在 <see cref="RefreshSupremeFeatureEntries"/> 末尾调。</summary>
+        private void RefreshInteractPreviewEntry()
+        {
+            BindPromoCGButton();
+            mInteractPreview ??= new HeroClubQtePreviewEntry(GameObject, InteractPreviewTextTemplatePath, null,
+                nameof(UIActvCrafting));
+
+            // 「去开福箱」= 关窗回到福箱：福箱界面本身就是开箱的地方，按钮文案用小窗默认
+            if (mInteractPreview.Refresh(mGoBtnPromoCG, mPreviewSupremeSkinCfgID, InteractPreviewOffset))
+            {
+                mGoFeatureEntries?.SetActive(true);
+            }
+        }
+
+        /// <summary>关掉在开的预览小窗（福箱界面隐藏时调，见 <see cref="HideSupremeFeatureEntries"/>）。</summary>
+        private void CloseInteractPreview()
+        {
+            mInteractPreview?.Close();
+        }
+    }
+}

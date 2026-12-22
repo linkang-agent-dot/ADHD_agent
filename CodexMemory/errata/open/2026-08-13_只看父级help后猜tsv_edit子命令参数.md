@@ -13,3 +13,5 @@
 - 再犯 2026-08-26：调用show时把文件和ID当位置参数，工具报缺少--file。
 
 - 再犯 2026-08-27：在目标worktree运行tsv_edit.py show仍提示ID 5304302未找到
+
+- 再犯 2026-09-01：调用tsv_edit show时对exec_command返回值做了对象解构，工具输出被混入元信息

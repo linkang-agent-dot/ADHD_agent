@@ -1,0 +1,545 @@
+﻿using System;
+using TFWConfig;
+using UnityEditor;
+using UnityEngine;
+
+namespace TFWEditor
+{
+    public partial class CustomizeAssetPostprocessor
+    {
+        // 交互遮罩图目录 · 其下纹理保持 Read/Write + RGBA32，以便运行时 GetPixel 采样
+        private const string ClubMaskImageDir = "Spirits/Club/images/mask/";
+        // 海妖地牢热区遮罩 · 独立 mask 子目录（对齐酒馆 Club/images/mask/），整夹保持 Read/Write + RGBA32
+        private const string SirenDungeonMaskDir = "Spirits/MechaDungeon/mask/";
+
+        // internal 供批量菜单（AstcLargeImageRecommendMenu 的候选圈定）同口径剔除遮罩目录：
+        // 遮罩走 R8 分支不经 ASTC 链路，其 .meta 不该被大图推荐接管，dry-run 清单也不该列入。
+        internal static bool IsInteractMaskTexture(string assetPath)
+        {
+            return assetPath.Contains(ClubMaskImageDir, StringComparison.Ordinal)
+                   || assetPath.Contains(SirenDungeonMaskDir, StringComparison.Ordinal);
+        }
+
+        // 与 UISpritesRoot 同类的 UI 精灵目录：套用完全相同的导入规则。
+        // 仅列举这三个目录，不放宽到整个 UIResRoot —— Gif/、SirenIntro/ 等目录下有被 RawImage 的 m_Texture 引用的 Default 型纹理，
+        // 而下面的 ConfigureTextureSettings_Sprite 会强制改写 textureType，扫进来会破坏它们。
+        private static readonly string UISpriteRoot = $"{GameConfig.UIResRoot}Sprite/";
+        private static readonly string UINewSpriteRoot = $"{GameConfig.UIResRoot}NewSprite/";
+
+        private static bool IsUISpriteTexture(string assetPath)
+        {
+            return assetPath.StartsWith(GameConfig.UISpritesRoot, StringComparison.Ordinal)
+                   || assetPath.StartsWith(UISpriteRoot, StringComparison.Ordinal)
+                   || assetPath.StartsWith(UINewSpriteRoot, StringComparison.Ordinal);
+        }
+
+        private const int DefaultMaxTextureSize = 2048;
+
+        // 尺寸与格式分开对待：格式 / 压缩 / 缩放算法是技术标准，一律统一；maxTextureSize 取决于该图在界面上实际显示多大，
+        // 属于内容相关的美术决定，故一律沿用原值 —— 只把超过上限的收紧到 2048，不把已调小的放大
+        // （放大既涨包体、又可能只是把一张本就只显示 500px 的图撑到 2048）。想给某张图省包体，直接在 Inspector 调小即可，不会被拉回。
+        // ⚠️ 原值有两个来源，缺一不可：该平台自己的 override，以及未 override 时实际生效的 Default 平台上限
+        // （Default 同样是刻意设的，有图只给 256；只看 override 会把它们一路放大到 2048）。
+        private static int ResolveMaxTextureSize(TextureImporter importer, BuildTargetGroup targetGroup)
+        {
+            var platformSettings = importer.GetPlatformTextureSettings(targetGroup.ToString());
+            var original = platformSettings is { overridden: true } ? platformSettings.maxTextureSize : importer.maxTextureSize;
+            return Math.Min(original, DefaultMaxTextureSize);
+        }
+
+        private static void OnPostprocessTexture(string assetPath)
+        {
+            if (assetPath.StartsWith(GameConfig.SpineResRoot, StringComparison.Ordinal))
+            {
+                var textureImporter = (TextureImporter)AssetImporter.GetAtPath(assetPath);
+                var changed = ConfigureTextureSettings_Spine(textureImporter);
+                changed |= ConfigurePlatformTextureSettings_ASTC(textureImporter, assetPath, BuildTargetGroup.Android);
+                changed |= ConfigurePlatformTextureSettings_ASTC(textureImporter, assetPath, BuildTargetGroup.iOS);
+                changed |= ConfigurePlatformTextureSettings_DXT5Crunched(textureImporter, BuildTargetGroup.Standalone,
+                    ResolveMaxTextureSize(textureImporter, BuildTargetGroup.Standalone));
+                if (changed)
+                {
+                    textureImporter.SaveAndReimport();
+                }
+            }
+            else if (IsUISpriteTexture(assetPath))
+            {
+                var textureImporter = (TextureImporter)AssetImporter.GetAtPath(assetPath);
+                // 交互部位遮罩图需运行时 GetPixel 采样判定点击部位，必须保持可读，不能跟随普通 UI 精灵被关闭 Read/Write
+                var isMask = IsInteractMaskTexture(assetPath);
+                var changed = ConfigureTextureSettings_Sprite(textureImporter, isMask);
+                if (isMask)
+                {
+                    // 遮罩是纯色热区图，运行时 GetPixel 采样判定部位。改用未压缩单通道 R8 + 最长边 512：
+                    // - R8 为未压缩单通道：GetPixel 不会像 Crunch 纹理那样抛异常，读值精确无损；
+                    // - 分区信息(红头/绿身/蓝手)由 OnPostprocessTexture(Texture2D) 在导入期按主导通道吸附为
+                    //   精确单通道值(0/64/128/255)写入 R 通道，避免降分辨率双线性中间值破坏部位判定；
+                    // - 相比原 RGBA32/2048，单张显存 4.2MB→约 0.19MB（可读写副本另算）。判定见 UIHeroClub.Interact.SampleMaskPart。
+                    changed |= ConfigurePlatformTextureSettings_R8_Mask(textureImporter, BuildTargetGroup.Android);
+                    changed |= ConfigurePlatformTextureSettings_R8_Mask(textureImporter, BuildTargetGroup.iOS);
+                    changed |= ConfigurePlatformTextureSettings_R8_Mask(textureImporter, BuildTargetGroup.Standalone);
+                }
+                else
+                {
+                    changed |= ConfigurePlatformTextureSettings_ASTC(textureImporter, assetPath, BuildTargetGroup.Android);
+                    changed |= ConfigurePlatformTextureSettings_ASTC(textureImporter, assetPath, BuildTargetGroup.iOS);
+                    changed |= ConfigurePlatformTextureSettings_DXT5Crunched(textureImporter, BuildTargetGroup.Standalone,
+                        ResolveMaxTextureSize(textureImporter, BuildTargetGroup.Standalone));
+                }
+
+                if (changed)
+                {
+                    textureImporter.SaveAndReimport();
+                }
+            }
+            else
+            {
+                // 兜底：上面两条规则没接管的纹理，至少补齐 Android / iOS 的 ASTC override。管辖范围与例外见 TextureFormatPolicy。
+                ApplyFallbackTextureFormat(assetPath);
+            }
+        }
+
+        /// <summary>
+        /// 纹理平台格式兜底 —— 让"进包纹理至少是 ASTC"在导入期就成立，而不是靠人工记得逐张去 Inspector 勾。
+        /// <para>
+        /// 只服务上面两条规则让开的补充路径：写 format 与 overridden，不碰 textureType / 压缩质量等内容相关设置。
+        /// maxTextureSize 是唯一的例外 —— 只做 2048 上界钳制（&gt;2048 打回、≤2048 不动，进包上限政策，
+        /// 见 <see cref="TextureFormatPolicy.MaxTextureSizeCap"/>），不改小尺寸值本身。
+        /// </para>
+        /// </summary>
+        private static void ApplyFallbackTextureFormat(string assetPath)
+        {
+            if (!TextureFormatPolicy.FallbackEnabled)
+            {
+                return;
+            }
+
+            if (AssetImporter.GetAtPath(assetPath) is not TextureImporter textureImporter)
+            {
+                return;
+            }
+
+            if (!TextureFormatPolicy.IsManaged(assetPath, textureImporter, out _))
+            {
+                return;
+            }
+
+            var changed = false;
+
+            // 进包尺寸上限（原有设计的 2048，单向钳制语义见 TextureFormatPolicy.MaxTextureSizeCap）：
+            // 全局层先钳 —— 未 override 的平台自动达标；已 override 的在下方逐平台钳。
+            // 钳制放在兜底方法内而不是 ApplyPlatformFormat* 共享写入里，保持共享方法"只动格式不动尺寸"的约定，
+            // TCM / GitTextureManager 等调用方行为不受影响。
+            if (textureImporter.maxTextureSize > TextureFormatPolicy.MaxTextureSizeCap)
+            {
+                textureImporter.maxTextureSize = TextureFormatPolicy.MaxTextureSizeCap;
+                changed = true;
+            }
+
+            // 目标格式与 maxTextureSize 都在循环外算一次、两端写同一个值（决策 2026-09-02：Android / iOS 恒一致，尺寸以 Android 为准）。
+            // ⚠️ unifiedSize 必须在循环开始前取：循环内会把 Android 也写成它，取晚了基准就被自己刚写的值污染（幂等但读起来有歧义）。
+            var unifiedSize = TextureFormatPolicy.GetUnifiedMaxTextureSize(textureImporter);
+            var unifiedEdge = TextureFormatPolicy.GetUnifiedLongestEdge(textureImporter);
+            var isLargeCandidate = unifiedEdge >= TextureFormatPolicy.LargeTextureThreshold && !TextureFormatPolicy.IsAtlasMember(assetPath);
+            var unifiedFormat = ResolveUnifiedFormat(assetPath, textureImporter, unifiedEdge, isLargeCandidate);
+
+            foreach (var targetGroup in TextureFormatPolicy.ManagedPlatforms)
+            {
+                // 统一写入一律走 Explicit：ApplyPlatformFormat 内部的 IsUserCustomized 会把"另一端与本次目标不同"判成人工而拒写，
+                // 而那恰恰是要同步掉的差异本身。allowCompressionReduction=true —— 目标值要么是算法推荐（判的就是"降档可接受"），
+                // 要么就是人工自己设的档，都不是算法乱降；保持 false 会被 WouldReduceCompression 挡死（人工把某端提到 8x8 时的反向对齐）。
+                if (TextureFormatPolicy.ApplyPlatformFormatExplicit(textureImporter, targetGroup.ToString(), unifiedFormat, true))
+                {
+                    changed = true;
+                }
+
+                // 尺寸统一（含 2048 钳制）**放在格式写入之后**：上面两个写入方法在新建 override 时会沿用 Default 的尺寸，
+                // 先统一就会被它们覆盖回去。这一步与格式让位无关 —— 两端尺寸必须一致，人工地盘也照统一（决策 2026-09-02）。
+                var sizeSettings = textureImporter.GetPlatformTextureSettings(targetGroup.ToString());
+                if (sizeSettings is { overridden: true } && sizeSettings.maxTextureSize != unifiedSize)
+                {
+                    sizeSettings.maxTextureSize = unifiedSize;
+                    textureImporter.SetPlatformTextureSettings(sizeSettings);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                // 重导入会再走一遍本方法，届时格式已达标、ApplyPlatformFormat 全部返回 false，不会二次落盘，递归到此收敛。
+                textureImporter.SaveAndReimport();
+            }
+        }
+
+        // 分区数值（写入 R 通道，与 UIHeroClub.Interact.SampleMaskPart 的判定区间一致）：0=忽略 / 64=头 / 128=身 / 255=手
+        private const byte MaskValHead = 64;
+        private const byte MaskValBody = 128;
+        private const byte MaskValHand = 255;
+        private const int MaskBgThreshold = 32; // 通道最大值低于此 → 背景/忽略
+
+        // Unity 导入期实例回调（签名 Texture2D，与上面的静态 OnPostprocessTexture(string) 是不同重载，各司其职）。仅处理遮罩目录。
+        // 注意：目标格式为 R8 时，回调拿到的 texture 其 G/B 通道已被抹平（只剩 R），无法区分绿(身)/蓝(手)。
+        // 因此这里直接读源 PNG 的原始 RGB 来判分区，并自行做“面积多数票”降采样（细长手区更稳，且不引入双线性中间值），
+        // 最后把精确分区值(0/64/128/255)写入 R 通道；随后管线落地为 R8(取 R)。判定见 UIHeroClub.Interact.SampleMaskPart。
+        private void OnPostprocessTexture(Texture2D texture)
+        {
+            if (!IsInteractMaskTexture(assetPath))
+            {
+                return;
+            }
+
+            var src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                if (!src.LoadImage(System.IO.File.ReadAllBytes(assetPath)))
+                {
+                    return;
+                }
+
+                int sw = src.width, sh = src.height, tw = texture.width, th = texture.height;
+                var sp = src.GetPixels32();
+                var outPixels = new Color32[tw * th];
+                for (var y = 0; y < th; y++)
+                {
+                    var sy0 = y * sh / th;
+                    var sy1 = Mathf.Max(sy0 + 1, (y + 1) * sh / th);
+                    for (var x = 0; x < tw; x++)
+                    {
+                        var sx0 = x * sw / tw;
+                        var sx1 = Mathf.Max(sx0 + 1, (x + 1) * sw / tw);
+                        // 对该输出像素覆盖的源像素块统计分区票数（纯色源，无中间值）
+                        int cHead = 0, cBody = 0, cHand = 0;
+                        for (var sy = sy0; sy < sy1; sy++)
+                        {
+                            var row = sy * sw;
+                            for (var sx = sx0; sx < sx1; sx++)
+                            {
+                                var p = sp[row + sx];
+                                int r = p.r, g = p.g, b = p.b;
+                                if (Mathf.Max(r, Mathf.Max(g, b)) < MaskBgThreshold)
+                                {
+                                    continue; // 背景不计票
+                                }
+
+                                if (r >= g && r >= b) { cHead++; }
+                                else if (b >= g) { cHand++; }
+                                else { cBody++; }
+                            }
+                        }
+
+                        // 多数票；平票时优先保留更易被吃掉的小热区（手 > 头 > 身）
+                        byte v;
+                        if (cHead == 0 && cBody == 0 && cHand == 0) { v = 0; }
+                        else if (cHand >= cHead && cHand >= cBody) { v = MaskValHand; }
+                        else if (cHead >= cBody) { v = MaskValHead; }
+                        else { v = MaskValBody; }
+                        outPixels[y * tw + x] = new Color32(v, v, v, 255);
+                    }
+                }
+
+                texture.SetPixels32(outPixels);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(src);
+            }
+        }
+
+        private static bool ConfigureTextureSettings_Spine(TextureImporter importer)
+        {
+            var changed = false;
+            if (importer.textureType != TextureImporterType.Default) { importer.textureType = TextureImporterType.Default; changed = true; }
+            if (importer.textureShape != TextureImporterShape.Texture2D) { importer.textureShape = TextureImporterShape.Texture2D; changed = true; }
+            if (importer.alphaSource != TextureImporterAlphaSource.FromInput) { importer.alphaSource = TextureImporterAlphaSource.FromInput; changed = true; }
+            if (!importer.sRGBTexture) { importer.sRGBTexture = true; changed = true; }
+            if (!importer.alphaIsTransparency) { importer.alphaIsTransparency = true; changed = true; }
+            if (importer.isReadable) { importer.isReadable = false; changed = true; }
+            if (importer.mipmapEnabled) { importer.mipmapEnabled = false; changed = true; }
+            if (importer.wrapMode != TextureWrapMode.Repeat) { importer.wrapMode = TextureWrapMode.Repeat; changed = true; }
+            if (importer.filterMode != FilterMode.Bilinear) { importer.filterMode = FilterMode.Bilinear; changed = true; }
+            if (importer.anisoLevel != 1) { importer.anisoLevel = 1; changed = true; }
+            return changed;
+        }
+
+        private static bool ConfigureTextureSettings_Sprite(TextureImporter importer, bool keepReadable = false)
+        {
+            var changed = false;
+            if (importer.textureType != TextureImporterType.Sprite) { importer.textureType = TextureImporterType.Sprite; changed = true; }
+            if (importer.textureShape != TextureImporterShape.Texture2D) { importer.textureShape = TextureImporterShape.Texture2D; changed = true; }
+            if (importer.alphaSource != TextureImporterAlphaSource.FromInput) { importer.alphaSource = TextureImporterAlphaSource.FromInput; changed = true; }
+            if (!importer.sRGBTexture) { importer.sRGBTexture = true; changed = true; }
+            if (!importer.alphaIsTransparency) { importer.alphaIsTransparency = true; changed = true; }
+            if (importer.isReadable != keepReadable) { importer.isReadable = keepReadable; changed = true; }
+            if (importer.mipmapEnabled) { importer.mipmapEnabled = false; changed = true; }
+            if (importer.wrapMode != TextureWrapMode.Clamp) { importer.wrapMode = TextureWrapMode.Clamp; changed = true; }
+            if (importer.filterMode != FilterMode.Bilinear) { importer.filterMode = FilterMode.Bilinear; changed = true; }
+            if (importer.anisoLevel != 1) { importer.anisoLevel = 1; changed = true; }
+            return changed;
+        }
+
+        /// <summary>
+        /// owned 目录（Spine / UI 精灵）的 ASTC 平台档配置。
+        /// <para>
+        /// 大图候选（生效最长边 ≥1024 且未进任何图集）不再硬钉 6x6：实时问 Python 桥取推荐档
+        /// （判据与回落见 <see cref="TryResolveLargeImageTier"/>）。非候选（小图 / 图集成员）维持旧语义 ——
+        /// 期望档 6x6、人工自定义值让位，附加字段（Mitchell/Uncompressed/Normal/maxTextureSize 继承）逐字不变。
+        /// </para>
+        /// </summary>
+        private static bool ConfigurePlatformTextureSettings_ASTC(TextureImporter importer, string assetPath, BuildTargetGroup targetGroup)
+        {
+            var platformSettings = importer.GetPlatformTextureSettings(targetGroup.ToString());
+            // 尺寸与定档口径都按 Android 基准（决策 2026-09-02）—— 本方法被 Android / iOS 各调一次，
+            // 用统一口径才能算出同一个 targetFormat / maxTextureSize，两端因此恒一致。
+            // Android 先调、写入后 iOS 再读它，得到的仍是同一个值（幂等）。
+            var unifiedSize = TextureFormatPolicy.GetUnifiedMaxTextureSize(importer);
+            var unifiedEdge = TextureFormatPolicy.GetUnifiedLongestEdge(importer);
+            var isLargeCandidate = unifiedEdge >= TextureFormatPolicy.LargeTextureThreshold && !TextureFormatPolicy.IsAtlasMember(assetPath);
+            var targetFormat = ResolveUnifiedFormat(assetPath, importer, unifiedEdge, isLargeCandidate);
+
+            var needsUpdate = platformSettings == null
+                || !platformSettings.overridden
+                || platformSettings.resizeAlgorithm != TextureResizeAlgorithm.Mitchell
+                || platformSettings.format != targetFormat
+                || platformSettings.textureCompression != TextureImporterCompression.Uncompressed
+                || platformSettings.compressionQuality != (int)TextureCompressionQuality.Normal
+                || platformSettings.maxTextureSize != unifiedSize;
+
+            if (needsUpdate)
+            {
+                platformSettings ??= new TextureImporterPlatformSettings { name = targetGroup.ToString() };
+                // 尺寸钉成两端统一值（= Android 生效值再钳 2048，见 GetUnifiedMaxTextureSize）。
+                // 注意这**不是**回到旧实现那种"双向钉死某个常量"：基准仍是美术在 Android 上设的值，
+                // 压缩工具 / Inspector 把 Android 降到 1024 依然生效，只是 iOS 跟着 Android 走、且上界仍是 2048。
+                platformSettings.maxTextureSize = unifiedSize;
+                platformSettings.overridden = true;
+                platformSettings.resizeAlgorithm = TextureResizeAlgorithm.Mitchell;
+                platformSettings.format = targetFormat;
+                platformSettings.textureCompression = TextureImporterCompression.Uncompressed;
+                platformSettings.compressionQuality = (int)TextureCompressionQuality.Normal;
+                importer.SetPlatformTextureSettings(platformSettings);
+            }
+            return needsUpdate;
+        }
+
+        /// <summary>
+        /// 算出 Android / iOS 两端都要写的那一个档位。**无状态、不在 .meta 留任何标记**（用户拍板），
+        /// 全部推理只靠一条不变式：<b>全工程唯一会写档位的自动化链就是本方法，而它写下去的恒等于当时的推荐值</b>。
+        /// 由此：
+        /// <list type="number">
+        /// <item>某端 <c>overridden</c> 且**格式 ≠ 推荐值** ⇒ 只可能是人在 Inspector 改的 ⇒ **以这个人工值为准，两端一起写它**
+        /// （美术改 Android 就同步到 iOS，改 iOS 就同步到 Android，天然双向，不需要知道"哪端是刚改的"）。</item>
+        /// <item>两端都没有人工值（未 override / 或值恰好 == 推荐值）⇒ 写推荐值。**新资源第一次进 Unity 正落在这里**：
+        /// 两端都未 override，直接拿算法推荐档。</item>
+        /// <item>两端各被改成**不同**的人工值 ⇒ 无从判断谁更新，按 <see cref="TextureFormatPolicy.UnifiedSizeBaseline"/>
+        /// （Android，与 maxTextureSize 同一基准）取值并打 warning。</item>
+        /// </list>
+        /// <para>
+        /// ⚠️ **非 ASTC 的 override 不算人工值**（ETC / PVRTC / RGBA32 / Automatic）：那是历史遗留格式，该被规范化到 ASTC，
+        /// 不该借"≠推荐值"的判据获得人工值的豁免权。判据见 <see cref="TextureFormatPolicy.IsAstc"/>。
+        /// </para>
+        /// <para>
+        /// <see cref="LargeImageMigrationMode"/> 置位时（菜单批量入口）整段人工值识别**暂停**，一律写推荐值 ——
+        /// 那是"把存量旧值刷齐到当前算法结论"的一次性动作，由人主动点击触发，确认框已写明会覆盖人工档。
+        /// </para>
+        /// </summary>
+        private static TextureImporterFormat ResolveUnifiedFormat(string assetPath, TextureImporter importer, int unifiedEdge, bool isLargeCandidate)
+        {
+            TextureImporterFormat recommended;
+            if (isLargeCandidate)
+            {
+                // 桥故障时回落该路径的旧约定档（决策1'：owned=6x6、非 owned=宽规则值），Console 有 warning，下次导入会重试
+                var legacyTier = TextureFormatPolicy.GetLegacyFormat(assetPath, unifiedEdge);
+                if (!AstcRecommendBridge.TryGetRecommendedTier(assetPath, unifiedEdge, out recommended))
+                {
+                    Debug.LogWarning($"[AstcRecommend] {assetPath} 算不出推荐档，回落旧约定档 {legacyTier}");
+                    recommended = legacyTier;
+                }
+            }
+            else
+            {
+                recommended = TextureFormatPolicy.ResolveFormat(assetPath, unifiedEdge);
+            }
+
+            if (LargeImageMigrationMode)
+            {
+                return recommended;
+            }
+
+            var manual = default(TextureImporterFormat);
+            var hasManual = false;
+            var conflicting = false;
+            foreach (var targetGroup in TextureFormatPolicy.ManagedPlatforms)
+            {
+                var settings = importer.GetPlatformTextureSettings(targetGroup.ToString());
+                if (settings is not { overridden: true } || settings.format == recommended || !TextureFormatPolicy.IsAstc(settings.format))
+                {
+                    continue;
+                }
+
+                if (!hasManual)
+                {
+                    manual = settings.format;
+                    hasManual = true;
+                }
+                else if (manual != settings.format)
+                {
+                    conflicting = true;
+                }
+            }
+
+            if (!hasManual)
+            {
+                return recommended;
+            }
+
+            if (!conflicting)
+            {
+                return manual;
+            }
+
+            var baseline = importer.GetPlatformTextureSettings(TextureFormatPolicy.UnifiedSizeBaseline.ToString());
+            var picked = baseline is { overridden: true } ? baseline.format : recommended;
+            Debug.LogWarning($"[AstcRecommend] {assetPath} 两端被改成了不同的人工档，无从判断哪端更新 —— " +
+                             $"按基准端 {TextureFormatPolicy.UnifiedSizeBaseline} 统一为 {picked}");
+            return picked;
+        }
+
+        /// <summary>
+        /// 一次性迁移相位 —— 仅由菜单「重算全部大图 - 应用」在批量期间置位，置位时上面的守卫③（≠推荐 ⇒ 人工，让位）暂停。
+        /// <para>
+        /// 为什么必须有它：存量图的 platform override 是**旧规则**写下的（owned 目录硬钉 6x6、兜底宽规则 &gt;1024 给 8x8），
+        /// 与新推荐档必然不等 —— 常态判据会把它们全判成"人工"让位，决策3「替换一切硬钉 6x6」对存量一张也落不了地
+        /// （实测工程 <c>Assets/Res</c> 下写过 <c>textureFormat: 50</c>(ASTC_6x6) 的 .meta 有上万份）。
+        /// 跑完这一遍后机器地盘的值恒 == 当时的推荐值，此后常态判据「≠推荐 ⇒ 人工」100% 准确，且全程不需要往 .meta 写任何标记。
+        /// </para>
+        /// <para>
+        /// ⚠️ 守卫①（档位 ∉ 机器可产出集）在迁移相位**照常生效** —— 人工设的 4x4/5x5/12x12/非 ASTC 永不被覆盖；
+        /// 被覆盖的只有人工设在 6x6/8x8/10x10 内的值，菜单确认框已写明。
+        /// </para>
+        /// <para>
+        /// 刻意用纯静态字段而不是 <see cref="TextureFormatPolicy.FallbackEnabled"/> 那样的 EditorPrefs：这是批量作用域内的临时相位，
+        /// 中断 / 异常由菜单的 finally 复位，崩溃或域重载则随静态字段一起清空 —— 绝不能有"下次会话里还开着"的可能。
+        /// </para>
+        /// </summary>
+        internal static bool LargeImageMigrationMode { get; set; }
+
+        // 机器可产出档集 = 6x6/8x8/10x10（接管守卫①阶段：此集之外的已 override 档必为人工设的，连 Python 都不问）。
+        // 按块面积（36/64/100）而不是枚举比对判定：
+        // 存量旧别名（ASTC_RGBA_* 等，raw 54~59）与新枚举语义相同、枚举值不同，GetAstcBlockArea 会把两者归一，
+        // 免得拿枚举比对把机器认识的旧值 8x8 误划成人工地盘。4x4/5x5/12x12/非方阵/非 ASTC 一律算人工地盘。
+        // 集内的"机器写 vs 人工写"之分不靠本判据也不靠任何标记：唯一自动化链保证机器写入值==写入时的推荐值，
+        // 已 override ≠ 当前推荐 ⇒ 人工（守卫③，见 TryResolveLargeImageTier）。
+        // internal：dry-run 菜单要按同一判据预测「这张应用时到底改不改」，判据只能有一份实现。
+        internal static bool IsMachineProducibleAstcTier(TextureImporterFormat format)
+        {
+            return TextureFormatPolicy.GetAstcBlockArea(format) is 36 or 64 or 100;
+        }
+
+        /// <summary>
+        /// 是否**人工自定义档** = 已 override、是 ASTC、且格式 ≠ 本次推荐值。
+        /// <para>
+        /// 依据同 <see cref="ResolveUnifiedFormat"/> 的不变式：机器写下去的恒等于当时的推荐值，所以不等就只可能是人改的。
+        /// ⚠️ 非 ASTC（ETC / PVRTC / RGBA32 / Automatic）不算人工值 —— 那是历史遗留格式，该被规范化，
+        /// 不该借"≠推荐值"拿到人工值的豁免权。
+        /// </para>
+        /// </summary>
+        internal static bool IsManualFormat(TextureImporterPlatformSettings settings, TextureImporterFormat recommended)
+        {
+            return settings is { overridden: true } && settings.format != recommended && TextureFormatPolicy.IsAstc(settings.format);
+        }
+
+        private static bool ConfigurePlatformTextureSettings_RGBA32(TextureImporter importer, BuildTargetGroup targetGroup)
+        {
+            var platformSettings = importer.GetPlatformTextureSettings(targetGroup.ToString());
+            var needsUpdate = platformSettings == null
+                || !platformSettings.overridden
+                || platformSettings.resizeAlgorithm != TextureResizeAlgorithm.Mitchell
+                || platformSettings.format != TextureImporterFormat.RGBA32
+                || platformSettings.textureCompression != TextureImporterCompression.Uncompressed
+                || platformSettings.maxTextureSize != 2048;
+
+            if (needsUpdate)
+            {
+                platformSettings ??= new TextureImporterPlatformSettings { name = targetGroup.ToString() };
+                platformSettings.overridden = true;
+                platformSettings.resizeAlgorithm = TextureResizeAlgorithm.Mitchell;
+                platformSettings.format = TextureImporterFormat.RGBA32;
+                platformSettings.textureCompression = TextureImporterCompression.Uncompressed;
+                platformSettings.maxTextureSize = 2048;
+                importer.SetPlatformTextureSettings(platformSettings);
+            }
+            return needsUpdate;
+        }
+
+        // 遮罩专用：未压缩 R8 单通道 + 最长边 512（点击热区无需高分辨率）
+        private const int MaskMaxTextureSize = 512;
+
+        private static bool ConfigurePlatformTextureSettings_R8_Mask(TextureImporter importer, BuildTargetGroup targetGroup)
+        {
+            var platformSettings = importer.GetPlatformTextureSettings(targetGroup.ToString());
+            var needsUpdate = platformSettings == null
+                || !platformSettings.overridden
+                || platformSettings.resizeAlgorithm != TextureResizeAlgorithm.Mitchell
+                || platformSettings.format != TextureImporterFormat.R8
+                || platformSettings.textureCompression != TextureImporterCompression.Uncompressed
+                || platformSettings.maxTextureSize != MaskMaxTextureSize;
+
+            if (needsUpdate)
+            {
+                platformSettings ??= new TextureImporterPlatformSettings { name = targetGroup.ToString() };
+                platformSettings.overridden = true;
+                platformSettings.resizeAlgorithm = TextureResizeAlgorithm.Mitchell;
+                platformSettings.format = TextureImporterFormat.R8;
+                platformSettings.textureCompression = TextureImporterCompression.Uncompressed;
+                platformSettings.maxTextureSize = MaskMaxTextureSize;
+                importer.SetPlatformTextureSettings(platformSettings);
+            }
+            return needsUpdate;
+        }
+
+        private static bool ConfigurePlatformTextureSettings_DXT5Crunched(TextureImporter importer, BuildTargetGroup targetGroup, int maxTextureSize)
+        {
+            // 同上：已 override 且格式不是 DXT5Crunched 的，视为人手动设过，让位。
+            if (TextureFormatPolicy.IsUserCustomized(importer, targetGroup, TextureImporterFormat.DXT5Crunched))
+            {
+                return false;
+            }
+
+            var platformSettings = importer.GetPlatformTextureSettings(targetGroup.ToString());
+            var needsUpdate = platformSettings == null
+                || !platformSettings.overridden
+                || platformSettings.resizeAlgorithm != TextureResizeAlgorithm.Mitchell
+                || platformSettings.format != TextureImporterFormat.DXT5Crunched
+                || platformSettings.textureCompression != TextureImporterCompression.Compressed
+                || platformSettings.compressionQuality != (int)TextureCompressionQuality.Best
+                || platformSettings.maxTextureSize != maxTextureSize;
+
+            if (needsUpdate)
+            {
+                platformSettings ??= new TextureImporterPlatformSettings { name = targetGroup.ToString() };
+                // 尺寸取 ResolveMaxTextureSize 的结论（dev f84d19dc8d0：原值来自该平台 override 或未 override 时的 Default，
+                // 再钳 2048 上界）—— 只收紧不放大，Standalone 与 dev 逐字同语义。
+                platformSettings.maxTextureSize = maxTextureSize;
+                platformSettings.overridden = true;
+                platformSettings.resizeAlgorithm = TextureResizeAlgorithm.Mitchell;
+                platformSettings.format = TextureImporterFormat.DXT5Crunched;
+                platformSettings.textureCompression = TextureImporterCompression.Compressed;
+                platformSettings.compressionQuality = (int)TextureCompressionQuality.Best;
+                importer.SetPlatformTextureSettings(platformSettings);
+            }
+            return needsUpdate;
+        }
+
+        [MenuItem("Assets/重新导入所有2D纹理", false, 206)]
+        public static void ReimportAllTexture2Ds()
+        {
+            ReimportAllAssets("t:Texture2D");
+        }
+
+        [MenuItem("Assets/重新导入选中文件夹下的所有2D纹理", false, 207)]
+        public static void ReimportSelectedFolderTexture2Ds()
+        {
+            ReimportSelectedFolderAssets("t:Texture2D");
+        }
+    }
+}

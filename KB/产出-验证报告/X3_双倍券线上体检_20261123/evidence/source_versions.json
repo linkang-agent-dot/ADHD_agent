@@ -1,0 +1,110 @@
+{
+  "master": "1548c76d3e109c7c31c1a02a329924ceec8c3caa",
+  "master_commit": {
+    "id": "1548c76d3e109c7c31c1a02a329924ceec8c3caa",
+    "short_id": "1548c76d",
+    "created_at": "2026-11-23T11:59:31.000+00:00",
+    "parent_ids": [
+      "a79f16d9e258a764f5ae9ddba451d30335746579",
+      "b6d1b01f7293122b59a7f482a999cccaf5cce2c6"
+    ],
+    "title": "GP支付停摆：安卓网页支付门槛 注册天数30→0、酒馆等级10→0",
+    "message": "GP支付停摆：安卓网页支付门槛 注册天数30→0、酒馆等级10→0\n\nMerge branch 'cherry-pick-9a96f305' into 'master'\n\nSee merge request x3/x3-project!6090",
+    "author_name": "liuweiwei",
+    "author_email": "liuweiwei@nibirutech.com",
+    "authored_date": "2026-11-23T11:59:31.000+00:00",
+    "committer_name": "liuweiwei",
+    "committer_email": "liuweiwei@nibirutech.com",
+    "committed_date": "2026-11-23T11:59:31.000+00:00",
+    "trailers": {},
+    "extended_trailers": {},
+    "web_url": "https://git.tap4fun.com/x3/x3-project/-/commit/1548c76d3e109c7c31c1a02a329924ceec8c3caa"
+  },
+  "MR6088": {
+    "id": 238719,
+    "iid": 6088,
+    "project_id": 2859,
+    "title": "Draft: WIP: X3NEW-4078 双倍券金砖不足时选择现金或快捷网页支付",
+    "description": "双倍券礼包在金砖不足时，原先先发送 PrepareGiftCouponReq，被付款余额校验挡住，玩家进不了现有现金／快捷网页支付入口。本改动先确定支付路由：无 quick 时先显示不足弹窗，确认现金后才 Prepare；关闭弹窗或前往买金砖不占券；quick 取得服务端授权后将原凭证传给现役 WebKey 支付入口。\n\n## 改动与边界\n\n- 客户端 GiftCoupon：不足窗采用延迟 Prepare，确认现金后不再进入金砖普通购买分支；保留实例／价格复验、去重、超时和 Ack 授权校验。\n- WebPay 仅新增无副作用的 quick 条件查询，原普通礼包 quick 方法保持；不足弹窗仅双倍券填写延迟回调，关闭前捕获回调，普通礼包 callback=null 的路径保持。\n- 服务端将 Prepare 资格校验与最终付款校验分离，只有新建／幂等 Prepare 绕过末端付款和金砖余额检查。实际扣费扣券、活动／SKU／限购、授权与结算防重保持严格。\n- 5 份生产 C#＋6 份 QA 文件；不涉及协议、配置、资源或本地化。QA 测试文件一并提交。\n\n## 验证结果\n\n唯一共享 Unity＋本地服 3080，新 QA32886；真实客户端请求、服务端热预约与 Common.GiftCouponPackReceipts 对账，连续实机录屏。真实 Unity 编译零 C# 错误，服务端 Hotfix 构建 exit 0 并核实实际 cwd 加载目录 Reload。\n\n|用例|本地结果|边界|\n|---|---|---|\n|1 金砖充足直购|真实按钮购买 3740001：金砖1000→801、券3→2、购买次数0→1、57005＋240；只有1条 settled 事件|本地实际结算通过|\n|2 不足窗关闭|3740002价999／余额1，真实不足窗关闭，0新增Prepare／预约／收据，券不减|通过|\n|3 前往买金砖|执行现役 BuyToken 富文本链接处理器并关闭不足窗，0新增Prepare／预约／收据|只验入口，不实际补款|\n|4 不足窗确认现金|确认前0预约，点现金按钮后才真实Prepare成功，原授权透传现金SDK调试入口；不重弹不足窗，未付款不扣券发奖|SDK真实扣款及平台回调未核，交QA|\n|5 有quick时|Editor本身无Android多渠道能力；临时模拟mIsMultiChannel=true的受控补验中，真实Prepare成功，原凭证进入com.gamename.web.4.99边界，无不足窗，随后能力已还原|仅受控本地分支通过；真实Android包体／SDK／网页收银台及回调未核，交QA|\n|6 普通非券礼包|800059不足窗开关和现金原入口保持，0券Prepare；公开守卫下Editor未付款直发被1010010拒绝|真实SDK付款未核，交QA|\n\n另验：已购3740001拒绝1010005、不再Prepare。共3个真实Prepare/Ack均errCode0，3个后续请求的token与服务端授权逐一匹配；两笔未付款测试预约已显式取消，最终热预约0。未伪造Ack、已购状态、奖励或平台回调。Editor调试支付返回成功后，待付卡片可暂显示“已购买”，服务端3740002/3实际仍未购，不能据此当作发货成功。\n\n离线回归：客户端真实完整券逻辑／不足弹窗／WebPay方法45/45；相同旧版红测22项失败。服务端实际支付尾部10/10＋两完整生产文件语法验证。外部Meta、SDK和UI边界由受控替身承载，不能替代上述实机／平台QA。\n\n## 证据与共享现场还原\n\n- 连续成片：`C:/ADHD_agent/KB/产出-验证报告/X3NEW-4078_共享Unity_20261123/4078_双倍券支付分流_连续实机.mp4`\n- 步骤时间点：同目录 `4078_steps.json`；16.2秒直购、66.9秒关闭、92.7秒BuyToken、118.2秒现金、255.8秒普通包、318.9秒受控quick。\n- 还原回执：`C:/ADHD_agent/KB/产出-验证报告/X3NEW-4078_共享Unity_20261123/还原回执.json`\n- 验证报告：同目录 `README.md`、`runtime-verification.json`。\n- 原帧／源片：`D:/KB_录屏过程稿/X3NEW4078_01a207bb_20261123_191921/`\n- 完整源码SHA、编译／协议／Mongo证据：`D:/CodexWork/X3NEW-4078_20261123/live_1859/`\n\n353.2秒成片，H.264/yuv420p；实际连续采集9967帧／353.1秒（28.2fps），输出30fps；全片解码exit0并已抽帧目视核对。共享5源码、原有13个dirty文件、6份Hotfix原文件、git status均与基线一致；含原有CouponPack未提交改动。Unity旧MVID／DLL SHA、8610项偏好和Boot回原，非Play／非编译／场景不脏，三服原PID不变，owner已交回。\n\n## 待QA与合并要求\n\n真实Android quick、SDK扣款、网页收银台／支付回调仍未核，交QA。GUI记录保持partial；本MR按已认可的本地验收范围送代码审查，不代表GUI／平台全过。保持 **WIP**，等待 pf-robot 与 GPT 代码审查无阻断后由负责人决定后续；本次不合并、不发布。",
+    "state": "opened",
+    "created_at": "2026-11-23T19:51:49.840+08:00",
+    "updated_at": "2026-11-23T19:54:17.600+08:00",
+    "merged_by": null,
+    "merge_user": null,
+    "merged_at": null,
+    "closed_by": null,
+    "closed_at": null,
+    "target_branch": "dev_festival",
+    "source_branch": "fix/4078-coupon-payment-6a7",
+    "user_notes_count": 2,
+    "upvotes": 0,
+    "downvotes": 0,
+    "author": {
+      "id": 1021,
+      "username": "linkang",
+      "public_email": "",
+      "name": "linkang",
+      "state": "active",
+      "locked": false,
+      "avatar_url": null,
+      "web_url": "https://git.tap4fun.com/linkang",
+      "bot": false
+    },
+    "assignees": [],
+    "assignee": null,
+    "reviewers": [],
+    "source_project_id": 2859,
+    "target_project_id": 2859,
+    "labels": [],
+    "draft": true,
+    "imported": false,
+    "imported_from": "none",
+    "work_in_progress": true,
+    "milestone": null,
+    "merge_when_pipeline_succeeds": false,
+    "merge_status": "cannot_be_merged",
+    "detailed_merge_status": "draft_status",
+    "merge_after": null,
+    "sha": "feeb874b22af7f39037b1ee8bc3b58373f027223",
+    "merge_commit_sha": null,
+    "squash_commit_sha": null,
+    "discussion_locked": null,
+    "should_remove_source_branch": null,
+    "force_remove_source_branch": true,
+    "prepared_at": "2026-11-23T19:51:51.601+08:00",
+    "reference": "!6088",
+    "references": {
+      "short": "!6088",
+      "relative": "!6088",
+      "full": "x3/x3-project!6088"
+    },
+    "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/6088",
+    "time_stats": {
+      "time_estimate": 0,
+      "total_time_spent": 0,
+      "human_time_estimate": null,
+      "human_total_time_spent": null
+    },
+    "squash": false,
+    "squash_on_merge": false,
+    "task_completion_status": {
+      "count": 0,
+      "completed_count": 0
+    },
+    "has_conflicts": true,
+    "blocking_discussions_resolved": true,
+    "subscribed": true,
+    "changes_count": "11",
+    "head_pipeline": null,
+    "diff_refs": {
+      "base_sha": "58a3eb22553517d32a323650d37de37eedd8c83d",
+      "head_sha": "feeb874b22af7f39037b1ee8bc3b58373f027223",
+      "start_sha": "eab2293e690f1b8e867d3d0953bedbd6768446b1"
+    },
+    "merge_error": null,
+    "first_contribution": false,
+    "user": {
+      "can_merge": true
+    }
+  }
+}

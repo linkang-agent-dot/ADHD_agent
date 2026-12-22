@@ -1,0 +1,5 @@
+WITH u(server_id,user_id,rnk) AS (VALUES ('2650','2561597',1),('1390','650435',2),('2050','1827009',3),('2370','2117087',4),('1170','55592',5),('1660','1206917',6),('1910','1682265',7),('2650','2563383',8),('2660','2558817',9),('2290','2003684',10),('2730','2669473',11),('2110','1870822',12),('1910','1687265',13),('1910','1705255',14),('2510','2362928',15),('2550','2458023',16),('1530','783200',17),('2870','2788609',18),('2880','2810493',19),('1270','315767',20))
+SELECT o.iap_id, IF(o.created_at < TIMESTAMP '2026-11-23 08:00:00','before','window') ph, count(*) n, count(distinct u.rnk) people, round(sum(CASE WHEN o.currency_type='usd' THEN o.actual_charge ELSE o.pay_price END),2) usd, min(o.created_at) first_at
+FROM v1090.ods_user_order o JOIN u ON u.server_id=o.server_id AND u.user_id=o.user_id
+WHERE o.partition_date BETWEEN '2026-11-05' AND '2026-11-25' AND o.created_at < TIMESTAMP '2026-11-24 08:00:00' AND o.pay_status=1
+GROUP BY 1,2 ORDER BY 5 DESC

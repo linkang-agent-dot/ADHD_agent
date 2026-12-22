@@ -1,0 +1,455 @@
+// 版权所有[成都创人所爱科技股份有限公司]
+// 根据《保密信息使用许可证》获得许可;
+// 除非符合许可，否则您不得使用此文件。
+// 您可以在以下位置获取许可证副本，链接地址：
+// https://wiki.tap4fun.com/display/MO/Confidentiality
+// 除非适用法律要求或书面同意，否则保密信息按照使用许可证要求使用，不附带任何明示或暗示的保证或条件。
+// 有关管理权限的特定语言，请参阅许可证副本。
+
+using UnityEngine;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace TFW
+{
+    public static class DisplayKeyExtension
+    {
+        private static Dictionary<string, H1DisplayPath> DisplayKeyAsset
+        {
+            get
+            {
+                EnsureLoaded();
+                return sDisplayKeyAsset;
+            }
+        }
+
+        private static void EnsureLoaded()
+        {
+            if (sDisplayKeyAsset != null)
+            {
+                return;
+            }
+
+            sDisplayKeyAsset = GetDisplayKeys();
+        }
+
+        private static Dictionary<string, H1DisplayPath> GetDisplayKeys()
+        {
+            Dictionary<string, H1DisplayPath> dict = null;
+            FetchDisplayKeys(DisplayKeyConst.MAIN_GROUP, ref dict);
+
+            // 在 runtime groups 覆盖之前，给 variant map 拍一份 main 路径快照。
+            Dictionary<string, string> mainSnapshot = null;
+            if (dict != null)
+            {
+                mainSnapshot = new Dictionary<string, string>(dict.Count);
+                foreach (var (key, value) in dict)
+                {
+                    if (!string.IsNullOrEmpty(value?.objPath))
+                    {
+                        mainSnapshot[key] = value.objPath;
+                    }
+                }
+            }
+
+            var groups = DisplayKeySetting.Instance.GetRuntimeGroups();
+            D.I?.DebugFormat("get display key group: {0}", string.Join(',', groups));
+            var iosGroupAlreadyMerged = false;
+#if UNITY_EDITOR
+            foreach (var group in DisplayKeySetting.Instance.GetEditGroups())
+#else
+            foreach (var group in groups)
+#endif
+            {
+                if (group == DisplayKeyConst.MAIN_GROUP)
+                {
+                    continue;
+                }
+
+#if UNITY_EDITOR
+                if (!groups.Contains(group))
+                {
+                    var tempDict = new Dictionary<string, H1DisplayPath>();
+                    FetchDisplayKeys(group, ref tempDict);
+                }
+                else
+#endif
+                {
+                    FetchDisplayKeys(group, ref dict);
+                    if (group == DisplayKeyConst.IOS_GROUP)
+                    {
+                        iosGroupAlreadyMerged = true;
+                    }
+                }
+            }
+
+            BuildIosImageVariantMap(mainSnapshot, dict, iosGroupAlreadyMerged);
+
+            DisplayKeySetting.Destroy();
+
+            return dict;
+        }
+
+        private static void BuildIosImageVariantMap(
+            Dictionary<string, string> mainPaths,
+            Dictionary<string, H1DisplayPath> mergedDict,
+            bool iosGroupAlreadyMerged)
+        {
+            sIosImageVariantPaths = null;
+            if (mainPaths == null || mainPaths.Count == 0)
+            {
+                return;
+            }
+
+            Dictionary<string, string> iosPaths;
+            if (iosGroupAlreadyMerged && mergedDict != null)
+            {
+                // iOS group 已经覆盖进 mergedDict，对落在 iOS 目录前缀的 key 来说，mergedDict[key] 就是 iOS path。
+                iosPaths = new Dictionary<string, string>(mainPaths.Count);
+                foreach (var (key, _) in mainPaths)
+                {
+                    if (mergedDict.TryGetValue(key, out var dp) && !string.IsNullOrEmpty(dp?.objPath))
+                    {
+                        iosPaths[key] = dp.objPath;
+                    }
+                }
+            }
+            else
+            {
+                Dictionary<string, H1DisplayPath> iosDict = null;
+                FetchDisplayKeys(DisplayKeyConst.IOS_GROUP, ref iosDict);
+                if (iosDict == null || iosDict.Count == 0)
+                {
+                    return;
+                }
+
+                iosPaths = new Dictionary<string, string>(iosDict.Count);
+                foreach (var (key, value) in iosDict)
+                {
+                    if (!string.IsNullOrEmpty(value?.objPath))
+                    {
+                        iosPaths[key] = value.objPath;
+                    }
+                }
+            }
+
+            var variant = new Dictionary<string, IosImageVariantPath>();
+            foreach (var (key, mainPath) in mainPaths)
+            {
+                if (!iosPaths.TryGetValue(key, out var iosPath))
+                {
+                    continue;
+                }
+
+                if (string.Equals(mainPath, iosPath, StringComparison.Ordinal))
+                {
+                    // 没有差异化（iOS group 未提供新路径），无需进 variant
+                    continue;
+                }
+
+                if (!IsManagedMainPath(mainPath))
+                {
+                    continue;
+                }
+
+                if (!IsManagedIosPath(iosPath))
+                {
+                    continue;
+                }
+
+                variant[key] = new IosImageVariantPath
+                {
+                    MainPath = mainPath,
+                    IosPath = iosPath,
+                };
+            }
+
+            if (variant.Count > 0)
+            {
+                sIosImageVariantPaths = variant;
+                D.I?.DebugFormat("ios image variant map ready, total {0} keys", variant.Count);
+            }
+        }
+
+        private static bool IsManagedMainPath(string assetPath)
+        {
+            return DisplayKeyIosImageSwitchPolicy.IsManagedMainAssetPath(assetPath);
+        }
+
+        private static bool IsManagedIosPath(string assetPath)
+        {
+            return DisplayKeyIosImageSwitchPolicy.IsManagedIosAssetPath(assetPath);
+        }
+
+        private static void FetchDisplayKeys(string group, ref Dictionary<string, H1DisplayPath> dict)
+        {
+            var assetPath = DisplayKeySetting.Instance.GetRuntimePathAssetListPath(group);
+            var assetList = ResourceMgr.LoadScriptableObject<H1PathAssetList>(assetPath);
+            if (assetList == null)
+            {
+                D.I?.ErrorFormat("not found display key path asset list for group: {0}", group);
+                return;
+            }
+
+            dict ??= new Dictionary<string, H1DisplayPath>(assetList.displayKeyTotal);
+
+            foreach (var path in assetList.paths)
+            {
+                var pathAsset = ResourceMgr.LoadScriptableObject<H1DisplayPathAsset>(path);
+                if (pathAsset == null)
+                {
+                    D.I?.ErrorFormat("not found display key path asset: {0}", path);
+                    continue;
+                }
+
+                foreach (var (dk, dkPath) in pathAsset.paths)
+                {
+                    if (string.IsNullOrEmpty(dkPath.objPath))
+                    {
+                        D.I?.ErrorFormat("display key path asset {0} has empty objPath for key: {1}", path, dk);
+                        continue;
+                    }
+
+#if UNITY_EDITOR
+                    if (UnityEditor.AssetDatabase.AssetPathToGUID(dkPath.objPath) is not { Length: > 0 })
+                    {
+                        D.I?.ErrorFormat("display key path asset {0} has invalid objPath for key: {1}, path: {2}", path, dk, dkPath.objPath);
+                        continue;
+                    }
+#endif
+
+                    dict[dk] = dkPath;
+                }
+
+                ResourceMgr.Unload(path);
+            }
+
+            ResourceMgr.Unload(assetPath);
+        }
+
+        public static string ToDisplayKeyAssetPath(this string displayKey)
+        {
+            if (string.IsNullOrEmpty(displayKey))
+            {
+                D.I?.Error("displayKey is null or empty!");
+                return string.Empty;
+            }
+
+#if UNITY_EDITOR
+            if (sValidDisplayKeys != null && !sValidDisplayKeys.Contains(displayKey))
+            {
+                D.I?.ErrorFormat("displayKey \'{0}\' 未被配置表使用或导出到代码!", displayKey);
+                return string.Empty;
+            }
+#endif
+
+            // 先走 variant map，覆盖 main/iOS 双路径选择；其余 key 走老逻辑保持原行为。
+            EnsureLoaded();
+            if (sIosImageVariantPaths != null && sIosImageVariantPaths.TryGetValue(displayKey, out var variant))
+            {
+                return ResolveIosImageVariantPath(displayKey, variant);
+            }
+
+            if (DisplayKeyAsset.TryGetValue(displayKey, out var cfg))
+            {
+                return cfg.objPath;
+            }
+
+            D.I?.ErrorFormat("displayKey {0} not found!", displayKey);
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// 只判断该 DK 是否有已下发的资源，查不到时**不打错误日志**。
+        /// <para>用于"新资源还没铺到就回退老资源"这类降级判断 —— 查不到是预期内的正常分支，
+        /// 不是错误。若改用 <see cref="ToDisplayKeyAssetPath"/> 代替，老客户端每次进界面都会
+        /// 刷一条 "displayKey X not found"，把真正的报错淹掉。</para>
+        /// </summary>
+        public static bool HasDisplayKeyAsset(this string displayKey)
+        {
+            if (string.IsNullOrEmpty(displayKey))
+            {
+                return false;
+            }
+
+            EnsureLoaded();
+
+            // 与 ToDisplayKeyAssetPath 同源：iOS 变体表也算命中，否则受管辖的 DK 会被误判为缺失。
+            return (sIosImageVariantPaths != null && sIosImageVariantPaths.ContainsKey(displayKey))
+                   || (sDisplayKeyAsset != null && sDisplayKeyAsset.ContainsKey(displayKey));
+        }
+
+        private static string ResolveIosImageVariantPath(string displayKey, IosImageVariantPath variant)
+        {
+            var preferIos = DisplayKeyIosImageSwitchPolicy.ShouldPreferIosImage();
+
+            if (preferIos && IsUsable(variant.IosPath))
+            {
+                return variant.IosPath;
+            }
+
+#if UNITY_IOS
+            // 老 iOS 流程：iOS group 在 runtime groups 中覆盖 main，应继续返回 iOS path
+            if (IsUsable(variant.IosPath))
+            {
+                return variant.IosPath;
+            }
+#endif
+
+            if (IsUsable(variant.MainPath))
+            {
+                return variant.MainPath;
+            }
+
+            if (IsUsable(variant.IosPath))
+            {
+                return variant.IosPath;
+            }
+
+            D.I?.ErrorFormat("displayKey {0} has no usable iOS image variant or main image. main={1}, ios={2}",
+                displayKey, variant.MainPath, variant.IosPath);
+            return string.Empty;
+        }
+
+        private static bool IsUsable(string assetPath)
+        {
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return false;
+            }
+
+#if UNITY_EDITOR
+            if (UnityEditor.AssetDatabase.AssetPathToGUID(assetPath, UnityEditor.AssetPathToGUIDOptions.OnlyExistingAssets) is { Length: > 0 })
+            {
+                return true;
+            }
+#endif
+
+            return ResourceMgr.Exists(assetPath, true);
+        }
+
+#if UNITY_EDITOR
+        public static Dictionary<string, (string type, H1DisplayPath path)> GetTypedDisplayKeys()
+        {
+            var dict = new Dictionary<string, (string type, H1DisplayPath path)>();
+            var groups = new List<string> { DisplayKeyConst.MAIN_GROUP };
+            groups.AddRange(DisplayKeySetting.Instance.GetRuntimeGroups());
+            Debug.LogFormat("get typed display key group: {0}", string.Join(',', groups));
+            foreach (var group in groups)
+            {
+                var pathAssetListAssetPath = DisplayKeySetting.Instance.GetRuntimePathAssetListPath(group);
+                var assetList = UnityEditor.AssetDatabase.LoadAssetAtPath<H1PathAssetList>(pathAssetListAssetPath);
+                foreach (var path in assetList.paths)
+                {
+                    var pathAsset = UnityEditor.AssetDatabase.LoadAssetAtPath<H1DisplayPathAsset>(path);
+
+                    foreach (var (dk, dkPath) in pathAsset.paths)
+                    {
+                        if (string.IsNullOrEmpty(dkPath.objPath))
+                        {
+                            throw new System.Exception($"display key path asset {path} has empty objPath for key: {dk}");
+                        }
+
+                        if (UnityEditor.AssetDatabase.AssetPathToGUID(dkPath.objPath) is not { Length: > 0 } guid)
+                        {
+                            throw new System.Exception($"display key path asset {path} has invalid objPath for key: {dk}, path: {dkPath.objPath}");
+                        }
+
+                        var data = (pathAsset.type, dkPath);
+                        dict[dkPath.key] = data;
+                    }
+                }
+            }
+
+            return dict;
+        }
+
+        public static Dictionary<string, H1DisplayPathAsset> GetPathAssets(string group)
+        {
+            var dict = new Dictionary<string, H1DisplayPathAsset>();
+
+            var pathAssetListAssetPath = DisplayKeySetting.Instance.GetRuntimePathAssetListPath(group);
+            var assetList = UnityEditor.AssetDatabase.LoadAssetAtPath<H1PathAssetList>(pathAssetListAssetPath);
+            if (assetList == null)
+            {
+                D.I?.ErrorFormat("not found display key path asset list for group: {0}", group);
+                return dict;
+            }
+
+            foreach (var path in assetList.paths)
+            {
+                var config = UnityEditor.AssetDatabase.LoadAssetAtPath<H1DisplayPathAsset>(path);
+                if (config == null)
+                {
+                    D.I?.ErrorFormat("not found display key path asset: {0}", path);
+                    continue;
+                }
+
+                dict.Add(config.type, config);
+            }
+
+            return dict;
+        }
+
+        public static bool FindDisplayKey(string assetPath, out string displayKey)
+        {
+            foreach (var pair in DisplayKeyAsset)
+            {
+                if (string.CompareOrdinal(pair.Value.objPath, assetPath) == 0)
+                {
+                    displayKey = pair.Key;
+                    return true;
+                }
+            }
+
+            displayKey = string.Empty;
+            return false;
+        }
+#endif
+
+        public static void Clear()
+        {
+            sDisplayKeyAsset = null;
+            sIosImageVariantPaths = null;
+            DisplayKeyIosImageSwitchPolicy.InvalidateIosImageDecision();
+        }
+
+        /// <summary>
+        /// 仅清掉 iOS 图片切换决策缓存，不影响 DisplayKey 路径缓存与已加载资源。
+        /// 登录态变化只会改变 main/iOS 选择结果，不需要主动 Unload variant 资源，避免影响仍在使用的 UI。
+        /// </summary>
+        public static void ClearIosImageVariantCache()
+        {
+            DisplayKeyIosImageSwitchPolicy.InvalidateIosImageDecision();
+        }
+
+#if UNITY_EDITOR
+        public static void OpenDisplayKeyValidation()
+        {
+            sValidDisplayKeys = new HashSet<string>();
+        }
+
+        public static void CloseDisplayKeyValidation()
+        {
+            sValidDisplayKeys = null;
+        }
+
+        public static void MarkDisplayKeyAsValid(string displayKey)
+        {
+            sValidDisplayKeys?.Add(displayKey);
+        }
+
+        private static HashSet<string> sValidDisplayKeys;
+#endif
+
+        private static Dictionary<string, H1DisplayPath> sDisplayKeyAsset;
+        private static Dictionary<string, IosImageVariantPath> sIosImageVariantPaths;
+
+        private sealed class IosImageVariantPath
+        {
+            public string MainPath;
+            public string IosPath;
+        }
+    }
+}

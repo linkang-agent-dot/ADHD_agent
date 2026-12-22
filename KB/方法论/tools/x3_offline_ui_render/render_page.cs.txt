@@ -1,0 +1,112 @@
+// 领券页（UIActvTaskTemplate）离屏渲染：编辑模式 PreviewScene，真 prefab + 真行模板 ActvTaskTemplate + 真道具格 UIItemTemplate，
+// 不进 Play、不写资产。SPEC 行：
+//   out.png|W|H|bannerFile|title|desc|time
+//   ROW|标题|claim/goto/received|图标路径:底框路径:数量;...|原价|折后价|角标
+//   HEADER|文字
+string SPEC = @"__SPEC__";
+UnityEngine.Sprite LS(string p){
+  if(p.StartsWith("FILE:")){ var t=new UnityEngine.Texture2D(2,2,UnityEngine.TextureFormat.RGBA32,false); UnityEngine.ImageConversion.LoadImage(t,System.IO.File.ReadAllBytes(p.Substring(5))); return UnityEngine.Sprite.Create(t,new UnityEngine.Rect(0,0,t.width,t.height),new UnityEngine.Vector2(0.5f,0.5f),100); }
+  foreach(var o in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(p)){ var s=o as UnityEngine.Sprite; if(s!=null) return s; }
+  throw new System.Exception("sprite absent "+p);
+}
+void ST(UnityEngine.GameObject g,string s){ foreach(var c in g.GetComponents<UnityEngine.Component>()){ if(c==null)continue; var pr=c.GetType().GetProperty("text"); if(pr!=null&&pr.PropertyType==typeof(string)&&pr.CanWrite){ pr.SetValue(c,s); return; } } throw new System.Exception("no text "+g.name); }
+UnityEngine.Transform F(UnityEngine.Transform r,string p){ var t=r.Find(p); if(t==null) throw new System.Exception("node absent "+p); return t; }
+var L=SPEC.Replace("\r","").Split('\n'); var h=L[0].Split('|');
+string outPath=h[0]; int W=int.Parse(h[1]),H=int.Parse(h[2]);
+var scene=UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+var rt=new UnityEngine.RenderTexture(W,H,24,UnityEngine.RenderTextureFormat.ARGB32);
+string log="";
+try{
+  var camGo=new UnityEngine.GameObject("cam"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(camGo,scene);
+  var cam=camGo.AddComponent<UnityEngine.Camera>(); cam.scene=scene; cam.orthographic=true; cam.clearFlags=UnityEngine.CameraClearFlags.SolidColor; cam.backgroundColor=UnityEngine.Color.black; cam.targetTexture=rt; cam.nearClipPlane=0.1f; cam.farClipPlane=100f;
+  // 外框：活动中心主面板（木纹底 Mask + 顶栏 + 底栏 + 页签），顶栏/底栏/页签压在页面之上
+  var mp=(UnityEngine.GameObject)UnityEngine.Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/Res/UI/Prefab/Activity/UIActvMainPanel.prefab"));
+  UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(mp,scene);
+  var mcv=mp.GetComponent<UnityEngine.Canvas>(); mcv.renderMode=UnityEngine.RenderMode.ScreenSpaceCamera; mcv.worldCamera=cam; mcv.planeDistance=20; mcv.sortingOrder=0;
+  var msc=mp.GetComponent<UnityEngine.UI.CanvasScaler>(); if(msc!=null) msc.enabled=false;
+  var msa=F(mp.transform,"Panel").GetComponent("UISafeArea") as UnityEngine.Behaviour; if(msa!=null) msa.enabled=false;
+  ST(F(mp.transform,"Panel/Top/TxtTitle").gameObject,h[7]);
+  foreach(var cn in new[]{"Panel/Top","Panel/Bottom","Panel/TitleList"}){ var cg=F(mp.transform,cn).gameObject; var oc=cg.AddComponent<UnityEngine.Canvas>(); oc.overrideSorting=true; oc.sortingOrder=5; }
+  F(mp.transform,"Panel/TableMask").gameObject.SetActive(false);
+  var tab=(UnityEngine.GameObject)UnityEngine.Object.Instantiate(F(mp.transform,"Panel/TitleList/View/TabItem").gameObject,F(mp.transform,"Panel/TitleList/View/Content"),false); tab.SetActive(true);
+  F(tab.transform,"Off").gameObject.SetActive(false); F(tab.transform,"On").gameObject.SetActive(true); F(tab.transform,"Red").gameObject.SetActive(false);
+  F(tab.transform,"On/icon").GetComponent<UnityEngine.UI.Image>().sprite=LS(h[9]); ST(F(tab.transform,"On/Text").gameObject,h[8]);
+  var prefab=UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/Res/UI/Prefab/Activity/UIActvTaskTemplate.prefab");
+  var inst=(UnityEngine.GameObject)UnityEngine.Object.Instantiate(prefab); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(inst,scene);
+  var cv=inst.GetComponent<UnityEngine.Canvas>(); cv.renderMode=UnityEngine.RenderMode.ScreenSpaceCamera; cv.worldCamera=cam; cv.planeDistance=10; cv.overrideSorting=true; cv.sortingOrder=1;
+  var scaler=inst.GetComponent<UnityEngine.UI.CanvasScaler>(); if(scaler!=null) scaler.enabled=false;
+  var R=inst.transform;
+  // 背景横幅
+  var bg=F(R,"Root/BG"); var bgi=bg.GetComponent<UnityEngine.UI.Image>(); bgi.sprite=LS("FILE:"+h[3]);
+  var bgr=(UnityEngine.RectTransform)bg; bgr.sizeDelta=new UnityEngine.Vector2(0,1000); bgr.anchoredPosition=new UnityEngine.Vector2(0,20);
+  F(R,"Root/Role").gameObject.SetActive(false);
+  ST(F(R,"Root/Animation/Top/txt_title").gameObject,h[4]);
+  ST(F(R,"Root/Animation/Top/txt_desc").gameObject,h[5].Replace("\\n","\n"));
+  ST(F(R,"Root/Animation/Top/Time/txt").gameObject,h[6]);
+  foreach(var n in new[]{"UIPrivilege","UIBtnGift","UIBtnProperty","DailyGift"}) F(R,"Root/Animation/Top/"+n).gameObject.SetActive(false);
+  var view=F(R,"Root/Animation/Page/List/View"); var content=F(view,"Content"); var tpl=F(view,"ActvTaskTemplate").gameObject;
+  var lineSp=LS("Assets/Res/UI/Spirits/Common/Shared/img_gift_line.png");
+  var badgeSp=LS("Assets/Res/UI/Spirits/Pack/img_gift_bg_Discount.png");
+  for(int i=1;i<L.Length;i++){
+    var f=L[i].Split('|'); if(f[0]=="") continue;
+    if(f[0]=="HEADER"){
+      var hg=(UnityEngine.GameObject)UnityEngine.Object.Instantiate(F(R,"Root/Animation/Top/txt_desc").gameObject,content,false);
+      hg.name="CouponPackHeader"; ST(hg,f[1]); ((UnityEngine.RectTransform)hg.transform).sizeDelta=new UnityEngine.Vector2(1010,float.Parse(f.Length>2?f[2]:"70"));
+      var hgt=hg.GetComponent<UnityEngine.UI.Text>(); if(hgt!=null){ hgt.alignment=UnityEngine.TextAnchor.MiddleLeft; }
+      var le=hg.AddComponent<UnityEngine.UI.LayoutElement>(); le.preferredHeight=float.Parse(f.Length>2?f[2]:"70"); le.preferredWidth=1050;
+      continue;
+    }
+    var row=(UnityEngine.GameObject)UnityEngine.Object.Instantiate(tpl,content,false); row.SetActive(true); var rr=row.transform;
+    ST(F(rr,"txt_title").gameObject,f[1]);
+    F(rr,"text_count").gameObject.SetActive(false);
+    F(rr,"btn_locked").gameObject.SetActive(false);
+    F(rr,"btn_Claim").gameObject.SetActive(f[2]=="claim"); F(rr,"btn_goto").gameObject.SetActive(f[2]=="goto"); F(rr,"Img_Received").gameObject.SetActive(f[2]=="received");
+    if(f[2]=="claim") ST(F(rr,"btn_Claim/txt").gameObject,"领取");
+    if(f[2]=="goto") ST(F(rr,"btn_goto/txt").gameObject,"前往");
+    var icont=F(rr,"RewardList/View/Content"); var itpl=F(rr,"RewardList/View/UIItemTemplate").gameObject;
+    foreach(var it in f[3].Split(';')){ if(it=="")continue; var p=it.Split('*');
+      var cell=(UnityEngine.GameObject)UnityEngine.Object.Instantiate(itpl,icont,false); cell.SetActive(true);
+      F(cell.transform,"Img_icon").GetComponent<UnityEngine.UI.Image>().sprite=LS(p[0]);
+      F(cell.transform,"Img_quality").GetComponent<UnityEngine.UI.Image>().sprite=LS(p[1]);
+      var tc=F(cell.transform,"txt_count").gameObject; tc.SetActive(true); ST(tc,p[2]);
+    }
+    if(f.Length>4 && f[4]!="-"){
+      // 价格：原价（划线随文字拉伸，同 UIBtnPurchase 修法）+ 折后价，放进行标题条右侧（任务行显示进度数字的同一槽位）
+      var slot=(UnityEngine.RectTransform)F(rr,"text_count");
+      var grp=new UnityEngine.GameObject("PriceGroup",typeof(UnityEngine.RectTransform)); grp.transform.SetParent(rr,false);
+      var gr=(UnityEngine.RectTransform)grp.transform; gr.anchorMin=slot.anchorMin; gr.anchorMax=slot.anchorMax; gr.pivot=new UnityEngine.Vector2(1,0.5f);
+      gr.anchoredPosition=new UnityEngine.Vector2(-130, slot.anchoredPosition.y - slot.rect.height*(slot.pivot.y-0.5f)); gr.sizeDelta=new UnityEngine.Vector2(400,50);
+      var hl=grp.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>(); hl.childAlignment=UnityEngine.TextAnchor.MiddleRight; hl.spacing=14; hl.childControlWidth=true; hl.childControlHeight=true; hl.childForceExpandWidth=false;
+      var o=(UnityEngine.GameObject)UnityEngine.Object.Instantiate(slot.gameObject,grp.transform,false); o.name="orig"; o.SetActive(true); ST(o,"<color=#8C7B67>"+f[4]+"</color>");
+      var csf=o.GetComponent<UnityEngine.UI.ContentSizeFitter>(); if(csf!=null) UnityEngine.Object.DestroyImmediate(csf);
+      var ln=new UnityEngine.GameObject("line",typeof(UnityEngine.RectTransform)); ln.transform.SetParent(o.transform,false);
+      var lr=(UnityEngine.RectTransform)ln.transform; lr.anchorMin=new UnityEngine.Vector2(0,0.5f); lr.anchorMax=new UnityEngine.Vector2(1,0.5f); lr.sizeDelta=new UnityEngine.Vector2(12,4); lr.anchoredPosition=UnityEngine.Vector2.zero;
+      ln.AddComponent<UnityEngine.UI.Image>().sprite=lineSp;
+      var lle=ln.AddComponent<UnityEngine.UI.LayoutElement>(); lle.ignoreLayout=true;
+      var n2=(UnityEngine.GameObject)UnityEngine.Object.Instantiate(slot.gameObject,grp.transform,false); n2.name="now"; n2.SetActive(true); ST(n2,"<color=#e85b23>"+f[5]+"</color>");
+      var csf2=n2.GetComponent<UnityEngine.UI.ContentSizeFitter>(); if(csf2!=null) UnityEngine.Object.DestroyImmediate(csf2);
+      foreach(var tg in new[]{o,n2}){ var tt=tg.GetComponent<UnityEngine.UI.Text>(); if(tt!=null){ tt.alignment=UnityEngine.TextAnchor.MiddleRight; tt.horizontalOverflow=UnityEngine.HorizontalWrapMode.Overflow; } }
+    }
+    if(f.Length>6 && f[6]!="-"){
+      // 角标：连锁礼包现役「xx% OFF」红章（img_gift_bg_Discount），右上角
+      var bgo=new UnityEngine.GameObject("Discount",typeof(UnityEngine.RectTransform)); bgo.transform.SetParent(rr,false);
+      var br=(UnityEngine.RectTransform)bgo.transform; br.anchorMin=br.anchorMax=new UnityEngine.Vector2(1,1); br.pivot=new UnityEngine.Vector2(0.5f,0.5f); br.sizeDelta=new UnityEngine.Vector2(112,112); br.anchoredPosition=new UnityEngine.Vector2(-62,-38);
+      bgo.AddComponent<UnityEngine.UI.Image>().sprite=badgeSp;
+      var bt=(UnityEngine.GameObject)UnityEngine.Object.Instantiate(F(R,"Root/Animation/Top/Time/txt").gameObject,bgo.transform,false); bt.name="Txt";
+      var btr=(UnityEngine.RectTransform)bt.transform; btr.anchorMin=btr.anchorMax=new UnityEngine.Vector2(0.5f,0.5f); btr.sizeDelta=new UnityEngine.Vector2(90,70); btr.anchoredPosition=UnityEngine.Vector2.zero; btr.localEulerAngles=new UnityEngine.Vector3(0,0,-14);
+      var btt=bt.GetComponent<UnityEngine.UI.Text>(); btt.text=f[6].Replace("\\n","\n"); btt.fontSize=26; btt.alignment=UnityEngine.TextAnchor.MiddleCenter; btt.lineSpacing=0.8f; btt.horizontalOverflow=UnityEngine.HorizontalWrapMode.Overflow; btt.verticalOverflow=UnityEngine.VerticalWrapMode.Overflow;
+      var bcsf=bt.GetComponent<UnityEngine.UI.ContentSizeFitter>(); if(bcsf!=null) UnityEngine.Object.DestroyImmediate(bcsf);
+    }
+  }
+  var irt=(UnityEngine.RectTransform)R;
+  for(int k=0;k<5;k++){ UnityEngine.Canvas.ForceUpdateCanvases(); foreach(var lg in mp.GetComponentsInChildren<UnityEngine.UI.LayoutGroup>(true)) UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate((UnityEngine.RectTransform)lg.transform); foreach(var lg in inst.GetComponentsInChildren<UnityEngine.UI.LayoutGroup>(true)) UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate((UnityEngine.RectTransform)lg.transform); UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(irt); }
+  UnityEngine.Canvas.ForceUpdateCanvases();
+  cam.Render();
+  var prev=UnityEngine.RenderTexture.active; UnityEngine.RenderTexture.active=rt;
+  var tex=new UnityEngine.Texture2D(W,H,UnityEngine.TextureFormat.RGBA32,false); tex.ReadPixels(new UnityEngine.Rect(0,0,W,H),0,0); tex.Apply(); UnityEngine.RenderTexture.active=prev;
+  System.IO.File.WriteAllBytes(outPath,UnityEngine.ImageConversion.EncodeToPNG(tex)); UnityEngine.Object.DestroyImmediate(tex);
+  var wc=new UnityEngine.Vector3[4];
+  foreach(var nm in new[]{"Root/Animation/Page","Root/Animation/Page/List/View/Content","Root/Animation/Top"}){ ((UnityEngine.RectTransform)F(R,nm)).GetWorldCorners(wc); var a=cam.WorldToScreenPoint(wc[0]); var b=cam.WorldToScreenPoint(wc[2]); log+=nm+" y="+(H-b.y).ToString("F0")+".."+(H-a.y).ToString("F0")+"; "; }
+  log="ok "+outPath+" | "+log;
+} finally { UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene); rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
+return log;

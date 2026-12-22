@@ -1,0 +1,6 @@
+- 2026-11-24 10:30 [已提交] 窗口就绪，会话ID=6cf76b8f-5067-4009-b8e9-68afdaca5297，cwd=C:\ADHD_agent\AgyDispatch\evidence\demo_workspace
+- 2026-11-24 10:31 [进行中] leader: 20261124-103117-271905-e9f0d578.md
+- 2026-11-24 10:31 [完成] leader:20261124-103117-271905-e9f0d578.md pong 当前目录（`C:\ADHD_agent\AgyDispatch\evidence\demo_workspace`）的文件列表： - [window-proof.txt](file:///C:/ADHD_agent/AgyDispatch/evidence/demo_workspace/window-proof.txt)
+- 2026-11-24 10:33 [阻塞] agy 进程树私有内存 8.51 GiB，超过 8 GiB；可用 /quit 结束
+- 2026-11-24 10:34 [进行中] leader: 20261124-103453-675994-fa7ffab1.md
+- 2026-11-24 10:35 [完成] leader:20261124-103453-675994-fa7ffab1.md leader 验收收到 2026-11-24T10:34:54+08:00

@@ -1,0 +1,21 @@
+"""Close only the peer's exact40 under its explicit13:50 daytime-body admission; add zero own events."""
+import copy,hashlib,json
+from datetime import datetime
+from pathlib import Path
+R=Path(__file__).resolve().parent.parent;A=R/'美术资产/交付暂存/A主城_20261119/SS_01a1f316';read=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+def write(p,v):p.write_text(json.dumps(v,ensure_ascii=False,indent=2),encoding='utf-8')
+peer=A.parent/'SS_01a1f6a7/交库_日间默认形态_1350/manifest.json';assert sha(peer)=='02cc54b47063ff2c419161117283b87af71138029cb4f09324c286dacb8b3094';m=read(peer);assert '13:50' in m['authority'] and len(m['records'])==len(m['ids'])==40;peerids=set(m['ids']);assert peerids==set(read(A/'当前执行分工_1110.json')['delegated_01a1f6a7_all_ids'])
+agg=A/'leader已批_汇总';old=read(agg/'manifest.json');assert old['leader_accepted_count']==50;oldby={r['id']:r for r in old['records']};assert len(peerids&set(oldby))==20 and not peerids&set(read(A/'最终口径_0921.json')['own_ids']);at=datetime.now().astimezone().isoformat()
+records=copy.deepcopy(m['records'])
+for r in records:
+ assert r['ready_for_gallery'] and r['leader_verdict'] in ['explicitly_approved13:47_with13:50_daytime_label','accepted_under_explicit_leader13:50_daytime_body_policy'] and r['delivery_label']=='日间默认形态·夜间灯效未还原'
+ if r['id'] in oldby:assert [r[k]['sha256'] for k in ['cover','detail','mp4','original_frames']]==[oldby[r['id']][k]['sha256'] for k in ['cover','detail','mp4','original_frames']]
+ r.update(source_original_leader_verdict=r['leader_verdict'],leader_verdict='通过',approval_source_manifest=str(peer),approval_source_manifest_sha256=sha(peer));r.setdefault('combined_media_sha256',hashlib.sha256(''.join(r[k]['sha256'] for k in ['cover','detail','mp4','original_frames']).encode()).hexdigest());oldby[r['id']]=r
+assert len(oldby)==70;history=agg/'历史_50款_1418';assert not history.exists();history.mkdir();(history/'manifest.json').write_bytes((agg/'manifest.json').read_bytes());new=copy.deepcopy(old);new.update(at=at,ids=list(oldby),records=list(oldby.values()),configuration_count=70,appearance_count=70,leader_accepted_count=70,latest_approval_authority=m['authority'],new_A_B_C=[0,0,0],newly_ingested_other_window_already_approved_count=20);new['approval_sources'].append({'manifest':str(peer),'sha256':sha(peer)});write(agg/'manifest.json',new)
+(agg/'README.md').write_text('# SS现有证据：已批70全部完成\n\n原30批准＋协作窗精确40。协作40按其leader13:50明确口径「日间默认形态·夜间灯效未还原」交库，6个小主体提示保留；此准入只含其认领40，不替本窗未批候选追加批准。原前20四类媒体SHA与旧批准一致，仅更新口径标签，原冻结清单不改。所有已批ID禁重新编码/报审/重计，同ID其他版本不继承。历史30/50汇总保留，新增A/B/C=0，网页未改。\n',encoding='utf-8')
+ids=set(oldby);own=set(read(A/'最终口径_0921.json')['own_ids']);main=set(read(A/'分工对齐_0952.json')['other111_ids'])-peerids;allids={r['id'] for r in read(A/'加载映射总账.json')['records']};assert [len(ids),len(own),len(main)]==[70,153,91] and ids|own|main==allids and not ids&own and not ids&main and not own&main
+write(A/'已批闭集_最新.json',{'at':at,'completed_ids':sorted(ids),'completed_count':70,'approved_manifest':str(agg/'manifest.json'),'approved_manifest_sha256':sha(agg/'manifest.json'),'source_approvals':new['approval_sources'],'partition_completed_own_main_other':[70,153,91,0],'new_A_B_C':[0,0,0],'original0921_policy_kept_as_historical_baseline':True})
+root=read(A/'manifest.json');root.update(global_completed_ids=sorted(ids),global_completed_count=70,leader_accepted_count=70,approved_manifest=str(agg/'manifest.json'),approved_manifest_sha256=sha(agg/'manifest.json'));write(A/'manifest.json',root)
+p=R/'美术资产/交付暂存/DW_20261119/01a1f316_夜班/夜班状态.json';state=read(p);events_before=copy.deepcopy(state['qualified_events']);state.update(SS_global_completed_count=70,SS_leader_approved_count=70,SS_leader_approved_ids=sorted(ids),SS_leader_approved_manifest=str(agg/'manifest.json'));write(p,state);assert read(p)['qualified_events']==events_before
+shared=A/'分工_SS_20261120.md';s=shared.read_text(encoding='utf-8-sig');shared.write_text('<!-- PEER40_ADMITTED_DAYTIME_1350 -->\n已读协作窗精确40正式交库回执：其leader13:50「日间默认形态·夜间灯效未还原」标准限其认领40，[全局完成闭集现70](已批闭集_最新.json)；本窗153/主城91仍为未批，协作0未解。不重做/重计这40，不将其批准套本窗新候选。原50历史及全部冻结媒体保留。\n\n'+s,encoding='utf-8')
+print(json.dumps({'global_completed':70,'peer40_closed':True,'newly_closed_peer20':20,'partition':[70,153,91,0],'own_approval_not_added':True,'new_A_B_C':[0,0,0]},ensure_ascii=False))

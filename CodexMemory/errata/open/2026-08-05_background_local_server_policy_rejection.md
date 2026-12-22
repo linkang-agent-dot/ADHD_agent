@@ -20,3 +20,7 @@
 - 再犯 2026-08-13：把后台启动与HTTP探活写进同一条复合 PowerShell 命令，被执行策略在启动前拒绝
 
 - 再犯 2026-08-13：http.server 进程启动成功但最终 HTML 返回 404，说明目标目录参数未按预期传入或端口命中旧服务
+
+- 再犯 2026-10-29：PowerShell 中的 python -c 验证脚本因嵌套引号被截断，出现 unterminated string literal
+
+- 再犯 2026-11-06：发布和浏览器验证均成功，收口命令附带Start-Process外部URL被策略拒绝，整条命令未执行。

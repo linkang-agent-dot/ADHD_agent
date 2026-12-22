@@ -1,0 +1,1 @@
+SELECT created_at,server_id,user_id,order_id,iap_id,currency_type,pay_channel,pay_price,actual_charge,total_pay_price,pay_status,shop_type,attribute1 FROM iceberg.v1090.ods_user_order WHERE partition_date BETWEEN '2026-11-21' AND '2026-11-23' AND user_id='2803199' ORDER BY created_at

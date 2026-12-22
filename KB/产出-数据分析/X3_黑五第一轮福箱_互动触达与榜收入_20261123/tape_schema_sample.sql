@@ -1,0 +1,1 @@
+SELECT event_name,count(*) n,min(json_attrs) example FROM iceberg.v1090.ods_pb_user_event WHERE partition_date='2026-11-22' AND event_name IN ('ui_win','ui_tape') GROUP BY 1

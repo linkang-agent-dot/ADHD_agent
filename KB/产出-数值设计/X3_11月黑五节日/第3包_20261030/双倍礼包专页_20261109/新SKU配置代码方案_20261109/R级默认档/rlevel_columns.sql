@@ -1,0 +1,1 @@
+SHOW COLUMNS FROM iceberg.v1090.dl_user_rlevel_all_info

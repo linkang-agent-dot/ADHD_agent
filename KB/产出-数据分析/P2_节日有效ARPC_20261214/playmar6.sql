@@ -1,0 +1,1 @@
+select user_id,count(distinct date(created_at-interval '8' hour)) nd from v1041.ods_user_asset where partition_date between '2026-06-17' and '2026-06-26' and created_at>=timestamp '2026-06-18 08:00:00' and created_at<timestamp '2026-06-23 08:00:00' and change_type='2' and reason_id='marble_gacha' and asset_id='11112649' group by 1

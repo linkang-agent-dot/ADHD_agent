@@ -10,3 +10,13 @@
 - 再犯 2026-08-12：探针使用Object.FindObjectOfType后，编译报UnityEngine.Object与object歧义并引发泛型级联错误。
 
 - 再犯 2026-08-12：为测试探针增加场景对象兜底时触发CS0311，UIMemorialCard不能作为FindObjectOfType泛型参数。
+
+- 再犯 2026-10-29：FindObjectsOfType<UICardBookFestival> 编译失败，UICardBookFestival 不是 UnityEngine.Object
+
+- 再犯 2026-10-31：取证脚本读取已清空的TFWImage sprite名称时UnassignedReferenceException，录屏已正常封存为失败短片
+
+- 再犯 2026-11-03：R4只读桥诊断先按.gameObject再按.GameObject取UI代理均编译失败。
+
+- 再犯 2026-11-03：本页隐藏宿主标题代码host.GameObject在离线编译报两项CS1540
+
+- 再犯 2026-12-08：R7 游戏里已正确显示反击和技能伤害，但采集器因标签读成空字符串，拒绝保存 1080x1920 画面

@@ -1,0 +1,177 @@
+<!doctype html><html><head><meta charset='utf-8'><title>P2 节日宴会</title><style>body{font-family:-apple-system,'Microsoft YaHei',sans-serif;max-width:960px;margin:24px auto;padding:0 16px;line-height:1.6;color:#222;background:#fff}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #ccc;padding:4px 10px}th{background:#f3f3f3}code{background:#f5f5f5;padding:1px 4px}blockquote{color:#666;border-left:3px solid #ddd;margin:0;padding-left:12px}</style></head><body><h1>P2 节日宴会（21129531）：代码流程 + 线上数据</h1>
+<blockquote>
+<p>2026-11-03 · 来源：P2 服务端仓 <code>p2/gs</code>（bugfix 分支）+ P2 数仓 <code>v1041</code>
+⚠️ 配置表没核（gws 授权过期）。下文的等级/概率数字来自<strong>代码注释</strong>，以配置表为准。
+和<strong>联盟宴会</strong>（21122209，联盟协作）是两套玩法，见同级目录 <code>P2_联盟宴会_代码流程与数据_20261103</code>。</p>
+</blockquote>
+<h2>一句话结论</h2>
+<ul>
+<li><strong>单人做菜养成 + 个人积分榜</strong>：开食材袋得食材 → 做菜 → 捐菜得经验（=榜单积分）和兑换币 → 交指定菜「考核」升厨师等级 → 解锁更高级的菜、提高神秘食材概率。</li>
+<li><strong>只上过一期</strong>：2026 周年庆，2026-08-26 ~ 09-02（8 天），157 个服，<strong>9,833 人</strong>参与。</li>
+<li><strong>卖得不错</strong>：礼包 + 做菜 BP 共 <strong>$39,020（663 人）</strong>，占这些服同期节日流水 $160,435 的 <strong>24.3%</strong>，节日内只排在海战棋（$40,686）后面。</li>
+<li><strong>很吃头部</strong>：$99.99 那档（2013900007）24 个人买了 201 单，一档就 $20,098，占模块一半多。</li>
+<li><strong>养成没拉开</strong>：升过级的只有 2,971 人（30%），到 3 级及以上 751 人，到 5 级及以上只有 17 人。高级菜要用的神秘食材，大部分被玩家兑换成了普通食材。</li>
+</ul>
+<h2>一、活动组成</h2>
+<table>
+<thead>
+<tr>
+<th>活动号</th>
+<th>名称</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>21129531</td>
+<td>节日宴会活动（本体，基础活动号校验 = <code>EventCookingGame</code>）</td>
+</tr>
+<tr>
+<td>21129532</td>
+<td>节日宴会 BP（做菜 BP，iap 2013450107，$9.99）</td>
+</tr>
+</tbody>
+</table>
+<p>专用配置表：<code>event_cooking_dish</code>（菜：tier / 配方 recipe / score / coin）、<code>event_cooking_level</code>（厨师等级：score_req 升级经验、unlock_tier、signature_cnt、exam 考核、exchange_cap 每日兑换次数、mystery_prob、升级奖励）；<code>activity_special</code> 里 <code>festival_feast_bag</code> 那行（21219149）的 array 列 = 食材清单。</p>
+<p>写死在代码里的道具号（<code>cook.go</code> 开头，<strong>换皮要改代码</strong>）：
+- 兑换币 111130159
+- 神秘食材袋 111130154
+- 神秘食材 111130152
+- 神秘食材概率 buff 121141505
+- 初始厨师等级 21860001</p>
+<h2>二、玩法流程（<code>hfestivalfeast/cook.go</code>）</h2>
+<ol>
+<li><strong>开食材袋</strong> <code>UseFoodBag</code>：每个袋子单独判一次，先按神秘食材概率判，没中就从 12 种基础食材里等概率出一种。神秘食材概率按厨师等级走 buff，代码注释写的是 1~6 级依次 0 / 2% / 4% / 7% / 10% / 15%（1 级永远开不出神秘食材）。<strong>不走道具表的 drop</strong>，背包里也不显示，只能从活动界面开。</li>
+<li><strong>食材兑换</strong> <code>ExchangeFood</code>：把 N 份某食材随机换成别的食材，等概率、不会换出自己；每天次数 = 当前等级的 <code>exchange_cap</code>，升级时按差额即时补。</li>
+<li><strong>做菜</strong> <code>Cook</code>：菜的 tier 不能高于等级解锁的 tier；按配方扣食材，一次最多 999 份。菜<strong>不是道具</strong>，只记在玩家数据的计数器里。</li>
+<li><strong>捐菜</strong> <code>Donate</code>：扣菜 → 得经验 = score × 份数、兑换币 = coin × 份数；<strong>拿手菜两项都翻倍</strong>。经验 1:1 计入排行榜积分（事件 <code>EventCookingScore</code>）。<strong>没有每日上限</strong>（代码里留了 TODO）。</li>
+<li><strong>升厨师等级</strong> <code>CookLvUp</code>：两个条件——经验达到下一级的 <code>score_req</code>，并且交齐系统随机抽的「考核菜」。考核菜也按捐献结算经验和币，然后扣掉 <code>score_req</code>、发升级奖励、刷新概率 buff、重抽拿手菜（每个已解锁 tier 抽 2 道），再抽下一级的考核菜。</li>
+<li><strong>兑换币</strong> → 通用兑换商店（<code>activity_exchange</code>）。</li>
+<li>GM：<code>ffAddFoods</code>（加全部食材）、<code>ffRewindLv</code>（等级回退，再次升级会重复发奖，代码注释说这是允许的）、<code>ffCookRequire</code>（直接给考核菜）。</li>
+</ol>
+<h3>代码看到的风险点（只读代码，没在测试服验证）</h3>
+<ul>
+<li><code>dishesByTierFilter</code> 没用到活动 ID（<code>_ = activityID</code>）。如果菜品表以后放进别的活动的菜，拿手菜和考核菜的池子会混进去。复用前要先改。</li>
+<li>道具号写死在代码里，换皮必须改代码，不能只改表。</li>
+<li>捐菜不限次数，积分榜的上限完全取决于玩家有多少食材袋（也就是花多少钱）。</li>
+</ul>
+<h2>三、线上数据（2026-08-26 ~ 09-02）</h2>
+<h3>参与</h3>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>人数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参与（开过食材袋）</td>
+<td>9,833</td>
+</tr>
+<tr>
+<td>捐过菜</td>
+<td>8,156</td>
+</tr>
+<tr>
+<td>升过厨师等级</td>
+<td>2,971</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>最高等级（按升级奖励 reason_sub_id 的最大值）</th>
+<th>人数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2 级（21860002）</td>
+<td>2,220</td>
+</tr>
+<tr>
+<td>3 级</td>
+<td>667</td>
+</tr>
+<tr>
+<td>4 级</td>
+<td>67</td>
+</tr>
+<tr>
+<td>5 级</td>
+<td>1</td>
+</tr>
+<tr>
+<td>6 级</td>
+<td>16</td>
+</tr>
+</tbody>
+</table>
+<h3>道具流向</h3>
+<ul>
+<li><strong>神秘食材袋</strong>：共开了 106.5 万个，另有 10.9 万个活动结束后被回收。来源主要是活动任务 33 万、邮件（mail_ark）31 万、BP 27 万、item_use 13 万、兑换商店 8 万、礼包 7.9 万。</li>
+<li><strong>神秘食材</strong>：玩家拿到后，用来兑换成别的食材的有 58,179 份（4,109 人），真正拿去做菜的只有 6,634 份（17 人），活动结束回收 9,862 份。⇒ 高级菜门槛太高，神秘食材基本被当成「换别的食材的筹码」。</li>
+<li><strong>兑换币</strong>：产出 1,359 万，在兑换商店花掉 1,255 万（92%），回收 83 万。</li>
+</ul>
+<h3>付费</h3>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>单数</th>
+<th>人数</th>
+<th>收入</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>做菜 BP 2013450107（$9.99）</td>
+<td>597</td>
+<td>597</td>
+<td>$5,964</td>
+</tr>
+<tr>
+<td>礼包 2013900001~016（16 档）</td>
+<td>—</td>
+<td>—</td>
+<td>$34,603</td>
+</tr>
+<tr>
+<td>├ 其中 2013900007（$99.99，可重复买）</td>
+<td>201</td>
+<td>24</td>
+<td>$20,098</td>
+</tr>
+<tr>
+<td>├ 其中 2013900006（$49.99）</td>
+<td>55</td>
+<td>20</td>
+<td>$2,749</td>
+</tr>
+<tr>
+<td><strong>合计（全服，08-20~09-05）</strong></td>
+<td></td>
+<td></td>
+<td><strong>$40,567</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>08-25 有 1 个服提前开（1 人，$1,547），其余都是 08-26 开。</li>
+<li>按部署服 + 活动窗口算：宴会 $39,020 / 663 人；这些服同期节日流水 $160,435 / 1,958 人、全部流水 $422,294 / 3,237 人。⇒ <strong>宴会占节日流水 24.3%、占全部流水 9.2%</strong>。</li>
+<li>每天收入：首日 $9,822，之后每天 $3.2k~6.4k。</li>
+</ul>
+<p>查询口径：收入 = <code>sum(pay_price)</code>、<code>pay_status=1</code>、北京时间；SQL 见同目录 <code>queries.sql</code>。</p>
+<h2>四、待补</h2>
+<ul>
+<li>[ ] gws 重新授权后补读 <code>event_cooking_dish</code> / <code>event_cooking_level</code> 的实际数值，以及 2135/2011 的礼包内容（尤其是 $99.99 那档给了多少食材袋）。</li>
+<li>[ ] 想看更深的话，<code>user_event</code> 表里有 <code>event_cooking_submit</code> / <code>event_cooking_exam</code> 事件，可以做每人的经验和积分分布。</li>
+</ul>
+<h2>五、X3 酒馆做菜对照（搬运时参考，2026-11-03 查 x3-project + 数仓 v1090）</h2>
+<ul>
+<li>X3 做菜 = <strong>蓝图制造</strong>（<code>Blueprints</code> 表，菜品就是蓝图 ID 10001 起，代码在 <code>ManufactureMeta.cs</code>），消耗素材 <strong>Item_3001~3010</strong>（小麦/香草/肉/水果/坚果/香料/油/糖/精粹/秘药）+ 制造时间，<strong>不花金币</strong>。</li>
+<li>素材来源（2026-10-26~11-01 一周，合计 1.35 亿）：资源建筑自动产出 <code>res_auto_growth</code> <strong>91%</strong>（麦田/香草棚/肉铺…，一种素材对应一座建筑）、宝箱 5.6%、<strong>快速购买 <code>fast_buy</code> 2.6%（花钻石 Item_1002，一周 994 万钻、4,635 人）</strong>、初始资源 0.7%。</li>
+<li>金币是<strong>产出</strong>端：菜拿去交酒馆套餐订单（<code>MealOrderMeta.cs</code>，金币 = Σ菜品单价 × 数量 × 餐盘倍率），<code>meal_order_sell</code> 一周发 103 亿金币、9,008 人。</li>
+<li>⇒ 和 P2 的区别：P2 的食材是活动道具（任务/BP/礼包给食材袋），X3 的素材是常驻生产资源。把 P2 节日宴会搬到 X3 时，要先定好用节日专属食材还是复用 3001~3010；复用的话会跟常驻经济挤在一起。</li>
+</ul></body></html>

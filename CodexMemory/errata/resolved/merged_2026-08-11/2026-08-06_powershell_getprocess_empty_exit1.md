@@ -18,3 +18,9 @@
 - 再犯 2026-08-17：Get-Process git,ssh 无匹配进程时首个诊断命令返回非零，后续SSH与ls-remote证据未执行。
 
 - 再犯 2026-08-20：在一条命令中嵌套 Get-CimInstance、Where-Object、Get-Process 和计算属性，命令无输出且 exit 1
+
+- 再犯 2026-11-05：只读检查误将-ErrorAction SilentlyContinue传给rg，触发flag解析错误。
+
+- 再犯 2026-11-09：把ErrorAction SilentlyContinue接在rg后，rg当作encoding短参数报错。
+
+- 再犯 2026-12-04：只读探测拼成 Get-GetProcess，进程查询未执行

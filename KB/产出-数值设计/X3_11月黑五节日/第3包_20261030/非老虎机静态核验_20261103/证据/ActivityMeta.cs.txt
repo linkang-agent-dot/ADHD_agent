@@ -1,0 +1,4020 @@
+using cspb;
+using DataModel;
+using GameCommon;
+using GameCommon.Activity;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Endow;
+using GameCommon.Pool;
+using GameEvent;
+using HEngine;
+using HEngine.Reload;
+using MongoDB.Bson;
+using Play.BI;
+
+namespace Play
+{
+    [Order(MetaOrder.ORDER_ACTIVITY_META)]
+    [Name(MetaName.ACTIVITY)]
+    public sealed partial class ActivityMeta : PlayerMetaBase<ActivityData>, IPreReloadEvent, IReloadEvent
+    {
+        public void OnPreReload(ReloadContext reloadContext)
+        {
+            // condition 不是 Meta 组件，热更不会把它注册的事件回调重定向到新程序集；须在旧实例上拆掉，新实例拷到空字典后由 EnsureTriggerConditions / OnReload 重建
+            foreach (var triggerCondition in mTriggerConditions.Values)
+            {
+                triggerCondition.Destroy();
+            }
+
+            mTriggerConditions.Clear();
+        }
+
+        public void OnReload(ReloadContext reloadContext)
+        {
+            InitTriggerConditions();
+            RemoveBlockedActivities();
+            HideInvisibleActivitiesOnClient(); // 新增：热更后让前端即时不显示不可见活动（服务器数据不动）
+            // 在线玩家热更后不会重走 OnPostInit：入侵残留减益的清除也要覆盖热更路径（X3NEW-3170），否则在线玩家要等重登才掉得掉那个图标。
+            // 只清已脱离入侵态且 debuffLevel > 0 的活动，幂等，重复触发无副作用。
+            OnlineFixResidualInvadeDebuff();
+        }
+
+        public override void OnInit(bool isNew)
+        {
+            base.OnInit(isNew);
+            mTriggerConditions.Clear();
+
+            foreach (var kv in Data.activityDict)
+            {
+                var cfgID = kv.Value.cfgID;
+                var cfg = CActvOnline.I(cfgID);
+
+                if (cfg == null)
+                {
+                    continue;
+                }
+
+                var activityId = kv.Key;
+                var actvType = cfg.ActvType;
+
+                if (mType2ActivityIDs.TryGetValue(actvType, out var typeActivityIDs))
+                {
+                    typeActivityIDs.Add(activityId);
+                }
+                else
+                {
+                    mType2ActivityIDs[actvType] = new HashSet<long>() { activityId };
+                }
+
+                if (mCfgID2ActivityIDs.TryGetValue(cfgID, out var activityIDs))
+                {
+                    activityIDs.Add(activityId);
+                }
+                else
+                {
+                    mCfgID2ActivityIDs[cfgID] = new HashSet<long>() { activityId };
+                }
+            }
+
+            Event.RegisterEvent(TEventType.OnBuyGiftForGiftId, OnVoyagePiggyPackBought, this);
+            Event.RegisterEvent(TEventType.OnAddItem, OnFishingGameItemsAdded, this);
+            Event.RegisterEvent(TEventType.OnUpdateSubActivityFinished, OnSubActivityFinish, this);
+            Event.RegisterEvent(TEventType.OnUpdateSubActivityFinishedReceiveReward, OnSubActivityFinishReceiveReward, this);
+            Event.RegisterEvent(TEventType.OnUpdateStageSubActivityFinished, OnUpdateStageSubActivityFinished, this);
+            Event.RegisterEvent(TEventType.OnUpdateSubActivityProgress, OnSubActivityUpdateProgress, this);
+            Event.RegisterEvent(TEventType.OnUpdateActivityStage, OnUpdateActivityStage, this);
+            Event.RegisterEvent(TEventType.OnUpdateActivityStageProgress, OnUpdateActivityStageProgress, this);
+            Event.RegisterEvent(TEventType.OnUpdateProgressFinished, OnUpdateProgressFinished, this);
+            Event.RegisterEvent(TEventType.OnActivityInvadeEnd, OnActivityInvadeEnd, this);
+            Event.RegisterEvent(TEventType.OnActivityInvadeStart, OnActivityInvadeStart, this);
+            Event.RegisterEvent(TEventType.OnUpdateKvkActivityWinner, OnUpdateKvkActivityWinner, this);
+            Event.RegisterEvent(TEventType.OnUpdateKvkMapServerId, OnUpdateKvkMapServerId, this);
+            Event.RegisterEvent(TEventType.OnUpdateKvkState, OnUpdateKvkBattleState, this);
+            Event.RegisterEvent(TEventType.OnUpdateKvkVoteOpenHour, OnUpdateKvkVoteOpenHour, this);
+            Event.RegisterEvent(TEventType.OnStartInvadeRevive, HandleInvadeReviveActivities, this);
+            Event.RegisterEvent(TEventType.OnUpdateCrossPrepareDeltaServerScore, OnUpdateCrossPrepareDeltaServerScore, this);
+            Event.RegisterEvent(TEventType.OnACActivityStageChanged, OnACActivityStageChanged, this); // AC 阶段跃迁下行（AC/Msg.cs）
+        }
+
+        public override void OnPostInit(bool isNew)
+        {
+            base.OnPostInit(isNew);
+            InitFishingGamePersistentData();
+            InitTriggerConditions();
+            HandleExpirePlayerActivityInfos();
+
+            HandleNewPlayerActivityInfos(CActvOnline.Instance.PlayerActivityIds);
+            HandleServerActivityInfo();
+            PostInfoEscortTroopInfo();
+            RefreshHeroVerifyTaskTimer();
+            RemoveBlockedActivities();
+            OnlineFixCoinPusherPData();
+            RebuildCoinPusherTimers();
+            // 限时抢购：OnAddActivity 只建空壳(packs 空/curWindowIndex=-1)，不在此填充则玩家登录打开界面=空货架且零报错。
+            // 延后一帧后主动补推：登录全量活动包可能已在此回调前组装，不能假设会带上刷新后的货架。
+            // ⚠️ 必须走 Schedule 延后一帧，**不能直调** RefreshAllFlashSaleWindows：
+            //    本回调期 Player.CanSendMsgToClient()==false，直调会让建 IAP gift 时的 NewGiftInfoNtf
+            //    被 GiftMeta 的闸门吞掉 ⇒ 客户端礼包列表缺数据 ⇒ 点 IAP 钮弹「礼包不存在」。
+            //    详见 ActivityMeta.FlashSale.cs 的 SyncFlashSaleGiftsToClient 注释。
+            ScheduleFlashSaleLoginRefresh(true);
+            // 返场商店 seenItems 补写不挂这里，走 PlayerDataUpgradeRegistry 0.4.0：
+            // 分批本身是给新号设计的节奏，补写只该覆盖"分批上线前就存在的号"，
+            // 而 isNew 只说明"本次登录是否新建"、新号重登即失效。详见 ActivityMeta.DataUpgrade.cs。
+
+            // 临时兼容逻辑，后续删除 2月4号后删除
+            foreach (var kv in Data.activityDict)
+            {
+                var cfgID = kv.Value.cfgID;
+                var cfg = CActvOnline.I(cfgID);
+
+                if (cfg == null)
+                {
+                    continue;
+                }
+
+                var activityId = kv.Key;
+                var startTime = kv.Value.startTime;
+                var actvEndShowTime = kv.Value.actvEndShowTime;
+                var giftMeta = GetMeta<GiftMeta>();
+                giftMeta.CreateActivityAchievementPacks(cfgID, startTime, actvEndShowTime);
+
+                if (cfg.ChainPackID <= 0)
+                {
+                    continue;
+                }
+
+                if (giftMeta.HasGift(activityId))
+                {
+                    continue;
+                }
+
+                giftMeta.CreateChainGift(activityId, cfg.ChainPackID, startTime, actvEndShowTime, 0, SysOpReason.ACTIVITY_GIFT);
+            }
+
+            // 在这个时机监听时间变化
+            Event.RegisterEvent(TEventType.OnTimeCycleStart, OnTimeCycleStart, this);
+            Event.RegisterEvent(TEventType.OnTimeCycleEnd, OnTimeCycleEnd, this);
+            Event.RegisterEvent(TEventType.UpdateKingOfSeas, OnUpdateKingOfSeas, this);
+            Event.RegisterEvent(TEventType.PlayerLevelChanged, OnPlayerLevelChanged, this);
+            Event.RegisterEvent(TEventType.PayOrder, OnPayOrder, this);
+            Event.RegisterEvent(TEventType.FunctionStateChange, OnFunctionStateChange, this);
+            Event.RegisterEvent(TEventType.FunctionUnlockTaskFinished, OnFunctionUnlockTaskFinished, this);
+            Event.RegisterEvent(TEventType.OnSeaAreaActivityCreate, OnSeaAreaActivityCreate, this);
+            Event.RegisterEvent(TEventType.OnSeaAreaActivityStart, OnSeaAreaActivityStart, this);
+            Event.RegisterEvent(TEventType.OnSeaAreaActivityEnd, OnSeaAreaActivityEnd, this);
+            Event.RegisterEvent(TEventType.OnActivityKvkSeasonUnionAccessed, OnActivityKvkSeasonUnionAccessed, this);
+            Event.RegisterEvent(TEventType.OnBuyGiftForGiftId, OnBuyGiftForGiftId, this);
+            Event.RegisterEvent(TEventType.OnWorldCupGuessBuyersUpdate, OnWorldCupGuessBuyersUpdate, this);
+
+			// x2: luckydropdom/hluckydrop/event.go:79 uc.sub.Subscribe(topic, uc.useItem(cfgID)) —— 监听玩家用道具事件做幸运掉落派发
+            Event.RegisterEvent(TEventType.OnUseItem, OnActivityItemUsed, this);
+            RefreshVipOrderSlotNumericIfNeeded();
+        }
+
+        public override void OnLogin()
+        {
+            base.OnLogin();
+            _ = RecoverUnionRechargeBargainAsync();
+            RefreshFishingGameBindings();
+            var now = GameTime.Time;
+            mLastDailyRefreshTime = now;
+            ResetDailyOnlineTimeEvents(now);
+            // Bug2（X3NEW-3430 问题清单 #2）：玩家级活动只在 OnPostInit 建一次，
+            // OpenReq 单调条件（如 A1 的 has_mecha>=1）先跳过后永不重试（实体常驻时重登不走 OnPostInit）。
+            // 顺序与 OnPostInit 一致：先玩家级、后服务器级。
+            HandleMissingPlayerActivityInfos();
+            HandleServerActivityInfo();
+            PullAllActivityDonateServerActivityInfo();
+            PullAllActivityUnionMergeInfo();
+            AddDailyRankActivity();
+            HandleSeaOfKingActivityInfo();
+            RefreshHeroVerifyTaskTimer();
+            OnPlayerUnionIPOLogin(); // x2: event.go:26 订阅 EventTypeLogin → 框架钩子（UnionIPO/Event.cs）
+            OnSlgMeteorWarLogin(); // 对应 x2 hslgmeteorwar/event.go:44 onSLGPlayerLoginDeal：登录修复陨星之争异常占矿部队 / 无活动清残留（见 SlgMeteorWar/Event.cs）
+            // 限时抢购：实体驻留期二次登录不走 OnPostInit，这里补一次并主动推送修正后的活动数据。
+            ScheduleFlashSaleLoginRefresh(true);
+            CleanupACStaleCrossFlag(); // AC 参战标记 lazy 清（P6 D7；x2 HandleUBattleActvEnd 离线直写的 lazy 化）
+        }
+
+        public override void OnReconnected()
+        {
+            _ = RecoverUnionRechargeBargainAsync();
+            // Bug2（X3NEW-3430 问题清单 #2）：同 OnLogin，玩家级活动补建（实体常驻时重连不走 OnPostInit）。
+            HandleMissingPlayerActivityInfos();
+            HandleServerActivityInfo();
+            PullAllActivityDonateServerActivityInfo();
+            PullAllActivityUnionMergeInfo();
+            // 远航战备：重连也要登记当日活跃。日切时恰好断线、当天只重连的玩家否则次日会被中心服当不活跃剔出分组（AI-41095）
+            AddDailyRankActivity();
+            HandleSeaOfKingActivityInfo();
+            RefreshHeroVerifyTaskTimer();
+            // 限时抢购：重连不重发全量活动数据 ⇒ notify=true 主动补推 UpdateActivityDatasNtf。同样延后一帧（见 OnPostInit 处说明）
+            ScheduleFlashSaleLoginRefresh(true);
+        }
+
+        public override void OnDayUpdate(int dayPassed, long now)
+        {
+            RefreshFishingGameBindings();
+            mLastDailyRefreshTime = now;
+            Data.dailyOnlineTime = 0;
+            Data.ClearExtraRewardData();
+            ResetDailyOnlineTimeEvents(now);
+
+            foreach (var condition in mTriggerConditions.Values)
+            {
+                condition.OnDayUpdate(dayPassed, now);
+            }
+
+            var giftMeta = GetMeta<GiftMeta>();
+
+            foreach (var activityItem in Data.activityDict.Values)
+            {
+                activityItem.receivedDailyFreeReward = false;
+                var activityId = activityItem.activityId;
+                var cfg = GetActivityCfg(activityItem.activityId);
+
+                if (cfg == null)
+                {
+                    continue;
+                }
+
+                if (cfg.ChainPackID > 0 && cfg.PackDailyRefresh)
+                {
+                    giftMeta.ResetDayChainGift(activityId);
+                }
+            }
+
+            OnPlayerUnionIPODailyTouch(); // x2: event.go:25 订阅 EventTypePlayerNextDay → 框架钩子（UnionIPO/Event.cs）
+        }
+
+        public override void OnLogout()
+        {
+            base.OnLogout();
+            OnFishingGameLogout();
+            Data.dailyOnlineTime = GetDailyOnlineTime();
+            mDailyExpireQueue?.Clear();
+            ClearHeroVerifyTaskTimer();
+            OnSlgMeteorWarLogout(); // 对应 x2 hslgmeteorwar/event.go:28 onSLGPlayerLogoutDeal：登出取消陨星之争观察（见 SlgMeteorWar/Event.cs）
+        }
+
+        public override void OnDestroy()
+        {
+            if (mUnionRechargeBargainTimerId != 0)
+            {
+                Timer.DelTimer(mUnionRechargeBargainTimerId);
+                mUnionRechargeBargainTimerId = 0;
+            }
+            mDailyExpireQueue?.Destroy();
+            mDailyExpireQueue = null;
+
+            mEndTimeExpireQueue?.Destroy();
+            mEndTimeExpireQueue = null;
+
+            ClearDailyRankRefreshTimer();
+            ClearHeroVerifyTaskTimer();
+
+            foreach (var triggerCondition in mTriggerConditions.Values)
+            {
+                triggerCondition.Destroy();
+            }
+
+            mTriggerConditions.Clear();
+
+            Event.UnregisterEvent(this);
+            base.OnDestroy();
+        }
+
+        /// <summary>
+        /// 获取活动数据
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <returns></returns>
+        public ActivityItem GetActivityData(long activityId) => Data.activityDict.GetValueOrDefault(activityId, null);
+
+        public IEnumerable<long> GetActivityIdsByType(int actvType)
+        {
+            if (!mType2ActivityIDs.TryGetValue(actvType, out var activityIDs))
+            {
+                yield break;
+            }
+
+            foreach (var activityID in activityIDs)
+            {
+                if (Data.activityDict.ContainsKey(activityID))
+                {
+                    yield return activityID;
+                }
+            }
+        }
+
+        public IReadOnlyCollection<long> GetActivityIdsByCfgID(int cfgID)
+        {
+            if (mCfgID2ActivityIDs.TryGetValue(cfgID, out var activityIDs))
+            {
+                return activityIDs;
+            }
+
+            return Array.Empty<long>();
+        }
+
+        /// <summary>
+        /// GM 专用:按 cfgId 重新评估个人活动激活/屏蔽流程。
+        /// 内部沿用 OnPostInit / OnPlayerLevelChanged 走的同一条 <c>HandleNewPlayerActivityInfos</c> 路径,
+        /// 包含 IsActivityBlockedOnServer / CheckActivityIsUnlock / AbTestService.IsBlockedByAB / 时间窗等全部门禁,
+        /// 仅用于 AB 切组等运营场景的"重新跑一遍激活"。
+        /// </summary>
+        public void GMReevaluatePlayerActivity(int cfgId)
+        {
+            if (cfgId <= 0) return;
+            HandleNewPlayerActivityInfos(new[] { cfgId });
+        }
+
+        /// <summary>
+        /// 指定活动配置 ID 是否存在开启中的活动实例（供礼包活动门控等复用）。
+        /// </summary>
+        public bool IsAnyActivityInstanceOpen(int actvCfgId)
+        {
+            foreach (var activityId in GetActivityIdsByCfgID(actvCfgId))
+            {
+                if (CheckIsActivityOpen(activityId) == ErrCodeCommon.ErrCodeSuccess)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 改变活动是否为新活动状态
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <param name="isNew"></param>
+        public void ChangeActivityNewState(long activityId, bool isNew)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityData))
+            {
+                return;
+            }
+
+            activityData.isNew = isNew;
+        }
+
+        /// <summary>
+        /// 获取子活动完成进度
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <param name="subActivityId"></param>
+        /// <returns></returns>
+        public long GetSubActivityProgress(long activityId, int subActivityId)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityData))
+            {
+                return 0;
+            }
+
+            return !activityData.progressSubItems.TryGetValue(subActivityId, out var subItem) ? 0 : subItem.progress;
+        }
+
+        /// <summary>
+        /// 获取子活动进度是否完成
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <param name="subActivityId"></param>
+        /// <returns></returns>
+        public bool GetSubActivityProgressFinished(long activityId, int subActivityId)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityData))
+            {
+                return false;
+            }
+
+            if (!activityData.progressSubItems.TryGetValue(subActivityId, out var subItem))
+            {
+                return false;
+            }
+
+            return subItem.finished;
+        }
+
+
+        /// <summary>
+        /// 获取活动开放时间
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <returns></returns>
+        public long GetActivityStartTime(long activityId) => Data.activityDict.GetValueOrDefault(activityId, null)?.startTime ?? 0;
+
+        /// <summary>
+        /// 检查是否可以开始活动任务计数
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <returns></returns>
+        public bool CheckIsCanStartTaskCount(long activityId, long now = 0)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+            {
+                return false;
+            }
+
+            if (activityItem.actvFinish)
+            {
+                return false;
+            }
+
+            now = now == 0 ? GameTime.Time : now;
+
+            return now >= activityItem.startTime;
+        }
+
+        /// <summary>
+        /// 判断活动是否解锁
+        /// </summary>
+        /// <param name="cfgId"></param>
+        /// <returns></returns>
+        public ErrorCode CheckActivityIsUnlock(int cfgId)
+        {
+            var cfg = CActvOnline.I(cfgId);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeActivityCfgNotFound;
+            }
+
+            // 检查等级
+            var playerLevels = cfg.PlayerLv;
+            var levelCount = playerLevels.Count;
+
+            if (levelCount > 0)
+            {
+                var level = Player.Level;
+
+                if (level < playerLevels[0])
+                {
+                    return ErrCode.ErrCodeActivityLevelNotEnough;
+                }
+
+                if (levelCount == 2 && level > playerLevels[1])
+                {
+                    return ErrCode.ErrCodeActivityLevelNotEnough;
+                }
+            }
+
+            var rechargeAmount = cfg.RechargeAmount;
+
+            if (rechargeAmount > 0)
+            {
+                if (GetMeta<PayMeta>().TotalPayMoney < rechargeAmount)
+                {
+                    return ErrCode.ErrCodeActivityRechargeAmountNotEnough;
+                }
+            }
+
+            // 检查功能开启
+            if (cfg.RequireFunction != 0 && !GetMeta<FunctionUnlockMeta>().IsUnlock(cfg.RequireFunction))
+            {
+                return ErrCode.ErrCodeActivityIsNotOpened;
+            }
+
+
+            if (cfg.FinshTask != 0 && !GetMeta<FunctionUnlockMeta>().IsTaskCompleted(cfg.FinshTask))
+            {
+                return ErrCode.ErrCodeActivityIsNotOpened;
+            }
+
+            // 活动互斥：相同 BaseActvID 的其他活动当前活跃，则本活动不开放（参照 X2 BaseCfgID；0 表示不与任何活动互斥）
+            var baseActvID = cfg.BaseActvID;
+            if (baseActvID != 0)
+            {
+                var now = GameTime.Time;
+                foreach (var item in Data.activityDict.Values)
+                {
+                    if (item.startTime <= now && now <= item.endTime && item.cfgID != cfgId)
+                    {
+                        var otherCfg = CActvOnline.I(item.cfgID);
+                        if (otherCfg != null && otherCfg.BaseActvID == baseActvID)
+                        {
+                            return ErrCode.ErrCodeActivityIsNotOpened;
+                        }
+                    }
+                }
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        private ErrorCode CheckActivityTimeCycleIsOpen(int cfgId, long now)
+        {
+            var cfg = CActvOnline.I(cfgId);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeActivityCfgNotFound;
+            }
+
+            var triggerType = CTimeCycle.I(cfg.TimeController)?.TriggerType ?? 0;
+
+            if (triggerType == TimeCycleConst.TRIGGER_TIME_TYPE_SEA_AREA_OPEN)
+            {
+                var firstSeaArea = SeaAreaConst.GetSeaAreaIndexFirstSeaArea((int)GetMeta<BasicMeta>().SeaArea);
+                var timeCycleCfgId = TimeCycleConst.NewSeaAreaTimeCfgID(firstSeaArea, cfg.TimeController);
+
+                if (!GetModule<TimeCycleMgr>().IsOpen(timeCycleCfgId, now))
+                {
+                    return ErrCode.ErrCodeActivityIsNotOpened;
+                }
+            }
+            else if (triggerType == TimeCycleConst.TRIGGER_TIME_TYPE_OPEN)
+            {
+                if (!Data.activityFirstTriggerTimes.TryGetValue(cfgId, out var firstTriggerTime))
+                {
+                    return ErrCodeCommon.ErrCodeSuccess;
+                }
+
+                if (!GetMeta<TimeCycleMeta>().IsOpenUnlockTrigger(cfg.TimeController, firstTriggerTime, now))
+                {
+                    return ErrCode.ErrCodeActivityIsNotOpened;
+                }
+            }
+            else
+            {
+                if (!GetMeta<TimeCycleMeta>().IsTimeCycleOpen(cfg.TimeController, now))
+                {
+                    return ErrCode.ErrCodeActivityIsNotOpened;
+                }
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        /// <summary>
+        /// 判断活动是否开启
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <returns></returns>
+        public ErrorCode CheckIsActivityOpen(long activityId)
+        {
+            return CheckIsActivityOpen(activityId, false);
+        }
+
+        /// <summary>
+        /// 判断活动是否开启
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <returns></returns>
+        public ErrorCode CheckIsActivityOpen(long activityId, bool checkActvEndShowTime = false)
+        {
+            var cfg = GetActivityCfg(activityId);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeActivityCfgNotFound;
+            }
+
+            var errCode = CheckActivityIsUnlock(cfg.ID);
+
+            if (errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return errCode;
+            }
+
+            var actvType = cfg.ActvType;
+
+            var activityData = GetActivityData(activityId);
+
+
+            var now = GameTime.Time;
+
+            if (ActivityConst.AllServerActivityTypes.Contains(actvType) || activityData?.arkData?.arkActivityId > 0 || activityData?.isServer == true)
+            {
+                if (activityData == null)
+                {
+                    return ErrCode.ErrCodeActivityIsNotOpened;
+                }
+
+                var endTime = checkActvEndShowTime ? activityData.actvEndShowTime : activityData.endTime;
+
+                if (now < activityData.startTime || now > endTime)
+                {
+                    return ErrCode.ErrCodeActivityIsNotOpened;
+                }
+            }
+            else
+            {
+                if (activityData != null)
+                {
+                    if (activityData.endTime < now)
+                    {
+                        return ErrCode.ErrCodeActivityIsNotOpened;
+                    }
+                }
+                else
+                {
+                    var timeCycleCfg = CTimeCycle.I(cfg.TimeController);
+
+                    if (timeCycleCfg?.TriggerType == TimeCycleConst.TRIGGER_TIME_TYPE_SEA_AREA_OPEN)
+                    {
+                        var firstSeaArea = SeaAreaConst.GetSeaAreaIndexFirstSeaArea((int)GetMeta<BasicMeta>().SeaArea);
+                        var cfgId = TimeCycleConst.NewSeaAreaTimeCfgID(firstSeaArea, cfg.TimeController);
+
+                        if (!GetModule<TimeCycleMgr>().IsOpen(cfgId, now))
+                        {
+                            return ErrCode.ErrCodeActivityIsNotOpened;
+                        }
+                    }
+                    else
+                    {
+                        if (!GetMeta<TimeCycleMeta>().IsTimeCycleOpen(cfg.TimeController, now))
+                        {
+                            return ErrCode.ErrCodeActivityIsNotOpened;
+                        }
+                    }
+                }
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        public int GetContentId(long activityId) => GetActivityCfg(activityId)?.ContentID ?? 0;
+
+        /// <summary>
+        /// 判断子活动是否完成
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <param name="subActivityId"></param>
+        /// <returns></returns>
+        public bool CheckSubActivityFinished(long activityId, int subActivityId)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+            {
+                return false;
+            }
+
+            if (!activityItem.finishSubItems.TryGetValue(subActivityId, out var subActivityItem))
+            {
+                return false;
+            }
+
+            return subActivityItem.finished;
+        }
+
+
+        public void SyncProgressScoreToClient(ActivityItem activityItem)
+        {
+            if (!Player.CanSendMsgToClient() || activityItem == null)
+            {
+                return;
+            }
+
+            var updateNtf = new UpdateActivityProgressScoreNtf()
+            {
+                activityId = activityItem.activityId,
+                progressScore = activityItem.progressScore,
+            };
+            SendMsgToClient(updateNtf);
+        }
+
+        /// <summary>
+        /// 多活动类型版：任一类型匹配即视为有效。
+        /// 用于同一套玩法被多个 ActvType 复用的场合 —— 如缚饰秘密（91）复用英雄秘密（43）的全部逻辑，
+        /// 两者只有配置表来源不同（X3NEW-3430）。
+        /// </summary>
+        public ErrorCode CheckActivityIsValid(long activityId, int[] actvTypes, bool checkActvEndShowTime = false)
+        {
+            var errCode = ErrCode.ErrCodeActivityTypeNotMatch;
+
+            foreach (var actvType in actvTypes)
+            {
+                errCode = CheckActivityIsValid(activityId, actvType, checkActvEndShowTime);
+
+                if (errCode != ErrCode.ErrCodeActivityTypeNotMatch)
+                {
+                    return errCode;
+                }
+            }
+
+            return errCode;
+        }
+
+        public ErrorCode CheckActivityIsValid(long activityId, int actvType, bool checkActvEndShowTime = false)
+        {
+            var errCode = CheckIsActivityOpen(activityId, checkActvEndShowTime);
+
+            if (errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return errCode;
+            }
+
+            var activityData = GetActivityData(activityId);
+
+            if (activityData == null)
+            {
+                return ErrCode.ErrCodeActivityNotExisted;
+            }
+
+            if (activityData.actvFinish)
+            {
+                return ErrCode.ErrCodeActivityAlreadyFinish;
+            }
+
+            var cfg = GetActivityCfg(activityId);
+
+            if (cfg.ActvType != actvType)
+            {
+                return ErrCode.ErrCodeActivityTypeNotMatch;
+            }
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        /// <summary>
+        /// 获取玩家等级
+        /// </summary>
+        /// <returns></returns>
+        public int GetLevel() => GetMeta<BasicMeta>().Level;
+
+        /// <summary>
+        /// 检查活动是否结束
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <returns></returns>
+        public bool CheckAllSubActivityFinished(long activityId)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+            {
+                return true;
+            }
+
+            var now = GameTime.Time;
+
+            if (now < activityItem.startTime || now > activityItem.endTime)
+            {
+                return true;
+            }
+
+            return activityItem.allSubActivityFinished;
+        }
+
+
+        public void SetActivityGiftPurchased(long giftId)
+        {
+            var activityData = GetActivityData(giftId);
+
+            if (activityData == null)
+            {
+                return;
+            }
+
+            activityData.isPurchased = true;
+        }
+
+        /// <summary>退款回收活动礼包：清购买标记并同步客户端，阻止退款后继续领取付费档活动奖励（PAY_SIGN 等）。</summary>
+        public void ClearActivityGiftPurchasedOnRefund(long giftId)
+        {
+            var activityData = GetActivityData(giftId);
+
+            if (activityData == null)
+            {
+                // 付费养成手册豪华档礼包 giftId != activityId，按 gift→activity 反查
+                var activityId = GetMeta<GiftMeta>().GetActivityIdByGiftId(giftId);
+
+                if (activityId > 0)
+                {
+                    activityData = GetActivityData(activityId);
+                }
+            }
+
+            if (activityData == null || !activityData.isPurchased)
+            {
+                return;
+            }
+
+            activityData.isPurchased = false;
+            UpdateClientActivityData(activityData.activityId);
+        }
+
+        /// <summary>
+        /// 退款回收付费签到活动（PAY_SIGN / 登录养成手册）已领取的每日奖励：按被退礼包 cfgID 反查对应 PAY_SIGN 活动实例，
+        /// 遍历已领子项（received），用与领奖同一路径的 GetReward 展开对应 Reward 加入 deduct（登录奖励确定性、无随机）。
+        /// 仅 PAY_SIGN——其每日奖励全 gated on 购买（isPurchased），退款须追回；其它活动类型的活动礼包奖励与购买解耦，不在此列。
+        /// 基础档（Pack）与豪华档（Pack2）均可匹配；须在 GiftMeta.RevertGiftPurchaseStateOnRefund 之前调用——
+        /// 此时 IsLuxuryPurchased 尚未被清，GetReward 对豪华买家仍按 ×2+满勤大奖展开，回收口径与实发一致。
+        /// 须在 PayMeta VIP 提取之前调用（奖励若含 VIP 项交由后续统一提取，不走 DebtRecycle 死账）。
+        /// </summary>
+        public void RecyclePaySignActivityRewardOnRefund(int packCfgId, Dictionary<long, long> deduct)
+        {
+            foreach (var activityId in GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_PAY_SIGN))
+            {
+                var cfg = GetActivityCfg(activityId);
+                var purchaseCfg = cfg == null ? null : CActvLoginPurchase.I(cfg.ContentID);
+
+                if (purchaseCfg == null || (purchaseCfg.Pack != packCfgId && purchaseCfg.Pack2 != packCfgId))
+                {
+                    continue;
+                }
+
+                var activityData = GetActivityData(activityId);
+                var trigger = mTriggerConditions.GetValueOrDefault(cfg.ActvType);
+
+                if (activityData == null || trigger == null)
+                {
+                    return; // 已定位到礼包对应活动，无数据可回收也不再继续
+                }
+
+                foreach (var kv in activityData.finishSubItems)
+                {
+                    if (!kv.Value.received)
+                    {
+                        continue;
+                    }
+
+                    var rewardIds = trigger.GetReward(activityId, kv.Key);
+
+                    if (rewardIds == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var rewardId in rewardIds)
+                    {
+                        RefundRecycleHelper.TryBuildDeduct(rewardId, deduct, out _);
+                    }
+                }
+
+                return; // 一个礼包对应唯一 PAY_SIGN 活动
+            }
+        }
+
+        public void UpdateClientActivityData(long activityId)
+        {
+            var activityItem = GetActivityData(activityId);
+
+            if (activityItem == null)
+            {
+                return;
+            }
+
+            if (Player.CanSendMsgToClient())
+            {
+                var ntf = new UpdateActivityDatasNtf();
+                ntf.activities.Add(activityItem);
+                Player.SendMsgToClient(ntf);
+            }
+        }
+
+        public void UpdateUnionActivityInfo(long activityId, UnionActivityItemInfo unionActivityInfo)
+        {
+            var config = GetActivityCfg(activityId);
+
+            if (config == null)
+            {
+                return;
+            }
+
+            var trigger = mTriggerConditions.GetValueOrDefault(config.ActvType);
+            trigger?.UpdateUnionActivityInfo(activityId, unionActivityInfo);
+        }
+
+        public void UpdateActivityScore(long activityId, long score, long _)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+            {
+                return;
+            }
+
+            var now = GameTime.Time;
+
+            if (now < activityItem.startTime || now > activityItem.endTime)
+            {
+                return;
+            }
+
+            var oldScore = activityItem.progressScore;
+            activityItem.progressScore = score;
+
+            if (score == oldScore)
+            {
+                return;
+            }
+
+            var cfg = GetActivityCfg(activityId);
+            var actvType = cfg?.ActvType ?? 0;
+
+            if (score < oldScore && !ActivityConst.ResetScoreActivitySkipTypes.Contains(actvType))
+            {
+                // 重置子活动状态
+                activityItem.allSubActivityFinished = false;
+                var receivedSkip = ActivityConst.ResetScoreActivitySkipReceivedTypes.Contains(actvType);
+
+                foreach (var subItem in activityItem.finishSubItems.Values)
+                {
+                    if (receivedSkip && subItem.received)
+                    {
+                        continue;
+                    }
+
+                    subItem.finished = false;
+                }
+            }
+
+            SyncProgressScoreToClient(activityItem);
+
+            Event.FireEvent(TEventType.OnUpdateActivityScore, activityId, activityItem.cfgID, score, oldScore);
+            Event.FireEvent(TEventType.OnUpdateActivityProgressScore, activityId, activityItem.cfgID, score);
+        }
+
+        /// <summary>
+        /// 当玩家退出联盟
+        /// </summary>
+        /// <param name="oldUnionID">退出前的联盟ID（UpdateUnionInfo 覆写 Data.unionID 前捕获；解散路径同样会走到这里）</param>
+        public void OnExitUnion(long oldUnionID)
+        {
+            foreach (var activity in Data.activityDict.Values)
+            {
+                var cfg = GetActivityCfg(activity.activityId);
+
+                if (cfg == null)
+                {
+                    continue;
+                }
+
+                var trigger = mTriggerConditions.GetValueOrDefault(cfg.ActvType);
+                trigger?.QuitUnion(activity.activityId);
+            }
+
+            // x2: hactvunionipo/event.go 订阅 CustomETExitUnion（Ctx[UnionID]=旧盟ID）→ x3 P9 接线：退盟统一入口在此（UnionIPO/Event.cs）
+            OnPlayerExitUnion(oldUnionID);
+        }
+
+        /// <summary>
+        /// 当玩家加入联盟
+        /// </summary>
+        public void OnAddUnion()
+        {
+            foreach (var activity in Data.activityDict.Values)
+            {
+                var cfg = GetActivityCfg(activity.activityId);
+
+                if (cfg == null)
+                {
+                    continue;
+                }
+
+                var trigger = mTriggerConditions.GetValueOrDefault(cfg.ActvType);
+                trigger?.AddUnion(activity.activityId);
+            }
+
+            // x2: hactvunionipo/event.go 订阅 CustomETJoinUnion → x3 P9 接线：加盟统一入口在此（UnionIPO/Event.cs）
+            OnPlayerJoinUnion();
+        }
+
+        public bool RemoveActivity(long activityId, int cfgId, bool force = false, long now = 0)
+        {
+            EnsureTriggerConditions();
+            Logger.DebugFormat("RemoveActivity : activityId: {0}, cfgId: {1}, force: {2}", activityId, cfgId, force);
+            var cfg = CActvOnline.I(cfgId);
+
+            if (cfg == null)
+            {
+                return Data.activityDict.Remove(activityId);
+            }
+
+            var activity = Data.activityDict.GetValueOrDefault(activityId);
+
+            if (activity == null)
+            {
+                return true;
+            }
+
+            now = now == 0 ? GameTime.Time : now;
+            var rankType = cfg.MainRankID;
+
+            if (activity.actvFinish)
+            {
+                if (rankType > 0)
+                {
+                    if (force)
+                    {
+                        RealRemoveActivity(activityId, cfgId);
+                    }
+                    else
+                    {
+                        if (now >= activity.actvEndShowTime)
+                        {
+                            RealRemoveActivity(activityId, cfgId);
+                        }
+                        else
+                        {
+                            return false;
+                        }
+                    }
+                }
+                else
+                {
+                    RealRemoveActivity(activityId, cfgId);
+                }
+
+                return true;
+            }
+
+
+            if (activity.usedTriggerTime)
+            {
+                if (mEndTimeExpireQueue != null && EndTimeExpireQueue.CheckIsIn(activityId))
+                {
+                    EndTimeExpireQueue.Pop(activityId);
+                }
+            }
+
+
+            if (!activity.actvFinish)
+            {
+                if (cfg.ID == 10072107) FreezeFishingBattlePassChildEnd(activity);
+                activity.actvFinish = true;
+                var trigger = mTriggerConditions.GetValueOrDefault(cfg.ActvType);
+                trigger?.OnActivityEnd(activity);
+                if (cfg.ActvType == ActivityConst.TRIGGER_TYPE_FISHING_GAME) OnFishingGameActivityEnded(activity);
+            }
+
+
+            // 同 cfg 还有别的实例在跑（合服去重下掉重复的那份时）不回收，否则会把仍在用的道具一起清掉
+            if (cfg.ItemRecycle.Count > 0 && !HasOtherRunningInstanceOfCfg(activityId, cfgId))
+            {
+                RecycleActivityItem(activityId, cfgId);
+            }
+
+            if (cfg.AffixInfos.Count > 0)
+            {
+                RemoveActivityNumericData(activityId);
+            }
+
+            if (cfg.MailID > 0 && Data.activityDict.ContainsKey(activityId))
+            {
+                ProcessActivityUnclaimedRewards(Data.activityDict[activityId]);
+            }
+
+            if (rankType > 0)
+            {
+                if (force || now >= activity.actvEndShowTime)
+                {
+                    RealRemoveActivity(activityId, cfgId);
+                    return true;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                RealRemoveActivity(activityId, cfgId);
+                return true;
+            }
+        }
+
+        #region EndExpire
+
+        private ExpireQueue<long> EndTimeExpireQueue
+        {
+            get
+            {
+                if (mEndTimeExpireQueue == null)
+                {
+                    var ec = HandlerManager.Instance.CreateEntityCallback<long>(Player, OnHandlerActivityEndExpire);
+                    mEndTimeExpireQueue = new ExpireQueue<long>(ec, Timer, 5);
+                }
+
+                return mEndTimeExpireQueue;
+            }
+        }
+
+        /// <summary>
+        /// 处理活动过期
+        /// </summary>
+        /// <param name="activityId"></param>
+        private void OnHandlerActivityEndExpire(long activityId)
+        {
+            var activityData = GetActivityData(activityId);
+            Logger.InfoFormat("OnHandlerActivityExpire activityId: {0} {1}", activityId, activityData?.cfgID ?? 0);
+
+            if (activityData == null)
+            {
+                return;
+            }
+
+            var now = GameTime.Time;
+
+            if (activityData.endTime > now)
+            {
+                return;
+            }
+
+            RemoveActivity(activityId, activityData.cfgID, true, now: now);
+        }
+
+        #endregion
+
+
+        #region Private
+
+        private void InitTriggerConditions()
+        {
+            foreach (var triggerCondition in mTriggerConditions.Values)
+            {
+                triggerCondition.Destroy();
+            }
+
+            mTriggerConditions.Clear();
+
+            foreach (var kv in CActvOnline.Instance.ActivityTypeIds)
+            {
+                var triggerCondition = ActivityTriggerConditionMgr.CreatActivityTriggerCondition(kv.Key);
+
+                if (triggerCondition == null || kv.Value == null)
+                {
+                    continue;
+                }
+
+                triggerCondition.Init(Player, kv.Key, kv.Value.Vals);
+                mTriggerConditions[kv.Key] = triggerCondition;
+            }
+
+            var now = GameTime.Time;
+
+            foreach (var condition in mTriggerConditions.Values)
+            {
+                condition.Start(now);
+            }
+        }
+
+        /// <summary>
+        /// 热更时排在本 Meta 之前的 OnReload（TimeCycleMgr 模块建服务器活动、TimeCycleMeta / FunctionUnlockMeta 派发事件）会同步调进本 Meta，
+        /// 此时 mTriggerConditions 尚未重建，需先重建，否则 OnAddActivity 等回调被跳过或跑在旧 condition 上（如活动礼包建不出来）。
+        /// 旧实例已在 OnPreReload 拆掉 condition，新实例拷到的是空字典。
+        /// </summary>
+        private void EnsureTriggerConditions()
+        {
+            if (mTriggerConditions.Count == 0)
+            {
+                InitTriggerConditions();
+            }
+        }
+
+        /// <summary>
+        /// 判断指定活动是否在指定服务器上被屏蔽
+        /// </summary>
+        private static bool IsActivityBlockedOnServer(int cfgId, int serverID)
+        {
+            switch (cfgId)
+            {
+                case 106003: // 海鳐赠礼 — 屏蔽服务器 1770、1780
+                    return serverID is 1770 or 1780;
+                case 101023: // 大转盘
+                case 102234: // BP
+                case 105602: // 拜访礼包
+                case 101825: // 拼图
+                case 10071801: // 最佳酒馆
+                case 101334: // 兑换
+                case 100594: // 累充 — 屏蔽服务器 1770~1790
+                    return serverID is >= 1770 and <= 1790;
+                case 106102:
+                    return serverID is 1880;
+                case 101830: // 26马戏节-BINGO拼图 — 全服屏蔽
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// 清理当前服务器上被屏蔽的活动
+        /// </summary>
+        private void RemoveBlockedActivities()
+        {
+            var serverID = Config.ServerID;
+            using var _ = ListPool<long>.Get(out var removeIds);
+
+            foreach (var kv in Data.activityDict)
+            {
+                if (IsActivityBlockedOnServer(kv.Value.cfgID, serverID))
+                {
+                    removeIds.Add(kv.Key);
+                }
+            }
+
+            foreach (var removeId in removeIds)
+            {
+                var cfgID = Data.activityDict[removeId].cfgID;
+                RemoveActivity(removeId, cfgID, force: true);
+            }
+
+            if (removeIds.Count > 0)
+            {
+                NotifyClientActivityInfo(null, removeIds);
+            }
+        }
+
+        /// <summary>
+        /// 判定 cfgId 是否属于推币机 group：主活动本身（ActvType=TRIGGER_TYPE_COIN_PUSHER）或
+        /// ActvGroupSchedule 里挂到某个推币机主活动下的子活动（当前是推币机 BP：102240/102241）。
+        /// 用于 pre-start 静默范围判定——推币机 group 整体在 startTime 前对客户端不可见。
+        /// 反查代价可控：schedule 表规模小（当前几十项）；调用点均在 add Ntf / 登录整包等低频路径。
+        /// </summary>
+        private static bool IsCoinPusherRelatedActivity(int cfgId)
+        {
+            var cfg = CActvOnline.I(cfgId);
+            if (cfg == null)
+            {
+                return false;
+            }
+            if (cfg.ActvType == ActivityConst.TRIGGER_TYPE_COIN_PUSHER)
+            {
+                return true;
+            }
+            // 反查 ActvGroupSchedule：本 cfgId 是否作为某 schedule 的 ActvID 出现，
+            // 且该 schedule 的 MainActvID 是推币机（106501 单服版 / 106502 跨服版）。
+            foreach (var schedule in CActvGroupSchedule.Instance.Configs.Values)
+            {
+                if (schedule.ActvID != cfgId)
+                {
+                    continue;
+                }
+                var main = CActvOnline.I(schedule.MainActvID);
+                if (main != null && main.ActvType == ActivityConst.TRIGGER_TYPE_COIN_PUSHER)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 收集当前不可见的活动 id（不做任何删除/修改）。
+        /// 口径对齐登录加入门槛 HandleNewPlayerActivityInfos：IsOn关/行删(cfg==null)、开放/屏蔽服务器列表、等级/累充/需求功能/完成任务。
+        /// 针对 activityDict 内所有活动（个人/服务器/海域）；cfg==null 任何类型都算不可见（客户端无配置本就无法渲染）。
+        /// 非个人活动若 cfg 内等级/累充/需求功能/完成任务等条件为空，CheckActivityIsUnlock 返回成功，自然保持可见。
+        /// 推币机 pre-start 由 AddNewActivityIds 前置跳过入 dict，此处无需再做 pre-start 过滤（dict 里根本没有它）。
+        /// </summary>
+        private void CollectInvisibleActivityIds(ICollection<long> result)
+        {
+            foreach (var kv in Data.activityDict)
+            {
+                var item = kv.Value;
+                var cfg = CActvOnline.I(item.cfgID);
+
+                bool invisible;
+                if (cfg == null)
+                {
+                    invisible = true; // IsOn 关 / 行删
+                }
+                else
+                {
+                    invisible = CheckActivityIsUnlock(item.cfgID) != ErrCodeCommon.ErrCodeSuccess;
+                }
+
+                if (invisible)
+                {
+                    Logger.InfoFormat("Activity ID {0}-{1} is invisible", kv.Key, item.cfgID);
+                    result.Add(kv.Key);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 热更后把当前不可见活动推 removeActivityIds 让客户端从运行时 activityDict 移除（即时不显示）。
+        /// 不调用 RemoveActivity：服务器 activityDict / 进度 / DB 全部保留；条件再满足时下次登录由 GetDataForClient 重新下发。
+        /// </summary>
+        private void HideInvisibleActivitiesOnClient()
+        {
+            if (!Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            using var _ = ListPool<long>.Get(out var hiddenIds);
+            CollectInvisibleActivityIds(hiddenIds);
+
+            if (hiddenIds.Count > 0)
+            {
+                NotifyClientActivityInfo(null, hiddenIds); // 仅 removeActivityIds；客户端 OnUpdateActivityStateNtf 运行时移除
+            }
+        }
+
+        /// <summary>
+        /// 登录/重连整包下发出口（override PlayerMetaBase）：
+        /// 构造"仅含可见活动"的临时 activityDict（不可见活动不放入 = 不下发），其中推币机活动替换为补齐首屏现算字段的副本，
+        /// 再整体序列化（extraRewardData / heroSecretActivityData 等 ActivityData 同级字段由框架自动带上，避免遗漏）。
+        /// 仅临时替换 Data.activityDict 引用、不改原 dict 内容，序列化后 finally 换回引用：持久化 Data / DB 零污染。
+        /// 换回放 finally：外层 ServerPlayer.GetDataForClient 对每个 Meta 包了 try/catch 吞异常，序列化抛异常时不换回会让 Data 指向临时 dict。
+        /// </summary>
+        public override BsonDocument GetDataForClient()
+        {
+            using var _ = HashSetPool<long>.Get(out var invisibleIds);
+            CollectInvisibleActivityIds(invisibleIds);
+
+            using var __ = DictionaryPool<long, ActivityItem>.Get(out var sendDict);
+            foreach (var kv in Data.activityDict)
+            {
+                if (invisibleIds.Contains(kv.Key))
+                {
+                    continue; // 不可见活动：不下发
+                }
+
+                // 推币机活动补齐首屏现算字段并下发副本，其它活动原样返回（判别与处理都在方法内）。
+                sendDict[kv.Key] = BuildCoinPusherItemForClient(kv.Key, kv.Value);
+            }
+
+            var origDict = Data.activityDict;
+            Data.activityDict = sendDict;
+            try
+            {
+                return Data.ToClientBsonDocument();
+            }
+            finally
+            {
+                Data.activityDict = origDict;
+            }
+        }
+
+        private void HandleExpirePlayerActivityInfos()
+        {
+            var now = GameTime.Time;
+
+            using var _ = DictionaryPool<long, int>.Get(out var removeIds);
+            using var _1 = HashSetPool<int>.Get(out var playerActivityIds);
+            playerActivityIds.UnionWith(CActvOnline.Instance.PlayerActivityIds);
+
+            foreach (var activity in Data.activityDict.Values)
+            {
+                var cfg = CActvOnline.I(activity.cfgID);
+
+                if (cfg == null)
+                {
+                    removeIds[activity.activityId] = activity.cfgID;
+                    continue;
+                }
+
+                if (now >= activity.startTime && cfg.ShopID > 0)
+                {
+                    GetMeta<ShopMeta>().UnlockShopGroup(cfg.ShopID, activity.startTime, activity.endTime);
+                }
+
+                if (!playerActivityIds.Contains(activity.cfgID))
+                {
+                    continue;
+                }
+
+                if (now >= activity.endTime)
+                {
+                    removeIds[activity.activityId] = activity.cfgID;
+                }
+                else
+                {
+                    if (activity.usedTriggerTime)
+                    {
+                        EndTimeExpireQueue.Reset(activity.endTime, activity.activityId);
+                    }
+                }
+            }
+
+            if (removeIds.Count > 0)
+            {
+                foreach (var kv in removeIds)
+                {
+                    RemoveActivity(kv.Key, kv.Value, force: true, now: now);
+                }
+            }
+        }
+
+
+        /// <summary>
+        /// 按 cfgId 列表清理玩家侧活动运行时状态: activityFirstTriggerTimes 记录 + activityDict 里所有对应实例。
+        /// 用于回归判定底座这类"多轮触发"场景——每轮触发前必须清干净上一轮残留,否则:
+        /// (1) TimeCycle.TriggerType=5 会读到旧 firstTriggerTime 判断窗口早已关闭,后续 AddNewActivityIds 静默跳过;
+        /// (2) activityDict 里的旧 ActivityItem 因不在 PlayerActivityIds 白名单里,
+        ///     HandleExpirePlayerActivityInfos 永远清不掉,残留成僵尸态被 GetDataForClient 下发;
+        /// (3) ComputeMaxChildEndTime 读到过期 endTime 绕过 <=0 兜底,导致下次登录立即 EndActivity。
+        /// </summary>
+        internal void CleanupPlayerActivitiesByCfgIds(IReadOnlyList<int> cfgIds)
+        {
+            if (cfgIds == null || cfgIds.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var cfgId in cfgIds)
+            {
+                Data.activityFirstTriggerTimes.Remove(cfgId);
+
+                using var _ = ListPool<long>.Get(out var activityIds);
+                foreach (var activityId in GetActivityIdsByCfgID(cfgId))
+                {
+                    activityIds.Add(activityId);
+                }
+                foreach (var activityId in activityIds)
+                {
+                    RemoveActivity(activityId, cfgId, force: true);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 登录 / 重连时补建缺失的玩家级活动：只把<b>当前没有开启中实例</b>的 cfgId 交给
+        /// <see cref="HandleNewPlayerActivityInfos"/>。
+        /// <para>不把全量 <c>PlayerActivityIds</c> 直接丢进去 —— 那个方法不只「建缺失的」，还会对已有实例按
+        /// 实例过期 / <c>TimeCycle</c> 窗口关闭 / 服务器被屏蔽 / <c>CheckActivityIsUnlock</c> 现在不通过
+        /// 这四种情况执行 <c>RemoveActivity</c>。它挂在 <c>OnPostInit</c> 上是对的（实体刚加载、状态本就要重算），
+        /// 挂到每次登录 / 重连上则会把这条重建路径的触发频次放大到每次会话开始。</para>
+        /// <para>本方法要解决的只是「<c>OpenReq</c> 单调条件（如 <c>has_mecha</c>）当初没过、此后永不重试」，
+        /// 那只需要补建、不需要移除，所以用 <see cref="IsAnyActivityInstanceOpen"/> 把开启中的活动整个跳过。</para>
+        /// <para>⚠️ 保护面仅限「当前开启中」：<see cref="IsAnyActivityInstanceOpen"/> 内部经
+        /// <c>CheckIsActivityOpen</c> 同样要过 <c>CheckActivityIsUnlock</c>，所以**解锁条件已回退的活动
+        /// 在这里就返回 false**，照样进 missing 列表并在下游被 <c>RemoveActivity</c> —— 该场景本过滤器防不住，
+        /// 别据此以为实例内进度已被保住。相对改动前仍是收窄（改动前传全量，开启中的活动也一并进管线）。</para>
+        /// </summary>
+        private void HandleMissingPlayerActivityInfos()
+        {
+            var allCfgIds = CActvOnline.Instance.PlayerActivityIds;
+
+            if (allCfgIds == null || allCfgIds.Count == 0)
+            {
+                return;
+            }
+
+            using var _ = ListPool<int>.Get(out var missingCfgIds);
+
+            foreach (var cfgId in allCfgIds)
+            {
+                if (!IsAnyActivityInstanceOpen(cfgId))
+                {
+                    missingCfgIds.Add(cfgId);
+                }
+            }
+
+            // X3NEW-3430：缚饰签到开启中也要进管线——实体驻留期间框架被撤回 / 删除时，重登 / 重连不走 OnPostInit，
+            // 只有这里能把孤立的签到收掉（HandleSirenTrappingPlayerActivity 对框架仍在的实例原样保留，不重对时）。
+            var sirenCfgIds = CActvOnline.Instance.GroupId2PlayerActivityIds.GetValueOrDefault(ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID)?.Vals;
+
+            if (sirenCfgIds != null)
+            {
+                foreach (var cfgId in sirenCfgIds)
+                {
+                    if (ActivityMgr.IsSirenTrappingPlayerActivity(CActvOnline.I(cfgId)) && !missingCfgIds.Contains(cfgId))
+                    {
+                        missingCfgIds.Add(cfgId);
+                    }
+                }
+            }
+
+            HandleNewPlayerActivityInfos(missingCfgIds);
+        }
+
+        /// <summary>
+        /// 缚饰开放期框架组（<see cref="ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID"/>）里的玩家级子活动（A1 签到 107021）
+        /// 不看自己的 TimeCycle，<b>只跟随组内服务端活动实例</b>：实例不存在不建，存在则直接取它的起止时间。
+        /// <para>
+        /// 组内 3 个服务端活动（107022~107024）晚于窗口起点部署时会被 <c>ActivityMgr.IsSirenTrappingLateOpen</c> 跳过，
+        /// 改由 iGame(ark) 按运营填的时间补开；签到若按 TimeCycle 5996（开服日推算）建，会与补开的框架错位、
+        /// 或因 5996 窗口已关 / 未到而根本不出现。故签到的「开不开 / 何时开」都以框架实例为准。
+        /// 正常服框架实例的窗口来自同起点的 5997~5999，与 5996 一致，结果不变。
+        /// </para>
+        /// <para>
+        /// 创建入口只有两个：登录（<see cref="HandleNewPlayerActivityInfos"/>）与框架实例下发（<see cref="OnSeaAreaActivityCreate"/>）；
+        /// <see cref="OnTimeCycleStart"/> 对签到一律跳过，保证签到不会先于框架按 5996 窗口抢建。
+        /// 框架全部结束 / 被 iGame 撤回时签到同步移除：在线玩家走 <see cref="OnSeaAreaActivityEnd"/>，离线玩家在下次登录时走本方法。
+        /// </para>
+        /// <para>
+        /// 已存在且未结束的签到<b>只延长、不缩短、不重建</b>（保已签进度）：组内出现结束更晚的框架时原地延长 endTime，
+        /// 其余情况沿用首次创建时的窗口。
+        /// 框架提前部署（startTime 在未来）时签到同样立即建出未来窗口的实例——与框架自身的玩家侧实例「创建即入 dict」语义一致。
+        /// </para>
+        /// </summary>
+        private void HandleSirenTrappingPlayerActivity(int cfgId, long now, List<long> addIds, List<long> removeIds)
+        {
+            var hasWindow = TryGetSirenTrappingWindow(now, 0, out var startTime, out var endTime);
+
+            if (Data.activityDict.TryGetValue(cfgId, out var existItem) && existItem.endTime >= now)
+            {
+                if (!hasWindow && RemoveActivity(cfgId, cfgId, force: true, now: now))
+                {
+                    removeIds.Add(cfgId);
+                    Logger.InfoFormat("HandleSirenTrappingPlayerActivity: remove cfgId {0} by absent siren-trapping server activity, playerID {1}", cfgId,
+                        GetMeta<BasicMeta>().PlayerID);
+                }
+                else if (hasWindow && endTime > existItem.endTime)
+                {
+                    // 只延长、不缩短、不重建（AddNewActivityIds 是覆盖写，会清已签进度）。部署入口闸与导表断言挡住了窗口不一致，
+                    // 剩下的来源是配置驱动路径不过闸：未到窗口的服被提前 iGame 部署后，到点又按 TimeCycle 建出另一窗口的框架。
+                    existItem.endTime = endTime;
+                    existItem.actvEndShowTime = ActivityUtils.GetEndShowTime(CActvOnline.I(cfgId), endTime);
+                    EndTimeExpireQueue.Reset(endTime, cfgId);
+                    addIds.Add(cfgId);
+                    Logger.InfoFormat("HandleSirenTrappingPlayerActivity: extend cfgId {0} endTime to {1}, playerID {2}", cfgId, GameTime.GetUtcDateTime(endTime),
+                        GetMeta<BasicMeta>().PlayerID);
+                }
+
+                return;
+            }
+
+            // 无实例或实例已过期：无窗口则不建；已过期的实例一并移除（登录 / 重连路径不跑 HandleExpirePlayerActivityInfos，不留给它收尾）。
+            if (!hasWindow)
+            {
+                if (existItem != null && RemoveActivity(cfgId, cfgId, force: true, now: now))
+                {
+                    removeIds.Add(cfgId);
+                }
+
+                Logger.DebugFormat("HandleSirenTrappingPlayerActivity: cfgId {0} skip by absent siren-trapping server activity, playerID {1}", cfgId,
+                    GetMeta<BasicMeta>().PlayerID);
+                return;
+            }
+
+            // 唯一调用方 HandleNewPlayerActivityInfos 末尾统一 Notify，这里不重复推送
+            var newIds = AddNewActivityIds(new Dictionary<int, long> { { cfgId, cfgId } }, startTime, endTime, notify: false);
+
+            // 窗口不来自 TimeCycle，OnTimeCycleEnd 收不走它；借 usedTriggerTime 语义挂到期计时器，
+            // 登录时 HandleExpirePlayerActivityInfos 也会据此重挂。
+            if (newIds.Count > 0 && Data.activityDict.TryGetValue(cfgId, out var item))
+            {
+                item.usedTriggerTime = true;
+                EndTimeExpireQueue.Reset(item.endTime, cfgId);
+            }
+
+            addIds.AddRange(newIds);
+        }
+
+        /// <summary>
+        /// 框架组某个服务端活动实例结束 / 被撤回后，组内已无存活框架实例时移除签到（仅处理在线 / 驻留玩家；离线玩家登录时补）。
+        /// </summary>
+        private void RemoveOrphanSirenTrappingPlayerActivities(long endingActivityId)
+        {
+            var now = GameTime.Time;
+
+            if (TryGetSirenTrappingWindow(now, endingActivityId, out _, out _))
+            {
+                return;
+            }
+
+            using var _1 = ListPool<long>.Get(out var removeIds);
+            var cfgIds = CActvOnline.Instance.GroupId2PlayerActivityIds.GetValueOrDefault(ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID)?.Vals;
+
+            if (cfgIds == null)
+            {
+                return;
+            }
+
+            foreach (var cfgId in cfgIds)
+            {
+                if (ActivityMgr.IsSirenTrappingPlayerActivity(CActvOnline.I(cfgId)) && Data.activityDict.ContainsKey(cfgId)
+                    && RemoveActivity(cfgId, cfgId, force: true, now: now))
+                {
+                    removeIds.Add(cfgId);
+                    Logger.InfoFormat("RemoveOrphanSirenTrappingPlayerActivities: remove cfgId {0} by framework end {1}, playerID {2}", cfgId, endingActivityId,
+                        GetMeta<BasicMeta>().PlayerID);
+                }
+            }
+
+            if (removeIds.Count > 0)
+            {
+                NotifyClientActivityInfo(null, removeIds);
+            }
+        }
+
+        /// <summary>
+        /// 取本玩家可见的缚饰框架组服务端活动实例的合并窗口：<c>min(startTime) ~ max(endTime)</c>，
+        /// 含未开始的 iGame 提前部署实例，排除已结束、已被 iGame 撤回（CANCEL / OFFLINE）及 <paramref name="excludeActivityId"/> 指定的实例。
+        /// 运营补开时三个框架活动起止填得不一致，签到也覆盖到最后一个框架结束。
+        /// <para>
+        /// 走 <c>ActivityMgr.GetSeaAreaActivityList</c> 而非 <c>GetServerActivityByCfgId</c>：后者只认运行中的实例，
+        /// iGame 提前部署时框架下发那一刻查不到；前者与 <see cref="HandleServerActivityInfo"/> 同源，自带海域 / 合服过滤。
+        /// 撤回状态要自己滤：列表只滤 CLOSED，而 ark 撤回是先改状态、再派发结束事件、最后才删实例。
+        /// </para>
+        /// <para>
+        /// ⚠️ <c>GroupId2PlayerActivityIds</c> 虽叫 "Player"，导表侧按 <c>GroupId &gt; 0</c> 无条件收录（含服务端级）。
+        /// 组内若无服务端级 cfg（107022~107024 被 IsOn=0 或移组），签到会在所有服静默消失——那种配置事故必须留一条 Error 日志。
+        /// </para>
+        /// </summary>
+        private bool TryGetSirenTrappingWindow(long now, long excludeActivityId, out long startTime, out long endTime)
+        {
+            startTime = 0;
+            endTime = 0;
+
+            var cfgIds = CActvOnline.Instance.GroupId2PlayerActivityIds
+                .GetValueOrDefault(ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID)?.Vals;
+
+            if (cfgIds is not { Count: > 0 } || !cfgIds.Any(id => ActivityMgr.IsServerActivityCfg(CActvOnline.I(id))))
+            {
+                Logger.ErrorFormat("TryGetSirenTrappingWindow: group {0} has no server activity cfg, fail-closed. cfgIds [{1}]",
+                    ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID, cfgIds == null ? "" : string.Join(",", cfgIds));
+                return false;
+            }
+
+            var basicMeta = GetMeta<BasicMeta>();
+            using var _ = ListPool<ServerActivityBaseInfo>.Get(out var serverActivityDatas);
+            GetModule<ActivityMgr>().GetSeaAreaActivityList((int)basicMeta.OriginSeaArea, basicMeta.LastBeMergeServerID, basicMeta.LastBeMergeServerTime,
+                ref serverActivityDatas);
+
+            var found = false;
+
+            foreach (var serverActivity in serverActivityDatas)
+            {
+                var cfg = CActvOnline.I(serverActivity.cfgId);
+
+                if (cfg?.GroupId != ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID || !ActivityMgr.IsServerActivityCfg(cfg) || serverActivity.endTime <= now
+                    || serverActivity.id == excludeActivityId
+                    || serverActivity.arkActivityStatus is ArkConst.ARK_ACTIVITY_STATUS_CANCEL or ArkConst.ARK_ACTIVITY_STATUS_OFFLINE)
+                {
+                    continue;
+                }
+
+                if (!found)
+                {
+                    startTime = serverActivity.startTime;
+                    endTime = serverActivity.endTime;
+                    found = true;
+                    continue;
+                }
+
+                startTime = Math.Min(startTime, serverActivity.startTime);
+                endTime = Math.Max(endTime, serverActivity.endTime);
+            }
+
+            return found;
+        }
+
+        internal void HandleNewPlayerActivityInfos(IReadOnlyList<int> cfgIds)
+        {
+            // 处理个人活动
+            if (cfgIds == null || cfgIds.Count == 0)
+            {
+                return;
+            }
+
+            using var _ = ListPool<long>.Get(out var addActivityIds);
+            using var _1 = ListPool<long>.Get(out var removeOldIds);
+            using var _2 = DictionaryPool<int, List<int>>.Get(out var timeCycle2ActivityIds);
+            var now = GameTime.Time;
+            var serverID = GetMeta<BasicMeta>().ServerID;
+
+            foreach (var cfgId in cfgIds)
+            {
+                var activityId = cfgId;
+                var cfg = CActvOnline.I(cfgId);
+
+                if (cfg == null)
+                {
+                    continue;
+                }
+
+                if (cfg.TimeController == 0)
+                {
+                    if (Data.activityDict.TryGetValue(activityId, out var existItem))
+                    {
+                        if (existItem.endTime >= now)
+                        {
+                            continue;
+                        }
+
+                        var st = RemoveActivity(activityId, cfgId, now: now);
+
+                        if (st)
+                        {
+                            removeOldIds.Add(activityId);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (cfg.OpenServerList.Count > 0)
+                {
+                    if (!cfg.OpenServerList.Contains(serverID))
+                    {
+                        continue;
+                    }
+                }
+
+                if (cfg.CloseServerList.Count > 0)
+                {
+                    if (cfg.CloseServerList.Contains(serverID))
+                    {
+                        continue;
+                    }
+                }
+
+                // 特定服务器活动屏蔽
+                if (IsActivityBlockedOnServer(cfgId, Config.ServerID))
+                {
+                    if (Data.activityDict.ContainsKey(activityId))
+                    {
+                        var st = RemoveActivity(activityId, cfgId, now: now);
+
+                        if (st)
+                        {
+                            removeOldIds.Add(activityId);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (CheckActivityIsUnlock(cfgId) != ErrCodeCommon.ErrCodeSuccess)
+                {
+                    if (Data.activityDict.ContainsKey(activityId))
+                    {
+                        var st = RemoveActivity(activityId, cfgId, now: now);
+
+                        if (st)
+                        {
+                            removeOldIds.Add(activityId);
+                        }
+                    }
+
+                    continue;
+                }
+
+                // X3NEW-3430：缚饰开放期框架组的玩家级子活动（A1 签到 107021）不走下方 TimeCycle 窗口判定，
+                // 开不开、起止时间、何时移除都跟随组内服务端活动实例（含 iGame 补开的），见 HandleSirenTrappingPlayerActivity。
+                if (cfg.GroupId == ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID)
+                {
+                    HandleSirenTrappingPlayerActivity(cfgId, now, addActivityIds, removeOldIds);
+                    continue;
+                }
+
+                if (Data.activityDict.TryGetValue(activityId, out var activityItem) && activityItem.usedTriggerTime)
+                {
+                    if (activityItem.endTime >= now)
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    if (CheckActivityTimeCycleIsOpen(cfgId, now) != ErrCodeCommon.ErrCodeSuccess)
+                    {
+                        // TimeCycle 被改短后(如尼罗之辉 TC1032 由 20d起/14天 改为 18d起/10天)，上一轮配置下
+                        // 合法创建的实例其 endTime 会晚于新窗口末端。这类实例不是"已过期"，而是"配置变更晚于
+                        // 实例创建"——按新窗口删掉会让玩家在活动仍应进行时丢失进度且无法恢复(重建同样被新窗口拒)。
+                        // 故以实例自身 endTime 为准保留，等它到点走 EndTimeExpireQueue 正常结束。
+                        // 通用处理：任何 TimeCycle 被改短的活动都适用，不限于本轮尼罗之辉。
+                        if (activityItem != null && activityItem.endTime >= now)
+                        {
+                            // cfgEndTime <= 0 表示 TimeCycle 配置缺失，此时不放行，仍按原逻辑删除。
+                            var cfgEndTime = GetMeta<TimeCycleMeta>().GetEndTime(cfg.TimeController);
+
+                            if (cfgEndTime > 0 && activityItem.endTime > cfgEndTime)
+                            {
+                                continue;
+                            }
+                        }
+
+                        if (activityItem != null)
+                        {
+                            var st = RemoveActivity(activityId, cfgId, now: now);
+
+                            if (st)
+                            {
+                                removeOldIds.Add(activityId);
+                            }
+                        }
+
+                        continue;
+                    }
+                    else
+                    {
+                        if (activityItem?.endTime >= now)
+                        {
+                            continue;
+                        }
+                    }
+                }
+
+                var timeCycleId = cfg.TimeController;
+
+                if (!timeCycle2ActivityIds.TryGetValue(timeCycleId, out var tmpActivityIds))
+                {
+                    tmpActivityIds = new List<int>();
+                    timeCycle2ActivityIds.Add(timeCycleId, tmpActivityIds);
+                }
+
+                tmpActivityIds.Add(activityId);
+            }
+
+            foreach (var kv in timeCycle2ActivityIds)
+            {
+                addActivityIds.AddRange(AddNewActivityIds(kv.Value, kv.Key));
+            }
+
+            if (addActivityIds.Count > 0 || removeOldIds.Count > 0)
+            {
+                NotifyClientActivityInfo(addActivityIds, removeOldIds);
+            }
+        }
+
+        private void HandleServerActivityInfo()
+        {
+            var basicMeta = GetMeta<BasicMeta>();
+            var originSeaArea = basicMeta.OriginSeaArea;
+            var lastServerId = basicMeta.LastBeMergeServerID;
+            var lastBeMergeTime = basicMeta.LastBeMergeServerTime;
+            using var _ = ListPool<ServerActivityBaseInfo>.Get(out var serverActivityDatas);
+            GetModule<ActivityMgr>().GetSeaAreaActivityList((int)originSeaArea, lastServerId, lastBeMergeTime, ref serverActivityDatas);
+            // 合服后同一张 iGame 单的源服 / 目标服两份实例只留一份（见 ActivityMeta.MergeDuplicate.cs）
+            RemoveMergedArkDuplicates(serverActivityDatas);
+
+            using var _1 = HashSetPool<long>.Get(out var seaAreaActivityIds);
+            seaAreaActivityIds.UnionWith(serverActivityDatas.Select(x => x.id));
+
+            if (serverActivityDatas.Count > 0)
+            {
+                foreach (var serverActivity in serverActivityDatas)
+                {
+                    if (!Data.activityDict.TryGetValue(serverActivity.id, out var activityItem) || activityItem.endTime != serverActivity.endTime)
+                    {
+                        // X3NEW-2147: endTime 漂移触发的重建会重新走 OnAddActivity(new ActivityExchangeData) 清空
+                        // 兑换限购计数. startTime 未变 = 同一活动窗口, 先快照 exchangeData, 重建后回填.
+                        var exchangeSnapshot = activityItem != null && activityItem.startTime == serverActivity.startTime
+                            ? activityItem.exchangeData
+                            : null;
+
+                        if (activityItem != null)
+                        {
+                            RemoveActivity(activityItem.activityId, activityItem.cfgID, force: true);
+                        }
+
+                        if (CheckActivityIsUnlock(serverActivity.cfgId) != ErrCodeCommon.ErrCodeSuccess)
+                        {
+                            continue;
+                        }
+
+                        OnSeaAreaActivityCreate(serverActivity);
+                        activityItem = Data.activityDict.GetValueOrDefault(serverActivity.id);
+
+                        if (exchangeSnapshot != null && activityItem != null)
+                        {
+                            activityItem.exchangeData = exchangeSnapshot;
+                        }
+
+                        // 时序有问题，在此处理修正一下
+                        if (activityItem != null && activityItem.invadeData != null)
+                        {
+                            var winnerServerId = activityItem.invadeData.invadeBasicData?.winnerServerId ?? 0;
+
+                            if (winnerServerId > 0)
+                            {
+                                HandleInvadeServerWinnerTask(serverActivity.id, winnerServerId);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        if (serverActivity.arkActivityId != 0 && activityItem.arkData == null)
+                        {
+                            activityItem.arkData = new ArkActivityData()
+                            {
+                                arkActivityId = serverActivity.arkActivityId,
+                            };
+                        }
+
+                        if (activityItem.actvEndShowTime == 0)
+                        {
+                            activityItem.actvEndShowTime = serverActivity.actvEndShowTime;
+                        }
+
+                        var curInvadeEndTime = activityItem.invadeData?.invadeEndTime ?? 0;
+
+                        if (curInvadeEndTime > 0)
+                        {
+                            var invadeState = ActivityUtils.GetInvadeActivityState(activityItem, out var invadeEndTime);
+
+                            if (invadeState == ActvInvasionState.Invading || invadeState == ActvInvasionState.Opening)
+                            {
+                                if (curInvadeEndTime != invadeEndTime)
+                                {
+                                    Event.FireEvent(TEventType.OnActivityInvadeStart, serverActivity.id, invadeEndTime);
+                                }
+                            }
+                            else
+                            {
+                                // X3NEW-3170: 轮次结束的 debuff 清除只走 FireEventToPlayers, 实体已被回收的玩家收不到;
+                                // 上面这条补偿又只放行 Invading/Opening, 轮间空窗(Prepare)与整期打完(End)都进不来 ->
+                                // 末轮之后再无下一轮, 残留减益一直挂到活动被移除. 按"每轮结束即清"的既有口径补齐这两态
+                                ClearResidualInvadeDebuff(serverActivity.id, activityItem);
+                            }
+                        }
+
+                        var cfg = GetActivityCfg(serverActivity.id);
+
+                        if (cfg == null)
+                        {
+                            continue;
+                        }
+
+                        var trigger = mTriggerConditions.GetValueOrDefault(cfg.ActvType);
+                        trigger?.OnUpdateServerActivityData(activityItem, serverActivity);
+                    }
+
+
+                    var progressScore = serverActivity.progressScore;
+
+                    if (progressScore > 0)
+                    {
+                        Event.FireEvent(TEventType.UpdateServerActivityScore, serverActivity.id, progressScore);
+                    }
+                }
+            }
+
+            using var _2 = ListPool<long>.Get(out var removeIDs);
+            // 排名类活动 endTime 已过、但仍在 ActvEndShowTime(24h)展示期内: 实例不能移除(榜单还要能看),
+            // 未领取奖励却必须在此结算 —— 离线错过 OnSeaAreaActivityEnd 的玩家否则要等展示期结束才拿到(X3NEW-1985)
+            using var _3 = ListPool<long>.Get(out var settleIDs);
+            var now = GameTime.Time;
+
+            foreach (var kv in Data.activityDict)
+            {
+                var cfg = GetActivityCfg(kv.Key);
+
+                if (cfg == null)
+                {
+                    removeIDs.Add(kv.Key);
+                    continue;
+                }
+
+                var actvType = cfg.ActvType;
+
+                if (ActivityConst.RemoveServerActivitySkipTypes.Contains(actvType))
+                {
+                    // 只处理服务器活动类型
+                    continue;
+                }
+
+                if (!ActivityConst.AllServerActivityTypes.Contains(actvType))
+                {
+                    if (!kv.Value.isServer)
+                    {
+                        continue;
+                    }
+                }
+
+                if (!seaAreaActivityIds.Contains(kv.Key))
+                {
+                    removeIDs.Add(kv.Key);
+                    continue;
+                }
+
+                var activityData = kv.Value;
+
+                if (activityData.actvEndShowTime < now)
+                {
+                    removeIDs.Add(kv.Key);
+                }
+                // endTime < actvEndShowTime 是"确实存在展示期"的判据(GetEndShowTime 对无榜/NoShowRank 活动返回 endTime 本身),
+                // 少了它, now 恰等于 endTime 时无展示期活动也会命中, RemoveActivity 会走 RealRemoveActivity 真删实例而这里没有配套 Ntf
+                else if (cfg.MailID > 0 && !activityData.actvFinish
+                         && now >= activityData.endTime && activityData.endTime < activityData.actvEndShowTime)
+                {
+                    settleIDs.Add(kv.Key);
+                }
+            }
+
+            if (removeIDs.Count > 0)
+            {
+                foreach (var removeID in removeIDs)
+                {
+                    var cfg = GetActivityCfg(removeID);
+
+                    if (cfg == null)
+                    {
+                        continue;
+                    }
+
+                    RemoveActivity(removeID, cfg.ID, force: true, now: now);
+                }
+            }
+
+            // 与在线玩家 OnSeaAreaActivityEnd 同一入口(force:false): 置 actvFinish → OnActivityEnd → 补发未领取奖励;
+            // MainRankID > 0 且未到 actvEndShowTime 时 RemoveActivity 内部 return false, 保留实例只结算不移除
+            foreach (var settleID in settleIDs)
+            {
+                var settleCfg = GetActivityCfg(settleID);
+
+                if (settleCfg == null)
+                {
+                    continue;
+                }
+
+                RemoveActivity(settleID, settleCfg.ID, now: now);
+            }
+        }
+
+        private void OnSeaAreaActivityCreate(ServerActivityBaseInfo serverActivity)
+        {
+            var cfgId = serverActivity.cfgId;
+
+            // x3-only（2026-06-24 合服迁入 IPO 残留清理，skip-create 守卫）：迁入 IPO 已在登录侧转化+删除
+            //   （UnionIPO/Event.cs CleanupMergedInUnionIpo）。ActivityMgr 过滤 branch A 仍会把它下发，故每次进 create 分支都会重建；
+            //   此处拦截其再创建回 activityDict（R4）。首登时迁入 IPO 已在 activityDict、走 HandleServerActivityInfo else 分支、
+            //   不到此路径，守卫不影响首登转化。本服 IPO（IsMergerServerActivity=false）不命中，正常创建（R5）。
+            if (CActvOnline.I(cfgId)?.ActvType == ActivityConst.TRIGGER_TYPE_ALLIANCE_IPO
+                && IsMergedInUnionIpoActivity(serverActivity.id))
+            {
+                return;
+            }
+
+            if (Data.activityDict.TryGetValue(serverActivity.id, out var activityItem))
+            {
+                RemoveActivity(activityItem.activityId, activityItem.cfgID, force: true);
+            }
+
+            if (CheckActivityIsUnlock(cfgId) != ErrCodeCommon.ErrCodeSuccess)
+            {
+                Logger.InfoFormat("OnSeaAreaActivityCreate blocked: cfgId={0}, activityId={1}", cfgId, serverActivity.id);
+                return;
+            }
+
+            var activityId = serverActivity.id;
+            var startTime = serverActivity.startTime;
+            var endTime = serverActivity.endTime;
+            var arkActivityId = serverActivity.arkActivityId;
+
+            var actvIds = new Dictionary<int, long> { { cfgId, activityId } };
+            AddNewActivityIds(actvIds, startTime, endTime, arkActivityId: arkActivityId, serverActivity: serverActivity, notify: true);
+
+            // X3NEW-3430：缚饰框架实例下发时按它的窗口补建组内玩家级签到（iGame 补开时在线玩家不必重登）。
+            if (CActvOnline.I(cfgId)?.GroupId == ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID)
+            {
+                var groupCfgIds = CActvOnline.Instance.GroupId2PlayerActivityIds.GetValueOrDefault(ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID)?.Vals;
+
+                if (groupCfgIds is { Count: > 0 })
+                {
+                    HandleNewPlayerActivityInfos(groupCfgIds.Where(id => ActivityMgr.IsSirenTrappingPlayerActivity(CActvOnline.I(id))).ToList());
+                }
+            }
+        }
+
+        private void OnSeaAreaActivityStart(long activityId)
+        {
+            // 推币机 group pre-start 补触发：AddNewActivityIds 在 pre-start 期间跳过了入 dict，
+            // 此刻 startTime 到点（本 handler 由 ServerActivityBasicMeta.OnStartActivityImp 派发），
+            // 反查 ServerActivity 走 OnSeaAreaActivityCreate 重入 AddNewActivityIds，一次性把
+            // BI 打点 / 类型索引 / trigger.OnAddActivity(含 GetOrSetCoinPusherData) / Ntf 下发等
+            // 所有副作用在正确时刻触发。反查用 GetServerActivity 是安全的：mServerActivities 在
+            // Center 通知创建时就有条目，与玩家侧 dict 是否有条目无关。
+            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+            {
+                var srv = GetModule<ActivityMgr>().GetServerActivity(activityId);
+                if (srv == null)
+                {
+                    return;
+                }
+                var srvCfg = CActvOnline.I(srv.CfgId);
+                if (srvCfg == null || !IsCoinPusherRelatedActivity(srv.CfgId))
+                {
+                    // 非推币机 group 的活动 pre-start 时未跳过入 dict；此处 dict 缺失说明活动已 Remove，正常早返。
+                    return;
+                }
+                OnSeaAreaActivityCreate(srv.GetServerActivityBaseInfo());
+                if (!Data.activityDict.TryGetValue(activityId, out activityItem))
+                {
+                    // 玩家不满足 CheckActivityIsUnlock（等级/累充/前置功能等）→ 依然不进 dict，正常早返。
+                    return;
+                }
+            }
+
+            var cfg = CActvOnline.I(activityItem.cfgID);
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+            if (cfg.AffixInfos.Count > 0)
+            {
+                UpdateActivityNumericData(activityId, cfg.ID);
+            }
+
+            var now = GameTime.Time;
+
+            if (now >= activityItem.startTime && cfg.ShopID > 0)
+            {
+                GetMeta<ShopMeta>().UnlockShopGroup(cfg.ShopID, activityItem.startTime, activityItem.endTime);
+            }
+
+            EnsureTriggerConditions();
+            var trigger = mTriggerConditions.GetValueOrDefault(cfg.ActvType);
+            trigger?.OnActivityStart(new List<long>() { activityId }, now);
+        }
+
+        private void OnSeaAreaActivityEnd(long activityId, int cfgId, long endTime, bool forceRemove)
+        {
+            // X3NEW-3430：缚饰框架实例结束 / 被 iGame 撤回后组内再无存活框架时，签到同步移除（不依赖玩家侧有没有该框架实例）。
+            if (CActvOnline.I(cfgId)?.GroupId == ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID)
+            {
+                RemoveOrphanSirenTrappingPlayerActivities(activityId);
+            }
+
+            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+            {
+                return;
+            }
+
+            var cfg = CActvOnline.I(cfgId);
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+            var st = RemoveActivity(activityId, cfgId, force: forceRemove);
+
+            if (st)
+            {
+                NotifyClientActivityInfo(null, new List<long> { activityId });
+            }
+        }
+
+        private void OnBuyGiftForGiftId(long giftId, int cfgId)
+        {
+            HeroUpRouteBuyGiftCheckNextGift(giftId, cfgId);
+            WishingPoolBuyGiftForDraw(giftId, cfgId);
+            UpdateDwarfPack(giftId, cfgId);
+            WeeklyCardOnBuyGift(giftId, cfgId);
+            RefreshLuckyDropRichestPackage(giftId, cfgId);
+            WorldCupGuessOnBuyGift(giftId, cfgId);
+            PaySignOnBuyGift(giftId, cfgId);
+            // 🔴 2026-08-04 补接线：限时抢购直购档买成功后的活动侧记账（单服库存 / 每场限购 / 累计购买 + 推 ntf）。
+            //   上一版把 FlashSaleOnBuyGift **写好了却没挂进本派发器** ⇒ IAP 买完 personalBought/globalRemain 永不变
+            //   ⇒ 货架格子不进售罄态（按钮不置灰、不显「已售罄」）、单服限量也不扣。
+            //   （本案第三次同类问题：RefreshAllFlashSaleWindows 没挂登录钩子、gift 没补推、这条没挂派发器
+            //     —— 都是"逻辑写了但没接线"，收工前务必按调用点反查一遍每个 public 入口有没有人调。）
+            FlashSaleOnBuyGift(giftId, cfgId);
+            OnFishingGameGiftBought(giftId, cfgId);
+            // 公会远航赛：远航 / 船长通行证（船长计入本盟船队人数）
+            GuildRegattaOnBuyGift(giftId, cfgId);
+        }
+
+        // 付费养成手册(ActvType=27)：豪华档礼包 giftId != activityId，购买后需把活动标记为已购。
+        // 基础档(giftId==activityId)走 PACK_TYPE_ACTIVITY 路径已标记，这里再走一次也幂等无副作用。
+        public static bool IsPaySignGiftPackCfg(int packCfgId)
+        {
+            foreach (var purchaseCfg in CActvLoginPurchase.Instance.Configs.Values)
+            {
+                if (purchaseCfg.Pack == packCfgId || purchaseCfg.Pack2 == packCfgId)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void PaySignOnBuyGift(long giftId, int cfgId)
+        {
+            var giftMeta = GetMeta<GiftMeta>();
+            var activityId = giftMeta.GetActivityIdByGiftId(giftId);
+            var usedFallback = activityId <= 0;
+
+            if (usedFallback)
+            {
+                // 兜底：真实 IAP 发货认的是「下单那一刻的 giftId」，周期滚动重建后那个号已被删，
+                // ChangeGiftBuyInfo 会静默建出不挂活动的裸礼包 ⇒ 索引查不到 ⇒ 原来直接 return，
+                // 结果钱收了、购买邮件发了、活动永不标记已购、30 天全档锁死（X3NEW-3198）。
+                activityId = ResolvePaySignActivityIdFallback(giftId, cfgId, out var failureReason);
+
+                if (activityId <= 0)
+                {
+                    // PACK_TYPE_ACTIVITY 还被队列礼包等非手册业务复用，不能仅凭 PackType 发 DING。
+                    // 只有配置确属养成手册且兜底没找到活动时，才是真正需要人工处理的丢权益风险。
+                    if (IsPaySignGiftPackCfg(cfgId))
+                    {
+                        LogPaySignFallbackFailure(giftId, cfgId, failureReason);
+                    }
+                    return;
+                }
+
+                // 兜底命中 = 已自愈、无需人工介入，只记 Info。
+                Logger.InfoFormat(
+                    "PaySignOnBuyGift fallback matched stale giftId, giftId={0} cfgId={1} activityId={2}",
+                    giftId, cfgId, activityId);
+            }
+
+            var cfg = GetActivityCfg(activityId);
+            if (cfg == null || cfg.ActvType != ActivityConst.TRIGGER_TYPE_PAY_SIGN)
+            {
+                return;
+            }
+
+            // 购买数补记到当期真实礼包：发货落在死号上时 purchaseNum 记在了裸礼包上，
+            // 不补记就会出现「能领奖但只有基础量」（豪华 ×2 闸门读当期礼包 purchaseNum），
+            // 且客户端购买按钮不消失、玩家可能重复付费。
+            var purchaseRecorded = giftMeta.EnsureActivityGiftPurchased(activityId, cfgId);
+
+            if (usedFallback && !purchaseRecorded)
+            {
+                LogPaySignFallbackFailure(giftId, cfgId, $"current activity gift missing, activityId={activityId}");
+            }
+
+            SetActivityGiftPurchased(activityId);
+            UpdateClientActivityData(activityId);
+        }
+
+        /// <summary>
+        /// giftId→activity 索引失效时反查所属付费签到活动：①按确定性编号(activityId*100+2)反解
+        /// ②遍历本类型活动按 Pack/Pack2 比对。两步都要校验活动类型+Pack 归属，避免误伤别的礼包。
+        /// ★第二级依赖一个**配置契约：同一个 Pack cfgId 不得被两个 ActvType=27 活动同时引用**。
+        ///   现网 ActvLoginPurchase 四本手册的 Pack/Pack2 互不重复(220001 / 220003+220004 /
+        ///   220005+220006 / 220007+220008)，契约成立。万一将来两本手册复用同一 Pack cfgId，
+        ///   靠遍历就分不清该记到哪一期 —— 所以这里**宁可不猜**：多命中直接告警并放弃兜底
+        ///   (退回原行为=不标记)，而不是随遍历顺序记到错误的活动上。
+        /// </summary>
+        private long ResolvePaySignActivityIdFallback(long giftId, int cfgId, out string failureReason)
+        {
+            failureReason = null;
+            var decoded = GiftMeta.PaySignLuxuryGiftActivityId(giftId);
+
+            if (IsPaySignActivityOfPack(decoded, cfgId))
+            {
+                return decoded;
+            }
+
+            var matched = 0L;
+
+            foreach (var id in GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_PAY_SIGN))
+            {
+                if (!IsPaySignActivityOfPack(id, cfgId))
+                {
+                    continue;
+                }
+
+                if (matched != 0)
+                {
+                    // 配置违反上述契约：同一 Pack 被多个手册活动引用，无法判断归属。
+                    // 由调用方统一发一次带 orderID 的 DING，避免重复告警。
+                    failureReason = $"ambiguous PAY_SIGN activities ({matched}, {id})";
+                    return 0;
+                }
+
+                matched = id;
+            }
+
+            if (matched == 0)
+            {
+                failureReason = "no PAY_SIGN activity references this pack";
+            }
+
+            return matched;
+        }
+
+        private void LogPaySignFallbackFailure(long giftId, int cfgId, string reason)
+        {
+            Logger.ErrorFormatWithoutStackTrace(
+                "{0} PaySignOnBuyGift fallback failed: giftId={1}, cfgId={2}, orderID={3}, reason={4}, paid but activity purchase flag was not restored",
+                ServerConst.DING_TALK_NOTIFY_FLAG, giftId, cfgId, BIEventScope.Get(Player), reason ?? "unknown");
+        }
+
+        private bool IsPaySignActivityOfPack(long activityId, int cfgId)
+        {
+            if (activityId <= 0)
+            {
+                return false;
+            }
+
+            var cfg = GetActivityCfg(activityId);
+
+            if (cfg == null || cfg.ActvType != ActivityConst.TRIGGER_TYPE_PAY_SIGN || cfg.ContentID == 0)
+            {
+                return false;
+            }
+
+            var purchaseCfg = CActvLoginPurchase.I(cfg.ContentID);
+
+            return purchaseCfg != null && (purchaseCfg.Pack == cfgId || purchaseCfg.Pack2 == cfgId);
+        }
+
+        private void OnPayOrder(long last, long now)
+        {
+            // 累计充值，检查活动是有新活动否开启
+            using var _ = ListPool<int>.Get(out var cfgIds);
+
+            foreach (var pay2ActivityInfo in CActvOnline.Instance.PlayerPay2ActivityIds)
+            {
+                if (pay2ActivityInfo.RechargeAmount <= last)
+                {
+                    continue;
+                }
+
+                if (pay2ActivityInfo.RechargeAmount > now)
+                {
+                    break;
+                }
+
+                cfgIds.AddRange(pay2ActivityInfo.ActivityIds);
+            }
+
+            if (cfgIds.Count > 0)
+            {
+                HandleNewPlayerActivityInfos(cfgIds);
+            }
+        }
+
+        private void OnPlayerLevelChanged(int last, int now)
+        {
+            EnsureTriggerConditions();
+            HandleServerActivityInfo();
+
+            // 等级变化，检查活动是有新活动否开启
+            using var _ = ListPool<int>.Get(out var cfgIds);
+
+            for (var level = last + 1; level <= now; level++)
+            {
+                if (!CActvOnline.Instance.PlayerLevel2ActivityIds.TryGetValue(level, out var msg))
+                {
+                    continue;
+                }
+
+                if (msg?.Vals == null || msg.Vals.Count == 0)
+                {
+                    continue;
+                }
+
+                cfgIds.AddRange(msg.Vals);
+            }
+
+            if (cfgIds.Count > 0)
+            {
+                HandleNewPlayerActivityInfos(cfgIds);
+            }
+
+            foreach (var triggerCondition in mTriggerConditions.Values)
+            {
+                triggerCondition?.OnPlayerLevelChanged(last, now);
+            }
+        }
+
+        private void OnFunctionStateChange(int functionID, bool unlock)
+        {
+            EnsureTriggerConditions();
+
+            if (unlock && CActvOnline.Instance.ServerFunctionUnlockIds.Contains(functionID))
+            {
+                HandleServerActivityInfo();
+            }
+
+            if (!CActvOnline.Instance.FunctionIdInderActivityIds.TryGetValue(functionID, out var cfgs))
+            {
+                return;
+            }
+
+            if (cfgs?.Vals == null || cfgs.Vals.Count == 0)
+            {
+                return;
+            }
+
+            HandleNewPlayerActivityInfos(cfgs.Vals);
+
+            foreach (var triggerCondition in mTriggerConditions.Values)
+            {
+                triggerCondition?.OnFunctionStateChange(functionID, unlock);
+            }
+        }
+
+        private void OnFunctionUnlockTaskFinished(int finishTaskId)
+        {
+            if (!CActvOnline.Instance.TaskID2ActivityIds.TryGetValue(finishTaskId, out var cfgs))
+            {
+                return;
+            }
+
+            if (cfgs?.Vals == null || cfgs.Vals.Count == 0)
+            {
+                return;
+            }
+
+            HandleNewPlayerActivityInfos(cfgs.Vals);
+        }
+
+        private void OnTimeCycleStart(int seaArea, int timeCycleId, long startTime, long endTime)
+        {
+            Logger.DebugFormat("OnTimeCycleStart: seaArea: {0}, timeCycleId: {1}, startTime: {2}, endTime: {3}", seaArea, timeCycleId, startTime, endTime);
+
+            if (!CActvOnline.Instance.TimeCycleIndexIds.ContainsKey(timeCycleId))
+            {
+                return;
+            }
+
+            var activityIds = CActvOnline.Instance.TimeCycleIndexIds[timeCycleId].Vals;
+
+            if (activityIds == null || activityIds.Count == 0)
+            {
+                return;
+            }
+
+            var timeCycleCfg = CTimeCycle.I(timeCycleId);
+
+            if (seaArea != 0 && timeCycleCfg.TriggerType == TimeCycleConst.TRIGGER_TIME_TYPE_SEA_AREA_OPEN)
+            {
+                var newSeaArea = SeaAreaConst.GetMergedSeaAreaFlag(seaArea);
+                var firstSeaArea = SeaAreaConst.GetSeaAreaIndexFirstSeaArea((int)newSeaArea);
+
+                if (firstSeaArea != seaArea)
+                {
+                    Logger.DebugFormat("OnTimeCycleStart: seaArea: {0}, timeCycleId: {1}, startTime: {2}, endTime: {3}, firstSeaArea: {4}", seaArea, timeCycleId, startTime,
+                        endTime, firstSeaArea);
+                    return;
+                }
+            }
+
+            var addActivityIds = new Dictionary<int, long>();
+
+            foreach (var activityId in activityIds)
+            {
+                // X3NEW-3430：缚饰框架组整组不走本路径。签到只随框架实例创建（见 HandleSirenTrappingPlayerActivity），
+                // 不能在此按 TimeCycle 5996 窗口先于框架抢建——建了就不会再对时；组内服务端活动（ActivityMgr.IsServerActivityCfg）
+                // 的玩家侧实例只经 HandleServerActivityInfo / OnSeaAreaActivityCreate 下发。
+                // （TimeCycleIndexIds 按 TimeController 无条件收录、不分服务端/玩家，故按组整体排除，不依赖「哪些 TimeCycle 会派发到玩家」。）
+                if (CActvOnline.I(activityId)?.GroupId == ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID)
+                {
+                    continue;
+                }
+
+                if (CheckActivityIsUnlock(activityId) != ErrCodeCommon.ErrCodeSuccess)
+                {
+                    continue;
+                }
+
+                addActivityIds[activityId] = activityId;
+            }
+
+            if (addActivityIds.Count > 0)
+            {
+                var needCycle = timeCycleCfg.NeedCycle;
+                AddNewActivityIds(addActivityIds, startTime, endTime, needCycle, notify: true);
+            }
+        }
+
+        private void OnTimeCycleEnd(int seaArea, int timeCycleId, long endTime)
+        {
+            Logger.DebugFormat("OnTimeCycleEnd: seaArea: {0}, timeCycleId: {1}, endTime: {2}", seaArea, timeCycleId, endTime);
+
+            if (!CActvOnline.Instance.TimeCycleIndexIds.ContainsKey(timeCycleId))
+            {
+                return;
+            }
+
+            var activityIds = CActvOnline.Instance.TimeCycleIndexIds[timeCycleId].Vals;
+
+            if (activityIds == null || activityIds.Count == 0)
+            {
+                return;
+            }
+
+            using var _ = ListPool<long>.Get(out var removeActivityIds);
+            var now = GameTime.Time;
+
+            foreach (var activityId in activityIds)
+            {
+                // X3NEW-3430：与 OnTimeCycleStart 对称，缚饰框架组整组跳过——签到窗口跟随框架而非 5996，
+                // 由自身 EndTimeExpireQueue / 框架结束联动移除；框架的玩家侧实例随服务端实例结束。不依赖下方标记为临时的 endTime 守卫。
+                if (CActvOnline.I(activityId)?.GroupId == ActivityConst.ACTIVITY_SIREN_TRAPPING_GROUP_ID)
+                {
+                    continue;
+                }
+
+                if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+                {
+                    continue;
+                }
+
+                if (activityItem.endTime > now)
+                {
+                    continue;
+                }
+
+                var st = RemoveActivity(activityId, activityId, now: now);
+
+                if (st)
+                {
+                    removeActivityIds.Add(activityId);
+                }
+            }
+
+            NotifyClientActivityInfo(null, removeActivityIds);
+        }
+
+        private List<long> AddNewActivityIds(List<int> addCfgIds, int timeCycleId)
+        {
+            var timeCycleMeta = GetMeta<TimeCycleMeta>();
+            var triggerType = CTimeCycle.I(timeCycleId)?.TriggerType ?? 0;
+
+            var startTime = 0L;
+            var endTime = 0L;
+
+            if (triggerType == TimeCycleConst.TRIGGER_TIME_TYPE_SEA_AREA_OPEN)
+            {
+                var firstSeaArea = SeaAreaConst.GetSeaAreaIndexFirstSeaArea((int)GetMeta<BasicMeta>().SeaArea);
+                timeCycleId = TimeCycleConst.NewSeaAreaTimeCfgID(firstSeaArea, timeCycleId);
+            }
+
+            startTime = timeCycleMeta.GetStartTime(timeCycleId);
+            endTime = timeCycleMeta.GetEndTime(timeCycleId);
+            var needCycle = timeCycleMeta.IsNeedCycle(timeCycleId);
+
+            var addActivityIds = new Dictionary<int, long>(addCfgIds.Count);
+
+            foreach (var cfgId in addCfgIds)
+            {
+                addActivityIds[cfgId] = cfgId;
+            }
+
+            return AddNewActivityIds(addActivityIds, startTime, endTime, needCycle, notify: true);
+        }
+
+        private List<long> AddNewActivityIds(Dictionary<int, long> addActivityIds, long startTime, long endTime, bool needCycle = false, long arkActivityId = 0,
+            ServerActivityBaseInfo serverActivity = null, long relationActivityId = 0, bool notify = false)
+        {
+            EnsureTriggerConditions();
+            var newActivityIds = new List<long>();
+            var type2ActivityIds = new Dictionary<int, List<long>>();
+            var finishedActivityDatas = new List<ActivityItem>();
+
+            var serverID = Config.ServerID;
+            var isArk = arkActivityId > 0;
+            var now = GameTime.Time;
+            var timeCycleMeta = GetMeta<TimeCycleMeta>();
+
+            var groupID = 0;
+
+            if (serverActivity != null)
+            {
+                groupID = serverActivity.groupID;
+            }
+            else
+            {
+                var relationActivityData = relationActivityId != 0 ? GetActivityData(relationActivityId) : null;
+                groupID = relationActivityData?.groupID ?? 0;
+            }
+
+            foreach (var kv in addActivityIds)
+            {
+                var cfgId = kv.Key;
+                var activityId = kv.Value;
+                var cfg = CActvOnline.I(cfgId);
+
+                if (cfg == null)
+                {
+                    continue;
+                }
+
+                var actvGroupId = cfg.GroupId;
+
+                if (groupID != 0)
+                {
+                    actvGroupId = groupID;
+                }
+
+                if (!isArk)
+                {
+                    if (cfg.OpenServerList.Count > 0)
+                    {
+                        if (!cfg.OpenServerList.Contains(serverID))
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (cfg.CloseServerList.Count > 0)
+                    {
+                        if (cfg.CloseServerList.Contains(serverID))
+                        {
+                            continue;
+                        }
+                    }
+                }
+
+                var usedTriggerTime = false;
+                var timeCycleCfg = CTimeCycle.I(cfg.TimeController);
+
+                if (!isArk)
+                {
+                    if (timeCycleCfg?.TriggerType == TimeCycleConst.TRIGGER_TIME_TYPE_OPEN)
+                    {
+                        usedTriggerTime = true;
+
+                        if (!Data.activityFirstTriggerTimes.TryGetValue(cfgId, out var triggerTime))
+                        {
+                            if (cfg.TriggerType > 0)
+                            {
+                                switch (cfg.TriggerType)
+                                {
+                                    case ActivityConst.TRIGGER_TYPE_TIME_TODAY:
+                                        {
+                                            triggerTime = GameTime.GetUtcTimestamp(GameTime.Today);
+                                            usedTriggerTime = true;
+                                        }
+                                        break;
+                                    case ActivityConst.TRIGGER_TYPE_TIME_CURRENT:
+                                        {
+                                            triggerTime = now;
+                                            usedTriggerTime = true;
+                                        }
+                                        break;
+                                    default:
+                                        Logger.WarnFormatWithoutStackTrace("AddNewActivityIds: activityId: {0}, cfgId: {1}, TriggerType: {2} is not supported", activityId, cfgId,
+                                            cfg.TriggerType);
+                                        break;
+                                }
+
+                                Data.activityFirstTriggerTimes[cfgId] = triggerTime;
+                            }
+
+                            var result = timeCycleMeta.GetUnlockTriggerStartAndEndTime(cfg.TimeController, triggerTime, now);
+                            startTime = result.Item1;
+                            endTime = result.Item2;
+                            Logger.InfoFormat("AddNewActivityIds: cfgId: {0}, TriggerType: {1}, startTime: {2}, endTime: {3}", cfgId, timeCycleCfg.TriggerType,
+                                GameTime.GetUtcDateTime(startTime), GameTime.GetUtcDateTime(endTime));
+
+                            if (now > endTime || now < startTime)
+                            {
+                                Logger.WarnFormatWithoutStackTrace(
+                                    "AddNewActivityIds: activityId: {0}, cfgId: {1}, TriggerType: {2} is not supported, startTime: {3}, endTime: {4}",
+                                    activityId, cfgId, timeCycleCfg.TriggerType, startTime, endTime);
+                                continue;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        if (cfg.TriggerType > 0)
+                        {
+                            var duration = endTime - startTime;
+
+                            switch (cfg.TriggerType)
+                            {
+                                case ActivityConst.TRIGGER_TYPE_TIME_TODAY:
+                                    {
+                                        startTime = GameTime.GetUtcTimestamp(GameTime.Today);
+                                        endTime = startTime + duration;
+                                        usedTriggerTime = true;
+                                    }
+                                    break;
+                                case ActivityConst.TRIGGER_TYPE_TIME_CURRENT:
+                                    {
+                                        startTime = GameTime.Time;
+                                        endTime = startTime + duration;
+                                        usedTriggerTime = true;
+                                    }
+                                    break;
+                                default:
+                                    Logger.WarnFormatWithoutStackTrace("AddNewActivityIds: activityId: {0}, cfgId: {1}, TriggerType: {2} is not supported", activityId, cfgId,
+                                        cfg.TriggerType);
+                                    break;
+                            }
+                        }
+                    }
+                }
+
+
+                var actvType = cfg.ActvType;
+                var isServer = ActivityConst.AllServerActivityTypes.Contains(actvType) || serverActivity != null || isArk;
+
+                // 特定服务器活动屏蔽
+                if (IsActivityBlockedOnServer(cfgId, Config.ServerID))
+                {
+                    continue;
+                }
+
+                // schema 门禁:配了 CTimeCycle.SchemaIds 的活动只在命中档位的服激活(未配恒放行,判据与跨服 fan-out 同源)。
+                // 只拦"配置驱动"路径——ark(iGame 部署) 与 Center 下发的 serverActivity 实例无条件透传,运营手动部署必须生效。
+                if (!isArk && serverActivity == null && !GetModule<ServerInfoMgr>().IsTimeCycleSchemaMatched(cfg.TimeController))
+                {
+                    Logger.DebugFormat("AddNewActivityIds: cfgId {0} skip by schema gate, timeCycleId {1}", cfgId, cfg.TimeController);
+                    continue;
+                }
+
+                // AB 实验活动屏蔽:ABTestSplit.ActivityBindings 把活动 cfgID 绑到指定组,玩家不在该组则跳过激活。
+                // 必须放在 mType2ActivityIDs/mCfgID2ActivityIDs/Data.activityDict 写入之前,否则会留"壳活动"残留在缓存。
+                // 非 AB 绑定活动恒透传(IsBlockedByAB 内部 cfgID 反查表 miss 即返 false)。
+                if (GetModule<AbTestService>()?.IsBlockedByAB(GetMeta<BasicMeta>().PlayerID, cfgId) == true)
+                {
+                    continue;
+                }
+
+                // 活动开启条件(ActvOnline.OpenReq, CExpression)：仅在此处求值一次 —— 活动一旦进 activityDict
+                // 就不再复查，即"激活时判定"语义。刻意不放进 CheckActivityIsUnlock：那里被 CollectInvisibleActivityIds
+                // 每次登录整包下发时重算(GetDataForClient)，会让判定随条件漂移；而 OpenReq 承载的
+                // pay_recent_days 是滑动窗口值(会涨也会跌)，漂移会造成玩家分组在活动期内来回切、已领进度错乱。
+                // 未配 OpenReq 的活动恒透传(null 直接放行)，存量活动零影响。
+                if (cfg.OpenReq != null && !Player.CheckCondition(cfg.OpenReq))
+                {
+                    Logger.DebugFormat("AddNewActivityIds: cfgId {0} skip by OpenReq, playerID {1}", cfgId, GetMeta<BasicMeta>().PlayerID);
+                    continue;
+                }
+
+                var actvEndTime = endTime;
+                var actvOpenTime = startTime;
+                var actvEndShowTime = ActivityUtils.GetEndShowTime(cfg, actvEndTime);
+
+                if (now >= actvEndShowTime)
+                {
+                    continue;
+                }
+
+                // 活动互斥：相同 BaseActvID 的其他活动已活跃，跳过创建（参照 X2 BaseCfgID；0 表示不与任何活动互斥）
+                var baseActvID = cfg.BaseActvID;
+                if (baseActvID != 0)
+                {
+                    var blocked = false;
+                    foreach (var item in Data.activityDict.Values)
+                    {
+                        if (item.startTime <= now && now <= item.endTime && item.cfgID != cfgId)
+                        {
+                            var otherCfg = CActvOnline.I(item.cfgID);
+                            if (otherCfg != null && otherCfg.BaseActvID == baseActvID)
+                            {
+                                blocked = true;
+                                Logger.InfoFormat("AddNewActivityIds: cfgId {0} blocked by BaseActvID {1}, excludedBy={2}", cfgId, baseActvID, item.cfgID);
+                                break;
+                            }
+                        }
+                    }
+
+                    if (blocked)
+                    {
+                        continue;
+                    }
+                }
+
+                // 推币机 group（主活动 + BP 等子活动）pre-start 静默：策划确定不配预告期，
+                // iGame 提前部署未来场次时活动实体已在服务端创建，但对玩家侧一切副作用都不该发生——
+                // 包括 BI 打点(PlayerActivityStart)、类型/cfgID 索引写入、trigger.OnAddActivity（会调
+                // GetOrSetCoinPusherData 落 coinPusherData 到 DB）、EndTimeExpireQueue 挂 timer 等。
+                // 直接跳过 dict 加入，等 startTime 到点由 OnSeaAreaActivityStart 反查 ServerActivity
+                // 走 OnSeaAreaActivityCreate 重入 AddNewActivityIds，一次性把所有副作用在正确时刻触发。
+                // 仅对推币机 group 做，其他活动继续沿用"创建即入 dict"的既有语义。
+                if (now < startTime && IsCoinPusherRelatedActivity(cfgId))
+                {
+                    Logger.InfoFormat("Skip AddNewActivityIds pre-start CoinPusher-related cfgId={0} activityId={1} startTime={2} now={3}",
+                        cfgId, activityId, startTime, now);
+                    continue;
+                }
+
+                Logger.DebugFormat("AddNewActivityIds: activityId: {0}, cfgId: {1}, isServer: {2}", activityId, cfgId, isServer);
+
+                if (Data.activityDict.ContainsKey(activityId))
+                {
+                    finishedActivityDatas.Add(Data.activityDict[activityId]);
+                }
+
+                if (mType2ActivityIDs.TryGetValue(actvType, out var activityTypeIDs))
+                {
+                    activityTypeIDs.Add(activityId);
+                }
+                else
+                {
+                    mType2ActivityIDs[cfg.ActvType] = new HashSet<long>() { activityId };
+                }
+
+                if (mCfgID2ActivityIDs.TryGetValue(cfgId, out var activityIDs))
+                {
+                    activityIDs.Add(activityId);
+                }
+                else
+                {
+                    mCfgID2ActivityIDs[cfgId] = new HashSet<long>() { activityId };
+                }
+
+                // 覆盖前捕获旧一期 startTime,用于个人活动开启 BI 去重
+                var prevItem = Data.activityDict.GetValueOrDefault(activityId);
+
+                Data.activityDict[activityId] = new ActivityItem()
+                {
+                    activityId = activityId,
+                    startTime = startTime,
+                    endTime = actvEndTime,
+                    needCycle = needCycle,
+                    openTime = actvOpenTime,
+                    allSubActivityFinished = false,
+                    isNew = true,
+                    cfgID = cfgId,
+                    usedTriggerTime = usedTriggerTime,
+                    actvEndShowTime = actvEndShowTime,
+                    isServer = isServer,
+                    groupID = actvGroupId
+                };
+
+                // 玩家活动开启打点(逐玩家,target_type=Player):记录每个玩家获得该活动访问权的时刻。
+                // 服务器级活动另有 ServerActivity.InitFromData 的服务器级 activity_start(target_type=Server),二者按 target_type 区分。
+                // 仅首次开启或循环活动新一期(startTime 变化)才打,避免登录/热更重入重复。
+                if (prevItem == null || prevItem.startTime != startTime)
+                {
+                    BIUserActivity.PlayerActivityStart(Player, activityId, cfgId, startTime, actvEndTime, actvType);
+                }
+
+                if (usedTriggerTime)
+                {
+                    EndTimeExpireQueue.Reset(endTime, activityId);
+                }
+
+                if (arkActivityId > 0)
+                {
+                    Data.activityDict[activityId].arkData = new ArkActivityData()
+                    {
+                        arkActivityId = arkActivityId,
+                    };
+                }
+
+                newActivityIds.Add(activityId);
+                var trigger = mTriggerConditions.GetValueOrDefault(actvType);
+                trigger?.OnAddActivity(Data.activityDict[activityId], serverActivity, relationActivityId);
+
+                if (actvType == ActivityConst.TRIGGER_TYPE_FISHING_GAME)
+                    EnsureFishingGameBindings(Data.activityDict[activityId]);
+
+                if (actvType == ActivityConst.TRIGGER_TYPE_UNION_RECHARGE_BARGAIN)
+                    EnsureUnionRechargeBargainBindings(Data.activityDict[activityId]);
+
+                if (actvType == ActivityConst.TRIGGER_TYPE_WINE_CUP)
+                {
+                    // 猜酒杯的盘面（本关颜色池 + 答案）必须在玩家拿到活动的这一刻就备好。
+                    // ⚠️ 不能留给 EnsureWineCupLevel 的懒初始化：它只在收到玩法请求（猜测 / 望远镜 / 挂机）时才跑，
+                    //    而客户端打开界面只读同步下来的 wineCupData、不发任何请求 —— 玩家看到的是「有关卡号但一只酒杯都没有」，
+                    //    没有盘面就发不出请求，也就永远初始化不了，死锁在入口（2026-09-20 实机复现）。
+                    //    答案存 Data.wineCupSecrets（Meta 私有、只落库不下发），ActivityWineCupCondition 够不着，只能补在 Meta 侧。
+                    EnsureWineCupLevel(Data.activityDict[activityId], activityId, out _, out _);
+                }
+
+                if (actvType == ActivityConst.TRIGGER_TYPE_FLASH_SALE)
+                {
+                    // 限时抢购同理：ActivityFlashSaleCondition.OnAddActivity 只建空壳（curWindowIndex=-1、无货架），
+                    // 场次和货架只在登录/重连/购买/换场定时器里由 RefreshFlashSaleWindow 填。在线时开活动（GM 或线上开场那一刻在线）
+                    // 客户端就一直是「距开抢」+ 空货架，直到重连（2026-10-14 万圣实机复现）。延一帧补刷并推送，避开登录回调推送被吞。
+                    ScheduleFlashSaleLoginRefresh(true);
+                }
+
+                if (actvType == ActivityConst.TRIGGER_TYPE_GUILD_REGATTA)
+                {
+                    // 远航 / 船长通行证礼包不走 ChainPack / ActivityBoundPacks，由活动自己下发（客户端按 activityId+PackID 找 giftId）
+                    CreateGuildRegattaPassGifts(activityId, cfgId, actvEndShowTime);
+                }
+
+                if (cfg.ChainPackID > 0)
+                {
+                    GetMeta<GiftMeta>().CreateChainGift(activityId, cfg.ChainPackID, startTime, actvEndShowTime, 0, SysOpReason.ACTIVITY_GIFT);
+                }
+
+                GetMeta<GiftMeta>().CreateActivityAchievementPacks(cfgId, startTime, actvEndShowTime);
+
+                // 活动绑定礼包：给「配置里不写触发/不写日期、完全靠 iGame 部署活动来开」的单包礼包下发 gift。
+                // 参与的 PackType 由 ConstCfg.ActivityBoundGiftPackTypes 白名单决定（不写死）；
+                // 名单外的（转盘券档/推币机档等既有用法）由各自模块创建，CreateActivityBoundGift 内部已过滤。
+                if (cfg.ActivityBoundPacks.Count > 0)
+                {
+                    var boundGiftMeta = GetMeta<GiftMeta>();
+
+                    foreach (var boundPackID in cfg.ActivityBoundPacks)
+                    {
+                        boundGiftMeta.CreateActivityBoundGift(boundPackID, activityId, startTime, actvEndShowTime, SysOpReason.ACTIVITY_GIFT);
+                    }
+                }
+
+                if (now >= startTime && cfg.AffixInfos.Count > 0)
+                {
+                    UpdateActivityNumericData(activityId, cfg.ID);
+                }
+
+                if (now >= startTime && cfg.ShopID > 0)
+                {
+                    GetMeta<ShopMeta>().UnlockShopGroup(cfg.ShopID, startTime, actvEndTime);
+                }
+
+                if (!type2ActivityIds.TryGetValue(actvType, out var tmpActivityIds))
+                {
+                    tmpActivityIds = new List<long>();
+                    type2ActivityIds.Add(actvType, tmpActivityIds);
+                }
+
+                tmpActivityIds.Add(activityId);
+            }
+
+            // 通知Trigger新的活动开始
+            foreach (var kv in type2ActivityIds)
+            {
+                if (!mTriggerConditions.ContainsKey(kv.Key))
+                {
+                    continue;
+                }
+
+                mTriggerConditions[kv.Key].OnActivityStart(kv.Value, now);
+            }
+
+            if (finishedActivityDatas.Count > 0)
+            {
+                ProcessUnclaimedRewards(finishedActivityDatas);
+            }
+
+            if (notify && newActivityIds.Count > 0)
+            {
+                NotifyClientActivityInfo(newActivityIds);
+            }
+
+            return newActivityIds;
+        }
+
+        /// <summary>
+        /// 通知客户端活动信息
+        /// </summary>
+        /// <param name="addActivityIds"></param>
+        /// <param name="removeActivityIds"></param>
+        private void NotifyClientActivityInfo(ICollection<long> addActivityIds, ICollection<long> removeActivityIds = null)
+        {
+            if (addActivityIds == null && removeActivityIds == null)
+            {
+                return;
+            }
+
+            if (!Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            var msg = new UpdateActivityStateNtf();
+
+            if (addActivityIds != null)
+            {
+                foreach (var activityId in addActivityIds)
+                {
+                    // key 缺失 = 调用方 bug（add 列表的 id 均来自刚写入 dict 的路径），保持直接索引 fail-fast 暴露。
+                    // 推币机 group pre-start 由 AddNewActivityIds 前置跳过 dict 加入，
+                    // add 列表本就不会包含它们，此处无需再过滤。
+                    msg.openActivities.Add(Data.activityDict[activityId]);
+                }
+            }
+
+            if (removeActivityIds != null)
+            {
+                msg.removeActivityIds.AddRange(removeActivityIds);
+            }
+
+            // 全部被过滤且无 remove → 不发空 Ntf
+            if (msg.openActivities.Count == 0 && msg.removeActivityIds.Count == 0)
+            {
+                return;
+            }
+
+            Player.SendMsgToClient(msg);
+        }
+
+        /// <summary>
+        /// 通知客户端子活动信息
+        /// </summary>
+        /// <param name="activityId"></param>
+        /// <param name="subActivityItems"></param>
+        private void NotifyClientSubActivityInfo(long activityId, IList<ActivitySubItem> subActivityItems)
+        {
+            if (!Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            var msg = new UpdateSubActivityInfoNtf()
+            {
+                activityId = activityId,
+            };
+            msg.subItemInfos.AddRange(subActivityItems);
+            SendMsgToClient(msg);
+        }
+
+        private void OnSubActivityFinishReceiveReward(long activityId, int subActivityId)
+        {
+            OnSubActivityFinish(activityId, subActivityId, true);
+            var ack = new ReceiveActivityRewardAck
+            {
+                activityId = activityId,
+                subId = subActivityId,
+                errCode = ReceiveActivityReward(activityId, [subActivityId])
+            };
+
+            if (Player.CanSendMsgToClient() && ack.errCode == ErrCodeCommon.ErrCodeSuccess)
+            {
+                SendMsgToClient(ack);
+            }
+        }
+
+        private void OnSubActivityFinish(long activityId, int subActivityId)
+        {
+            OnSubActivityFinish(activityId, subActivityId, true);
+        }
+
+        private void OnSubActivityFinish(long activityId, int subActivityId, bool notify)
+        {
+            if (!Data.activityDict.ContainsKey(activityId))
+            {
+                return;
+            }
+
+            if (!Data.activityDict[activityId].finishSubItems.TryGetValue(subActivityId, out var activitySubItem))
+            {
+                activitySubItem = new ActivitySubItem()
+                {
+                    subId = subActivityId,
+                    finished = true,
+                    received = false,
+                };
+                Data.activityDict[activityId].finishSubItems.Add(subActivityId, activitySubItem);
+            }
+            else
+            {
+                if (activitySubItem.finished)
+                {
+                    return;
+                }
+
+                activitySubItem.finished = true;
+            }
+
+            // Logger.InfoFormat("OnUpdateSubActivityFinished: activityId: {0}, subActivityId: {1}", activityId, subActivityId);
+            if (notify)
+            {
+                NotifyClientSubActivityInfo(activityId, new List<ActivitySubItem>() { activitySubItem });
+            }
+
+            var config = GetActivityCfg(activityId);
+            var totalCount = 0;
+
+            if (config?.ActvType > 0)
+            {
+                var trigger = mTriggerConditions.GetValueOrDefault(config.ActvType);
+                totalCount = trigger?.GetTotalSubActivityCount(config.ID) ?? 0;
+                var privilegeIds = trigger?.GetPrivilegeIds(subActivityId);
+
+                if ((privilegeIds?.Count ?? 0) > 0)
+                {
+                    GetMeta<PrivilegeMeta>().HandlePrivilege(privilegeIds);
+                }
+            }
+
+            BIUserTask.FinishActivityTask(Player, activityId, Data.activityDict[activityId].cfgID, subActivityId, config?.ActvType ?? 0, totalCount);
+        }
+
+        private void OnUpdateStageSubActivityFinished(long activityId, int stage, List<ActivitySubItem> finishItems)
+        {
+            if (!Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            var activityData = Data.activityDict.GetValueOrDefault(activityId, null);
+
+            if (activityData == null || !activityData.stageItems.TryGetValue(stage, out var stageItem))
+            {
+                return;
+            }
+
+            var ntf = new UpdateStageSubActivityProgressNtf()
+            {
+                activityId = activityId,
+                stage = stage,
+                progress = stageItem.progress,
+            };
+            ntf.finishItems.AddRange(finishItems);
+            SendMsgToClient(ntf);
+        }
+
+        public void OnSubActivityUpdateProgress(long activityId, int subActivityId, int stage, long progress, bool isComplete)
+        {
+            OnSubActivityUpdateProgress(activityId, subActivityId, stage, progress, isComplete, true);
+        }
+
+        private void OnSubActivityUpdateProgress(long activityId, int subActivityId, int stage, long progress, bool isComplete, bool notify)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+            {
+                return;
+            }
+
+            if (!activityItem.progressSubItems.TryGetValue(subActivityId, out var subProgressItem))
+            {
+                subProgressItem = new ActivitySubProgressItem()
+                {
+                    subId = subActivityId,
+                    progress = progress,
+                    finished = isComplete,
+                };
+                Data.activityDict[activityId].progressSubItems.Add(subActivityId, subProgressItem);
+            }
+            else
+            {
+                subProgressItem.progress = progress;
+                subProgressItem.finished = isComplete;
+            }
+
+#if DEBUG
+            Logger.InfoFormat("OnSubActivityUpdateProgress: activityId: {0}, subActivityId: {1}, progress: {2}, isComplete: {3}", activityId, subActivityId, progress,
+                isComplete);
+#endif
+
+            if (isComplete && activityItem.stage >= stage)
+            {
+                OnSubActivityFinish(activityId, subActivityId, notify);
+            }
+
+            if (!notify || !Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            var msg = new UpdateSubActivityProgressNtf()
+            {
+                activityId = activityId,
+            };
+            msg.subProgressInfos.Add(subProgressItem);
+            SendMsgToClient(msg);
+        }
+
+        private void OnUpdateActivityStage(long activityId, int stage)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+            {
+                return;
+            }
+
+            activityItem.stage = stage;
+
+            if (!Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            var msg = new UpdateActivityStageNtf
+            {
+                activityId = activityId,
+                stage = stage,
+                stageItem = activityItem.stageItems.GetValueOrDefault(stage, null),
+            };
+            SendMsgToClient(msg);
+        }
+
+
+        private void OnUpdateActivityStageProgress(long activityId, int stage, long progress)
+        {
+            if (!Data.activityDict.TryGetValue(activityId, out var activityItem))
+            {
+                return;
+            }
+
+            if (!activityItem.stageItems.TryGetValue(stage, out var stageItem))
+            {
+                stageItem = new ActivityStageItem()
+                {
+                    stageID = stage,
+                    progress = progress,
+                };
+                activityItem.stageItems.Add(stage, stageItem);
+            }
+
+            if (!Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            var msg = new UpdateActivityStageProgressNtf
+            {
+                activityId = activityId,
+                stage = stage,
+                progress = progress,
+            };
+            SendMsgToClient(msg);
+        }
+
+        private void OnUpdateProgressFinished(long activityId, int progressId)
+        {
+            if (!Data.activityDict.ContainsKey(activityId))
+            {
+                return;
+            }
+
+            if (!Data.activityDict[activityId].finishProgressItems.TryGetValue(progressId, out var totalProgressItem))
+            {
+                totalProgressItem = new ActivityProgressItem()
+                {
+                    progressId = progressId,
+                    finished = true,
+                    received = false,
+                };
+                Data.activityDict[activityId].finishProgressItems.Add(progressId, totalProgressItem);
+            }
+            else
+            {
+                if (totalProgressItem.finished)
+                {
+                    return;
+                }
+
+                totalProgressItem.finished = true;
+            }
+
+            if (!Player.CanSendMsgToClient())
+            {
+                return;
+            }
+
+            var msg = new UpdateActivityFinishProgressNtf()
+            {
+                activityId = activityId,
+            };
+            msg.progressItemInfos.Add(totalProgressItem);
+            SendMsgToClient(msg);
+        }
+
+        /// <summary>
+        /// 处理未领取奖励
+        /// </summary>
+        public void ProcessUnclaimedRewards(List<ActivityItem> infos)
+        {
+            if (infos == null || infos.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var info in infos)
+            {
+                var cfg = CActvOnline.I(info.cfgID);
+
+                if (cfg == null || cfg.MailID == 0)
+                {
+                    continue;
+                }
+
+                ProcessActivityUnclaimedRewards(info);
+            }
+        }
+
+        public void TriggerPackActivity(long giftId, int giftCfgId, int actvCfgId)
+        {
+            Logger.InfoFormat("TriggerPackActivity: giftId: {0}, cfgId: {1}, actvCfgId: {2}", giftId, giftCfgId, actvCfgId);
+            var cfg = CActvOnline.I(actvCfgId);
+
+            if (cfg == null)
+            {
+                Logger.ErrorFormatWithoutStackTrace("TriggerPackActivity: cfg is null, actvCfgId: {0}", actvCfgId);
+                return;
+            }
+
+            var timeCycleId = cfg.TimeController;
+
+            if (timeCycleId == 0)
+            {
+                Logger.ErrorFormatWithoutStackTrace("TriggerPackActivity: timeCycleId is 0, actvCfgId: {0}", actvCfgId);
+                return;
+            }
+
+            var timeCycleCfg = CTimeCycle.I(timeCycleId);
+
+            if (timeCycleCfg.TriggerType != TimeCycleConst.TRIGGER_TIME_TYPE_OPEN)
+            {
+                Logger.ErrorFormatWithoutStackTrace("TriggerPackActivity: timeCycleCfg.TriggerType is not open, actvCfgId: {0}, timeCycleId: {1}", actvCfgId, timeCycleId);
+                return;
+            }
+
+            var addActivityIds = new Dictionary<int, long>() { { actvCfgId, IdGenerater.Instance.GenerateId() } };
+
+            AddNewActivityIds(addActivityIds, 0, 0, false, notify: true);
+        }
+
+        public int GetActivityCfgID(long activityId)
+        {
+            var activityData = Data.activityDict.GetValueOrDefault(activityId, null);
+
+            if (activityData == null || activityData.cfgID == 0)
+            {
+                return activityId >= int.MaxValue ? 0 : (int)activityId;
+            }
+
+            return activityData.cfgID;
+        }
+
+        public CActvOnlineCfg GetActivityCfg(long activityId)
+        {
+            var cfgId = GetActivityCfgID(activityId);
+
+            if (cfgId == 0)
+            {
+                return null;
+            }
+
+            return CActvOnline.I(cfgId);
+        }
+
+        public void AddDeathSoldiers(long activityID, IReadOnlyDictionary<int, int> deathSoldiers)
+        {
+            var activityData = GetActivityData(activityID);
+
+            if (activityData == null)
+            {
+                return;
+            }
+
+            var cfg = GetActivityCfg(activityID);
+            var deathSoldiersInfo = new Dictionary<int, int>();
+
+            switch (cfg.ActvType)
+            {
+                case ActivityConst.TRIGGER_TYPE_KVK:
+                    {
+                        activityData.kvkData ??= new ActivityKvkData();
+
+                        var kvkData = activityData.kvkData;
+
+                        foreach (var kv in deathSoldiers)
+                        {
+                            kvkData.deathSoldiers[kv.Key] = kvkData.deathSoldiers.GetValueOrDefault(kv.Key) + kv.Value;
+                        }
+
+                        deathSoldiersInfo = kvkData.deathSoldiers;
+                    }
+                    break;
+                case ActivityConst.TRIGGER_TYPE_INVADE:
+                    {
+                        activityData.invadeData ??= new ActivityInvadeData();
+                        var invadeData = activityData.invadeData;
+
+                        foreach (var kv in deathSoldiers)
+                        {
+                            invadeData.deathSoldiers[kv.Key] = invadeData.deathSoldiers.GetValueOrDefault(kv.Key) + kv.Value;
+                        }
+
+                        deathSoldiersInfo = invadeData.deathSoldiers;
+                    }
+                    break;
+            }
+
+            if ((deathSoldiersInfo?.Count ?? 0) > 0)
+            {
+                BIUserActivity.PlayerDeathSoldiersInfo(Master, activityData.activityId, activityData.cfgID, activityData.startTime, activityData.endTime, deathSoldiersInfo);
+            }
+        }
+
+        /// <summary>
+        /// 增量累加活动排行榜分, <b>不动活动积分</b>(CHG-28, 2026-08-25)。
+        /// </summary>
+        /// <remarks>
+        /// 只服务 <c>ActvScoreTask.RankScoreOnly = true</c> 的任务 —— 那类任务的 progress 承载的是
+        /// <b>排行榜口径的量</b>(宝山龟周常 = 本场造成的伤害), 与用于领档位奖的 <c>progressScore</c> 是两个刻度, 不能混:
+        /// 积分被单场上限(900 + 40×33 = 2,220)压平, 顶端玩家会大面积同分; 伤害不封顶, 才排得开。
+        /// <para>严格旁路: <see cref="UpdateActivityRankScore"/> 一字未动, 非该类任务连本函数都不会进。</para>
+        /// </remarks>
+        public void DeltaUpdateActivityRankScore(int rankType, long id, long delta)
+        {
+            if (rankType <= 0 || delta <= 0)
+            {
+                return;
+            }
+
+            var activityData = Data.activityDict.GetValueOrDefault(id);
+
+            if (activityData == null || activityData.actvFinish || GameTime.Time >= activityData.endTime)
+            {
+                return;
+            }
+
+            // RankMeta.Data 自身就是累加器, 所以不必在 ActivityItem(proto) 上加字段 —— 这是本方案零 proto 改动的关键。
+            GetMeta<RankMeta>().DeltaUpdateTotalScore(rankType, id, delta);
+
+            // 🔴 旁路必须自己补打点: UpdateActivityRankScore 里那条 BIUserActivity.PlayerActivityScore
+            // 是长在**被绕开的那个函数**里的, 只走本函数 ⇒ 榜分一条都不会进 BI, 且全程零报错。
+            // 不能复用 PlayerActivityScore: 那条的 activity_score 是活动积分(被单场上限压平),
+            // 这里是榜分口径(不封顶) —— 两个刻度混一列就没法统计了, 所以用独立 activity_type。
+            // CHG-47 配套：带上公会维度，否则「换盟刷个人榜分」在 BI 侧查不出是谁在刷
+            BIUserActivity.PlayerActivityRankScoreOnly(Player, id, activityData.cfgID, activityData.startTime, activityData.endTime,
+                rankType, delta, GetMeta<UnionMeta>().UnionID);
+        }
+
+        /// <summary>
+        /// 更新活动排行积分
+        /// </summary>
+        public void UpdateActivityRankScore(int rankType, long id, int cfgId, long score, RankSlotItemExtraData extraData = null)
+        {
+            var activityData = Data.activityDict.GetValueOrDefault(id);
+
+            if (activityData == null)
+            {
+                return;
+            }
+
+            if (activityData.actvFinish || GameTime.Time >= activityData.endTime)
+            {
+                return;
+            }
+
+            var rankMeta = GetMeta<RankMeta>();
+            rankMeta.SetTotalScore(rankType, id, score, extraData);
+
+            var cfg = CActvOnline.I(cfgId);
+
+            if (ActivityConst.MultiStageRank.Contains(cfg.ActvType))
+            {
+                BIUserActivity.PlayerMultiPhaseActivityScore(Player, id, cfgId, activityData.startTime, activityData.endTime, activityData.progressScore, activityData.stage,
+                    score);
+            }
+            else
+            {
+                BIUserActivity.PlayerActivityScore(Player, id, cfgId, activityData.startTime, activityData.endTime, score);
+            }
+        }
+
+
+        private void RealRemoveActivity(long activityId, int cfgId)
+        {
+            Logger.DebugFormat("RealRemoveActivity: activityId: {0}, cfgId: {1}", activityId, cfgId);
+            var cfg = CActvOnline.I(cfgId);
+
+            if (mCfgID2ActivityIDs.TryGetValue(cfgId, out var activityIDs))
+            {
+                activityIDs.Remove(activityId);
+
+                if (mCfgID2ActivityIDs[cfgId].Count == 0)
+                {
+                    mCfgID2ActivityIDs.Remove(cfgId);
+                }
+            }
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+            if (!Data.activityDict.TryGetValue(activityId, out var activityData))
+            {
+                return;
+            }
+
+            foreach (var rankType in cfg.RankID)
+            {
+                if (rankType > 0)
+                {
+                    RemoveRankInfo(activityId, rankType);
+                }
+            }
+
+            var actvType = cfg.ActvType;
+
+            switch (cfg.ActvType)
+            {
+                case ActivityConst.TRIGGER_TYPE_MULTI_STAGE_RANK:
+                case ActivityConst.TRIGGER_TYPE_CROSS_PREPARE:
+                    {
+                        var stageInfos = CActvScoreMulti.Instance.MultiActvScoreStageInfos.GetValueOrDefault(cfg.ContentID);
+
+                        if (stageInfos != null)
+                        {
+                            foreach (var kv in stageInfos.Sid2IDs)
+                            {
+                                var groupCfg = CActvScoreMulti.I(kv.Value);
+
+                                foreach (var groupRankType in groupCfg.RankID)
+                                {
+                                    RemoveRankInfo(activityId, groupRankType);
+                                }
+                            }
+                        }
+                    }
+                    break;
+                case ActivityConst.TRIGGER_TYPE_KVK_SEASON:
+                    {
+                        var seasonRank = CKvkTemplate.I(cfg.ContentID).SeasonRank;
+
+                        foreach (var rank in seasonRank)
+                        {
+                            RemoveRankInfo(activityId, rank);
+                        }
+                    }
+                    break;
+                case ActivityConst.TRIGGER_TYPE_LUCKY_WHEEL:
+                    {
+                        var luckyWheelCfg = CActvLuckyWheel.I(cfg.ContentID);
+
+                        if (luckyWheelCfg?.ServerRank > 0)
+                        {
+                            RemoveRankInfo(activityId, luckyWheelCfg.ServerRank);
+                        }
+                    }
+                    break;
+                case ActivityConst.TRIGGER_TYPE_MECHA_WHEEL:
+                    // 单服个人活动，无排行榜；礼包在 ActivityMechaWheelCondition.OnRemoveActivity 中清理
+                    break;
+                case ActivityConst.TRIGGER_TYPE_FLASH_SALE:
+                    // 无排行榜；货架包即买即得无挂账；本服库存随 ServerActivityFlashSaleMeta 活动移除清理
+                    break;
+                case ActivityConst.TRIGGER_TYPE_CIRCUS_GACHA:
+                    {
+                        // 本服榜清理照 LuckyWheel；触发礼包在 ActivityCircusGachaCondition.OnRemoveActivity 中清理
+                        var circusGachaCfg = CActvCircusGacha.I(cfg.ContentID);
+
+                        if (circusGachaCfg?.ServerRank > 0)
+                        {
+                            RemoveRankInfo(activityId, circusGachaCfg.ServerRank);
+                        }
+                    }
+                    break;
+                case ActivityConst.TRIGGER_TYPE_DIG_KEYS:
+                    // 单服个人活动，无排行榜、无触发礼包；棋盘/挂机数据在 ActivityDigKeysCondition.OnRemoveActivity 中清理
+                    break;
+                case ActivityConst.TRIGGER_TYPE_CRAFTING:
+                    {
+                        var craftingCfg = CActvCrafting.I(cfg.ContentID);
+
+                        if (craftingCfg?.ServerRank > 0)
+                        {
+                            RemoveRankInfo(activityId, craftingCfg.ServerRank);
+                        }
+                    }
+                    break;
+                case ActivityConst.TRIGGER_TYPE_GVG:
+                    {
+                        var gvgLuckyWheelCfg = CGvGLuckyWheel.I(CGVGBase.I(cfg.ContentID)?.ActvID ?? 0);
+
+                        if (gvgLuckyWheelCfg?.RankID > 0)
+                        {
+                            RemoveRankInfo(activityId, gvgLuckyWheelCfg.RankID);
+                        }
+                    }
+                    break;
+                case ActivityConst.TRIGGER_TYPE_SLG_METEOR_WAR:
+                    // 保底遣返残留占矿部队，防卡英雄/机甲/船（正常遣返路径为 Center 活动结束 C2P；见 SlgMeteorWar/OpTroop.cs）
+                    OnSlgMeteorWarActivityRemoved(activityId);
+                    break;
+            }
+
+            if (cfg.ChainPackID > 0)
+            {
+                GetMeta<GiftMeta>().RemoveGift(activityId, notify: false);
+            }
+
+            // 与 AddNewActivityIds 的 CreateActivityBoundGift 对称回收；同样只动白名单内 PackType。
+            if (cfg.ActivityBoundPacks.Count > 0)
+            {
+                var boundGiftMeta = GetMeta<GiftMeta>();
+
+                foreach (var boundPackID in cfg.ActivityBoundPacks)
+                {
+                    boundGiftMeta.RemoveActivityBoundGift(boundPackID);
+                }
+            }
+
+            if (mType2ActivityIDs.TryGetValue(actvType, out var activityTypeIDs))
+            {
+                activityTypeIDs.Remove(activityId);
+
+                if (activityTypeIDs.Count == 0)
+                {
+                    mType2ActivityIDs.Remove(actvType);
+                }
+            }
+
+            var trigger = mTriggerConditions.GetValueOrDefault(cfg.ActvType);
+            trigger?.OnRemoveActivity(activityData);
+
+            Data.activityDict.Remove(activityId);
+        }
+
+        public void RemoveRankInfo(long activityId, int rankType, bool notify = false)
+        {
+            if (rankType <= 0)
+            {
+                return;
+            }
+
+            if (!RankType.PlayerRankTypes.Contains(rankType))
+            {
+                return;
+            }
+
+            GetMeta<RankMeta>().DeleteScore(rankType, activityId, notify);
+            var rankCfg = CRankCfg.I(rankType);
+
+            if (rankCfg is { Upvate: true })
+            {
+                GetMeta<ThumbsUpMeta>().RemoveBeThumbsUpData(rankType);
+            }
+        }
+
+        private void RecycleActivityItem(long activityId, int cfgId)
+        {
+            var cfg = CActvOnline.I(cfgId);
+
+            if (cfg == null || cfg.ItemRecycle.Count <= 0)
+            {
+                return;
+            }
+
+            var mailDetailInfo = new MailExtraDetailInfo();
+            var storageMeta = GetMeta<StorageMeta>();
+
+            // 活动配置 ID 走 reason_sub_id：本方法服务所有配了 ItemRecycle 的活动，reason_id 是裸值，单看分不出这批道具是哪个活动回收的
+            // （如转盘的未用抽奖券，需经 ActvOnline.ID → ContentID 才能回溯到具体转盘）。
+            // ⚠ 下方替代物邮件的 reason 不能照做 —— 邮件链在 MailFactory 里还会再拼一层 |mailTemplateNo，
+            //   而 SplitReason 只取前两段，这里加了 sub 会把模板号静默挤掉。
+            var recycleReason = SysOpReason.GetNewReason(SysOpReason.ITEM_OP_ACTIVITY_CLOSE_ITEM_RECYCLE, cfgId);
+
+            for (var index = 0; index + 1 < cfg.ItemRecycle.Count; index += 2)
+            {
+                var itemId = cfg.ItemRecycle[index];
+                var rewardId = cfg.ItemRecycle[index + 1];
+                var num = storageMeta.GetItemNum(itemId);
+
+                if (num > 0 && storageMeta.ReduceItem(itemId, num, recycleReason) == ErrCodeCommon.ErrCodeSuccess)
+                {
+                    var rewards = EndowHelper.EndowReward(new List<int>() { rewardId });
+
+                    foreach (var endowItemData in rewards)
+                    {
+                        endowItemData.num *= num;
+                        mailDetailInfo.items[endowItemData.itemID] = mailDetailInfo.items.GetValueOrDefault(endowItemData.itemID, 0) + endowItemData.num;
+                    }
+                }
+            }
+
+            if (mailDetailInfo.items.Count <= 0)
+            {
+                return;
+            }
+
+            mailDetailInfo.contentArgs.Add(cfg.ActvName);
+            GetMeta<MailMeta>().SendMailToSelf(CConstCfg.Instance.ActvItemRecycleMail, SysOpReason.ITEM_OP_ACTIVITY_CLOSE_ITEM_RECYCLE_REPLACE, mailDetailInfo);
+        }
+
+
+        private void ProcessActivityUnclaimedRewards(ActivityItem item)
+        {
+            if (item == null)
+            {
+                return;
+            }
+
+            var cfg = CActvOnline.I(item.cfgID);
+
+            // 拼图活动格子领完后 allSubActivityFinished 可能已为 true，但行列奖/大奖仍需补发。
+            // BP集结基金同理：CheckAllSubActivityFinished 只校验等级轨(且 receivedIds 为空字典时 All 恒真，
+            // 满 40 级但一个奖都没领也会判 true)，全服集结轨完全不在其判定内，早退会把最该补的重度玩家漏掉。
+            // 两者的重复补发都由各自 ProcessActivityUnclaimedRewards 内部按已领位判重兜住。
+            if (item.allSubActivityFinished
+                && cfg?.ActvType != ActivityConst.TRIGGER_TYPE_PUZZLE
+                && cfg?.ActvType != ActivityConst.TRIGGER_TYPE_BP_FUND)
+            {
+                return;
+            }
+
+            if (cfg == null)
+            {
+                return;
+            }
+
+
+            if (cfg.MailID == 0)
+            {
+                return;
+            }
+
+            item.allSubActivityFinished = true;
+            var trigger = mTriggerConditions.GetValueOrDefault(cfg.ActvType);
+
+            if (trigger?.ProcessActivityUnclaimedRewards(item) ?? false)
+            {
+                return;
+            }
+
+
+            var rewardIds = new List<int>();
+            // BUG-56: 本次补发真正把 received 从 false 翻成 true 的那些项(只装被改的, 没改的不发)
+            List<ActivitySubItem> changedSubItems = null;
+            List<ActivityProgressItem> changedProgressItems = null;
+            var type = cfg.ActvType;
+            var addProgressScore = 0L;
+            var triggerCondition = mTriggerConditions.GetValueOrDefault(type);
+
+            var handleBattlePass = cfg.ActvType == ActivityConst.TRIGGER_TYPE_BATTLE_PASS;
+
+            if (handleBattlePass)
+            {
+                handleBattlePass = item.battlePassData?.purchased ?? false;
+            }
+
+
+            var skipFinishSubItems = false;
+
+            if (cfg.ActvType == ActivityConst.TRIGGER_TYPE_PAY_SIGN)
+            {
+                skipFinishSubItems = !item.isPurchased;
+            }
+
+            if (!ActivityConst.UnionSubActivityRewardNeedCheckHasUnion.Contains(cfg.ActvType) || Player.GetMeta<UnionMeta>().HaveUnion)
+            {
+                foreach (var kv in item.finishSubItems)
+                {
+                    var subItem = kv.Value;
+
+                    if (!subItem.finished || skipFinishSubItems)
+                    {
+                        continue;
+                    }
+
+                    if (handleBattlePass)
+                    {
+                        if (!item.battlePassData.receivedIds.Contains(kv.Key))
+                        {
+                            item.battlePassData.receivedIds.Add(kv.Key);
+                            var battlePassRewardCfg = CBattlePassReward.I(kv.Key);
+                            rewardIds.Add(battlePassRewardCfg.PackReward);
+                        }
+                    }
+
+                    if (cfg.ActvType == ActivityConst.TRIGGER_TYPE_BATTLE_PASS_SCORE)
+                    {
+                        item.battlePassScoreData ??= new ActivityBattlePassScoreData() { purchased = 1 };
+
+                        if (CBattlePassScoreReward.I(kv.Key) == null)
+                        {
+                            continue; // 赛季配置改版/删行：存档里的子项 ID 已无对应配置，跳过避免 GetBattlePassScoreRewardId 内 NRE
+                        }
+
+                        var receivedId = item.battlePassScoreData.receivedIds.GetValueOrDefault(kv.Key, 0);
+
+                        if ((receivedId & item.battlePassScoreData.purchased) != item.battlePassScoreData.purchased)
+                        {
+                            foreach (ActivityBattlePassScoreRewardType rewardType in Enum.GetValues(typeof(ActivityBattlePassScoreRewardType)))
+                            {
+                                if ((int)rewardType <= 0 || (item.battlePassScoreData.purchased & (int)rewardType) <= 0)
+                                {
+                                    continue;
+                                }
+
+                                if ((receivedId & (int)rewardType) != 0)
+                                {
+                                    continue;
+                                }
+
+                                var rewardId = ActivityUtils.GetBattlePassScoreRewardId(kv.Key, rewardType);
+                                rewardIds.Add(rewardId);
+
+                                if (ActivityUtils.CheckNeedDouble(item.battlePassScoreData.purchased, rewardType))
+                                {
+                                    rewardIds.Add(rewardId);
+                                }
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    if (subItem.received)
+                    {
+                        continue;
+                    }
+
+                    subItem.received = true;
+                    // BUG-56: 记下本次被翻位的子项, 函数末尾统一下发(见那里的成因说明)
+                    changedSubItems ??= new List<ActivitySubItem>();
+                    changedSubItems.Add(subItem);
+                    var tmpRewardIds = triggerCondition?.GetReward(item.activityId, kv.Key);
+
+                    if (tmpRewardIds?.Count > 0)
+                    {
+                        rewardIds.AddRange(tmpRewardIds);
+                    }
+
+                    addProgressScore += triggerCondition?.GetFinishSubActivityProgressScore(kv.Key) ?? 0;
+                }
+            }
+
+            if (addProgressScore > 0)
+            {
+                item.progressScore += addProgressScore;
+                triggerCondition?.UpdateUnclaimedRewardProgressScore(item, item.progressScore);
+            }
+
+            var isKvkBp = type == ActivityConst.TRIGGER_TYPE_KVK_BATTLE_PASS;
+
+            if (isKvkBp)
+            {
+                var triggerConditionKvkBp = triggerCondition as ActivityKvkBattlePassCondition;
+                var progressRewardIds = triggerConditionKvkBp?.GetProgressUnclaimedRewards(item);
+
+                if (progressRewardIds is { Count: > 0 })
+                {
+                    rewardIds.AddRange(progressRewardIds);
+                }
+            }
+            else
+            {
+                if (!ActivityConst.UnionProgressRewardNeedCheckHasUnion.Contains(cfg.ActvType) || Player.GetMeta<UnionMeta>().HaveUnion)
+                {
+                    foreach (var kv in item.finishProgressItems)
+                    {
+                        var subItem = kv.Value;
+
+                        if (!subItem.finished || subItem.received)
+                        {
+                            continue;
+                        }
+
+                        subItem.received = true;
+                        // BUG-56: 同上, 进度项这半边缺的是同一条下发
+                        changedProgressItems ??= new List<ActivityProgressItem>();
+                        changedProgressItems.Add(subItem);
+                        var progressRewardIds = triggerCondition?.GetProgressReward(kv.Key);
+
+                        if (progressRewardIds is { Count: > 0 })
+                        {
+                            rewardIds.AddRange(progressRewardIds);
+                        }
+                    }
+                }
+            }
+
+            SendActivityRewardMail(item, rewardIds);
+
+            // 🔴 BUG-56(2026-09-04): 上面把 finishSubItems / finishProgressItems 的 received 翻成了 true,
+            // 但本函数**一条 Ntf 都不发** —— 于是在线玩家客户端里那些项仍是 received=false。
+            // 后果(👤 2026-09-03 实测报障): 活动结束进入**展示期**时, 奖励其实已由本函数走邮件补发完毕,
+            // 客户端却因为拿的是旧值, 宝箱仍显示成「可领态」并带金光, 点下去必然领不到
+            // (服务端已 received=true ⇒ 领取校验直接拒), 是一个"邀请你点、点了又不给"的表现层错态。
+            // 🔑 为什么展示期一定还在线上看得见: 活动结束的那条路径(本文件 OnActivityEnd 段)
+            // **只有 now >= actvEndShowTime 才 RealRemoveActivity** ⇒ 展示期内活动还留在 Data.activityDict 里,
+            // 客户端界面照常打开, 这条 Ntf 送过去是有意义的、也是唯一能纠正它的途径。
+            // 🔴 只发**本次真被翻位的项**, 不发全量: 没被改过的项客户端本来就是对的, 少发一条是少一次误伤面。
+            // 走的是本文件既有的两条下发通道(NotifyClientSubActivityInfo / UpdateActivityFinishProgressNtf),
+            // 客户端两个 handler 都是现役的(正常领奖流程一直在用), 本改动不新增协议、不改任何领取判定。
+            if (changedSubItems is { Count: > 0 })
+            {
+                NotifyClientSubActivityInfo(item.activityId, changedSubItems);
+            }
+
+            if (changedProgressItems is { Count: > 0 } && Player.CanSendMsgToClient())
+            {
+                var progressNtf = new UpdateActivityFinishProgressNtf
+                {
+                    activityId = item.activityId,
+                };
+                progressNtf.progressItemInfos.AddRange(changedProgressItems);
+                SendMsgToClient(progressNtf);
+            }
+        }
+
+        public void SendActivityRewardMail(ActivityItem item, List<EndowItemData> endowItemDatas, string reason = SysOpReason.ITEM_OP_ACTIVITY_UNCLAIMED_REWARD)
+        {
+            if (endowItemDatas.Count <= 0)
+            {
+                return;
+            }
+
+            var cfg = CActvOnline.I(item.cfgID);
+
+            if (cfg == null || cfg.MailID <= 0)
+            {
+                return;
+            }
+
+            // 自选英雄信物（登录好礼）：下面按 itemID 直接塞邮件附件，不经过 StorageMeta.HandleEndowItemDatas，
+            // 这里不换算的话 itemID 还是奖励行ID，会变成一个不存在的道具。按生成邮件这一刻所选英雄换成实际信物
+            GetMeta<GiftMeta>().ExpandTrainHeroPieces(endowItemDatas);
+
+            // X3NEW-3173 测试反馈 #20：活动结束补发的英雄皮肤改为直接入账，邮件只做通知。
+            // 皮肤在奖励系统里没有独立的 REWARD_ITEM_TYPE，唯一发放形态是「使用后获得皮肤」的道具
+            // (UseEffect = EffectTypeHeroSkin)，玩家从邮件领到后还得去背包点一次「使用」才真正拿到皮肤 ——
+            // 这就是反馈说的「礼包触发」。这里在发信前把皮肤道具摘出来直接 UnlockSkin，
+            // 表现层(自动穿戴 / UnlockHeroSkinNtf / NewHeroSkin 事件)由 HeroMeta.UnlockSkin 内部一并完成。
+            //
+            // ⚠️ 严格旁路：非皮肤奖励逐字走原路径，皮肤为空时连方法都不进。
+            // 本方法服务全部活动类型(补发通路唯一出口)，故守卫只做一次 UseEffect 判断，不改动原有任何分支。
+            GrantHeroSkinRewardsDirectly(endowItemDatas, reason);
+
+            // ⚠️ 已知缺口（待策划定）：补发奖励**只有皮肤**时这里直接 return，玩家一封邮件也收不到。
+            // 缺的只是「邮件留档」，不是玩家无感知 —— 本路径实际跑在玩家**登录时**：活动过期由挂在
+            // Player.Timer 上的 EndTimeExpireQueue 驱动，离线期间实体已销毁（OnDestroy 里 Destroy 掉）
+            // 不会触发，真正处理发生在下次登录的活动刷新里。彼时 CanSendMsgToClient 为真，
+            // UnlockHeroSkinNtf 照常下发，客户端 OnUnlockHeroSkinNtf 会弹 UIGetHeroShow，皮肤也自动穿上。
+            // 真正缺的是玩家事后回查与客服核对时没有任何邮件记录，只能翻服务端日志。
+            // 不能顺手把皮肤塞进下面的 mailExtra.items 补留档：那个字段是**真附件**
+            // （MailFactory.cs「直接增加物品与RewardId和RewardIds互斥」），塞了会再发一次。
+            // 要补留档得新配一封无附件的模板 + 16 语 i18n，属策划口径，本次未做。
+            // 追溯暂靠 GrantHeroSkinRewardsDirectly 里那条 InfoFormat（itemID -> skinID -> num）。
+            if (endowItemDatas.Count <= 0)
+            {
+                return;
+            }
+
+            if (item.actvFinish)
+            {
+                ActivityUtils.ApplyItemRecycleToEndowItems(cfg, endowItemDatas);
+            }
+
+            if (endowItemDatas.Count <= 0)
+            {
+                return;
+            }
+
+            var mailId = cfg.MailID;
+            var mailMeta = GetMeta<MailMeta>();
+            var mailExtra = new MailExtraDetailInfo();
+
+            foreach (var endowItemData in endowItemDatas)
+            {
+                mailExtra.items[endowItemData.itemID] = mailExtra.items.GetValueOrDefault(endowItemData.itemID, 0) + endowItemData.num;
+            }
+
+            mailExtra.titleArgs.Add(cfg.ActvName);
+            mailExtra.contentArgs.Add(cfg.ActvName);
+            mailMeta.SendMailToSelf(mailId, reason, mailExtra);
+        }
+
+        public void SendActivityRewardMail(ActivityItem item, List<int> rewardIds, string reason = SysOpReason.ITEM_OP_ACTIVITY_UNCLAIMED_REWARD)
+        {
+            if (rewardIds.Count <= 0)
+            {
+                return;
+            }
+
+            var endowItemDatas = EndowHelper.EndowReward(rewardIds);
+            SendActivityRewardMail(item, endowItemDatas, reason);
+        }
+
+        /// <summary>
+        /// 把待补发奖励里的「使用后获得英雄皮肤」道具直接解锁成皮肤，并从待发列表中移除
+        /// （X3NEW-3173 测试反馈 #20）。<br/>
+        /// 仅处理补发路径，与原奖励分发链路互不干扰：列表里没有皮肤道具时不做任何事。<br/>
+        /// 只认 <see cref="ItemUtils.IsHeroSkinItem"/>（<c>UseEffect == EffectTypeHeroSkin</c>）——
+        /// 与 <c>StorageMeta.UseItem</c> 的判据同源；<c>Item.Type == 21</c>(外观)下混有信物类道具，
+        /// 按 Type 判会在读 <c>UseParameter[0]</c> 时越界。<br/>
+        /// 已拥有该皮肤时 <c>HeroMeta.UnlockSkin</c> 内部走 <c>AddUnlockCompensate</c> 折算补偿，
+        /// 不会重复解锁，故此处无需自行判重。
+        /// </summary>
+        private void GrantHeroSkinRewardsDirectly(List<EndowItemData> endowItemDatas, string reason)
+        {
+            for (var i = endowItemDatas.Count - 1; i >= 0; i--)
+            {
+                var endowItemData = endowItemDatas[i];
+
+                if (endowItemData.itemType != EndowHelper.REWARD_ITEM_TYPE_ITEM)
+                {
+                    continue;
+                }
+
+                var itemCfg = CItem.I(ItemUtils.GetItemCfgID(endowItemData.itemID));
+
+                if (!ItemUtils.IsHeroSkinItem(itemCfg) || itemCfg.UseParameter.Count < 2)
+                {
+                    continue;
+                }
+
+                var skinID = itemCfg.UseParameter[0];
+                var skinEffect = itemCfg.UseParameter[1];
+                var num = (int)endowItemData.num;
+                var heroMeta = GetMeta<HeroMeta>();
+                // 解锁前先记一笔「原本有没有」：只有从无到有才需要摘掉卖同款皮肤的礼包。
+                // 玩家本就持有该皮肤时(典型是已经买过这个礼包) UnlockSkin 走 AddUnlockCompensate 折算补偿，
+                // 那个礼包是他付过钱的，绝不能删。
+                var hadSkin = heroMeta.IsHaveSkin(skinID);
+                var errCode = heroMeta.UnlockSkin(skinID, skinEffect, num, reason);
+
+                if (!errCode)
+                {
+                    // 解锁失败(配置缺失等)时保留在待发列表里走原邮件路径，不让奖励凭空消失
+                    Logger.ErrorFormat("GrantHeroSkinRewardsDirectly failed, itemID: {0}, skinID: {1}, errCode: {2}",
+                        endowItemData.itemID, skinID, errCode);
+                    continue;
+                }
+
+                Logger.InfoFormat("GrantHeroSkinRewardsDirectly: itemID: {0} -> skinID: {1}, num: {2}",
+                    endowItemData.itemID, skinID, num);
+
+                // 皮肤已直接入账，把那个「卖同款皮肤」的觉醒礼包摘掉 —— 需求 #20 要的「避免礼包触发」
+                // 光靠发得更早做不到：活动结束(44d23:59:59)与礼包开服门(45d00:00:00)只隔 1 秒，
+                // 礼包一旦抢先触发就永久挂着(框架无反向撤回通道)，只能在这里回收。
+                //
+                // skinEffect == -1 才是永久解锁：补发的若是**限时**皮，礼包卖的永久皮仍该留给玩家 ——
+                // 与 GiftMeta.CheckHeroSkinNotObtained 取 IsHaveSkin(只认永久)而非 IsSkinCanUse 是同一口径。
+                // 当前 18 个觉醒皮肤道具的 UseParameter 都是 `皮肤ID|-1`，这条守的是策划日后改配限时版。
+                if (!hadSkin && skinEffect == -1)
+                {
+                    GetMeta<GiftMeta>().RemoveTriggeredHeroSkinGift(skinID);
+                }
+
+                endowItemDatas.RemoveAt(i);
+            }
+        }
+
+        #endregion
+
+        #region Field
+
+        private ExpireQueue<long> mEndTimeExpireQueue;
+
+        private Dictionary<int, IActivityTriggerCondition> mTriggerConditions = new();
+
+        private Dictionary<int, HashSet<long>> mType2ActivityIDs = new();
+
+        private Dictionary<int, HashSet<long>> mCfgID2ActivityIDs = new();
+
+        #endregion
+    }
+}

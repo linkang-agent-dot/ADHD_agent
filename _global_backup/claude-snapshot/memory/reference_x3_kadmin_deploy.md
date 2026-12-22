@@ -5,6 +5,7 @@ metadata:
   node_type: memory
   type: reference
   originSessionId: 017c4e8e-3703-4ff7-860a-ac0f2c07151e
+  modified: 2026-09-15T03:23:30.301Z
 ---
 
 # X3 测试环境部署链路（kadmin/GM/Jenkins/Mongo）
@@ -159,3 +160,139 @@ ark/activity/submit 提交体每个活动项加字段 **`customParam`**(JSON **�
 - **两步跳（23:59:00→次日00:05:00）在跨"活动开启边界"时，短时长(如24h)TC比长时长(7天)TC更容易双开**：同样两步法，7天TC的活动跨界后count=1，24h TC的活动跨界后count=2(两个实例窗口完全相同)。判定为引擎对短窗口TC创建缺去重的已知限制(同类precedent见7-15)，不是配置bug。
 - **改用单步原子跳（一条命令直跳到边界之后）确实避免了开启双开**，但代价是可能不触发`OnDayUpdate`结算tick(ServerActivity.lastDayUpdateTime不更新，结算/发奖没跑)——这与更早记录的"大跳不逐日触发结算"是同一现象在不同尺度上的复现。
 - **结论/建议顺序**：①测"活动开启"选单步大跳（防双开）②测"活动结算/发奖"仍需额外补一次贴近午夜的小步跨天(前一天23:59→次日00:05)才能确保触发tick，即使已经身处"边界之后"很久了，光是时间数字过了不代表tick被触发过。
+
+## 🔧 功能分支构建镜像「卡在 env.json」= Dockerfile sed 分隔符撞分支名里的 `/`（2026-09-14 查清·可一行修）
+
+**症状**：`server/docker/Dockerfile`(Release) 与 `Dockerfile_debug`(Debug) 第 ~217 行那步
+`Inject git info into env.json` 报 `sed: -e expression #1, char 49: unknown option to 's'` 构建中断。
+
+**根因**（本机复现实证，非推测）：该步是
+```
+sed -i "s/\"gitBranch\": *\"unknown\"/\"gitBranch\": \"${GitBranch}\"/g" "${ENV_JSON}"
+```
+用 **`/` 当 s/// 分隔符**，而 `GitBranch=$(git rev-parse --abbrev-ref HEAD)`。
+主干名 `qa`/`master`/`dev`/`dev_stress` 不含 `/` → 一直没暴露；
+**功能分支 `feature/xxx` 含 `/` → 替换串把表达式劈开 → sed 语法错**。`GitCommit` 是十六进制所以只炸 gitBranch 这一行。
+⇒ 「只有功能分支卡、主干不卡」这个现象由此完全解释，**不是 CI gating、不是 LFS**（那是 2026-06-29 另一个坑，见上文）。
+
+**修法**：换个分隔符即可（两个 Dockerfile 各一行，共 2 处）：
+```
+sed -i "s|\"gitBranch\": *\"unknown\"|\"gitBranch\": \"${GitBranch}\"|g" "${ENV_JSON}"
+```
+**自检**：`GitBranch=feature/x sed "s/a/${GitBranch}/" <<<a` 报错 / 换 `|` 不报错。
+
+## 🔍 「热更带不带配置表」——代码侧是带的，断点在同步步骤（2026-09-14 读码查清）
+
+一直以为「热更不带配置表」，**读 `server/ServerCommon/GameService.Reload.cs` 后订正：服务端热更链路本来就带**：
+- `CopyFiles()`(L319) 从 `Config.CommonCfg.reloadDir`(env.json，容器内 `/home/reload/Resource`) 拷 **`Assets` + `Hotfix` 两个目录**；
+  配置表 bytes 在 `Assets/Res/Config/ProtoGen/` 下 ⇒ **在拷贝范围内**。
+- `ReloadTable()`(L295) 读 `Assets/Res/Config/ProtoGen/AllTableDataMd5.txt` 跟内存里上一版 md5 **逐表 diff**，
+  只把**变了的表名**交给 `ReloadTableFunc = CfgHelper.ReloadAllLoadedCfgByFilenames` 重载。
+- 所有真实 GM 入口(`PlayPreloadModule`/`CenterPreloadModule`/`MapPreloadModule`)都传 **`copyFiles: true`**；
+  传 false 的只有 L682 的 reloadTest 自测路径。
+
+⇒ **「配置没生效」的断点在上游**：kadmin 热更 workflow 的「同步配置」步没把新 bytes 放进 `/data/x3/reload/Resource/<sid>/`
+（它拉的是该服**绑定分支**的 gdconfig、无 branch 参数，见上文 2026-07-16 条）→ md5 跟容器内一模一样 → diff 为空 → 一张表都不重载，
+而 workflow 照报 success。这就是 07-16 / 07-21 两次「success 但配置是旧的」的机理。
+
+**☠ 决定性探针（以后别再猜，直接看这行日志）**：
+```
+** ReloadTable finished, {N} tables reloaded, usedTime: ...
+```
+- **N=0** ⇒ reloadDir 里的配置跟容器里的一样 = **同步步骤没送到**，问题在 workflow/路径/分支，别怀疑服务端。
+- **N>0** ⇒ 表真重载了，配置还不对就往业务侧查（活动实例已按旧配置创建、客户端自带旧配置画展示等）。
+
+## ❌❌ 订正（2026-09-15 实测推翻下一节）：林康账号 JumpServer **零资产**，跳板机这条路彻底走不通
+
+菜单级实测（只在 `Opt>` 里发菜单命令，**没登录任何机器**）：
+- `p`(全部资产) / `h`(主机) / `/x3` / `/2740` / `/gs007` / `/gs0` / `/10.` / 直接输 `x3-beta-qa-001-sv-x3a3` → **一律 `没有资产`**
+- `g`(节点树) → 只有 `└── 1.Favorite(0)`；`d` → `无数据库`；`k` → `没有kubernetes`；`r` 刷新后依旧
+⇒ **`run_on_host_sync` 对任何主机都会 RuntimeError**（连得上跳板机，但进不去任何资产）。
+与本文 2026-06-27/06-29 两条旧记录一致（那两条才是对的）。**要用跳板机必须先找运维开资产授权。**
+🪤 另：跳板机输出是 **GBK**，`jumpserver_client.py` 里 `decode("utf-8")` 会出乱码，自己写探针要按 gbk 解。
+
+## ✅ 查「线上服 N 跑在哪台物理机」= iGame `start-server/pages`（2026-09-15 打通，替代跳板机菜单）
+
+kadmin 只有 beta、跳板机没资产 ⇒ **线上 serverId→hostName 的唯一可查口 = iGame 开服记录**（纯 GET 只读）：
+```bash
+cd ~/.claude/skills/igame-skill/scripts
+node igame-query.js read "serverMgr/newServer/getPageList" '{"pageIndex":1,"pageSize":300}'
+```
+每行给 `serverId / serverName / hostName / hostId / dbName / dbUrl / configTag / imageTag / params`
+（`params` 里有完整容器定义：`default_PlayService_<sid>`、启动命令、`/data/x3/reload/Resource` 挂载点）。
+⚠️ 返回体**明文带 Mongo root 密码**，转述/贴报告前必须打码。
+- 配套：`serverMgr/newServer/getHost` = 主机名清单（gs001-gs034 + gate001/002 + pushgateway）；
+  `serverMgr/serverList/getServerList` = 导量/开服时间/注册数（**无 host 字段**）。
+- **布局规律（175 条实测）**：主机 `gs001`…`gs034` 循环轮转，Play(N0)+Map(N1) 同机；
+  2010-2400 在 x3-db01、2420 起在 x3-db02。
+- **实例**：**2730→gs006 / 2740→gs007 / 2750→gs008**（均 x3-db02、master tag）。
+- 注意行有缺漏（如 2741 在 pages 里没有独立行），判主机以同区 Play 行为准。
+
+## 🔑 跳板机可跑任意只读命令查日志（⚠️ 已被上面一节推翻，保留作反例；2026-09-15 发现，SKILL.md 里被"改服务器时间"的标题埋住了）
+
+`C:\Users\linkang\.claude\skills\test-env-prepare-x3\scripts\jumpserver_client.py` 的
+**`run_on_host_sync(hostname, cmd)` 是通用 shell 执行器**，不是只能改时间——
+机制＝asyncssh 连 `j.tap4fun.com` → 在 `Opt>` 输主机短名 → 落到目标机 shell → 跑命令 → 回收输出。
+⇒ **`grep` / `tail` / `zgrep` / `find` 查 GameServer 日志全都能用**。SKILL.md 只在「永久改时间」一节演示了
+`shift_days_sync` / `set_absolute_time_sync` / `disable_ntp_sync`，**查日志这个用法文档里没写过，极易漏掉**。
+
+```python
+import sys; sys.path.insert(0, r"C:\Users\linkang\.claude\skills\test-env-prepare-x3\scripts")
+from jumpserver_client import run_on_host_sync
+print(run_on_host_sync("x3-beta-qa-001-sv-x3a3", "grep -n 'Rank' /path/to/log | head -n 200"))
+```
+
+**已知主机只有 beta/QA 三台**：`x3-beta-qa-001-sv-x3a3`(10.22.64.80) / `-002-`(10.22.64.83) / `-003-`(10.22.64.82)。
+⚠️ **`kadmin_api.py` 的 `BASE_URL = https://api-kadmin-beta.tap4fun.com` 只覆盖 beta，查不到线上服的 hostName**
+——查线上机器名别在 kadmin 上浪费时间，只能从 JumpServer 菜单里找（`Opt>` 一般支持 `/关键字` 搜主机、`p` 列全部）或问运维。
+
+**上生产的红线（自定，每次照做）**：只允许 `ls/cat/tail/head/grep/zgrep/zcat/find/date/df` 只读命令；
+禁写改删重启 kill sudo；**尤其禁碰这个脚本自带的 `set_absolute_time_sync`/`disable_ntp_sync`（在生产上是事故）**；
+单条命令一律加 `| head -n 200` 限流；每条上机命令记进报告可逐条复核。
+
+
+## 🔧 判「这个改动能纯热更，还是必须出客户端包」——三条判据（2026-09-21 纪念卡85 实操固化）
+
+被问「这个可以热更吗」时别拍脑袋，按序验三条，**三条全绿才是纯热更**：
+
+| # | 查什么 | 怎么查 |
+|---|---|---|
+| 1 | 改动是不是**只动配置** | `git show --stat <commit>` / MR 的 changes——出现 `.cs` / `.prefab` / 新 `.png` 任一 = 要出包（.cs 还要分是不是 Hotfix 程序集） |
+| 2 | 用到的 DK **已注册**吗 | `grep <DK名> client/Assets/Res/Config/DisplayKey/*.asset`（要同时有「列表段」和「key/objPath 段」两处）+ `grep <DK名> client/Assets/Editor/Config/tableResInfo.txt`（**没进这个白名单的 DK 运行时会显示成上一张图**） |
+| 3 | 图/资源**已经在包里**吗 | 拿 objPath 去 `git cat-file -e origin/<线上分支>:client/<objPath>`——在远端分支上才算已随包下发；只在本地工作区 = 要出包 |
+
+**最省事的一类**＝「把**已在用**的资源多引用几行配置」：本次 85 号卡首句 853101/853201 本来就配着
+`DK_img_memorial_card_85_memory1/2`，只是第 2 句起被换成了黑图占位；修复只是把这两张图铺满剩下 11 行
+⇒ 客户端侧零新增 ⇒ 纯配置热更。
+
+**答完还要补两句给对方（否则会被当成"热更没生效"）**：
+- 热更**不用重登**，但**当前已经打开的那个界面/对话不会变**——它在打开那一刻就把配置取走了，关掉重开才刷新。
+- 热更任务成功 ≠ 该表生效：确认服务端日志有 `ReloadAllLoadedCfgByFilenames` **点名了你那张表**
+  + `ReloadTable finished`。只推 bytes 不同步 `AllTableDataMd5.txt` 会被**静默跳过**
+  （详见 [[reference_x3_local_server_truth]]）。
+- 🔴**2026-10-08 复核：功能分支上 beta 仍不通**——Dockerfile/Dockerfile_debug 第 217/219 行 sed 仍用 `/` 分隔（09-14 的修法未合入）；且 Jenkins 队列里 `x3-serverbuild2` 三项分别挂了 7~12 万分钟（节点离线未恢复）。⇒ 功能分支测试直接走本地服+Unity，别再试 beta。
+
+
+## beta 各服当前分支快照（2026-10-23 `deploy_beta.py --server N --query`）
+210/220/230/310=dev · 320=qa · 500=master（501 Down）· 330=某 commit sha · 110/120=别人功能分支。⇒ 配置要上 beta 只能合进 dev/qa/master，再跑该服热更 workflow（210=1239）。快照会变，用前重查。
+
+## 2026-10-23 再试节日分支上 beta（dev_festival_11 → 510/511）：仍不通
+- Jenkins `x3-server_rebuild` / `x3-server_rebuild_qamaster` 从 07-20 / 07-13 起 **disabled**（触发回 409 not buildable）；`x3-server_local_rebuild` 最后一次 03-09；手里没有能建镜像的 job。
+- `X3导配置` branch=dev_festival_11 **能跑**（#1158 SUCCESS，FLOW=new；排队+执行约 55 分钟）——但导配置不出镜像。
+- `deploy_app(tag="dev_festival_11")` ⇒ `manifest for t4f.io/x3/gameserver:dev_festival_11 not found`（注意镜像名现在是 `gameserver` 不是 `gameserver-new`）。**拉镜像失败不会停掉原容器**：511 部署失败后仍 Run 在原分支，可放心试。
+- ⇒ 节日/功能分支要上 beta，得找服务端/运维确认现在 dev/qa/master 的镜像是谁建的、能不能给该分支建一次；否则只能本地服。
+
+## ✅ 推翻上一节「手里没有能建镜像的 job」：现役镜像产线 = 内网 kadmin workflow 1295（2026-10-24 实证）
+- 内网 kadmin（`api-kadmin-inner.tap4fun.com`，access key 见 test-env-prepare-x3 SKILL）workflow **id=1295「Dockerfile-构建服务器镜像-Debug」**，产出 `t4f.io/x3/gameserver:<分支>` + `:<commit>`，单次约 5 分钟；dev/qa 每天几十次都靠它，功能分支（`dev_X3NEW-3694` 等）也常有人打。Release 版是 1345。
+- 执行体（参数名照 x2-kadmin `build.py`，☠传 `type/sign` 会立刻失败「分支或Tag不存在」）：`POST /api/workflow-key/execute {"accessKey":..,"name":["<workflow名原文>"],"srcType":"branch","srcTarget":"<分支>","executeParams":"","executeImages":""}`。workflow 名是中文，先 `/api/workflow-key/query` 按 id 取原文再传。
+- 查进度：`/api/workflow-key/history {"workflowId":1295,"page":1,"limit":10}`，看 `sign`=分支、`commitId`、`status`。
+- ☠分支名带 `/`（feature/xxx、codex/xxx）必挂：Dockerfile sed 分隔符坑（见上文 09-14 节）或 `invalid reference format`。要打就用不带 `/` 的分支名。
+- 打完 → beta kadmin `deploy_app(tag=<分支>)`。
+- 实跑闭环（10-24）：`build_image.py --branch dev_festival_11` 约 5 分钟 SUCCESS → `deploy_beta.py --server 510 --tag dev_festival_11 --center no` 一次 Run。beta 现状：510/511=dev_festival_11（511 原为 dev_tavern_adventure_tryout_20260914），Center_65 未动。
+- Editor 切 beta 登录（10-24）：`TFW.AppInfos.SaveTrickConfig("beta")`（=菜单 Framework/Account/FastLogin 窗口的「服务器环境」）→ 重进 Play 生效；切回本地服用 `"dev"`。☠共享 Unity，测完记得切回 dev。进 Play 会域重载，unity_bridge 断开几十秒属正常。
+- Editor 切 beta 后「进不去/看着像还在 dev」（10-26）：先看 Editor 日志 `ConnectServer: serverId=` + `OnConnectServerAck:`——ack **8=ErrCodeServerNotFound**＝该账号默认角色所在服 beta 上没有（10-26 账号默认角色在 3010），**不是环境没切**（判据：日志 gateway2 host 含 `tgsbeta`、`AppInfos.EnvType=Beta`；`AppInfos.Env` 属性恒为 "dev" 是写死的默认值，别拿它判）。修法＝`GameApp.I.GetModule<LoginModule>().SwitchServerAsync(510, 0)`（=GM 面板「切服建号」），在目标服建新角色；10-26 在 510 建出 pid 16431。随后紧跟一次 ack 14 无害。
+
+
+- ☠10-26 重打同名分支镜像后 `deploy_beta.py --tag dev_festival_11` 部署＝**仍跑旧镜像**（同 tag 不重新拉，510 日志 `reward not configured: oap_topup_39`）。build_image.py 产出的镜像同时带 commit-sha tag（成功行 `t4f.io/x3/gameserver:<40位sha>`）⇒ **重打后一律用 `--tag <40位sha>` 部署**才保证新镜像。判据：logcli 查该服新配置相关日志/行为，别只看 Status=Run。
+
+- 10-26：模拟 beta 单服停机＝`kadmin_api.offline_app(name=['default_PlayService_<sid>'])`（几秒内 Down），恢复用 deploy_beta `--tag <40位sha>`。Unity Editor 已开 Enter Play Mode Options（不重载域）⇒ 切 beta/dev 除 `SaveTrickConfig` 还要反射调 `AppInfos.EnvType` 的 setter，否则进 Play 仍是旧环境。

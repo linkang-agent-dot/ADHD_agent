@@ -11,6 +11,12 @@ description: >
 
 # X3 配置修改 + 导表一条龙
 
+> ☠ **2026-12-15 用户纠正：导表早就不走 Jenkins / jolt 了。** 下文「步骤 5 jolt_verify.py」、Jenkins「X3导配置」、jolt 相关坑全部作废，不要触发、也不要当阻塞项上报。
+> 现行做法：**dev / qa / master** 推送后由 GitLab CI `export_gdconfig_cradle` 自动导（见仓库 `.gitlab-ci.yml`）；**dev_festival** 不自动，需本地 `gdconfig/Tools/table_exporter/ExportTable.py` 跑通，再把 `gdconfig/temp_dev/ProtoGen/*` 拷进 `client/Assets/Res/Config/ProtoGen/`，并把变动的 `.bytes` 和 `AllTableDataMd5.txt` 提交进同一个 MR。sparse worktree 需要检出 `/gdconfig/`、`/client/Assets/Editor/Config/DisplayKey/` 和 `/scripts/`（pre-commit 钩子要用）。详见 memory `x3-config-export-no-jenkins`。
+
+> 🔴 **2026-10-29 标注（未统一，正文未改）**：本文多处路径仍写老仓 `C:\x3\gdconfig`，按 CLAUDE.md 老仓已禁用、连查询都别去。现行真源 = `C:\x3-project\gdconfig\tsv\`（读用 `git -C C:\x3-project show origin/<分支>:gdconfig/tsv/<表>`）。
+> 小改动（几个格子、多分支同一 blob）最快路径 = 取文件到 scratch 的 `tsv/` 子目录 → `tsv_edit.py --repo <scratch> set ...`（断言照常生效）→ `git hash-object -w` + 临时 index `read-tree origin/<分支>` + `update-index` + `commit-tree` 嫁接 → 推 feature 分支 → `gitlab_mr.py create`（配置一律走 MR）。范例：10-29 远航赛活跃度加成清 0 = master !4612 / dev !4613 / df !4614。详见 memory `workflow_x3_multiagent_worktree`「第三条路」。
+
 ## 背景（必读）
 
 2026-05-29 X3 导表迁移：**Jenkins「X3导配置」读仓库里提交的 tsv 缓存，不再从 xlsx 现导**。
@@ -63,7 +69,9 @@ git diff
 git add tsv/<改过的文件...> ; git commit -m "X3NEW-xxx ..." ; git push origin <branch>
 
 # 5. 触发导表 + 自动验证（替代裸 jolt_export.py）
-python <skill>\scripts\jolt_verify.py <branch>
+#    ☠ 配置仓单独开的 feature 分支必带 --code-branch <客户端仓存在的分支>（如 dev_festival/qa），否则 job 后半段
+#      `client remote branch does not exist` FAILURE（09-04/09-07 两次实撞）；120 秒内重触发要在末尾加 `force=true`（裸 `force` 会被 jolt 当无效参数忽略）
+python <skill>\scripts\jolt_verify.py <branch> [--code-branch dev_festival] [force=true]
 ```
 
 `<skill>` = `C:\Users\linkang\.claude\skills\x3-config-export`
@@ -89,11 +97,22 @@ python <skill>\scripts\jolt_verify.py <branch>
 ### tsv_edit.py — 安全改 tsv
 - `show  --file <tsv> --id <行ID> [--max 32]` 打印字段+索引，定位列号
 - `set   --file <tsv> --id <ID或逗号列表> --col <N> --old <旧> --new <新> [--dry-run]`
+  ☠ **`--col` / `clonerow --set` 的列号一律是 0-indexed**（`--col 0`=第1列）。show 命令打印的 `[0][1][2]...`
+  就是可直接用的下标，**照它传，别按表头 1-indexed 的列号传**——传错不会报错，只会静默写进相邻列
+  （2026-09-09 弹珠锚点包实证：按 1-indexed 传 `--set 2=组号`，结果把 ItemType 的 `1` 冲成了组号）。
+  ⇒ **每次 clonerow/set 都先 `--dry-run` 看一眼落位再真跑。**
   改前断言每行该列==旧值，命中ID数必须等于传入数，否则不写盘
 - `remove --file <tsv> --id <行ID> --cols 49,50 --ids 210917,210918,210919 [--dry-run]`
   从管道列表 `a|b|c` 里移除若干ID，每列实删数必须等于ID数
 - `add    --file <tsv> --id <行ID> --cols 49,50 --ids 210917,210918,210919 --after 210921 [--dry-run]`
   往管道列表锚点ID后插入（`remove` 逆操作，解屏蔽/恢复用）；断言锚点存在、ID未重复
+- `clonerow --file <tsv> --from <模板行首列值> --new-id <新首列值> [--after <锚点行>] --set <列号>=<值> [--set ...] [--dry-run]`
+  **克隆一整行 → 改指定列 → 插在锚点行之后**（新增活动/礼包/奖励组；2026-09-01 周年每日礼包 W2/W4 固化）。
+  替代「新增整行就现写一次性脚本」，替你挡三件事：①新行列数与模板行严格一致（pad 多/少都会导表报错或 gate mismatch）
+  ②纯物理行插入、**不经 csv.writer 回写**（writer 会把 tsv 里的裸引号重新转义污染无关行，Text 表实测踩过）
+  ③写前断言模板行/锚点行各恰好命中 1 行、新 ID 未被占用、`--set` 列号不越界。
+  例：`clonerow --file tsv/Pack__Pack.tsv --from 800015 --new-id 800025 --after 800024 --set 2=周年每日礼包W2-第1日 --set 13=40523`
+  首列不是 ID 的表（如 Reward 的 col1=RewardID）照样能用，把组号/道具/数量都用 `--set` 覆盖即可。
 - `delrow --file <tsv> --id 133403,133413 [--dry-run]`
   整行删除（下架兑换条目等，2026-07-21 尼罗删圣甲虫实操固化）；断言每个ID恰好命中1行
 - 默认 repo `C:\x3\gdconfig`；--file 相对该目录；写盘保 LF（不被 Windows 翻 CRLF）
@@ -111,8 +130,11 @@ python <skill>\scripts\jolt_verify.py <branch>
 - Reward 自动按 col1(RewardID) 匹配（col0 是 seq，防拿错行）
 
 ### jolt_verify.py — 触发导表 + 验证
+- ☠**2026-11-02：jolt.exe 的 `excel` 绑定已被删**（报「触发失败: 任务不存在: excel」，`list` 只剩打包绑定，`run X3导配置` 返回 HTTP 400）⇒ 修好前：本地 `ExportTable.py`（sparse worktree 只检出 gdconfig）验证 + 让用户在 Jenkins 手动触发 X3导配置；df 合并不会自动入队。
 - `python jolt_verify.py <branch>`：jolt 触发 → 轮询队列拿 build 号 → 轮询构建 → 报 SUCCESS/FAILURE + 分支 + 结尾行
 - 退出码 0=SUCCESS / 2=FAILURE / 3=超时或已有构建在跑 / 1=异常
+- 🆕**同时校验「bytes 有没有真推到 client 仓」**（2026-09-10 加）：SUCCESS 时抓 console 里的 `<sha>..<sha> HEAD -> <分支>` + LFS 上传行当收据。☠**构建 SUCCESS ≠ bytes 到位**——导完 bytes 后还有 `git commit → git lfs push → git push` 一段，那段挂了照样可能 SUCCESS（2026-09-09 月影华裳就 SUCCESS 但 dev_festival 缺产物、只能手动补提交）。报 `🔴 没找到推送行` 就去 `git log origin/<code_branch> -3 -- client/Assets/Res/Config/ProtoGen` 核。
+- 推论：**只改 gdconfig tsv 不需要提客户端 MR**，这段 push 是 robot(`c6robot`) 直推同名分支的；只有手改 client 仓文件(PNG/DK/prefab/代码)或 client 仓分支间同步才要人提 MR。详见 memory `reference_x3_tsv_export_migration`。
 - 输出 `触发失败: 任务已在/正在执行` 时退回查 lastBuild（不算错误，已有构建会带上你的提交）
 - 「已加入队列排队+`等待 build 号超时`」退 exit 3 ≠ 失败也≠必然会跑：**队列项不保证成活**（2026-07-02 实测：77286 排上队后始终没变成 build，疑被 dedup/取消）。确认法=直查 Jenkins API `job/X3%E5%AF%BC%E9%85%8D%E7%BD%AE/api/json?tree=builds[number,result,building,actions[parameters[name,value]]]` 看该分支有没有**晚于你 push 时间**的 build；没有就再触发一次。构建取的是**build 启动时刻**的分支 tip（多笔连推只需最后一轮覆盖验证）
 
@@ -144,7 +166,7 @@ python <skill>\scripts\jolt_verify.py <branch>
 列位置因表而异，**一律先 `tsv_edit.py show` 确认列号再 set**，别凭记忆。常用表参见 memory `reference_x3_score_activity` / `reference_config_library`。
 
 ### 新增整行（2026-06-12 世界杯竞猜实操沉淀）
-- tsv_edit.py 无 append 子命令——写小脚本追加：**列数 pad 到表头行宽度**、LF 写盘、写前断言 ID 不存在；先全表预查新 ID 占用。
+- **用 `tsv_edit.py clonerow`**（2026-09-01 起，见上「工具」段），别再现写追加脚本——它保证新行列数=模板行、LF 写盘、写前断言 ID 未占用。仍要**先全表 + 跨分支预查新 ID 占用**（`x3_id_crossbranch_check.py`，dev 与 dev_festival 两个分支都空才算空）。
 - **Pack.Price 列(field[7])填 PackPrice 档位 id**（105=$4.99/107=$9.99/111=$19.99/116=$49.99），不是美元数；field[6]=美元备注列；Content(field[13])=Reward 组 id。
 - **免费包无先例**：全表无 GemPrice=0 行；UseGem 不在任何 tsv（导表推导字段）——免费领取型先配 GemPrice=1 钻占位，零价支持找程序确认。
 - **pre-commit gate 实操**：只改 tsv 直接 commit 会被本地 gate 拦。流程=①工作区无关 unstaged 改动先 `git stash push -- <文件>`（否则拒 auto-sync）②`python scripts/sync_xlsx_tsv.py --from-tsv --files tsv/<改过的>.tsv` 补 xlsx ③tsv+xlsx 一起 commit，gate 逐格 identical 即过（一次过，不会 rc=24 二次触发）。
@@ -183,6 +205,7 @@ python <skill>\scripts\jolt_verify.py <branch>
 新建/换皮活动导表报 `ActvOnline配置错误：活动ID:X ...` 多半是这几条按 ActvType 的硬规则没满足：
 - **MailID 必须=101109**（部分 ActvType，如 28 航海/大富翁）：`actvonline_def.py:248` GENERAL_MAIL_ID=101109，到期补领邮件硬绑。报 `邮件ID必须为101109`→ 改 col17(idx17 MailID)=101109。
 - **TimeController(idx7) 不能为 0**（PostProcessData.py:~1765）：除非 ActvType 在 `SKIP_TIMECYCLE_CHECK_ACTIVITY_TYPE`(集合在 ~1643) 或 id 在 kvkSeason/ScheduleActvIDS。报 `时间控制器ID:0 不能是0`→ 要么绑个 TC，要么把该 ActvType 加进 SKIP 集（如大富翁 ActvType_VOYAGE=28 成就礼包版靠成就触发无需 TC，2026-06-16 加入）。
+  - ★**同一条检查还有一份按 ID 的白名单：`SKIP_TIMECYCLE_CHECK_ACTIVITY_IDS`（PostProcessData.py:1692）**＝`{101831, 101833-101836, 102995, 102996, 103902}`，注释「节日活动由 iGame 部署，TC=0」。**克隆一个 TC=0 的节日活动时，只复制配置行必炸**（2026-09-01 周年每日礼包 W2/W4 实证：克隆 102995 → `活动ID:102997 时间控制器ID:0 不能是0`）。⇒ 克隆前先 grep 复用源 ID 在不在这两个集合里；在按 ID 那个集合里的，新 ID 必须一起加进去（这行改的是 gdconfig 仓自己的 `Tools/`，随配置一起提交、一起进 MR）。
   - ⚠️**ActvType=64 世界杯竞猜（76个）**：故意 `TimeCycle=0`（走 iGame/外部控时），但 dev_festival 的 SKIP 集**没含 64** → 本地导表和 Jenkins 都报 `活动ID:102911 时间控制器ID:0 不能是0`（commit 4291166 作者只验了 FK/depend，漏了这条 PostProcess 校验）。修法=给 SKIP 集加 `ACTV_TYPE_WORLD_CUP_GUESS = 64`（2026-06-18 实测，应正式补进导表工具）。
 - **TC.TriggerType=5 → 活动必须是触发式玩家活动**(item.TriggerType≠0)；非触发式节日活动(累充/BP/签到/开箱)别套竞猜的 TriggerType=5（见上「TriggerType=5 仅限触发式玩家活动」）。
 - 校验是**纯本地可复现**：`cd Tools/table_exporter && python ExportTable.py`（bat 有 pause 卡非交互，直接跑 py），全跑通=尾部 `protoc 成功 + generate localization bytes success + MD5`，零 Exception。改配置/排导表错先本地跑这个，比等 Jenkins 快。
@@ -190,7 +213,7 @@ python <skill>\scripts\jolt_verify.py <branch>
 ## ★本地导表 → 导入本地服（不走 jolt/Jenkins，2026-06-18 实测）
 - **纯校验/转换**：`python ExportTable.py`（上条）→ 产出 `gdconfig/temp_dev/ProtoGen/*.bytes`。**仅 Python，不要 .NET**。
 - **连带生成客户端 C# proto**：`python GenCSharp.py`（=`export_table_and_cp_to_client.bat`）调 `protogen-csharp/win/TableProtoGen.exe`，其 `runtimeconfig.json` 写死 **net6.0**。机器只有 .NET 8 会报「找不到 6.0 运行时」→ `winget install Microsoft.DotNet.SDK.6`（含 6.0.x 运行时）。另需 `table_exporter/local.json`（从 `local.json.temp` 复制改 `client_path`）。
-- **导入运行中的本地服**（temp_dev 本地服不读它，本地服读 `client/Assets/Res/Config/ProtoGen`，由 `server/Resource/.../ProtoGen` 软链）：① `cp -r temp_dev/ProtoGen/* C:/x3-project/client/Assets/Res/Config/ProtoGen/` ② `python ~/x3_gm.py "!gm ReloadGameServer"`（热更，不掉玩家）。验证日志 `ReloadTable finished, N tables reloaded` + `[Notify]reload[N] success` 且无 `InvalidProtocolBufferException`（有=schema 变了须停服重编 Hotfix）。详见 `reference_x3_tsv_export_migration` + `workflow_x3_local_server_gm_telnet`。
+- **导入运行中的本地服**（temp_dev 本地服不读它，本地服读 `client/Assets/Res/Config/ProtoGen`，由 `server/Resource/.../ProtoGen` 软链）：① `cp -r temp_dev/ProtoGen/* C:/x3-project/client/Assets/Res/Config/ProtoGen/` ② `python ~/x3_gm.py "!gm ReloadGameServer"`（热更，不掉玩家）。验证日志 `ReloadTable finished, N tables reloaded` + `[Notify]reload[N] success` 且无 `InvalidProtocolBufferException`（有=schema 变了须停服重编 Hotfix）。详见 `reference_x3_tsv_export_migration` + `reference_x3_local_server_truth`。
 
 ## i18n 翻译例外
 

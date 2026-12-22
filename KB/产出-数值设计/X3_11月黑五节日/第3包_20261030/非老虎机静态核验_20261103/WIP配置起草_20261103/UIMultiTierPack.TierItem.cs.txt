@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using cspb;
+using GameCommon.Cfg;
+using Logic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public partial class UIMultiTierPack
+    {
+        private enum TierState
+        {
+            Locked,
+            Unlocked,
+            Bought,
+        }
+
+        private partial class TierItem : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                OnAutoLoad();
+                mLoopListPackContent.Create<UIItemTemplate>(mGoUIItemTemplate, BindItemData);
+            }
+
+            public void Show(int packCfgID, TierState state, int tierNumber, bool isLastTier, Action<int> onBuy)
+            {
+                if (!IsActive)
+                {
+                    base.Show();
+                }
+
+                mPackCfgID = packCfgID;
+                mOnBuy = onBuy;
+                RefreshView(tierNumber, state, isLastTier);
+            }
+
+            private void RefreshView(int tierNumber, TierState state, bool isLastTier)
+            {
+                mGoDiscount.SetActive(false);
+
+                if (CPack.I(mPackCfgID) is not { } packCfg)
+                {
+                    return;
+                }
+
+                mState = state;
+
+                // 状态展示
+                switch (state)
+                {
+                    case TierState.Bought:
+                        mBtnBuy.SetActive(false);
+                        mGoLock.SetActive(false);
+                        mGoTextBought.SetActive(true);
+                        mGoLevelReached.SetActive(true);
+                        mGoLevelNotReached.SetActive(false);
+                        mGoBgBuyBefore.SetActive(false);
+                        mGoBgBuyAfter.SetActive(true);
+                        mTextLevelReached.text = tierNumber.ToString();
+                        break;
+                    case TierState.Locked:
+                        mBtnBuy.SetActive(true);
+                        mGoLock.SetActive(true);
+                        mGoTextBought.SetActive(false);
+                        mGoLevelNotReached.SetActive(true);
+                        mGoLevelReached.SetActive(false);
+                        mGoBgBuyBefore.SetActive(true);
+                        mGoBgBuyAfter.SetActive(false);
+                        mTextLevelNotReached.text = tierNumber.ToString();
+                        break;
+                    default:
+                        mBtnBuy.SetActive(true);
+                        mGoLock.SetActive(false);
+                        mGoTextBought.SetActive(false);
+                        mGoLevelNotReached.SetActive(true);
+                        mGoLevelReached.SetActive(false);
+                        mGoBgBuyBefore.SetActive(true);
+                        mGoBgBuyAfter.SetActive(false);
+                        mTextLevelNotReached.text = tierNumber.ToString();
+                        break;
+                }
+
+                // 进度条：最后一档隐藏，其余已购=1，未购=0
+                mSlider.gameObject.SetActive(!isLastTier);
+                if (!isLastTier)
+                {
+                    mSlider.value = state == TierState.Bought ? 1f : 0f;
+                }
+
+                PayButtonShine.Set(mBtnBuy, state == TierState.Unlocked); // P1：付费按钮扫光
+
+                // 价格
+                mTextPrice.text = UIHelper.GetGiftFormattedPriceByPrice(packCfg.UseGem, packCfg.GemPrice, packCfg.Price);
+                mGoGoldbrick.SetActive(G.Player.GetMeta<PayMeta>().IsGoldBrickMode);
+
+                // 折扣标签
+                if (!string.IsNullOrEmpty(packCfg.Tag))
+                {
+                    mGoDiscount.SetActive(true);
+                    mTextTag.text = packCfg.Tag;
+                }
+
+                mItemDatas?.Clear();
+                UIHelper.GetPackEndowItems(mPackCfgID, out _, out mItemDatas, true);
+
+                mLoopListPackContent.totalCount = mItemDatas?.Count ?? 0;
+                mLoopListPackContent.RefreshCells(true);
+            }
+
+            private void BindItemData(UIItemTemplate model, int index)
+            {
+                model.ItemUnitView.Refresh(mItemDatas[index]);
+            }
+
+            private void OnBtnBuyTrigger(GameObject go, PointerEventData data)
+            {
+                switch (mState)
+                {
+                    case TierState.Locked:
+                        UIHelper.PopTips("Text_ErrCodeUnlockedGiftNeedBuyPreGift");
+                        return;
+                    case TierState.Bought:
+                        return;
+                }
+
+                mOnBuy?.Invoke(mPackCfgID);
+            }
+
+            private int mPackCfgID;
+            private TierState mState;
+            private Action<int> mOnBuy;
+            private List<EndowItemData> mItemDatas;
+        }
+    }
+}

@@ -1,0 +1,69 @@
+var hero = UI.WndMgr.Get<UI.UIHeroInfo>();
+var root = Root(hero);
+if (root == null || !root.activeInHierarchy) throw new System.Exception("UIHeroInfo is not active");
+UnityEngine.Canvas.ForceUpdateCanvases();
+var camera = UI.WndMgr.UICamera;
+object ReadRect(UnityEngine.RectTransform rect) {
+    if (rect == null) return null;
+    var corners = new UnityEngine.Vector3[4];
+    rect.GetWorldCorners(corners);
+    var canvas = rect.GetComponentInParent<UnityEngine.Canvas>();
+    var cam = canvas != null && canvas.rootCanvas.renderMode == UnityEngine.RenderMode.ScreenSpaceOverlay
+        ? null : canvas != null && canvas.rootCanvas.worldCamera != null ? canvas.rootCanvas.worldCamera : camera;
+    float xMin = float.PositiveInfinity, yMin = float.PositiveInfinity;
+    float xMax = float.NegativeInfinity, yMax = float.NegativeInfinity;
+    foreach (var c in corners) {
+        var p = UnityEngine.RectTransformUtility.WorldToScreenPoint(cam, c);
+        xMin = System.Math.Min(xMin, p.x);
+        xMax = System.Math.Max(xMax, p.x);
+        yMin = System.Math.Min(yMin, p.y);
+        yMax = System.Math.Max(yMax, p.y);
+    }
+    var label = rect.GetComponentInChildren<UnityEngine.UI.Text>(true);
+    var layout = rect.GetComponent<UnityEngine.UI.LayoutElement>();
+    var vertical = rect.parent == null ? null : rect.parent.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+    return new {
+        name = rect.name, path = PathOf(rect, root.transform), activeSelf = rect.gameObject.activeSelf,
+        activeInHierarchy = rect.gameObject.activeInHierarchy, text = label == null ? null : label.text,
+        xMin, xMax, yMin, yMax,
+        parent = rect.parent?.name, verticalLayoutEnabled = vertical?.isActiveAndEnabled,
+        ignoreLayout = layout?.ignoreLayout,
+        ax = rect.anchoredPosition.x, ay = rect.anchoredPosition.y
+    };
+}
+var rail = root.transform.Find("Root/Animation/HeroSkin/HeroSkinChromaRail") as UnityEngine.RectTransform;
+var frame = rail?.Find("RailFrame") as UnityEngine.RectTransform;
+var content = frame?.Find("Viewport/Content");
+var beads = new System.Collections.Generic.List<object>();
+var ribbons = new System.Collections.Generic.List<object>();
+var checks = new System.Collections.Generic.List<object>();
+if (content != null) foreach (UnityEngine.Transform n in content) {
+    if (!n.name.StartsWith("ChromaBead") || !n.gameObject.activeSelf) continue;
+    beads.Add(ReadRect(n as UnityEngine.RectTransform));
+    var ribbon = n.Find("SelectedTag") as UnityEngine.RectTransform;
+    if (ribbon != null && ribbon.gameObject.activeInHierarchy) ribbons.Add(ReadRect(ribbon));
+    foreach (var child in n.GetComponentsInChildren<UnityEngine.RectTransform>(false)) {
+        if (child.name == "Check" || child.name == "Checkmark") checks.Add(ReadRect(child));
+    }
+}
+var quality = new System.Collections.Generic.List<object>();
+var plaques = new System.Collections.Generic.List<object>();
+var list = root.transform.Find("Root/Animation/HeroSkin/SkinList");
+if (list != null) {
+    foreach (var label in list.GetComponentsInChildren<UnityEngine.UI.Text>(false)) {
+        if (label.text.Trim() == "\u81f3\u5c0a") quality.Add(ReadRect(label.rectTransform));
+    }
+    foreach (var img in list.GetComponentsInChildren<UnityEngine.UI.Image>(false)) {
+        if (img.sprite == null || !img.sprite.name.Contains("title_supreme")) continue;
+        plaques.Add(new { sprite = img.sprite.name, rect = ReadRect(img.rectTransform) });
+    }
+}
+return J(new {
+    screenWidth = UnityEngine.Screen.width, screenHeight = UnityEngine.Screen.height,
+    skinView = Field(hero, "mShowSkinView"), selected = Field(hero, "mTempHeroSkinCfgID"),
+    button = ReadRect((Field(hero, "mGoBtnClubInteract") as UnityEngine.GameObject)?.transform as UnityEngine.RectTransform),
+    rail = ReadRect(rail), frame = ReadRect(frame), title = ReadRect(frame?.Find("Title") as UnityEngine.RectTransform),
+    footer = ReadRect(frame?.Find("Footer") as UnityEngine.RectTransform),
+    hint = ReadRect((Field(hero, "mChromaUnlockHintRoot") as UnityEngine.GameObject)?.transform as UnityEngine.RectTransform),
+    beads, ribbons, checks, quality, plaques
+});

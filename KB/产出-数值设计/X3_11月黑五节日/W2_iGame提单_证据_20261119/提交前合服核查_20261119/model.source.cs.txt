@@ -1,0 +1,33 @@
+namespace Center
+{
+    /// <summary>服务器累充团购 Center 账本：按玩家出生服聚合，单文档落盘。</summary>
+    [Bson.BsonModel]
+    public sealed partial class CrossServerActivityServerRechargeBargainData
+    {
+        public long version;
+        public int firstServerId;
+        public Dictionary<long, long> playerScores = new();
+        public Dictionary<int, long> serverScores = new();
+        public Dictionary<int, long> serverFinishTimes = new();
+        // 玩家首笔计分时固定的出生服；之后同一玩家的分始终记到这个服。
+        public Dictionary<long, int> playerServers = new();
+        public Dictionary<string, string> settlements = new();
+
+        // 期末快照与完整邮件发件箱同文档落盘，重启不重新排名、不重建平台 reqId。
+        public long rankRewardPreparedAtMs;
+        public bool rankRewardsCompleted;
+        public List<ServerRechargeBargainRankRewardData> finalServerRanks = new();
+        public Dictionary<string, string> rankRewardMailOutbox = new();
+    }
+
+    [Bson.BsonModel]
+    public sealed partial class ServerRechargeBargainRankRewardData
+    {
+        // 服务器榜名次的出生服 serverId（只有服务器榜发奖）。
+        public long id;
+        public int rank;
+        public long score;
+        public int rewardId;
+        public int receiverCount;
+    }
+}

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鉴赏家手册 原型</title>
+<style>
+  :root{--gold:#f2c35b;--gold2:#b9852c;--ink:#3a2410;--dark:#141010;--red:#e2463a;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#0b0907;font-family:"Microsoft YaHei","PingFang SC",sans-serif;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{width:1080px;height:1920px;position:relative;transform-origin:center center;overflow:hidden;background-size:cover;background-position:center}
+  .gtxt{font-weight:900;background:linear-gradient(#fff6c9,#f2c35b 55%,#b9852c);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:1.5px #3b2208;paint-order:stroke fill}
+  /* header */
+  #hdr{position:absolute;left:30px;right:30px;top:40px;height:250px;background-size:100% 100%;display:flex;align-items:center;padding:0 60px}
+  #hdr .emb{width:150px;height:150px;background-size:contain;background-repeat:no-repeat;flex:none}
+  #hdr .t{flex:1;padding-left:24px}
+  #hdr .t h1{font-size:72px;letter-spacing:6px}
+  #hdr .t .sub{font-size:34px;color:#f5e3b5;margin-top:6px}
+  #hdr .t .sub b{color:var(--gold);font-size:40px}
+  #claimAll{position:relative;flex:none;background:linear-gradient(#f9d77a,#c7902f);border:3px solid #5a3510;border-radius:20px;padding:18px 26px;font-size:32px;font-weight:900;color:#3a2108;cursor:pointer}
+  .dot{position:absolute;top:-14px;right:-14px;min-width:46px;height:46px;border-radius:23px;background:var(--red);color:#fff;font-size:28px;display:flex;align-items:center;justify-content:center;border:3px solid #fff;padding:0 8px}
+  /* tabs */
+  #tabs{position:absolute;left:30px;right:30px;top:300px;height:180px;display:flex;gap:10px}
+  .tab{flex:1;position:relative;background-size:100% 100%;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:16px;transition:transform .15s}
+  .tab .ti{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:96px;height:96px;background-size:contain;background-repeat:no-repeat;background-position:center}
+  .tab .tn{font-size:24px;color:#fff3cf;font-weight:800;text-shadow:0 2px 3px #000,0 0 6px #000}
+  .tab .tc{font-size:24px;color:#ffe08a;font-weight:900;text-shadow:0 2px 3px #000,0 0 6px #000;background:rgba(0,0,0,.55);border-radius:10px;padding:0 10px}
+  .tab.on{transform:translateY(-10px) scale(1.06);filter:drop-shadow(0 0 14px #ffd36a)}
+  .tab.lock .ti{filter:brightness(0) opacity(.45)}
+  .tab.lock .tc{color:#bbb}
+  .tab .new{position:absolute;top:4px;right:4px;background:var(--red);color:#fff;font-size:18px;padding:2px 8px;border-radius:10px}
+  /* book */
+  #book{position:absolute;left:40px;right:40px;top:500px;height:1180px;perspective:2600px}
+  #page{position:absolute;inset:0;border-radius:18px;background-size:cover;background-position:center;box-shadow:0 0 0 10px #2a1a0a,0 0 0 16px #c7922e,0 0 0 20px #3d250c,0 20px 50px rgba(0,0,0,.7);transform-origin:left center;transition:transform .45s ease, opacity .45s}
+  #page.turn{transform:rotateY(-80deg);opacity:.2}
+  #page::before{content:"";position:absolute;left:0;top:0;bottom:0;width:46px;background:linear-gradient(90deg,rgba(80,45,10,.55),rgba(80,45,10,0));border-radius:18px 0 0 18px}
+  .ph{display:flex;align-items:center;padding:20px 40px 4px 70px;gap:24px}
+  .ph .pimg{width:130px;height:130px;background-size:contain;background-repeat:no-repeat;background-position:center;flex:none}
+  .ph h2{font-size:30px;color:#7a4b16;letter-spacing:4px}
+  .ph h3{font-size:56px;color:var(--ink);letter-spacing:4px;margin-top:4px}
+  .ph .pc{margin-left:auto;font-size:44px;font-weight:900;color:#7a4b16}
+  #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 18px;padding:0 44px 0 70px}
+  .slot{position:relative;display:flex;flex-direction:column;align-items:center}
+  .art{width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,rgba(255,240,200,.9),rgba(230,200,140,.4) 60%,transparent 72%);display:flex;align-items:center;justify-content:center;position:relative}
+  .art img{width:124px;height:124px;transition:all .35s}
+  .slot.miss .art img{filter:brightness(0) opacity(.22)}
+  .slot.miss .art{background:radial-gradient(circle,rgba(120,90,50,.25),transparent 70%)}
+  .slot .nm{font-size:22px;color:#5a3712;font-weight:700;margin-top:2px;height:28px}
+  .slot.miss .nm{color:#a08766}
+  .rw{display:flex;gap:22px;margin-top:6px;align-items:flex-end}
+  .rwi{width:78px;height:78px;border-radius:14px;position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .2s}
+  .rwi.free{width:70px;height:70px;margin-top:10px;background:linear-gradient(#fbf1dc,#e2cfa6);border:2px solid #a07a45;border-radius:12px}
+  .rwi.free img{width:50px;height:50px}
+  .rwi.free .tg{position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);font-size:17px;color:#7a5a2a;background:#efe0bd;border:1px solid #a07a45;border-radius:8px;padding:0 8px;white-space:nowrap}
+  .rwi.paid{width:90px;height:90px;background:radial-gradient(circle at 50% 40%,#5a3d14,#120c08 75%);border:3px solid #f2c35b;outline:3px solid #1a1008;box-shadow:0 0 0 6px #b9852c,0 0 16px 4px rgba(242,195,91,.55)}
+  .rwi.paid img{width:66px;height:66px}
+  .rwi.paid .rb{position:absolute;left:50%;top:-20px;transform:translateX(-50%);font-size:17px;font-weight:900;color:#2a1505;background:linear-gradient(#ffe9a0,#d9a23a);border:2px solid #5a3510;border-radius:6px;padding:0 10px;white-space:nowrap;z-index:2}
+  .rwi.paid .rb::before{content:'♛ '}
+  .rwi.paid.ghost{opacity:1;filter:none}
+  .rwi.paid.ghost img,.rwi.paid.ghost .n{opacity:.35;filter:grayscale(.5)}
+  .rwi.paid .seal{position:absolute;right:-14px;bottom:-12px;width:42px;height:42px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff6b5c,#a3150c 70%);border:3px solid #6b0b05;color:#ffd9c9;font-size:22px;display:flex;align-items:center;justify-content:center;z-index:3}
+  .rwi.paid.can{box-shadow:0 0 0 6px #ffd36a,0 0 30px 10px #ffd36a}
+  .rwi img{width:58px;height:58px}
+  .rwi .n{position:absolute;right:4px;bottom:0;font-size:20px;font-weight:900;color:#fff;-webkit-text-stroke:3px #2a1505;paint-order:stroke fill}
+  .rwi.ghost{opacity:.32;filter:grayscale(.6)}
+  .rwi.got::after{content:"✔";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:52px;color:#4bd164;text-shadow:0 0 6px #000;background:rgba(0,0,0,.35);border-radius:11px}
+  .rwi.can{animation:bob 1s ease-in-out infinite;box-shadow:0 0 18px 6px #ffd36a}
+  .lg{display:flex;gap:30px;justify-content:center;font-size:22px;color:#6b4a1c;margin:0 0 6px 30px}
+  .lg span{display:flex;align-items:center;gap:8px}
+  .lg i{display:inline-block;width:26px;height:26px;border-radius:6px}
+  @keyframes bob{50%{transform:translateY(-6px)}}
+  .pf{position:absolute;left:70px;right:44px;bottom:26px;height:120px;display:flex;align-items:center;gap:22px;background:rgba(90,55,18,.12);border:2px solid rgba(150,100,40,.5);border-radius:16px;padding:0 24px}
+  .pf .ci{width:96px;height:96px;background-size:contain;background-repeat:no-repeat}
+  .pf .pt{font-size:28px;color:#5a3712;font-weight:800}
+  .bar{flex:1;height:26px;border-radius:13px;background:#6b5233;border:2px solid #3a2408;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(#ffe08a,#e39b2b)}
+  .pf .pv{font-size:30px;font-weight:900;color:#5a3712}
+  .arrow{position:absolute;top:560px;width:70px;height:110px;font-size:80px;color:#ffe3a0;text-shadow:0 0 12px #000;cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;z-index:5}
+  #prev{left:0} #next{right:0}
+  /* 普通/黑金 手册页签 */
+  .bk{display:flex;gap:0;margin:18px 44px 0 70px;border-radius:14px;overflow:hidden;border:3px solid #8a5a1c}
+  .bk div{flex:1;text-align:center;font-size:32px;font-weight:900;padding:12px 0;cursor:pointer;position:relative}
+  .bk .bn{background:#e9d6a8;color:#6b4a1c}
+  .bk .bb{background:#2a1d10;color:#bfa36a}
+  .bk .bn.on{background:linear-gradient(#fff3cf,#e5c27b);color:#3a2108}
+  .bk .bb.on{background:linear-gradient(#3a2a14,#0c0805);color:#ffd36a;box-shadow:inset 0 0 0 3px #f2c35b}
+  .bk .d{position:absolute;right:16px;top:8px;width:20px;height:20px;border-radius:50%;background:var(--red);border:2px solid #fff}
+  #page.black{box-shadow:0 0 0 10px #0c0805,0 0 0 16px #f2c35b,0 0 0 20px #3d250c,0 0 40px 10px rgba(242,195,91,.35),0 20px 50px rgba(0,0,0,.7)}
+  #page.black .ph h2{color:#d9b46a}#page.black .ph h3{color:#ffe7a8}#page.black .ph .pc{color:#ffd36a}
+  #page.black .slot .nm{color:#ffe7a8}#page.black .slot.miss .nm{color:#8a7350}
+  #page.black .art{background:radial-gradient(circle,rgba(255,215,120,.35),transparent 70%)}
+  #page.black .slot.miss .art{background:radial-gradient(circle,rgba(255,215,120,.12),transparent 70%)}
+  #page.black .slot.miss .art img{filter:brightness(0) invert(.25) opacity(.4)}
+  #page.black .pf{background:rgba(242,195,91,.08);border-color:#b9852c}#page.black .pf .pt,#page.black .pf .pv{color:#ffe7a8}
+  #page.black .rw{margin-top:20px}
+  #page.black #grid{gap:0 18px}
+  #page.black .art{width:128px;height:128px}#page.black .art img{width:112px;height:112px}
+  .gate{position:absolute;left:70px;right:44px;bottom:160px;background:rgba(10,6,3,.9);border:3px solid #f2c35b;border-radius:18px;padding:20px;text-align:center;color:#ffe7a8;font-size:30px;font-weight:800;cursor:pointer;z-index:4}
+  .gate b{color:#ffd36a;font-size:36px}
+  .pf .cl{background:linear-gradient(#ffe08a,#d39a2e);border:3px solid #5a3510;border-radius:14px;padding:8px 18px;font-size:26px;font-weight:900;color:#3a2108;cursor:pointer;animation:bob 1s infinite}
+  .pf .done{font-size:26px;color:#4bd164;font-weight:900}
+  /* bottom */
+  #bot{position:absolute;left:0;right:0;bottom:0;height:220px;display:flex;align-items:center;justify-content:space-between;padding:0 40px;background:linear-gradient(transparent,rgba(0,0,0,.85) 40%)}
+  .btn{border-radius:22px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative}
+  #back{width:130px;height:110px;background:linear-gradient(#e7c27a,#9a6a24);border:3px solid #4a2c0c;font-size:60px;color:#3a2108}
+  #shopBtn{width:250px;height:120px;background:linear-gradient(#5b4026,#2a1a0c);border:3px solid #f2c35b;color:#ffe3a0;font-size:36px}
+  #bpBtn{width:520px;height:150px;background:linear-gradient(#2a2016,#0c0805);border:4px solid #f2c35b;color:#fff;flex-direction:column;box-shadow:0 0 24px rgba(242,195,91,.5)}
+  #bpBtn .a{font-size:40px} #bpBtn .b{font-size:34px;color:var(--gold);margin-top:4px}
+  #bpBtn .seal{position:absolute;left:-30px;top:-26px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff6b5c,#a3150c 70%);border:4px solid #6b0b05;display:flex;align-items:center;justify-content:center;font-size:40px}
+  #bpBtn.owned{border-color:#4bd164}
+  /* modal */
+  .mask{position:absolute;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:20}
+  .mask.show{display:flex}
+  .cert{width:900px;border-radius:24px;padding:60px 60px 50px;position:relative;text-align:center;color:var(--ink);box-shadow:0 0 0 10px #2a1a0a,0 0 0 16px #c7922e,0 30px 80px #000}
+  .cert h2{font-size:64px;letter-spacing:8px}
+  .cert .who{font-size:32px;margin:14px 0 30px;color:#6b4a1c}
+  .perk{display:flex;align-items:center;gap:22px;text-align:left;background:rgba(120,80,30,.12);border:2px solid rgba(150,100,40,.5);border-radius:16px;padding:18px 24px;margin:14px 0;font-size:32px;font-weight:700}
+  .perk i{font-style:normal;font-size:44px;width:60px;text-align:center}
+  .perk small{display:block;font-size:24px;font-weight:400;color:#7a5a2a}
+  .cert .back{font-size:34px;font-weight:900;color:#a3150c;margin:26px 0 18px}
+  .buy{display:inline-block;background:linear-gradient(#ffe08a,#d39a2e);border:4px solid #5a3510;border-radius:24px;padding:22px 90px;font-size:46px;font-weight:900;color:#3a2108;cursor:pointer}
+  .x{position:absolute;right:20px;top:14px;font-size:60px;color:#7a4b16;cursor:pointer}
+  .cert .bigseal{position:absolute;right:40px;bottom:120px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff6b5c,#a3150c 70%);border:6px solid #6b0b05;display:flex;align-items:center;justify-content:center;font-size:30px;color:#ffd9c9;font-weight:900;transform:rotate(-14deg);opacity:0;transition:all .4s}
+  .cert.stamped .bigseal{opacity:1;transform:rotate(-14deg) scale(1)}
+  .shop{width:940px;max-height:1500px;overflow:auto;border-radius:24px;padding:40px;background:#1a120c;border:4px solid #c7922e;color:#ffe9b8}
+  .shop h2{font-size:48px;margin-bottom:6px}
+  .shop .sec{font-size:32px;margin:26px 0 12px;color:var(--gold)}
+  .goods{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .good{background:#2b1f14;border:2px solid #6b4a1c;border-radius:16px;padding:16px;text-align:center;position:relative}
+  .good img{width:96px;height:96px}
+  .good .gn{font-size:26px;margin:6px 0}
+  .good .gp{font-size:28px;font-weight:900;color:var(--gold)}
+  .good .gl{font-size:20px;color:#aa9;margin-top:4px}
+  .good .tag{position:absolute;left:-6px;top:-10px;background:var(--red);color:#fff;font-size:20px;padding:2px 10px;border-radius:10px}
+  .lockedSec{position:relative}
+  .lockedSec.locked .goods{opacity:.3;filter:grayscale(.7)}
+  .lockedSec .lockTip{display:none;position:absolute;inset:40px 0 0;align-items:center;justify-content:center;font-size:34px;font-weight:900;color:#fff;cursor:pointer}
+  .lockedSec.locked .lockTip{display:flex}
+  /* toast & fly */
+  #toast{position:absolute;left:50%;top:760px;transform:translateX(-50%);background:rgba(20,12,6,.92);border:3px solid var(--gold);border-radius:20px;padding:22px 40px;font-size:34px;color:#ffe9b8;display:none;z-index:30;white-space:nowrap}
+  .fly{position:absolute;width:150px;height:150px;z-index:40;transition:all .8s cubic-bezier(.4,1.4,.6,1);pointer-events:none}
+  /* demo panel */
+  #demo{position:fixed;right:10px;top:10px;background:rgba(20,20,20,.92);border:1px solid #666;border-radius:10px;padding:10px;color:#ddd;font-size:13px;z-index:99;width:200px}
+  #demo b{display:block;margin-bottom:6px;color:#ffd36a}
+  #demo button{display:block;width:100%;margin:4px 0;padding:6px;background:#333;color:#eee;border:1px solid #777;border-radius:6px;cursor:pointer;font-size:13px}
+  #demo p{margin-top:6px;color:#999;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div id="hdr">
+    <div class="emb"></div>
+    <div class="t"><h1 class="gtxt">鉴赏家手册</h1><div class="sub">已鉴赏 <b id="cnt">0</b> / 54 件藏品</div></div>
+    <div id="claimAll">一键领取<span class="dot" id="dotAll">0</span></div>
+  </div>
+  <div id="tabs"></div>
+  <div id="book">
+    <div id="page"></div>
+  </div>
+  <div class="arrow" id="prev">‹</div><div class="arrow" id="next">›</div>
+  <div id="bot">
+    <div class="btn" id="back">↩</div>
+    <div class="btn" id="shopBtn">商店</div>
+    <div class="btn" id="bpBtn"><div class="seal">♛</div><div class="a">黑金鉴赏证</div><div class="b">$19.99</div></div>
+  </div>
+  <div class="mask" id="mCert"><div class="cert" id="cert">
+    <div class="x" data-close>×</div>
+    <h2 class="gtxt">黑金鉴赏证</h2>
+    <div class="who">兹授予 <b>[玩家名]</b> 黑金鉴赏家资格</div>
+    <div class="perk"><i>📖</i><div>手册每件藏品额外奖励<small>每鉴赏 1 件新藏品，多领 1 份黑金奖励</small></div></div>
+    <div class="perk"><i>🛒</i><div>每日礼包「一键全买」额外折扣</div></div>
+    <div class="perk"><i>🎁</i><div>冲刺限购额外赠送</div></div>
+    <div class="perk"><i>💎</i><div>鉴赏家专享兑换<small>每天 1 钻石买 1 个卡包 · 钻石卡包折扣</small></div></div>
+    <div class="back" id="backTip"></div>
+    <div class="buy" id="buyBtn">$19.99 立即授予</div>
+    <div class="bigseal">已授予</div>
+  </div></div>
+  <div class="mask" id="mShop"><div class="shop">
+    <div class="x" data-close style="color:#f2c35b">×</div>
+    <h2>收藏贸易中心</h2><div style="font-size:24px;color:#aa9">原有商店（Shop 1601，回收币 230007）· 数值为占位</div>
+    <div class="sec">常驻兑换</div>
+    <div class="goods" id="gNormal"></div>
+    <div class="lockedSec" id="vipSec">
+      <div class="sec">♛ 鉴赏家专享（买黑金鉴赏证后开放）</div>
+      <div class="goods" id="gVip"></div>
+      <div class="lockTip" id="vipLock">🔒 点击了解黑金鉴赏证</div>
+    </div>
+  </div></div>
+  <div id="toast"></div>
+</div></div>
+<div id="demo"><b>原型演示</b>
+  <button id="dOpen">模拟开 1 个卡包</button>
+  <button id="dBp">切换：已购 / 未购鉴赏证</button>
+  <button id="dReset">重置</button>
+  <p>本界面=集卡册主界面的二级页(组详情)，藏品奖励+集齐奖都在这领。每章分「普通手册/黑金手册」两个页签。藏品图=现役 X3 集卡占位；奖励与数值=占位。</p><button id="dBook">切换：普通 / 黑金手册</button>
+</div>
+<script>
+/*__IMG__*/
+/*__CH__*/
+const FREE=[['pk1',1],['wine',5],['gem',200],['pk1',2],['wine',10],['gem',300],['pk2',1],['wine',15],['pk2',1]];
+const PAID=[['pk2',1],['gem',500],['select',1],['pk3',1],['gem',800],['pk2',2],['select',1],['pk3',1],['pick',1]];
+const CH=CH_ART.map((c,i)=>({...c,items:c.items.map((img,k)=>({img,name:c.name.slice(-2)+'·'+'壹贰叁肆伍陆柒捌玖'[k],got:false,fc:false,pc:false,fr:FREE[(k+i)%9],pr:PAID[(k+i*2)%9]}))}));
+let bp=false,cur=0,book='n';
+const INIT=[[0,1,2,3,4,5,6,7,8],[1,3,5],[0,8],[2,3,6,7],[4,5],[]];
+function reset(){bp=false;CH.forEach((c,i)=>c.items.forEach((it,k)=>{it.got=INIT[i].includes(k);it.fc=it.got&&k%3===0;it.pc=false}));CH.forEach(c=>{c.gc=false;c.gpc=false});book='n';render()}
+const $=s=>document.querySelector(s);
+const stage=$('#stage');
+function fit(){const s=Math.min(innerWidth/1080,innerHeight/1920);stage.style.transform='scale('+s+')'}
+addEventListener('resize',fit);fit();if(location.hash.includes('shot'))document.getElementById('demo').style.display='none';
+stage.style.backgroundImage='url('+IMG.bg+')';
+$('#hdr').style.backgroundImage='url('+IMG.header+')';
+document.querySelector('#hdr .emb').style.backgroundImage='url('+IMG.emblem+')';
+$('#page').style.backgroundImage='url('+IMG.page+')';
+const cnt=c=>c.items.filter(x=>x.got).length;
+const claimable=()=>CH.reduce((a,c)=>{const k=cnt(c);return a+c.items.reduce((b,it)=>b+(it.got&&!it.fc?1:0)+(it.got&&bp&&!it.pc?1:0),0)+(k===9&&!c.gc?1:0)+(k===9&&bp&&!c.gpc?1:0)},0);
+function render(){
+  $('#cnt').textContent=CH.reduce((a,c)=>a+cnt(c),0);
+  const n=claimable();$('#dotAll').textContent=n;$('#dotAll').style.display=n?'flex':'none';
+  $('#tabs').innerHTML=CH.map((c,i)=>{const k=cnt(c),lock=k===0;return `<div class="tab ${i===cur?'on':''} ${lock?'lock':''}" data-i="${i}" style="background-image:url(${c.tone==='warm'?IMG.tabL:IMG.tabD})"><div class="ti" style="background-image:url(${c.theme})"></div><div class="tn">第${i+1}章</div><div class="tc">${lock?'🔒 未解锁':k+'/9'}</div></div>`}).join('');
+  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>go(+t.dataset.i));
+  const c=CH[cur],k=cnt(c);
+  let h=`<div class="ph"><div class="pimg" style="background-image:url(${c.theme});${k?'':'filter:brightness(0) opacity(.3)'}"></div><div><h2>第${cur+1}章</h2><h3>${c.name}</h3></div><div class="pc">${k}/9</div></div>`;
+  if(!k) h+=`<div style="text-align:center;font-size:36px;color:#8a6a3a;margin-top:30px;font-weight:800">获得 1 件本章藏品即可解锁本章</div>`;
+  const B=book==='b';
+  const dn=c.items.some(it=>it.got&&!it.fc)||(k===9&&!c.gc), db=bp&&(c.items.some(it=>it.got&&!it.pc)||(k===9&&!c.gpc));
+  h+=`<div class="bk"><div class="bn ${B?'':'on'}" data-b="n">普通手册${dn?'<span class="d"></span>':''}</div><div class="bb ${B?'on':''}" data-b="b">♛ 黑金手册${db?'<span class="d"></span>':''}</div></div>`;
+  h+='<div id="grid">'+c.items.map((it,j)=>{
+    const st=B?(!it.got||!bp?'ghost':it.pc?'got':'can'):(it.fc?'got':it.got?'can':'ghost');
+    const r=B?it.pr:it.fr;
+    const chip=B?`<div class="rwi paid ${st}" data-j="${j}" data-t="p"><span class="rb">黑金</span><img src="${IMG[r[0]]}"><span class="n">${r[1]}</span>${bp?'':'<span class="seal">♛</span>'}</div>`
+                :`<div class="rwi free ${st}" data-j="${j}" data-t="f"><img src="${IMG[r[0]]}"><span class="n">${r[1]}</span></div>`;
+    return `<div class="slot ${it.got?'':'miss'}"><div class="art"><img src="${it.img}" data-j="${j}"></div><div class="nm">${it.got?it.name:'？？？'}</div><div class="rw">${chip}</div></div>`}).join('')+'</div>';
+  if(B&&!bp){const n=c.items.filter(x=>x.got).length;h+=`<div class="gate" id="gate">♛ 购买 <b>黑金鉴赏证</b> 解锁黑金手册<br><span style="font-size:24px;color:#cbb">本章已鉴赏 ${n} 件，可立即补领 ${n} 份黑金奖励</span></div>`}
+  const gc=B?c.gpc:c.gc, canG=k===9&&!gc&&(!B||bp);
+  const gName=cur===5?(B?'黑金全册奖':'全册集齐：黑金至尊装饰物'):(B?'黑金集齐奖':'本章集齐奖');
+  h+=`<div class="pf"><div class="ci" style="background-image:url(${cur===5?IMG.grand:IMG.chest})"></div><div class="pt">${gName}</div><div class="bar"><i style="width:${k/9*100}%"></i></div>${gc?'<span class="done">已领取</span>':canG?'<span class="cl" id="gClaim">领取</span>':`<div class="pv">${k}/9</div>`}</div>`;
+  $('#page').innerHTML=h;$('#page').classList.toggle('black',B);$('#page').style.backgroundImage=B?'radial-gradient(ellipse at 50% 30%,rgba(120,80,20,.35),transparent 60%),repeating-linear-gradient(45deg,rgba(242,195,91,.04) 0 2px,transparent 2px 28px),linear-gradient(#1f150b,#0b0704)':'url('+IMG.page+')';
+  document.querySelectorAll('.bk div').forEach(e=>e.onclick=()=>{book=e.dataset.b;render()});
+  if($('#gate'))$('#gate').onclick=openCert;
+  if($('#gClaim'))$('#gClaim').onclick=()=>{if(B)c.gpc=true;else c.gc=true;toast('领取成功 · '+gName);render()};
+  document.querySelectorAll('.rwi').forEach(e=>e.onclick=()=>claim(+e.dataset.j,e.dataset.t,e));
+  const b=$('#bpBtn');b.classList.toggle('owned',bp);b.querySelector('.a').textContent=bp?'黑金鉴赏家':'黑金鉴赏证';b.querySelector('.b').textContent=bp?'已授予 · 权益生效中':'$19.99';
+  $('#vipSec').classList.toggle('locked',!bp);
+}
+function go(i){if(i<0||i>5||i===cur)return;const p=$('#page');p.classList.add('turn');setTimeout(()=>{cur=i;render();p.classList.remove('turn')},300)}
+$('#prev').onclick=()=>go(cur-1);$('#next').onclick=()=>go(cur+1);
+function toast(t){const e=$('#toast');e.innerHTML=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',1600)}
+function claim(j,t,el){const it=CH[cur].items[j];
+  if(!it.got){toast('还没鉴赏到这件藏品');return}
+  if(t==='f'){if(it.fc)return;it.fc=true;toast('领取成功 · 免费奖励')}
+  else{if(!bp){openCert();return}if(it.pc)return;it.pc=true;toast('领取成功 · <b style="color:#f2c35b">黑金奖励</b>')}
+  render()}
+$('#claimAll').onclick=()=>{let n=0;CH.forEach(c=>{c.items.forEach(it=>{if(it.got&&!it.fc){it.fc=true;n++}if(it.got&&bp&&!it.pc){it.pc=true;n++}});if(cnt(c)===9){if(!c.gc){c.gc=true;n++}if(bp&&!c.gpc){c.gpc=true;n++}}});toast(n?'一键领取 '+n+' 份奖励':'暂无可领奖励');render()};
+function openCert(){const n=CH.reduce((a,c)=>a+cnt(c),0);$('#backTip').textContent=bp?'已授予，权益生效中':`你已鉴赏 ${n} 件藏品，购买后可立即补领 ${n} 份黑金奖励`;$('#cert').classList.toggle('stamped',bp);$('#buyBtn').style.display=bp?'none':'inline-block';$('#mCert').classList.add('show')}
+$('#bpBtn').onclick=openCert;
+$('#buyBtn').onclick=()=>{bp=true;$('#cert').classList.add('stamped');$('#buyBtn').style.display='none';$('#backTip').textContent='授予成功！付费奖励已全部点亮';render();setTimeout(()=>$('#mCert').classList.remove('show'),1200)};
+document.querySelectorAll('[data-close]').forEach(e=>e.onclick=()=>e.closest('.mask').classList.remove('show'));
+const NORMAL=[['pk1','启航卡包','回收币 40','每日限 5'],['pk2','远洋卡包','回收币 100','每日限 3'],['pk3','臻选卡包','回收币 220','每日限 1'],['pk1','钻石卡包·小','💎 300','每日限 5'],['pk2','钻石卡包·中','💎 800','每日限 3'],['pk3','钻石卡包·大','💎 1,800','每日限 1']];
+const VIP=[['pk1','每日鉴赏礼','💎 1','每日限 1','专享'],['pk2','钻石卡包·中','💎 560','每日限 3','7折'],['pick','指定藏品自选','回收币 400','限 2','专享']];
+const good=g=>`<div class="good">${g[4]?`<span class="tag">${g[4]}</span>`:''}<img src="${IMG[g[0]]}"><div class="gn">${g[1]}</div><div class="gp">${g[2]}</div><div class="gl">${g[3]}</div></div>`;
+$('#gNormal').innerHTML=NORMAL.map(good).join('');$('#gVip').innerHTML=VIP.map(good).join('');
+$('#shopBtn').onclick=()=>$('#mShop').classList.add('show');
+$('#vipLock').onclick=()=>{$('#mShop').classList.remove('show');openCert()};
+$('#back').onclick=()=>toast('返回集卡册主界面');
+$('#dOpen').onclick=()=>{const ci=Math.floor(Math.random()*6),k=Math.floor(Math.random()*9),it=CH[ci].items[k];
+  if(it.got){toast(`开到重复藏品「${it.name}」→ 回收币 +40`);return}
+  it.got=true;
+  const f=document.createElement('img');f.src=it.img;f.className='fly';f.style.left='465px';f.style.top='880px';f.style.transform='scale(2.2)';stage.appendChild(f);
+  toast(`新藏品「${it.name}」！手册 +1 · 可领 ${bp?2:1} 份奖励`);
+  setTimeout(()=>{if(ci!==cur){cur=ci}render();const t=document.querySelector(`#grid img[data-j="${k}"]`).getBoundingClientRect(),s=stage.getBoundingClientRect(),sc=s.width/1080;f.style.transform='scale(1)';f.style.left=((t.left-s.left)/sc)+'px';f.style.top=((t.top-s.top)/sc)+'px'},700);
+  setTimeout(()=>f.remove(),1600)};
+$('#dBp').onclick=()=>{bp=!bp;CH.forEach(c=>c.items.forEach(it=>{if(!bp)it.pc=false}));render()};
+$('#dReset').onclick=reset;$('#dBook').onclick=()=>{book=book==='n'?'b':'n';render()};if(location.hash.includes('black'))book='b';
+reset();if(location.hash.includes('black')){book='b';render()}
+</script>
+</body>
+</html>

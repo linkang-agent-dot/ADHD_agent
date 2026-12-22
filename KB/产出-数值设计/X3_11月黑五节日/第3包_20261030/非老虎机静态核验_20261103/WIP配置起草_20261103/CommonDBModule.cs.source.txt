@@ -1,0 +1,31 @@
+using GameCommon;
+using MongoDB.Driver;
+namespace HEngine
+{
+    [Order(ModuleOrder.COMMON_DB_MODULE)]
+    public sealed class CommonDBModule : DBModuleBase
+    {
+        protected override void Init()
+        {
+            var url = Config.CommonCfg.commonDbUrls;
+
+            if (!url.StartsWith("mongodb://"))
+            {
+                url = "mongodb://" + url;
+            }
+
+            var mongoUrl = new MongoUrl(url);
+            mClient = new MongoClient(mongoUrl);
+            var dbName = ServerConst.COMMON_DB_NAME;
+
+            if (!ServerSwitch.IS_PUBLIC_VERSION)
+            {
+                if (ServerSwitch.IsLocalCenterServer(Config.CommonCfg.centerServerID))
+                {
+                    dbName = string.Format("{0}_{1}", Config.CommonCfg.gameDB, Config.CommonCfg.centerServerID);
+                }
+            }
+            mDB = mClient.GetDatabase(dbName);
+        }
+    }
+}

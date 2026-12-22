@@ -1,0 +1,619 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.Pool;
+using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Bson.Serialization.Options;
+using TFW;
+
+namespace DataModel
+{
+    [Bson.BsonModel]
+    public sealed partial class GiftData
+    {
+        /// <summary>
+        /// 礼包信息
+        /// </summary>
+        public Dictionary<long, GiftInfo> gifts = new();
+
+        /// <summary>
+        /// 已经触发过的礼包ID
+        /// </summary>
+        public HashSet<int> triggerGiftCfgIDs = new();
+
+
+        /// <summary>
+        /// 已经购买过的礼包ID
+        /// </summary>
+        public HashSet<int> buyGiftCfgIDs = new();
+
+
+        /// <summary>
+        /// 已经购买过的免费成长基金
+        /// </summary>
+        public HashSet<int> freeGrowthFundCfgIds = new();
+
+
+        /// <summary>
+        /// 礼包第一次触发时间
+        /// </summary>
+        public Dictionary<int, long> giftFirstTriggerTimes = new();
+
+        /// <summary>
+        /// 礼包上一次触发时间
+        /// </summary>
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public Dictionary<int, long> giftLastTriggerTimes = new();
+
+        [BsonIgnore] public Dictionary<int, long> startTimes = new();
+
+        [BsonIgnore] public Dictionary<int, long> endTimes = new();
+
+        [BsonIgnore] public Dictionary<int, long> finalEndTimes = new();
+
+
+        public Dictionary<int, int> mallItemDatas = new(); //id, num
+
+        [BsonIgnore] public Dictionary<long, long> clientGiftId2ItemID = new(); // 客户端使用次数, giftId : itemId
+
+        [BsonIgnore] public Dictionary<int, long> groupGiftIds = new(); // 礼包组id, 礼包id
+
+
+        public bool receivedDailyReward;
+
+        public int dailyDeathSoldierCount;
+
+        public long lastSoldierPackTime;
+
+        public bool dailyPushFreeSoldierPack;
+
+        public int dailyPackSelectedHeroID;
+
+        /// <summary>
+        /// 自选英雄信物各槽位所选英雄（槽位 EndowHelper.TRAIN_HERO_SLOT_* → heroCfgID）；没有 key = 没选过，发保底。
+        /// 与每日特惠的 dailyPackSelectedHeroID 互不影响。按玩家存，月卡续期 / 重买、登录好礼换期都保留
+        /// </summary>
+        public Dictionary<int, int> trainHeroIDs = new();
+
+        public int weekGiftCfgID;
+
+        public List<int> weekGiftPackIds = new();
+
+        // 周特惠(WeekSpecial, PackType=28) —— 独立于旧 weekGiftXxx(旧17号折扣礼包)
+        public int weekSpecialPoints; // 当周积分池(道具70105累计)
+
+        public HashSet<int> weekSpecialReceivedStageIds = new(); // 已领阶段奖档位 WeekSpecial.ID(2810052~56)
+
+        public long weekSpecialFreeClaimTime; // 免费礼包(Group=4)上次领取时间戳(每日重置判断)
+
+        // 船只技能商店(ShipSkillShop, PackType=32) —— 与周特惠数据完全独立
+        public int shipSkillShopPoints; // 当月积分池
+
+        public HashSet<int> shipSkillShopReceivedStageIds = new(); // 已领阶段奖档位 ShipSkillShop.ID
+
+        public long shipSkillShopFreeClaimTime; // 免费礼包(Group=4)上次领取时间戳(每日重置判断)
+
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public long lastStallTime;
+
+        public int stallId;
+
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public int dailyCreateStallGiftCount;
+
+        public bool stallCycle;
+
+        [BsonIgnore] public Dictionary<long, long> giftId2ActivityId = new(); // 礼包id,活动id
+
+        [BsonIgnore] public Dictionary<long, HashSet<long>> activityId2GiftIds = new(); // 活动id,礼包id
+
+        public int shipPackCfgID;
+        public long triggerShipGiftTime;
+
+        public int shipSkillPackCfgID;
+        public long triggerShipSkillGiftTime;
+
+        public Dictionary<int, long> buyingTimes = new();
+
+        public Dictionary<int, long> groupBuyingTimes = new();
+
+
+        /// <summary>
+        /// 推荐礼包触发时间
+        /// </summary>
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public Dictionary<int, long> recommendGiftTriggerTimes = new();
+
+
+        public int biPredPayPrice; // bi推荐的价格
+
+        public long lastUpdateBiPayPriceTs; // 上次更新时间戳
+
+        /// <summary>
+        /// 首充 BI 梯度礼包推荐(AB UniqueKey=PackFirstBiReco)判定结果:选定的三档 Pack cfgID,有序 [低,中,高]。
+        /// 空 = 判定为走原版写死档位(ConstCfg.PackFirstTierMainPackIDs)。
+        /// 写入: GiftMeta.BiRecoTier 一次性判定后落盘;此后永久粘性不重算,除非 GM 清除。
+        /// 存最终 Pack cfgID 而非 BI 原始价格 —— 候选池配置若变动,已判定玩家的档位不应翻档。
+        /// </summary>
+        public List<int> biRecoTierPackIDs = new();
+
+        // >0 表示已做过 BI 梯度推荐判定(含"判定为走原版"这一结果);粘性判据,不参与业务展示
+        public long biRecoTierResolveTs;
+
+        // 判定时 BI 返回的 isPassHigh 快照,仅供 BI 对账与问题排查,不参与选档
+        public int biRecoTierIsPassHigh;
+
+        /// <summary>
+        /// 判定时 BI 给的**个性化档原始推荐价**(美分,平价取 menuHighPrice / 鲸鱼取 menuMidPrice)。
+        /// 只做打点与对账:候选池是离散档位,BI 给 $9.99 会向上取档到 $19.99,
+        /// 不存原始价就看不到这个 gap,无法评估"匹配规则是否推高了价格而损害转化"。
+        /// 写入: GiftMeta.BiRecoTier 判定成功时落一次;落原版兜底时为 0。
+        /// </summary>
+        public int biRecoTierRecoCents;
+
+        public int weekDonateCount; // 每周捐赠次数
+
+
+        public void Init()
+        {
+            foreach (var giftInfo in gifts.Values)
+            {
+                AddActivityInfo(giftInfo);
+
+                var cfg = CPack.I(giftInfo.cfgID);
+
+                if (cfg == null)
+                {
+                    continue;
+                }
+
+                if (cfg.Group > 0)
+                {
+                    groupGiftIds[cfg.Group] = giftInfo.ID;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 将礼包写入活动索引（<see cref="activityId2GiftIds"/>）。
+        /// NewGiftInfoNtf 直写 <see cref="gifts"/> 时须显式调用，登录 Init 会全量重建。
+        /// </summary>
+        public void EnsureActivityGiftIndexed(GiftInfo giftInfo)
+        {
+            if (giftInfo == null || giftInfo.activityId <= 0)
+            {
+                return;
+            }
+
+            AddActivityInfo(giftInfo);
+        }
+
+        private void AddActivityInfo(GiftInfo giftInfo)
+        {
+            if (giftInfo.activityId > 0)
+            {
+                giftId2ActivityId[giftInfo.ID] = giftInfo.activityId;
+
+                if (!activityId2GiftIds.TryGetValue(giftInfo.activityId, out var giftIds))
+                {
+                    giftIds = new HashSet<long>();
+                    activityId2GiftIds[giftInfo.activityId] = giftIds;
+                }
+
+                giftIds.Add(giftInfo.ID);
+            }
+        }
+
+        private void RemoveActivityInfo(GiftInfo giftInfo)
+        {
+            if (giftInfo.activityId > 0)
+            {
+                giftId2ActivityId.Remove(giftInfo.ID);
+
+                if (activityId2GiftIds.TryGetValue(giftInfo.activityId, out var giftIds))
+                {
+                    activityId2GiftIds[giftInfo.activityId].Remove(giftInfo.ID);
+                }
+            }
+        }
+
+        public GiftInfo CreateNewGift(long id, int cfgID, long startTime, long endTime, long previewEndTime, out GiftInfo removeGiftInfo, long activityId = 0)
+        {
+            var giftInfo = new GiftInfo
+            {
+                ID = id,
+                startTime = startTime,
+                endTime = endTime,
+                cfgID = cfgID,
+                previewEndTime = previewEndTime,
+                activityId = activityId,
+            };
+            removeGiftInfo = null;
+
+            if (cfgID > 0)
+            {
+                var cfg = CPack.I(cfgID);
+
+                var group = cfg?.Group ?? 0;
+
+                if (group > 0)
+                {
+                    if (groupGiftIds.TryGetValue(group, out var oldGiftId))
+                    {
+                        removeGiftInfo = gifts.GetValueOrDefault(oldGiftId);
+                        gifts.Remove(oldGiftId);
+                    }
+
+                    groupGiftIds[group] = id;
+                }
+
+                triggerGiftCfgIDs.Add(cfgID);
+            }
+
+
+            AddActivityInfo(giftInfo);
+            gifts[giftInfo.ID] = giftInfo;
+            return giftInfo;
+        }
+
+        public void RemoveDailyGifts()
+        {
+            using var _ = HashSetPool<long>.Get(out var removeIDs);
+
+            foreach (var kv in gifts)
+            {
+                var cfgID = GetGiftCfgID(kv.Key);
+                var cfg = CPack.I(cfgID);
+
+                if (cfg == null)
+                {
+                    continue;
+                }
+
+                if (GiftConst.DailyTriggerPackTypes.Contains(cfg.PackType))
+                {
+                    if (cfg.PackType == GiftConst.PACK_TYPE_SOLDIER && !cfg.UseGem)
+                    {
+                        continue;
+                    }
+
+                    removeIDs.Add(kv.Key);
+                }
+            }
+
+            foreach (var giftID in removeIDs)
+            {
+                RemoveGift(giftID);
+            }
+        }
+
+        public bool RemoveGift(long giftID)
+        {
+            if (!gifts.Remove(giftID, out var giftInfo))
+            {
+                return false;
+            }
+
+            RemoveActivityInfo(giftInfo);
+            var cfg = CPack.I(giftInfo.cfgID);
+
+            var group = cfg?.Group ?? 0;
+
+            if (group > 0)
+            {
+                var oldGiftId = groupGiftIds.GetValueOrDefault(group);
+
+                if (oldGiftId == giftID)
+                {
+                    groupGiftIds.Remove(group);
+                }
+            }
+
+            return true;
+        }
+
+        public IEnumerable<GiftInfo> EnumerateGiftInfos(int packType)
+        {
+            var now = GameTime.Time;
+
+            foreach (var gift in gifts.Values)
+            {
+                if (gift.startTime > 0 && now < gift.startTime)
+                {
+                    continue;
+                }
+
+                if (gift.endTime > 0 && now >= gift.endTime)
+                {
+                    continue;
+                }
+
+                var taskData = gift.extraInfo?.taskInfo;
+                var cfgID = GetGiftCfgID(gift.ID);
+
+                if (taskData != null)
+                {
+                    var receivedCount = taskData.receivedIds.Count();
+
+                    if (receivedCount >= CConstCfg.Instance.PackFirstTask.Count)
+                    {
+                        continue;
+                    }
+                }
+
+                if (cfgID != 0)
+                {
+                    var cfg = CPack.I(cfgID);
+
+                    if (cfg == null || (packType != GiftConst.PACK_TYPE_ALL && cfg.PackType != packType))
+                    {
+                        continue;
+                    }
+
+                    if (cfg.BuyCount > 0 && !GiftConst.IgnoreBuyLimitCountPackTypes.Contains(cfg.PackType))
+                    {
+                        var purchaseNum = GetGiftPurchaseNum(gift.ID);
+
+                        if (purchaseNum >= cfg.BuyCount && taskData == null)
+                        {
+                            continue;
+                        }
+                    }
+                }
+                else
+                {
+                    if (packType == GiftConst.PACK_TYPE_ALL || packType == GiftConst.PACK_TYPE_ARK)
+                    {
+                        var limitBuyCount = gift.GetLimitBuyCount();
+
+                        if (limitBuyCount > 0)
+                        {
+                            var purchaseNum = GetGiftPurchaseNum(gift.ID);
+
+                            if (purchaseNum >= limitBuyCount && taskData == null)
+                            {
+                                continue;
+                            }
+                        }
+
+                        yield return gift;
+                    }
+
+                    continue;
+                }
+
+                yield return gift;
+            }
+        }
+
+        /// <summary>
+        /// 该 Pack 是否为异国美酒每日储蓄罐档位(PiggyBank.ResourceID==7002,自然日UTC0重置)。
+        /// 表小(约60行)且仅储蓄罐购买路径调用,不做缓存以兼容配置热重载。
+        /// </summary>
+        private static bool IsDailyResetPiggyPack(int packCfgID)
+        {
+            foreach (var kv in CPiggyBank.Instance.Configs)
+            {
+                if (kv.Value.PackID == packCfgID && kv.Value.ResourceID == GiftConst.DAILY_RESET_PIGGY_RES_ID)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public void ChangeGiftBuyInfo(long id, int cfgID, bool beDonate = false)
+        {
+            var cfg = CPack.I(cfgID);
+            var packType = cfg?.PackType ?? GiftConst.PACK_TYPE_ARK;
+
+            if (packType == GiftConst.PACK_TYPE_DIAMOND)
+            {
+                AddMallItemNum(cfgID);
+                return;
+            }
+
+            if (!beDonate && cfg?.ColdTime > 0)
+            {
+                var buyTime = GameTime.Time;
+
+                // 大富翁存钱罐日刷档: 时间戳取整到 UTC 当日0点,
+                // 滚动 ColdTime(24h) 校验即等价"次日UTC0解锁", 三层口径共用此一处
+                if (VoyagePiggyBankPacks.Contains(cfgID))
+                {
+                    buyTime = VoyagePiggyBankPacks.RoundToUtcDayStart(buyTime);
+                }
+                // 异国美酒每日储蓄罐(7002):购买时间戳取整到UTC当日0点,使通用滚动ColdTime(24h)校验恰好在次日UTC0解锁,
+                // 与 UIPiggyBankContent/服务端 GiftMeta 的自然日限购口径对齐;否则写实际时刻时,跨0点后客户端购买前置校验
+                // (客户端 GiftMeta.CheckCanBuyGift 无7002特例)仍按"距上次购买不满24h"误拦,表现为显示可买但点击弹"等待存钱罐复原中"
+                else if (packType == GiftConst.PACK_TYPE_PIGGY && IsDailyResetPiggyPack(cfgID))
+                {
+                    var buyTimeUtc = GameTime.GetUtcDateTime(buyTime);
+                    buyTime -= (long)(buyTimeUtc - buyTimeUtc.Date).TotalMilliseconds;
+                }
+
+                if (cfg.Group > 0)
+                {
+                    groupBuyingTimes[cfg.Group] = buyTime;
+                }
+                else
+                {
+                    buyingTimes[cfgID] = buyTime;
+                }
+            }
+
+            if (!beDonate)
+            {
+                buyGiftCfgIDs.Add(cfgID);
+            }
+
+            if (gifts.TryGetValue(id, out var giftInfo))
+            {
+                giftInfo.purchaseNum++;
+            }
+            else
+            {
+                giftInfo = new GiftInfo
+                {
+                    ID = id,
+                    purchaseNum = 1,
+                    cfgID = cfgID,
+                    startTime = GameTime.Time,
+                    endTime = -1
+                };
+                gifts[id] = giftInfo;
+            }
+
+            switch (packType)
+            {
+                case GiftConst.PACK_TYPE_WEEKLY:
+                    {
+                        var buyTime = GameTime.Time;
+
+                        giftInfo.extraInfo ??= new GiftExtraInfo() { };
+                        giftInfo.extraInfo.weeklyInfo ??= new GiftWeeklyCardExtraInfo() { };
+
+                        var addDay = CWeeklyCard.I(cfg.ContentID)?.Validity ?? 0;
+                        var addTime = addDay * 24 * 3600 * 1000L - 1;
+
+                        if (buyTime >= giftInfo.extraInfo.weeklyInfo.endTime)
+                        {
+                            giftInfo.extraInfo.weeklyInfo.buyTime = buyTime;
+                            var startOpenDate = GameTime.GetUtcDateTime(buyTime);
+                            startOpenDate = new DateTime(startOpenDate.Year, startOpenDate.Month, startOpenDate.Day, 0, 0, 0, DateTimeKind.Utc);
+                            giftInfo.extraInfo.weeklyInfo.endTime = GameTime.GetUtcTimestamp(startOpenDate) + addTime;
+                            giftInfo.extraInfo.weeklyInfo.receivedDay = 0;
+                            giftInfo.extraInfo.weeklyInfo.trainHeroGrants.Clear(); // 新卡：上一张卡的自选英雄信物发奖记录随已领天数一起清
+                            giftInfo.extraInfo.weeklyInfo.totalDay = addDay;
+                        }
+                        else
+                        {
+                            giftInfo.extraInfo.weeklyInfo.endTime += addTime;
+                            giftInfo.extraInfo.weeklyInfo.totalDay += addDay;
+                        }
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_GROWTH:
+                    {
+                        giftInfo.extraInfo ??= new GiftExtraInfo() { };
+                        giftInfo.extraInfo.growthFoundInfo ??= new GiftGrowthFoundExtraInfo() { };
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_CHAIN:
+                    {
+                        var purchaseNum = giftInfo.extraInfo.chainInfo.purchaseNums.GetValueOrDefault(cfgID, 0);
+                        giftInfo.extraInfo.chainInfo.purchaseNums[cfgID] = purchaseNum + 1;
+                    }
+                    break;
+                case GiftConst.PACK_TYPE_ACHIEVEMENT:
+                    {
+                        if (giftInfo.extraInfo?.achievementPackInfo?.packStates != null)
+                        {
+                            foreach (var state in giftInfo.extraInfo.achievementPackInfo.packStates)
+                            {
+                                if (state.packID == cfgID)
+                                {
+                                    state.purchaseNum = state.purchaseNum + 1;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    break;
+            }
+
+            if (!beDonate && CPack.Instance.NeedTriggerBuyTaskPackIds.Contains(cfgID))
+            {
+                giftInfo.extraInfo ??= new GiftExtraInfo() { };
+                giftInfo.extraInfo.taskInfo ??= new GiftTaskExtraInfo() { };
+            }
+        }
+
+        public int GetGiftCfgID(long giftID)
+        {
+            if (gifts.TryGetValue(giftID, out var giftInfo))
+            {
+                if (giftInfo.cfgID != 0 || giftInfo.isArk)
+                {
+                    return giftInfo.cfgID;
+                }
+            }
+
+            return (int)giftID;
+        }
+
+        public int GetMallItemNum(int cfgID)
+        {
+            return mallItemDatas.GetValueOrDefault(cfgID, 0);
+        }
+
+        private void AddMallItemNum(int cfgID, int num = 1)
+        {
+            mallItemDatas[cfgID] = mallItemDatas.GetValueOrDefault(cfgID, 0) + num;
+        }
+
+        public int GetGiftPurchaseNum(long giftID)
+        {
+#if _CLIENTLOGIC_
+            var clientBuyCount = sClientRecordBuyCounts.GetValueOrDefault(giftID, 0);
+            if (gifts.TryGetValue(giftID, out var giftInfo))
+            {
+                return clientBuyCount + giftInfo.purchaseNum;
+            }
+
+            return clientBuyCount;
+#else
+            return gifts.TryGetValue(giftID, out var giftInfo) ? giftInfo.purchaseNum : 0;
+#endif
+        }
+
+#if _CLIENTLOGIC_
+        public static void SetPlayerID(long playerID)
+        {
+            D.I?.InfoFormat("SetPlayerID: {0}, LastPlayerID: {1}", playerID, sLastPlayerID);
+            if (sLastPlayerID == playerID)
+            {
+                return;
+            }
+            sLastPlayerID = playerID;
+            sClientRecordBuyCounts.Clear();
+        }
+
+        public static int GetClientRecordBuyCount(long giftID)
+        {
+            return sClientRecordBuyCounts.GetValueOrDefault(giftID, 0);
+        }
+
+        public static void AddClientRecordBuyCount(long giftID, int count = 1)
+        {
+            sClientRecordBuyCounts[giftID] = sClientRecordBuyCounts.GetValueOrDefault(giftID, 0) + count;
+        }
+
+        public static void RemoveClientRecordBuyCount(long giftID)
+        {
+            if (!sClientRecordBuyCounts.TryGetValue(giftID, out var count))
+            {
+                return;
+            }
+
+            count -= 1;
+            if (count <= 0)
+            {
+                sClientRecordBuyCounts.Remove(giftID);
+            }
+            else
+            {
+                sClientRecordBuyCounts[giftID] = count;
+            }
+        }
+        public static long sLastPlayerID;
+        public static Dictionary<long, int> sClientRecordBuyCounts = new(); // 客户端购买次数
+#endif
+    }
+}

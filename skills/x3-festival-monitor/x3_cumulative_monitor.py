@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""X3 大盘累计付费监控 — 近 2 个月滚动窗口，全折线图：日流水 / 累计付费 / ARPU
+"""X3 大盘累计付费监控 — 近 2 个月滚动窗口，全折线图：日流水 / 节日付费占比% / 累计付费 / ARPU
    页签 = 不同服段版本（全服 / 各节日开启范围），图上竖线标注各节日上线时间点。
 
 与单节日日报（x3_deepsea_daily.py 等）的分工：
@@ -59,6 +59,30 @@ _CIRCUS_SERVERS = ("1170,1270,1310,1350,1390,1400,1420,1440,1460,1510,1530,1540,
                    "2070,2080,2090,2100,2110,2120,2130,2140,2150,2160,2170,2180,2190,2200,2210,2220,"
                    "2230,2240,2250,2260,2270,2280,2290")
 
+# 周年庆 104 包白名单（2026-09-04 origin/dev ActvOnline 100601 快照；含许愿池 1002001、
+#  存钱罐 280002/04/05、航海之路常驻罗盘 207104-112，靠下方时间窗与马戏/深海分账）
+_ANNIV_IDS = ("'13017','13018','13019','13020','13039','13042','13043','13044','81323','81324',"
+                 "'81325','81341','81343','81345','81347','81349','130057','130058','130059',"
+                 "'130060','130061','130062','130063','130064','130065','130066','130067',"
+                 "'207104','207106','207108','207110','207112','211110','211112','211114',"
+                 "'211116','211118','211130','211131','211132','211133','211138','211139',"
+                 "'211140','211141','211142','211143','211144','211145','211146','211147',"
+                 "'231602','231604','231606','231608','231610','280002','280004','280005',"
+                 "'800015','800016','800017','800018','800019','800020','800021','800022',"
+                 "'800023','800024','820021','820022','820029','820031','820032','820039',"
+                 "'1002001','2026114','2026115','2026116','2026117','2801030','2801031','2801032',"
+                 "'2801033','2801034','2801035','2801041','2801042','2801043','2801044','2801045',"
+                 "'2801046','2801052','2801053','2801054','2801055','2801056','2801057','2801063',"
+                 "'2801064','2801065','2801066','2801067','2801068'")
+
+# 周年庆 96 服显式清单（取自 iGame W1 部署单 w1_igame_payload_20260904.json）
+_ANNIV_SERVERS = ("1170,1270,1310,1350,1390,1400,1420,1440,1460,1510,1530,1560,1570,1590,1610,1620,"
+                  "1640,1660,1710,1760,1810,1860,1900,1910,1920,1930,1940,1950,1960,1970,1980,1990,"
+                  "2000,2010,2020,2030,2040,2050,2060,2070,2080,2090,2100,2110,2120,2130,2140,2150,"
+                  "2160,2170,2180,2190,2200,2210,2220,2230,2240,2250,2260,2270,2280,2290,2300,2310,"
+                  "2320,2330,2340,2350,2360,2370,2380,2390,2400,2410,2420,2430,2440,2450,2460,2470,"
+                  "2480,2490,2500,2510,2520,2530,2540,2550,2560,2570,2580,2590,2600,2610,2620,2630")
+
 # 深海节 45 包白名单（2026-07-03 origin/dev ActvOnline 100598 快照；含许愿池 1002001）
 _DEEPSEA_IDS = ("'800005','800006','800007','800008','800009','211019','130046','130035',"
                 "'211016','211017','211018','211020','211022','211024','211026','211028','211030',"
@@ -75,6 +99,10 @@ _DEEPSEA_SERVERS = ("1170,1270,1310,1350,1390,1400,1420,1440,1460,1510,1530,1540
 
 # 节日定义（按 CASE 顺序取第一个命中 → 每单只归一个节日；新的放前面）。d0 用于图上竖线标注。
 FESTIVALS = [
+    {"name": "周年庆", "color": "#facc15", "d0": "2026-09-04",
+     "pred": (f"(o.iap_id IN ({_ANNIV_IDS}) "
+              "AND o.created_at >= TIMESTAMP '2026-09-04 08:00:00' "
+              "AND o.created_at <  TIMESTAMP '2026-10-05 08:00:00')")},  # 10-08 改：实测周年卖到 10-05 08:00
     {"name": "马戏节", "color": "#f472b6", "d0": "2026-07-31",
      "pred": (f"(o.iap_id IN ({_CIRCUS_IDS}) "
               "AND o.created_at >= TIMESTAMP '2026-07-31 08:00:00' "
@@ -110,6 +138,8 @@ SEGMENTS = [
      "filter": ""},
     {"key": "worldcup", "label": "世界杯范围 1-98服", "note": "server_id 1000-1970（世界杯全服投放段）",
      "filter": "AND TRY_CAST(o.server_id AS INTEGER) BETWEEN 1000 AND 1970"},
+    {"key": "anniv", "label": "周年庆范围 96服", "note": "server_id 1170-2630 非连续显式清单（D35+ 老服，2026-09-04 部署段）",
+     "filter": f"AND TRY_CAST(o.server_id AS INTEGER) IN ({_ANNIV_SERVERS})"},
     {"key": "circus", "label": "马戏节范围 87服", "note": "server_id 1170-2290 非连续显式清单（D35+ 老服，2026-07-31 部署段）",
      "filter": f"AND TRY_CAST(o.server_id AS INTEGER) IN ({_CIRCUS_SERVERS})"},
     {"key": "deepsea", "label": "深海节范围 59服", "note": "server_id 1170-2010 非连续显式清单（D35+ 老服）",
@@ -157,6 +187,8 @@ def line_chart(days, series_list, events, money_fmt="auto"):
         return PAD_T + (H - PAD_T - PAD_B) * (1 - v / ymax)
 
     def ylab(v):
+        if money_fmt == "pct":
+            return f"{v:.0f}%" if ymax >= 10 else f"{v:.1f}%"
         if money_fmt == "small" or ymax < 5000:
             return f"${v:,.0f}" if ymax >= 50 else f"${v:.1f}"
         return f"${v/1000:.0f}k"
@@ -179,7 +211,10 @@ def line_chart(days, series_list, events, money_fmt="auto"):
         d = f" stroke-dasharray='{dash}'" if dash else ""
         parts.append(f"<polyline points='{pts}' fill='none' stroke='{color}' stroke-width='{width}'{d}/>")
         for i, v in enumerate(vals):
-            fmt = f"${v:,.0f}" if ymax >= 100 else f"${v:.2f}"
+            if money_fmt == "pct":
+                fmt = f"{v:.1f}%"
+            else:
+                fmt = f"${v:,.0f}" if ymax >= 100 else f"${v:.2f}"
             parts.append(f"<circle cx='{sx(i):.1f}' cy='{sy(v):.1f}' r='6' fill='transparent'>"
                          f"<title>{days[i]} {label} {fmt}</title></circle>")
     step = max(1, n // 15)
@@ -253,6 +288,18 @@ def build_segment(seg, days, fest_case, start, end, events):
     arpu_series = [("大盘ARPU", "#e2e8f0", 2.5, "", arpu_total),
                    ("节日ARPU", "#00d4aa", 2.5, "", arpu_fest)]
 
+    # 节日付费占比（%）：日占比 = 节日流水/当日总流水；累计占比自 CUM_START 起算
+    share_day = [fest_by_day[i] / total_by_day[i] * 100 if total_by_day[i] else 0
+                 for i in range(len(days))]
+    share_cum = [cum_fest[i] / cum_total[i] * 100 if cum_total[i] else 0
+                 for i in range(len(days))]
+    share_series = ([("节日占比(日)", "#00d4aa", 2.5, "", share_day),
+                     ("节日占比(累计)", "#facc15", 2, "6 4", share_cum)]
+                    + [(nm, COLORS[nm], 1.5, "5 3",
+                        [per_day[nm].get(d, 0) / total_by_day[i] * 100 if total_by_day[i] else 0
+                         for i, d in enumerate(days)])
+                       for nm in names if fest_totals[nm] > 0])
+
     kpi_fest = "".join(
         f"<div class='kpi'><div class='k-label' style='color:{COLORS[n_]}'>{n_}</div>"
         f"<div class='k-val'>${fest_totals[n_]:,.0f}</div>"
@@ -269,8 +316,9 @@ def build_segment(seg, days, fest_case, start, end, events):
   {kpi_fest}
 </div>
 <div class="card"><h2>① 日流水折线（白=总付费 / 绿=节日合计 / 虚线=各节日；竖线=节日上线点）</h2>{legend(daily_series)}{line_chart(days, daily_series, events)}</div>
-<div class="card"><h2>② 累计付费折线（累计自 {CUM_START} 夏日D0 起算=节日时代起点；之前日子只画日线不进累计）</h2>{legend(cum_series)}{line_chart(days, cum_series, events)}</div>
-<div class="card"><h2>③ ARPU 折线（分母=当日总付费人数；节日ARPU=节日流水/总付费人数）</h2>{legend(arpu_series)}{line_chart(days, arpu_series, events, money_fmt="small")}</div>
+<div class="card"><h2>② 节日付费占比折线（绿=节日流水/当日总流水% / 黄虚线=自 {CUM_START} 累计占比 / 细虚线=各节日）</h2>{legend(share_series)}{line_chart(days, share_series, events, money_fmt="pct")}</div>
+<div class="card"><h2>③ 累计付费折线（累计自 {CUM_START} 夏日D0 起算=节日时代起点；之前日子只画日线不进累计）</h2>{legend(cum_series)}{line_chart(days, cum_series, events)}</div>
+<div class="card"><h2>④ ARPU 折线（分母=当日总付费人数；节日ARPU=节日流水/总付费人数）</h2>{legend(arpu_series)}{line_chart(days, arpu_series, events, money_fmt="small")}</div>
 </div>"""
     console = (f"[{seg['label']}] 总 ${grand_total:,.0f} | 节日 ${grand_fest:,.0f} ({share:.1f}%) | ARPU ${w_arpu:.2f}")
     return section, console

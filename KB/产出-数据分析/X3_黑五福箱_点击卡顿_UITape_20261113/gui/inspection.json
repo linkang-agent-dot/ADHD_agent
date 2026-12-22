@@ -1,0 +1,88 @@
+{
+  "source": "origin/dev_festival 482c26fa931：client/Assets/Res/UI/Prefab/Activity/UIActvCrafting.prefab，用 x3_prefab_rect_dump.py 和自写的 m_Children / RaycastTarget 解析导出；代码读 UIActvCrafting.cs、UIActvCrafting.InteractPreview.cs、UIActvCraftingFrostPreview.cs、Auto_UIActvCrafting.cs、TFWCore UIAnimation.cs；屏幕位置对照 KB 截图 互动QTE_20261106/效果图_互动预览_20261110/A_福箱页_加互动预览按钮.png；落点数据见 ../README.md（UITape ui_tape 的 D 行网格统计）",
+  "references": [
+    "C:/x3p-wt-d1-5509-df/client/Assets/Scripts/UI/Actv/UIActvCrafting.InteractPreview.cs",
+    "C:/x3p-wt-d1-5509-df/client/Assets/Scripts/UI/Actv/UIActvCraftingFrostPreview.cs",
+    "C:/x3p-wt-d1-5509-df/client/Assets/Scripts/UI/Actv/UIActvHeroUpRoute.cs",
+    "C:/x3p-wt-d1-5509-df/client/Assets/Scripts/UI/Tools/UIHelper.Hero.cs"
+  ],
+  "targets": [
+    "C:/x3p-wt-d1-5509-df/client/Assets/Scripts/UI/Actv/UIActvCrafting.cs",
+    "C:/x3p-wt-d1-5509-df/client/Assets/Scripts/UI/Actv/UIActvCrafting.TapAssist.cs",
+    "C:/x3p-wt-d1-5509-df/client/Assets/Scripts/UI/Actv/UIActvCraftingFrostPreview.cs"
+  ],
+  "nodes": [
+    {
+      "path": "UIActvCrafting/Root/Sp_Mask",
+      "parent_chain": [
+        "UIActvCrafting",
+        "Root",
+        "Sp_Mask"
+      ],
+      "layout_owner": "RectTransform 拉伸到全屏，anchorMin 0,0 / anchorMax 1,1，sizeDelta 0；在 Root 子节点里排在 Animation 之后，盖住所有按钮",
+      "layout": {
+        "anchorMin": "0,0",
+        "anchorMax": "1,1",
+        "sizeDelta": "0,0",
+        "raycastTarget": true,
+        "defaultActive": false
+      },
+      "binding_review": "Auto_UIActvCrafting.cs:50 mGoSpMask=FindByFullPath(\"Root/Sp_Mask\")；UIActvCrafting.cs StartCrafting(579/584) 和 PlayAnim(614/618/621) 只做 SetActive，没有点击回调 ⇒ UITape 记成 D（点到非按钮）948 次。本次在 OnLoad 里给它挂 Click：开箱动画播放中点一下，把当前动画组的 DOTweenAnimation 直接 DOComplete，走原有的 onComplete → FlyRewardItems；等服务端回包期间（还没开始播）点了不处理"
+    },
+    {
+      "path": "UIActvCrafting/Root/Role",
+      "parent_chain": [
+        "UIActvCrafting",
+        "Root",
+        "Role"
+      ],
+      "layout_owner": "RectTransform 居中锚点 0.5,0.5，1024x1536，anchoredPosition 144,-149；EffectDisplay 播传说/至尊 SBS 视频（UIActvCraftingFrostPreview.ApplySelectedPreviewVideo）；本身和子节点 EffectRoot 都没有可接收射线的 Graphic",
+      "layout": {
+        "anchor": "0.5,0.5",
+        "size": "1024x1536",
+        "pos": "144,-149",
+        "siblingIndex": 1,
+        "raycastTarget": false
+      },
+      "binding_review": "Auto_UIActvCrafting.cs mEffectDisplayRole = GetComponent<EffectDisplay>(\"Root/Role\")，没有点击绑定；点立绘落到 Root/BG（D 行 1,271 次，右中和中部约 650~750 次）。本次不改 prefab：运行时在 Root 下、紧跟 Role 之后（siblingIndex 2，压在 Animation/Sp_Mask 之下）建一个透明 TFWImage 热区 HeroTapArea，锚点按截图实测立绘、且避开箱子区：anchorMin (0.46,0.50) / anchorMax (0.88,0.81)。点了打开 UIHelper.ShowHeroSkinPreview(当前页签对应皮肤：至尊=ActvCrafting.SupremeSkinID，传说=CHeroSkin.AdvanceFromSkinID)。这期没配至尊皮（SupremeSkinID=0）时热区隐藏，往期行为不变"
+    },
+    {
+      "path": "UIActvCrafting/Root/BG",
+      "parent_chain": [
+        "UIActvCrafting",
+        "Root",
+        "BG"
+      ],
+      "layout_owner": "RectTransform 居中 1080x1920，siblingIndex 0，TFWImage raycastTarget=1",
+      "layout": {
+        "anchor": "0.5,0.5",
+        "size": "1080x1920",
+        "siblingIndex": 0,
+        "raycastTarget": true
+      },
+      "binding_review": "Auto_UIActvCrafting.cs mTFWImageBG 只用来设活动底图（UIHelper.SetActivityBaseInfo），没有点击；本次不改，热区在它之上"
+    },
+    {
+      "path": "UIActvCrafting/Root/Animation/Bottom/BtnCraft",
+      "parent_chain": [
+        "UIActvCrafting",
+        "Root",
+        "Animation",
+        "Bottom",
+        "BtnCraft"
+      ],
+      "layout_owner": "Bottom（锚点 0.5,0，1080x150，y=270）下的按钮，472x136",
+      "layout": {
+        "anchor": "0,0",
+        "size": "472x136"
+      },
+      "binding_review": "OnBtnBtnCraftTrigger → StartCrafting(false)。截图位置为屏幕横 9~48%、纵 13~18%，和 Sp_Mask 上的 D 行坐标簇 (240,155) 吻合，确认遮罩点击 = 动画中连按开箱。本次不改它"
+    }
+  ],
+  "success_criteria": [
+    "开箱动画（Open / SkipOpen）播放中点遮罩：动画立即跳到结束帧，奖励照常飞出，遮罩消失，可以马上再点开箱；等服务端回包阶段点遮罩无反应、无报错",
+    "点英雄立绘（箱子以上的身体区域）打开英雄皮肤预览，皮肤与当前传说/至尊页签一致；关掉预览回到福箱原状态",
+    "左侧传说/至尊切换、预览、宣传 CG、互动预览、礼包、排行、开箱按钮等现有按钮点击不受热区影响；点箱子不会打开预览",
+    "没配至尊皮的往期福箱：无热区，行为与改前一致"
+  ]
+}

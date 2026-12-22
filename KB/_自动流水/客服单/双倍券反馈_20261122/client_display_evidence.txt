@@ -1,0 +1,44 @@
+origin/master@26833519f43df4c40ff33478e460cbcce1c89b2b
+277:         private static void BindRewards(CouponCard card, CActvGiftCouponPackCfg rule)
+278:         {
+279:             UIHelper.GetPackEndowItems(rule.ID, out _, out var rewards, true);
+280:             List<EndowItemData> originalRewards = null;
+281:             if (rule.OriginalPackID > 0)
+282:             {
+283:                 UIHelper.GetPackEndowItems(rule.OriginalPackID, out _, out originalRewards, true);
+284:             }
+285:             var rewardsWidth = ((RectTransform)card.icons[0].transform.parent.parent).rect.width;
+286:             for (var i = 0; i < card.items.Length; i++)
+287:             {
+288:                 var visible = i < rewards.Count;
+289:                 card.icons[i].transform.parent.gameObject.SetActive(visible);
+290:                 if (!visible)
+291:                 {
+292:                     if (card.origNumbers[i] != null)
+293:                     {
+294:                         card.origNumbers[i].gameObject.SetActive(false);
+295:                     }
+296:                     continue;
+297:                 }
+298:                 var item = rewards[i];
+299:                 var core = false;
+300:                 foreach (var coreId in rule.CoreItemIDs)
+301:                 {
+302:                     core |= coreId == item.itemID;
+303:                 }
+304:                 // 现役礼包格子（UIItemTemplate/ItemUnitView）：品质框、图标、带描边数量都走现役渲染；所有奖励同尺寸，核心道具加右上红×2。
+305:                 // 照现役酒馆特供：所有奖励格同尺寸，格子按现役 135 排版再整体缩放，数量字和品质框比例与现役一致（用户 11-10「被压缩」）。
+306:                 // 用户 11-11「道具图标可以更大」：按本卡道具个数把奖励区宽度用满，上限 104（给下方原价删除线留出边距），6 个时约 96。
+307:                 var size = Mathf.Clamp((rewardsWidth - RewardSpacing * (rewards.Count - 1)) / rewards.Count, 80f, RewardMaxSize);
+308:                 var scale = size / 135f;
+309:                 ((RectTransform)card.icons[i].transform.parent).sizeDelta = new Vector2(size, size);
+310:                 var unit = card.items[i];
+311:                 unit.Refresh(item);
+312:                 ((RectTransform)unit.transform).sizeDelta = new Vector2(size / scale, size / scale);
+313:                 unit.transform.localScale = Vector3.one * scale;
+314:                 var finalNum = GetDisplayNum(item);
+315:                 var origNum = core ? GetOriginalRewardNum(originalRewards, item) : 0;
+316:                 var showDoubledCompare = core && origNum > 0 && finalNum > origNum;
+317:                 if (unit.amountText != null)
+318:                 {
+319:                     unit.amountText.color = showDoubledCompare ? DoubledAmountColor : card.defaultAmountColor;

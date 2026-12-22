@@ -1,0 +1,6 @@
+请真实Claude只读复核这次真实c6出鱼片接入，不运行/写文件，不控制桌面Unity。根C:/ADHD_agent/KB/产出-交互原型/X3_2026黑五钓鱼_20261111。
+leader13:10授权c6 AminaSternCatchV7c.mp4原片1080×1920/24fps/45帧1.875s静音，首帧A，约1秒鱼出水，尾四帧自带回待机0溶解。入口要求150ms，顺序收线→出鱼非循环→UI飞鱼入已落板大鱼篓→待机；已知1.5–1.75竿梢出顶、1.25后水花贴右UI先接受，不以此阻塞。
+读revision-v2/native.js playRodLift/flyToBasket/motion.show、motion-slots.json、motion-approved.json、build_v2.py；reports/catch-v7c/results.json、source-contact.jpg、cast1-out-of-water.png、cast1-handoff.png、cast1-landing.png、cast3-reward.png、handoff-contact.jpg。
+真实runtime blob SHA与源片相同，无生成/重编码源素材。测得40帧鱼bbox710292894645，720×1280中心534.667312.333。用requestVideoFrameCallback在媒体41/24=1.70833时与内置fade同步起UI弧线，不等ended才生鱼；ended再切idle第0帧dissolve0，不叠第二次170ms。入口150ms，camera成功时回1.0展示原片构图。UI鱼先从测点按75deg/1.8倍淡入起飞，再飞到474924.742篮口，真实鱼ID来自pendingCatch。原片银鱼为共用演出，不是按鱼种生成。
+真实连续录了普通2+传说1，33条验证通过，切点均有日志。重点找P0/P1：handoff回调/ended/reset/settle是否串竿或双奖；motion层次/firstframe/idle是否错；实片handoff有无明显鱼断档/双鱼跳变。注意同意的短溶解人物叠影本身不算失败。若有P2单列，不能把原片共用银鱼说成奖励ID被换。
+先前预留接口审查在review-lift-slot-final.md，本次真实资产已到，替身测试不再当真实证据。仅据图/代码/日志说结论，不声称自己运行或看了MP4。

@@ -12,3 +12,5 @@
 - 再犯 2026-08-13：纪念卡剩余引用检索同时传入 client/Assets/Scripts/UI/Dialogue，但该目录不存在，导致 rg 在给出有效结果后仍 exit 1
 
 - 再犯 2026-08-18：收窄检索时仍凭目录名猜测 client/Assets/Scripts/GameCommon 与 Scripts/TFW，两个路径均不存在。
+
+- 再犯 2026-08-28：rg 同时搜索了不存在的 C:\\x3-project\\client\\Assets\\Scripts\\UI\\UIHelper.Mecha.cs，导致命令 exit1

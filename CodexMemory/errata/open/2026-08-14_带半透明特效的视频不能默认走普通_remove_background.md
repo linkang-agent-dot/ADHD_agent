@@ -29,3 +29,5 @@
 4. 不合格 → 重出源片；硬抠等于白花钱
 
 详见 memory `reference_x3_hero_skin_video_production` §四、skill `video-model-routing` §3.95。
+
+- 再犯 2026-08-28：用户打开SBS后发现首帧左右半均可见大厅背景；此前QA只关注水效与若干时间点，漏掉精确frame0。

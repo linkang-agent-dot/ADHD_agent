@@ -8,3 +8,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-21：为查remove_background用法执行rg时排除规则未覆盖递归路径，输出命中了其他task json。
+
+- 再犯 2026-08-31：rg 同时传 state/tasks 与不存在的 state/archive，导致整条检索被坏根污染

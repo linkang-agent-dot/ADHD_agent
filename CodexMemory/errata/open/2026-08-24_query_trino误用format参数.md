@@ -5,3 +5,5 @@
 - 根因：未先按--help核验当前helper真实参数。
 - 处理：改用--datasource与--sql，直接消费脚本标准输出JSON；后续调用前以--help为准。
 - 状态：已修正
+
+- 再犯 2026-11-01：只读查询3953时Trino报attribute2不能解析

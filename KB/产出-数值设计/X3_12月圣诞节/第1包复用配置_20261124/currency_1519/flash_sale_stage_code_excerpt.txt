@@ -1,0 +1,73 @@
+1168:         #region 阶段奖（X3NEW-3733：本期累计购买份数达档 → 手动领阶段奖励；结束未领走 ActvOnline.MailID 邮件补发）
+1169: 
+1170:         // 数据：ActivityFlashSaleData.stageBoughtCount（本期累计份数）/ stageRewardClaimed（已领档位位掩码，第 k 位 = 第 k 档）。
+1171:         //   两者挂在 ActivityItem 上随玩家活动数据落盘，生命周期 = 本期活动实例（新一期是新 activityId，天然从 0 开始）。
+1172:         // 配置：ActvFlashSale.StageThresholds / StageRewardIds（int[]，表尾追加列），两列空 = 不开阶段奖，旧活动行为不变。
+1173:         // 防重复领：领奖与结束补发都先判位掩码、置位再发奖；手动领奖发奖失败则回滚位掩码。
+1174:         // 结束补发：照 BpFund 先例（ActivityBpFundCondition.ProcessActivityUnclaimedRewards → Master.SendActivityRewardMail），
+1175:         //   由 ActivityFlashSaleCondition.ProcessActivityUnclaimedRewards 转调本文件 ProcessFlashSaleUnclaimedStageRewards。
+1176: 
+1177:         /// <summary>阶段档位上限：已领状态用 int32 位掩码（导表 def 同步限制 ≤31 档）</summary>
+1178:         private const int FLASH_SALE_STAGE_MAX_TIERS = 31;
+1179: 
+1180:         /// <summary>
+1181:         /// 阶段奖是否开启：StageThresholds / StageRewardIds 均非空且等长（导表 def 已校验，此处防御脏配置）。
+1182:         /// </summary>
+1183:         private static bool IsFlashSaleStageEnabled(CActvFlashSaleCfg saleCfg)
+1184:         {
+1185:             return saleCfg != null
+1186:                    && saleCfg.StageThresholds.Count > 0
+1187:                    && saleCfg.StageThresholds.Count == saleCfg.StageRewardIds.Count;
+1188:         }
+1189: 
+1190:         /// <summary>
+1258:             }
+1259: 
+1260:             if (!IsFlashSaleStageEnabled(saleCfg) || req.stageIndex < 0 || req.stageIndex >= saleCfg.StageThresholds.Count ||
+1261:                 req.stageIndex >= FLASH_SALE_STAGE_MAX_TIERS)
+1262:             {
+1263:                 ack.errCode = ErrCode.ErrCodeActivityContentCfgNotFound;
+1264:                 return;
+1265:             }
+1266: 
+1267:             var bit = 1 << req.stageIndex;
+1268: 
+1269:             if ((data.stageRewardClaimed & bit) != 0)
+1270:             {
+1271:                 ack.errCode = ErrCode.ErrCodeActivityAlreadyGetReward;
+1272:                 return;
+1273:             }
+1274: 
+1275:             if (data.stageBoughtCount < saleCfg.StageThresholds[req.stageIndex])
+1276:             {
+1277:                 ack.errCode = ErrCode.ErrCodeActivityNotFinished;
+1278:                 return;
+1279:             }
+1280: 
+1281:             var rewardId = saleCfg.StageRewardIds[req.stageIndex];
+1282:             data.stageRewardClaimed |= bit;
+1283:             errCode = GetMeta<StorageMeta>().EndowReward(rewardId, true, SysOpReason.ITEM_OP_ACTIVITY_FLASH_SALE_REWARD);
+1284: 
+1285:             if (errCode != ErrCodeCommon.ErrCodeSuccess)
+1286:             {
+1320: 
+1321:             List<int> rewardIds = null;
+1322:             var tierCount = Math.Min(saleCfg.StageThresholds.Count, FLASH_SALE_STAGE_MAX_TIERS);
+1323: 
+1324:             for (var k = 0; k < tierCount; k++)
+1325:             {
+1326:                 var bit = 1 << k;
+1327: 
+1328:                 if ((data.stageRewardClaimed & bit) != 0 || data.stageBoughtCount < saleCfg.StageThresholds[k])
+1329:                 {
+1330:                     continue;
+1331:                 }
+1332: 
+1333:                 data.stageRewardClaimed |= bit;
+1334:                 rewardIds ??= new List<int>();
+1335:                 rewardIds.Add(saleCfg.StageRewardIds[k]);
+1336: 
+1337:                 BIUserActivity.FlashSale(Player, activityItem.activityId, activityItem.cfgID, activityItem.startTime, activityItem.endTime,
+1338:                     "stage_mail", k, 0, 0, data.stageBoughtCount, saleCfg.StageRewardIds[k], 0);
+1339:             }
+1340: 

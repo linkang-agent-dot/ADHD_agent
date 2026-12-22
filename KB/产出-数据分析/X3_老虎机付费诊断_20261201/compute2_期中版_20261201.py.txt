@@ -1,0 +1,33 @@
+# -*- coding: utf-8 -*-
+"""老虎机诊断 资产/触达取数：星璃皮拥有、老虎机币流水、转动分布、活跃。"""
+from q import q as _q
+def q(name, sql):
+    try:
+        r = _q(name, sql); print(name, "rows", len(r["rows"]), flush=True)
+    except Exception as e:
+        print(name, "FAILED", repr(e)[:200], flush=True)
+from compute import S82, WINDOWS
+T0, T1 = WINDOWS["W3_老虎机"][:2]
+SV = f"TRY_CAST(a.server_id AS INTEGER) IN ({S82})"
+TW = f"a.partition_date BETWEEN '{T0[:10]}' AND '{T1[:10]}' AND a.created_at >= TIMESTAMP '{T0}' AND a.created_at < TIMESTAMP '{T1}'"
+# 1) 星璃黑五外显：11-01~开场前获得，按 reason（这三件是黑五新外显，11 月前不存在）
+if __name__ == "__main__":
+    q("skin_before", f"""SELECT a.asset_id, a.reason_id, count(distinct a.user_id) u, sum(a.change_count) n
+    FROM v1090.ods_user_asset a WHERE a.change_type='1' AND a.partition_date BETWEEN '2026-11-01' AND '{T0[:10]}' AND a.created_at < TIMESTAMP '{T0}'
+    AND a.asset_id IN ('Item_5304403','Item_5304405','Item_5304412') AND {SV}
+    GROUP BY 1,2""")
+    # 1b) 窗口内获得
+    q("skin_in_window", f"""SELECT a.asset_id, a.reason_id, count(distinct a.user_id) u, sum(a.change_count) n
+    FROM v1090.ods_user_asset a WHERE a.change_type='1' AND {TW}
+    AND a.asset_id IN ('Item_5304403','Item_5304405','Item_5304412') AND {SV} GROUP BY 1,2""")
+    # 2) 老虎机币流水
+    q("coin_flow", f"""SELECT a.change_type, a.reason_id, count(distinct a.user_id) u, sum(a.change_count) n
+    FROM v1090.ods_user_asset a WHERE a.asset_id='Item_3791001' AND {TW} AND {SV} GROUP BY 1,2""")
+    # 3) 每人消耗币数（转动次数代理）
+    q("coin_spend_user", f"""SELECT a.user_id, sum(a.change_count) n FROM v1090.ods_user_asset a
+    WHERE a.asset_id='Item_3791001' AND a.change_type='2' AND {TW} AND {SV} GROUP BY 1""")
+    # 4) 窗口活跃（登录）
+    q("active_users", f"""SELECT count(distinct a.user_id) u FROM v1090.ods_user_login a WHERE {TW} AND {SV}""")
+    # 5) 活动日志参与（rank 积分事件）
+    q("actv_rank_users", f"""SELECT count(distinct a.user_id) u, count(*) n FROM v1090.ods_user_activity a
+    WHERE a.activity_type='103791' AND {TW}""")

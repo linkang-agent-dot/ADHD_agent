@@ -125,3 +125,19 @@ metadata:
 - 📐手册推广数值v1(2026-07-14,task-checker 13/13零blocker,**已被v2覆盖**)：产物=`KB\产出-数值设计\X3_英雄养成手册\手册推广_船只海妖_数值v1_20260714.md`(两线投放现状扒取+价值锚表+30天双档数值+蚕食预警+落地映射)。核心=相对守恒法照抄现手册日价值节奏(高价日5万钻×12+低价日3万钻×18=总值114万钻,ROI 76x=登录购买制模块基准,别拿普通礼包2-3x比)。**船只手册**=金属84/日×12天+木板100/日×18天(锚:金属600/木板300钻,VIP商店tsv)；**海妖手册**=驯养经验1.5M/1M日发+秘币5/日占位(锚:XP 0.03钻/千,钻石商店tsv)。**4项待拍板**:①渊海秘币单价(占位1000钻,定后按总值114万反推数量)②海妖XP sink上限(36M=月耗14倍,近满级溢出风险)③经验周卡30009接受被替代否(月流水~$600)④船只vs海妖两手册之间互斥否(col53)。屏障碎片不入池(无锚+百人级)。配置落地=复制102702全套(代码零改)。海妖线关键发现:渊海秘币100%付费获取无免费渠道;驯养经验免费大头=情报任务82%。**解锁×HUD补充(07-14)**:改装解锁=玩家7级/海妖(机甲SirenMecha)=14级+**TimeCycle 5900=创角后13天**(FunctionUnlock c7填的是TC ID非数值,主体4=玩家维度/方式2=相对创角;新号验证必先GMSetServerTime推14天再重登,07-14本地验证实踩;含义=新玩家创角13天才见海妖手册,买家画像天然中后期),但两线真实消耗89%/84%在20级后=买家画像中后期;HUD落位=酒馆活动队列同现手册(新DK图标×2+排序贴988),等级区间船只7,99/海妖**14,99**(防低级买了没处用客诉);每日免费奖励c42直接复用4100100(现手册的免费触达位,零新增);手册日发vs免费农量:金属84/日=27天农量、XP=21-32天农量(对标美酒槽52天先例);v2可选=改装/机甲界面内跳转入口(储蓄罐HUD案范式)。：dev独有方法`ActivityMeta.RecyclePaySignActivityRewardOnRefund`(PayMeta.Refund.cs L163调用,dev_festival没有)原按`Pack==packCfgId`只认基础档——豪华220004退款不回收。修=匹配条件加Pack2。**回收口径自动正确的原因**：回收(L163)先于`RevertGiftPurchaseStateOnRefund`(L194)执行,IsLuxuryPurchased未清,GetReward对豪华买家按×2+满勤大奖展开=与实发一致;二选一硬拦截保证玩家只持一档,无交叉。⚠️此修只在dev(方法本身dev独有);若dev_festival将来合入该方法需带此修。
 
 - ✅**手册推广全案上线收口(2026-07-15)**：**海妖收敛为单活动102704**(拆猎场版/循环版会掉登录进度=进度按activityId实例存不跨实例;去GroupId137让猎场HUD回归框架自身8天;猎场入口按cfgId 102704找实例、框架窗口内露出、过后手册在酒馆队列续跑30天;删102705)。三本手册统一TC2701滚动(英雄/船只/海妖)。**配置直推dev**(gdconfig dev非保护分支,双向丢行审计过,jolt自动重生proto含LoginPanelImg=53/LoginChestImg=54+dev的BaseActvID=51)。**客户端MR!753**(x3-project dev受保护走MR):proto/CfgProtos冲突=dev schema漂移(加BaseActvID/ForbidRestartOpen删ExcludeActvIDs),解法=这2文件取dev版(jolt已生成正确合并含我字段),其余我的改动自动合入;现can_be_merged无冲突待点合(API merge 401=token无合并权限,需人工点)。⚠️磁盘曾满1.4G(client仓大worktree建不动),清理后19G。**互斥迁移记录:dev把ExcludeActvIDs重构成BaseActvID(同ID互斥,x2 BaseCfgID范式);收敛后海妖无需互斥已去**。
+
+- 🔴**X3NEW-3198 豪华档跨周期丢单（2026-08-27 已修·唯一入口=KB 决策记录）**：豪华档 giftId 原是随机号，
+  真实 IAP 发货认「下单那一刻的 giftId」，周期滚动删旧礼包重发新号 ⇒ 跨边界订单发货落到死号 ⇒
+  `isPurchased` 静默不置位（购买邮件却已发出）。基础档免疫因为 `giftId == activityId == cfgId` 永久稳定。
+  1274 单豪华里中弹 5 单；修法=giftId 改 `activityId*100+2` 确定性编号 + 两级反查兜底 + purchaseNum 补记 + 钉钉告警 + 客户端挑当期礼包。
+  **根因机制通用篇 → [[reference_x3_iap_delivery_giftid_race]]；本案全部 keypoint（决策记录按模块/影响面判定口径/产物目录/验证手册/交接待办）→ `KB\产出-数值设计\X3_英雄养成手册\_X3NEW-3198_丢单修复_决策记录与接管入口.md`**。
+  状态：MR !1709(→dev) + !1711(→qa) 待合、补偿 mailId 4820386 待放行、master 热修未拍板。
+
+## 本地复现 / 排查要点（2026-09-24 金砖价格空白排查）
+- 线上双版本是 ContentID **2702**（ActvOnline 102702，Pack 220003/220004）；2703 船只、2704 海妖同构。四个 AO(102701~102704) **BaseActvID 互斥**：本地开 102702 前先 `GMForceRemoveServerActivity <102701实例ID>`（`GMRemoveServerActivityByCfgId` 在 player scope 不落日志）。
+- AO 门槛 PlayerLv 5~99 + **RechargeAmount 999**（TotalPayMoney 不够时 `OnSeaAreaActivityCreate blocked`）。`GMOapPaySimulate com.gamename.oap.9.99` 可加累充，**但会顺带把商城切成金砖模式**。
+- 双版本主界面按钮 = `Root/Animation/Top/choice`，文字写死 languageKey `Text_Customer_Sell_Btn`「购买」，不显示价格、不受金砖模式影响；价格只在二选一弹窗 `UIActvLoginChoice`（已处理金砖）。单版本走通用 `UIBtnPurchase`（金砖=图标+Dollar 数）。
+- ~~结论：判为包体/资源版本问题~~（09-24 真机改判，见下条）。游戏调试面板的 `IP:`（DevelopTools.cs）是**设备本机 IP**，不是服务器。
+- 09-24 真机补证（Mac iOS 包 0.10.3812，feval 172.20.171.161:9999）：`Text_Customer_Sell_Btn` **在包里**（cn=「购买」）⇒ 不是多语言文本没进包；嫌疑转向包内 prefab 旧（按钮没绑 key）或金砖模式下字体/置空。⏳待机主打开该页后读 choice/`txt ` 节点的 languageKey 和 text。用法见 [[x3-feval-device-probe]]。
+- ✅ **09-24 根因坐实**：包里字体是 AlibabaPuHuiTi（60 号字行高 82.8），框只有 69.6 高，又设了垂直截断 ⇒ 整行不画（lineCount=0）；Editor 用的是 LegacyRuntime（行高 67），刚好放得下。和金砖模式、多语言都无关。已在 df 工作区把 `UIActvLogin.prefab` 的 `choice/txt ` 改成 `m_VerticalOverflow: 1`（未提交；✅真机 feval 运行时同改后 lineCount 0→1、vertexCount 0→8 已复验；MR→master 见下条）。通用坑已写进 KB `X3客户端GUI知识.md` 控件模式库。
+- MR **!2898** → master（分支 `fix/actvlogin-choice-txt-overflow`@c4cabf26，仅 prefab 1 行，can_be_merged；先 API 建分支再推，push 检查全过、没跳任何一道）。df 工作区里同样的改动还没提交。

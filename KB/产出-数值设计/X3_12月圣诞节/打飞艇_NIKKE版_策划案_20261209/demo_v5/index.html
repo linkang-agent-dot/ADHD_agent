@@ -1,0 +1,1565 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
+<title>平安夜炮击战 · NIKKE 版打飞艇 demo v30</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none}
+html,body{height:100%;background:#0b0f1a;color:#e8eefc;font-family:"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+#wrap{display:flex;height:100vh;align-items:center;justify-content:center;gap:24px;padding:12px}
+#phone{position:relative;width:540px;height:960px;transform-origin:center center;flex:none;border-radius:18px;overflow:hidden;box-shadow:0 0 0 2px #2a3550,0 20px 60px #000a;background:#000}
+#stage{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:none}
+#bg{position:absolute;inset:-20px;background:#0d1b38 url(assets/bg.jpg) center/cover no-repeat}
+#game{position:absolute;inset:0}
+#heroCv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#bg,#game,#fx{transform-origin:270px 330px}
+#reload{position:absolute;left:150px;width:240px;top:610px;text-align:center;font:italic 900 15px/1 "Microsoft YaHei",sans-serif;letter-spacing:3px;color:#dff6ff;text-shadow:0 0 6px #000;display:none;pointer-events:none;z-index:6}
+#reload i{display:block;height:5px;margin-top:6px;background:#ffffff30;border-radius:3px;overflow:hidden}
+#reload i b{display:block;height:100%;width:0;background:linear-gradient(90deg,#8fe1ff,#fff)}
+#mag{position:absolute;margin:30px 0 0 -40px;width:80px;text-align:center;font:italic 900 13px "Microsoft YaHei",sans-serif;color:#dff6ff;text-shadow:0 0 4px #000;pointer-events:none}
+#cross.cover{opacity:.35;filter:grayscale(1)}
+#cross.hit svg{animation:hitm .12s}
+@keyframes hitm{50%{transform:scale(.82) rotate(45deg)}}
+#b10,#b50{display:none!important}
+/* v29 换装 */
+#dressBtn{left:auto;right:6px;top:auto;bottom:452px;width:74px;padding:5px 4px;border-radius:8px;background:#2a1a44d8;border:1px solid #c9a0ff90;font-size:10px;line-height:13px;text-align:center;cursor:pointer;color:#e8dcff}
+#dressBtn b{display:block;font-size:13px;color:#fff}#dressBtn i{position:absolute;right:-4px;top:-5px;min-width:16px;height:16px;border-radius:8px;background:#ff3a3a;color:#fff;font:700 10px/16px sans-serif;font-style:normal;display:none}
+#dress{position:absolute;left:0;right:0;bottom:0;height:52%;z-index:22;background:linear-gradient(#141b33f2,#0b1022fa);border-top:2px solid #c9a0ff80;border-radius:14px 14px 0 0;transform:translateY(102%);transition:transform .28s ease;padding:10px 12px;color:#e6ecff;font-size:12px}
+#dress.show{transform:none}
+#dress .hd{display:flex;align-items:center;gap:8px;margin-bottom:6px}#dress .hd b{font-size:15px;color:#ffe9a8}
+#dLv{flex:1;height:14px;border-radius:7px;background:#ffffff1a;position:relative;overflow:hidden}#dLvF{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#8a5bff,#d6b8ff)}#dLvT{position:absolute;inset:0;text-align:center;font-size:10px;line-height:14px}
+#dClose{width:26px;height:26px;border-radius:13px;background:#ffffff1a;text-align:center;line-height:26px;cursor:pointer}
+#dTabs{display:flex;gap:6px;margin:6px 0}#dTabs span{flex:1;text-align:center;padding:5px 0;border-radius:6px;background:#ffffff12;cursor:pointer}#dTabs span.on{background:#6b3fd8;color:#fff;font-weight:700}
+#dTabs span em{display:none;width:6px;height:6px;border-radius:3px;background:#ff3a3a;margin-left:3px;vertical-align:top}#dTabs span.new em{display:inline-block}
+#dCards{display:flex;gap:8px}
+.dc{flex:1;border-radius:8px;background:#ffffff0d;border:1px solid #ffffff22;padding:5px;text-align:center;position:relative;cursor:pointer}
+.dc .im{height:118px;border-radius:6px;background:#1c2440 center/cover no-repeat;position:relative}
+.dc.lock .im{filter:grayscale(.85) brightness(.45)}.dc .lk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;font-size:13px;text-shadow:0 1px 3px #000}
+.dc .n{font-weight:700;margin-top:4px;font-size:11px;white-space:nowrap}.dc .bn{font-size:10px;color:#a9b6dc;min-height:26px;line-height:13px}
+.dc.wear{border-color:#ffd23a;box-shadow:0 0 8px #ffd23a80}.dc .st{position:absolute;left:4px;top:4px;font-size:10px;background:#ffd23a;color:#3a2600;border-radius:4px;padding:0 4px;z-index:2}
+.dc .t1,.dc .t2,.dc .t3{font-size:10px}.dc .tg{color:#9fd8ff}.dc .tg3{color:#e4b8ff}
+.dc.weapon .im{background-image:url(assets/outfit/weapon.jpg)}.dc.weapon.w2 .im{filter:hue-rotate(190deg) saturate(1.3)}.dc.weapon.w3 .im{filter:hue-rotate(250deg) saturate(1.8) brightness(1.1)}
+.dc.lock.weapon.w2 .im,.dc.lock.weapon.w3 .im{filter:grayscale(.85) brightness(.45)}
+#dFoot{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:#c9d3f0}#dFoot .btn{padding:5px 10px;font-size:11px}
+#dSet{margin-top:6px;font-size:11px;color:#ffd77a;line-height:16px}
+#unlockOv{z-index:30}#unlockOv .card{width:300px;text-align:center;background:linear-gradient(#2a1a4a,#120c24);border:2px solid #c9a0ff;border-radius:14px;padding:14px;color:#fff}
+#unlockOv em{display:block;font:italic 900 20px "Microsoft YaHei";color:#ffd23a;letter-spacing:2px}
+#unlockOv .im{width:150px;height:170px;margin:10px auto;border-radius:10px;background:#1c2440 center/cover;box-shadow:0 0 24px #c9a0ff}
+#unlockOv b{font-size:17px}#unlockOv small{display:block;color:#c9d3f0;margin:4px 0 10px}
+#lvToast{position:absolute;left:50%;top:150px;transform:translateX(-50%);z-index:24;pointer-events:none;padding:4px 14px;border-radius:14px;background:#6b3fd8e0;color:#fff;font-weight:800;font-size:13px;opacity:0}
+#lvToast.show{animation:lvT 1.6s ease-out}@keyframes lvT{0%{opacity:0;transform:translate(-50%,10px)}15%{opacity:1;transform:translate(-50%,0)}75%{opacity:1}100%{opacity:0}}
+
+#scoreL{display:block;font-size:10px;color:#ffe9a8;white-space:nowrap}#scoreL b{color:#fff}
+.pfly{position:absolute;z-index:30;pointer-events:none;transform:translate(-50%,-50%) scale(.4);opacity:0;font:italic 900 20px "Microsoft YaHei";color:#ffd23a;text-shadow:0 2px 0 #7a4a00,0 0 6px #000;transition:transform .18s cubic-bezier(.3,1.8,.5,1),opacity .15s}
+.pfly.w{color:#ff5a4a;text-shadow:0 2px 0 #600,0 0 6px #000}.pfly i{display:block;font-size:15px;line-height:14px;color:#ff3a3a;text-align:center}
+.pfly.pop{transform:translate(-50%,-90%) scale(1);opacity:1}
+.pfly.fly{transition:left .4s ease-in,top .4s ease-in,transform .4s ease-in,opacity .4s ease-in;transform:translate(-50%,-50%) scale(.45);opacity:.7}
+#boxFx{position:absolute;inset:0;z-index:25;pointer-events:none;display:flex;align-items:center;justify-content:center;opacity:0;background:radial-gradient(circle at 50% 42%,#0000 0,#000a 70%)}
+#boxFx.show{animation:boxFx 1.5s ease-out}
+#boxFx .c{margin-top:-180px;text-align:center;color:#fff3c8;text-shadow:0 2px 6px #000}#boxFx em{display:block;font:italic 900 22px "Microsoft YaHei";color:#ffd23a;letter-spacing:2px}
+#boxFx b{display:block;font:900 30px "Microsoft YaHei";color:#9dff9d;margin-top:4px}#boxFx small{font-size:13px}
+@keyframes boxFx{0%{opacity:0}12%{opacity:1}70%{opacity:1}100%{opacity:0}}
+#boxFx.show .c{animation:boxPop .4s cubic-bezier(.3,1.8,.5,1)}@keyframes boxPop{0%{transform:scale(.3)}100%{transform:scale(1)}}
+#coverTip{position:absolute;left:0;right:0;top:300px;text-align:center;font-size:14px;color:#dfe9ff;text-shadow:0 1px 4px #000;pointer-events:none;transition:opacity .3s}
+#whiteFx{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:31}
+#burstOv video.sil{filter:grayscale(1) invert(1) contrast(3.2) brightness(1.15)}
+#burstOv.white{background:#fff!important}
+#burstBadge{position:absolute;left:50%;top:108px;width:120px;height:120px;margin-left:-60px;transform:scale(.62);transform-origin:50% 0;border-radius:50%;border:4px solid #ffe14a;box-shadow:0 0 30px #ffd23a,inset 0 0 20px #ffd23a;color:#fff6c0;font:italic 900 18px/112px "Microsoft YaHei";text-align:center;letter-spacing:2px;display:none;pointer-events:none;animation:badge 1s infinite}
+@keyframes badge{50%{transform:scale(.68);opacity:.75}}
+@keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.006,1.014)}}
+#rail{position:absolute;left:-10px;right:-10px;bottom:40px;height:162px;background:url(assets/rail.png) center bottom/100% auto no-repeat;pointer-events:none;transform-origin:50% 100%}
+#railFallback{position:absolute;left:0;right:0;bottom:118px;height:46px;background:linear-gradient(#5a3a22,#2e1d10);border-top:6px solid #8a6a3a;box-shadow:0 -4px 10px #0008;pointer-events:none;display:none}
+#fx{position:absolute;inset:0;pointer-events:none}
+#vignette{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;box-shadow:inset 0 0 140px 40px rgba(90,190,255,.55)}
+#vignette.on{opacity:1}
+/* HUD */
+.hud{position:absolute;pointer-events:auto;cursor:default}
+#top{left:0;right:0;top:0;padding:10px 14px 8px;background:linear-gradient(#000c,#0000)}
+#title{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#b9c8ea}
+#title b{font-size:18px;color:#fff;letter-spacing:1px}
+#title .fault{color:#ff6b4a;font-weight:bold;margin-left:6px;display:none}
+#hpbar{position:relative;height:18px;margin-top:6px;border-radius:9px;background:#2a0f14;border:1px solid #ffffff40;overflow:hidden}
+#hpTrail{position:absolute;left:0;top:0;bottom:0;background:#fff6d8;width:100%;transition:width .35s ease-out .4s}
+#hpFill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#ff5d6c,#c3142d);width:100%}
+#hpText{position:absolute;inset:0;text-align:center;font-size:12px;line-height:16px;text-shadow:0 1px 2px #000}
+#sub{display:flex;justify-content:space-between;font-size:12px;color:#9fb0d6;margin-top:4px}
+#rank{left:10px;top:86px;width:150px;padding:6px 8px;border-radius:8px;background:#0a143080;opacity:.85;font-size:12px}
+#rank h4{font-size:12px;color:#ffd77a;margin-bottom:3px;display:flex;justify-content:space-between}
+#rank .r{display:flex;justify-content:space-between;line-height:18px}
+#rank .me{color:#7fe3ff}
+#focusBtn{right:10px;top:86px;width:118px;padding:7px 8px;border-radius:8px;background:#3a0e18d0;border:1px solid #ff6b6b80;font-size:12px;text-align:center}
+#focusBtn b{display:block;font-size:14px;color:#ffb0a0}
+/* v23 集火挪到右侧控制栏上方，不再挡船 */
+#focusBtn{left:auto;right:6px;top:auto;bottom:400px;width:74px;padding:5px 4px;font-size:10px;line-height:13px}
+#focusBtn b{font-size:13px}
+#focusBtn.on{background:#b0172cd0;animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 18px #ff3b3b}}
+#feed{right:10px;top:150px;}
+#feed{right:auto;left:10px;top:196px;width:150px;font-size:12px;pointer-events:none}
+/* v24 奖励卡（照 P2）：命中点弹出 0.4 秒 → 飞进掉落栏 */
+.rcard{position:absolute;z-index:30;transform:translate(-50%,-50%) scale(.3);opacity:0;padding:3px 7px;border-radius:6px;background:linear-gradient(#1e3a6ee8,#0d1f45e8);border:1px solid #9fd3ff;box-shadow:0 0 10px #7fc8ff;font-size:11px;color:#fff;white-space:nowrap;pointer-events:none;transition:transform .18s ease-out,opacity .18s}
+.rcard.pop{transform:translate(-50%,-50%) scale(1);opacity:1}
+.rcard.fly{transition:left .38s ease-in,top .38s ease-in,transform .38s ease-in,opacity .38s ease-in;transform:translate(-50%,-50%) scale(.55);opacity:.6}
+#feed .oldrow{background:#0a1430a0;margin-bottom:3px;padding:2px 6px;border-radius:5px;animation:fin .25s}
+@keyframes fin{from{opacity:0;transform:translateX(20px)}}
+#bottom{left:0;right:0;bottom:0;height:118px;padding:8px 10px;background:linear-gradient(#0000,#0000 35%,#0007)}
+#mile{position:relative;height:22px;border-radius:11px;background:#ffffff18;margin-bottom:8px;font-size:11px;overflow:visible}
+#mileFill{position:absolute;left:0;top:0;bottom:0;border-radius:11px;background:linear-gradient(90deg,#4fb6ff,#b9e6ff)}
+#mileText{position:absolute;inset:0;text-align:center;line-height:22px;text-shadow:0 1px 2px #000}
+#mileIcon{position:absolute;right:-6px;top:-12px;width:40px;height:40px;border-radius:50%;border:2px solid #ffd77a;background:#222 center/cover;box-shadow:0 0 10px #ffd77a}
+#row{display:flex;align-items:center;gap:8px}
+.ammo{flex:1;font-size:12px;color:#b9c8ea;line-height:17px}
+.ammo b{font-size:20px;color:#fff}
+.btn{border:none;border-radius:10px;padding:0 10px;height:52px;font-size:13px;font-weight:bold;color:#fff;background:#2b3e6b;cursor:pointer;font-family:inherit}
+.btn:active{transform:scale(.95)}
+.btn.small{height:40px;padding:0 9px;font-size:12px}
+.btn.on{background:#1f8f5c}
+#burstBtn{position:relative;width:62px;height:62px;border-radius:50%;padding:0;background:#16264a;font-size:12px}
+#burstBtn svg{position:absolute;inset:0}
+#burstBtn.ready{animation:glow 1s infinite;background:#2a6fb8}
+@keyframes glow{50%{box-shadow:0 0 22px #8fe1ff}}
+#box{width:46px;text-align:center;font-size:11px;color:#ffd77a}
+/* v12 全屏布局：参考 X3 推币机，操作收到右侧竖列（人物始终在左侧 75% 以内，右侧这条永远空着） */
+#bottom{left:auto;right:6px;top:auto;bottom:10px;width:74px;height:auto;padding:0;background:none}
+#bottom #row{flex-direction:column;align-items:center;gap:6px}
+#bottom .ammo{flex:none;width:74px;text-align:center;font-size:10px;line-height:13px;background:#0a1430a8;border-radius:8px;padding:4px 2px;order:0}
+#bottom .ammo b{font-size:16px;display:block}
+#bottom #mile{width:74px;height:16px;margin:0 0 6px;border-radius:8px}
+#bottom #mileText{font-size:9px;line-height:16px;white-space:nowrap;overflow:hidden}
+#bottom #mileIcon{width:24px;height:24px;top:-10px;right:-4px}
+#bottom #mileFill{border-radius:8px}
+#bottom #box{order:1;width:auto;line-height:12px}
+#bottom #box .chest{font-size:22px}
+#bottom .btn.small{width:64px;height:34px;font-size:11px;padding:0}
+#bottom #autoBtn{order:2}#bottom #b10{order:3}#bottom #b50{order:4}#bottom #shopBtn{order:5}
+#bottom #burstBtn{order:6;width:64px;height:64px}
+#box .chest{font-size:24px;line-height:26px}
+/* crosshair */
+#cross{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;transition:transform .08s}
+#cross.weak{transform:scale(1.35)}
+#cross svg{width:100%;height:100%;filter:drop-shadow(0 0 1px #41230F) drop-shadow(0 0 1px #41230F) drop-shadow(0 0 2px #000)}
+/* overlays */
+.ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#000b;z-index:20;cursor:default}
+.ov.show{display:flex}
+.card{width:440px;background:#101a33;border:1px solid #3b5590;border-radius:14px;padding:16px}
+.card h3{text-align:center;margin-bottom:10px;color:#ffd77a}
+.pack{display:flex;justify-content:space-between;align-items:center;background:#1a2a50;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px}
+.pack .btn{height:36px;background:#c4882a}
+#burstOv{background:#000;z-index:30;opacity:0;transition:opacity .25s}
+#burstOv.show{opacity:1}
+#burstOv video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%;transform:scale(1.55);transform-origin:50% 10%}
+#burstOv .t{position:absolute;left:0;right:0;bottom:180px;text-align:center;font-size:44px;font-weight:900;letter-spacing:6px;color:#dff6ff;text-shadow:0 0 18px #5cc8ff,0 0 40px #2a8cff;font-style:italic;transform:skewX(-8deg)}
+/* v26 新机制 */
+#marq{position:absolute;left:0;right:0;top:78px;height:26px;overflow:hidden;z-index:16;pointer-events:none;display:none;background:linear-gradient(90deg,#0000,#a0101ee0 15%,#a0101ee0 85%,#0000)}
+#marq span{position:absolute;white-space:nowrap;top:3px;font-size:15px;font-weight:800;color:#fff3c8;text-shadow:0 1px 2px #000;animation:marq 3.2s linear}
+#marq.green{background:linear-gradient(90deg,#0000,#127a3ae0 15%,#127a3ae0 85%,#0000)}
+@keyframes marq{from{left:100%}to{left:-110%}}
+.modTag{margin-left:6px;padding:0 5px;border-radius:4px;background:#6a1bb0;color:#f3d6ff;font-size:11px;display:none}
+#luck{margin-top:5px;padding-top:4px;border-top:1px solid #ffffff22;font-size:11px;color:#ffd77a;display:flex;justify-content:space-between}
+#hpbar.mod #hpFill{background:linear-gradient(90deg,#8a2be2,#d05cff)}
+#hpbar.repair #hpFill{box-shadow:0 0 10px #3cff8a}
+#focusBtn.vip{background:linear-gradient(#5a3a08e0,#2e1d04e0);border-color:#ffcf5a}
+#focusBtn.vip b{color:#ffe08a}
+#focusBtn.vip.on{background:#1f8f5cd0;border-color:#7dffb0;animation:none}
+#autoBtn{display:none!important}
+.vipCard{border:1px solid #ffcf5a;border-radius:8px;padding:8px;margin:6px 0;background:#2a1c06}
+.vipCard li{margin:3px 0 3px 16px;font-size:12px}
+#banner{position:absolute;left:0;right:0;top:330px;text-align:center;font-size:40px;font-weight:900;color:#ffe9a8;text-shadow:0 0 20px #ff8a00,0 3px 0 #7a3a00;display:none;z-index:15;pointer-events:none}
+#banner small{display:block;font-size:16px;color:#fff;text-shadow:0 1px 3px #000;font-weight:normal;margin-top:6px}
+/* side panel */
+#side{width:420px;max-height:96vh;overflow:auto;font-size:13px;line-height:1.65;color:#c7d3ee;background:#111a2e;border:1px solid #243256;border-radius:12px;padding:16px 18px}
+#side h2{font-size:17px;color:#fff;margin-bottom:4px}
+#side h3{font-size:14px;color:#ffd77a;margin:12px 0 4px}
+#side ul{padding-left:18px}
+#side .warn{color:#ff9f8a}
+#side .tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#side .tools button{background:#26375f;color:#fff;border:none;border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;font-family:inherit}
+@media (max-width:1000px){#side{display:none}}
+#routeLbl{position:absolute;left:50%;top:118px;transform:translateX(-50%);background:#000a;color:#7ff0e0;padding:6px 14px;border-radius:14px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:30;white-space:nowrap}
+#routeLbl.show{opacity:1}
+#routeBar{position:absolute;left:8px;right:8px;bottom:100px;display:flex;gap:4px;justify-content:center;z-index:25;flex-wrap:wrap}
+#routeBar.out{position:static;justify-content:flex-start;margin:6px 0 10px}
+#routeBar.out .rbtn{font-size:13px;padding:4px 10px}
+.rbtn{background:#0b1830cc;color:#cfe;border:1px solid #3c5a8a;border-radius:10px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit}
+.rbtn.on{background:#1d8f86;border-color:#7ff0e0;color:#fff}
+
+/* ===== v30 X3 原生 UI（素材取自 X3 客户端：推币机打 BOSS 局内 HUD / 通用弹窗 / 道具品质底；字体=阿里巴巴普惠体 3.0，X3 中文运行时字体） ===== */
+@font-face{font-family:X3PH;src:url(assets/x3ui/puhui.woff) format('woff')}
+html,body,.btn,#phone *{font-family:X3PH,"Microsoft YaHei",sans-serif}
+#phone{color:#F1E7CA}
+/* 顶部：标题 + BOSS 血条（推币机 BossCurHpSlider：九宫底 + 亮绿填充，原件就是绿色） */
+#top{background:linear-gradient(#000b,#0000)}
+#title{color:#FFFAD6}
+#title b{font-size:21px;color:#FFF6E9;font-weight:normal;letter-spacing:2px;text-shadow:2px 0px 0 #4D3027,-2px 0px 0 #4D3027,0px 2px 0 #4D3027,0px -2px 0 #4D3027,2px 2px 0 #4D3027,-2px 2px 0 #4D3027,2px -2px 0 #4D3027,-2px -2px 0 #4D3027}
+#shipNo{color:#F1E7CA;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#hpbar{height:24px;margin-top:6px;border-radius:0;background:none;border-style:solid;border-width:8px;border-image:url(assets/x3ui/img_TXDS_jindutiao2.png) 16 fill / 8px stretch;overflow:visible}
+#hpbar>div{top:-4px!important;bottom:-4px!important}
+#hpbar #hpTrail{left:-4px;background:#fff;border-radius:4px}
+#hpbar #hpFill{left:-4px;background:none;border-style:solid;border-width:4px;border-image:url(assets/x3ui/img_TXDS_jindutiao1.png) 8 fill / 4px stretch;min-width:8px}
+#hpbar.mod #hpFill{background:none}
+#hpbar.repair #hpFill{filter:drop-shadow(0 0 6px #90F347)}
+#hpText{left:-4px!important;right:-4px!important;font-size:12px;line-height:16px;color:#fff;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#sub{color:#FFFAD6;text-shadow:1px 0px 0 #000a,-1px 0px 0 #000a,0px 1px 0 #000a,0px -1px 0 #000a,1px 1px 0 #000a,-1px 1px 0 #000a,1px -1px 0 #000a,-1px -1px 0 #000a;align-items:center}
+#leave{display:inline-flex;align-items:center;gap:3px;padding:1px 7px 1px 5px;color:#AD977B;border-style:solid;border-width:6px;border-image:url(assets/x3ui/Common_frame_blackBg.png) 16 fill / 6px stretch;margin:-6px 0}
+#leave:before{content:'';width:12px;height:12px;background:url(assets/x3ui/Common_WhiteImg_time.png) center/contain no-repeat;filter:brightness(.68) sepia(.5)}
+.x3tag{display:none;align-items:center;gap:3px;margin-left:6px;font-size:11px;color:#FFFAD6;text-shadow:1px 0px 0 #000,-1px 0px 0 #000,0px 1px 0 #000,0px -1px 0 #000,1px 1px 0 #000,-1px 1px 0 #000,1px -1px 0 #000,-1px -1px 0 #000;vertical-align:middle}
+.x3tag i{width:20px;height:20px;border-radius:50%;background:url(assets/x3ui/Common_frame_Skill.png) center/contain no-repeat;position:relative}
+.x3tag i:after{content:'';position:absolute;inset:3px;border-radius:50%;background:center/cover no-repeat}
+#fault i:after{background-image:url(assets/x3ui/Activity_Bg_Weak.png)}
+#modTag i{background:url(assets/x3ui/Activity_icon_Damage.png) center/contain no-repeat;border-radius:0;width:22px}#modTag i:after{display:none}
+.x3tag em{font-style:normal;color:#71FF20}
+#fault[style*="inline"],#modTag[style*="inline"]{display:inline-flex!important}
+/* 左侧伤害榜：推币机 BuffItem 黑渐变底 + 上下细线；名次奖牌 */
+#rank{opacity:1;border-radius:0;background:linear-gradient(90deg,#000c,#000a 75%,#0000);border-top:1px solid #a4a4a480;border-bottom:1px solid #a4a4a480;padding:6px 8px}
+#rank h4{color:#D19A59;font-weight:normal;font-size:13px;text-shadow:1px 0px 0 #000,-1px 0px 0 #000,0px 1px 0 #000,0px -1px 0 #000,1px 1px 0 #000,-1px 1px 0 #000,1px -1px 0 #000,-1px -1px 0 #000}
+#rankOpen{color:#FFC21D!important}
+#rank .r{color:#F1E7CA;text-shadow:0 1px 1px #000;align-items:center}
+#rank .r span:first-child{display:flex;align-items:center;gap:3px}
+.md{width:14px;height:16px;background:center/contain no-repeat;display:inline-block}
+.md1{background-image:url(assets/x3ui/img_cm_rank_icon_1st.png)}.md2{background-image:url(assets/x3ui/img_cm_rank_icon_2ed.png)}.md3{background-image:url(assets/x3ui/img_cm_rank_icon_3th.png)}
+#rank .me{color:#67FE62;background:linear-gradient(90deg,#249BC13b,#249BC100)}
+#luck{border-top:1px solid #a4a4a440;color:#D19A59;align-items:center}
+#luck span:first-child{display:flex;align-items:center;gap:4px}#luck span:first-child:before{content:'';width:18px;height:18px;background:url(assets/x3ui/Activity_icon_Lucky.png) center/contain no-repeat}
+#luckN{color:#F1E7CA}
+/* 掉落播报：推币机 LayoutDrop（GradientWhiteLeft 着黑 + 上下线） */
+#feed .oldrow{background:linear-gradient(90deg,#000b,#0000);border-radius:0;border-top:1px solid #a4a4a440;border-bottom:1px solid #a4a4a440;color:#EBE0C4;text-shadow:0 1px 1px #000;padding:1px 6px}
+/* 全服跑马灯：UIMarqueeRuntip 底图，字 #FFB44C；维修用增益绿字 */
+#marq{height:34px;top:76px;background:url(assets/x3ui/img_gift_bg_32.png) center/100% 100% no-repeat}
+#marq span{top:7px;font-weight:normal;color:#FFB44C;text-shadow:1px 0px 0 #2E120E,-1px 0px 0 #2E120E,0px 1px 0 #2E120E,0px -1px 0 #2E120E,1px 1px 0 #2E120E,-1px 1px 0 #2E120E,1px -1px 0 #2E120E,-1px -1px 0 #2E120E}
+#marq.green{background:url(assets/x3ui/img_gift_bg_32.png) center/100% 100% no-repeat}#marq.green span{color:#90F347}
+/* 击沉横幅：推币机击杀结算标题底 + 金翅膀；撤离：BOSS 已消失提示条 */
+#banner{top:300px;left:50px;right:50px;padding:16px 0 14px;font-size:34px;font-weight:normal;color:#FFF6E9;text-shadow:2px 0px 0 #553317,-2px 0px 0 #553317,0px 2px 0 #553317,0px -2px 0 #553317,2px 2px 0 #553317,-2px 2px 0 #553317,2px -2px 0 #553317,-2px -2px 0 #553317;background:url(assets/x3ui/BattleSettlement_bg_title_victory.png) center 18px/100% 64px no-repeat}
+#banner:before,#banner:after{content:'';position:absolute;top:-6px;width:70px;height:72px;background:url(assets/x3ui/wing_1.png) center/contain no-repeat}
+#banner:before{left:-46px;transform:scaleX(-1)}#banner:after{right:-46px}
+#banner small{color:#F1E7CA;font-size:14px;text-shadow:1px 0px 0 #000,-1px 0px 0 #000,0px 1px 0 #000,0px -1px 0 #000,1px 1px 0 #000,-1px 1px 0 #000,1px -1px 0 #000,-1px -1px 0 #000}
+#banner.leave{left:0;right:0;background:linear-gradient(90deg,#0000,#0008 15%,#0008 85%,#0000);border-top:1px solid #80808078;border-bottom:1px solid #80808078;color:#FEDA5C;text-shadow:2px 0px 0 #41230F,-2px 0px 0 #41230F,0px 2px 0 #41230F,0px -2px 0 #41230F,2px 2px 0 #41230F,-2px 2px 0 #41230F,2px -2px 0 #41230F,-2px -2px 0 #41230F}
+#banner.leave:before,#banner.leave:after{display:none}
+/* 右侧竖列：推币机 HUD 圆按钮 Hud_btn_BtnBg + 图标 + 描边小字 */
+.x3rb{position:relative;width:58px;height:58px;margin:0 auto;border-radius:50%;background:url(assets/x3ui/Hud_btn_BtnBg.png) center/contain no-repeat;cursor:pointer}
+.x3rb .ic{position:absolute;inset:8px;background:center/contain no-repeat}
+.x3lb{display:block;text-align:center;font-size:12px;color:#FFF0D1;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F;margin-top:-10px;position:relative;white-space:nowrap}
+#dressBtn,#focusBtn{background:none!important;border:none!important;padding:0!important;width:74px!important;animation:none!important;box-shadow:none!important}
+#dressBtn{bottom:494px}#focusBtn{bottom:396px}#focusT{margin-top:-4px!important}#focusBtn .tag{margin-top:2px!important}
+#bottom #mile{margin:0 0 14px!important}
+#dressBtn .ic{inset:6px;border-radius:50%;background-size:cover;background-position:center 18%}
+#dressBtn i{right:4px;top:0}
+#focusBtn .ic{background-image:url(assets/x3ui/Activity_icon_Cannon.png)}
+#focusBtn .tag{display:block;width:70px;margin:-8px auto 0;position:relative;height:20px;line-height:20px;text-align:center;font-size:11px;color:#FFF6E9;text-shadow:1px 0px 0 #744E30,-1px 0px 0 #744E30,0px 1px 0 #744E30,0px -1px 0 #744E30,1px 1px 0 #744E30,-1px 1px 0 #744E30,1px -1px 0 #744E30,-1px -1px 0 #744E30;background:url(assets/x3ui/img_cm_anniu_gold.png) center/100% 100% no-repeat}
+#focusBtn.on .x3rb{filter:drop-shadow(0 0 8px #FFC21D)}#focusBtn.on .tag{filter:hue-rotate(70deg)}
+#bottom .ammo{background:none;border-style:solid;border-width:7px;border-image:url(assets/x3ui/img_Main_bg_12.png) 17 fill / 7px stretch;border-radius:0;padding:0 2px;color:#F0DDB0;position:relative}
+#bottom .ammo b{color:#EFDCC1;font-weight:normal;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F;display:flex;align-items:center;justify-content:center;gap:2px}
+#bottom .ammo b:before{content:'';width:16px;height:20px;background:url(assets/x3ui/Activity_icon_GoldShell.png) center/contain no-repeat;filter:hue-rotate(175deg) saturate(.8) brightness(1.15)}
+.ammo .plus{position:absolute;right:-12px;top:-10px;width:18px;height:18px;background:url(assets/x3ui/img_dtc_btn_+.png) center/contain no-repeat;cursor:pointer}
+.ammo .fr{display:block;margin:3px -2px -2px;background:linear-gradient(90deg,#5965CF,#5965CF00);border-top:1px solid #FFEF99;border-bottom:1px solid #FFEF99;color:#F0DDB0}
+#bottom #mile{height:14px;border-radius:0;background:#0009;border:1px solid #0006}
+#bottom #mileFill{border-radius:0;background:none;border-style:solid;border-width:4px;border-image:url(assets/x3ui/Common_Bar_Commonly2.png) 8 fill / 4px stretch}
+#bottom #mileText{line-height:13px;color:#F0DDB0;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#bottom #mileIcon{border:none;box-shadow:none;width:28px;height:28px;top:-12px;right:-8px;background-size:78%;background-position:center 30%;border-radius:50%}
+#bottom #mileIcon:after{content:'';position:absolute;inset:-3px;background:url(assets/x3ui/img_cm_bg_icon_touxiangkuang1.png) center/contain no-repeat}
+#bottom #box{position:relative;width:58px;height:58px;background:url(assets/x3ui/Hud_btn_BtnBg.png) center/contain no-repeat}
+#box .chest{position:absolute;inset:9px;font-size:0!important;background:url(assets/x3ui/common_icon_TreasureChest1.png) center/contain no-repeat}
+#box .ring{position:absolute;inset:0;background:url(assets/x3ui/Bg_Progressbar2.png) center/contain no-repeat;-webkit-mask:conic-gradient(#000 calc(var(--p,0)*1%),#0000 0);mask:conic-gradient(#000 calc(var(--p,0)*1%),#0000 0)}
+#boxN{position:absolute;left:0;right:0;bottom:-2px;font-size:11px;color:#E79D2A;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#scoreL{position:absolute;left:-6px;right:-6px;top:58px;color:#F1E7CA;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F;display:flex;align-items:center;justify-content:center;gap:2px}
+#scoreL:before{content:'';width:12px;height:12px;background:url(assets/x3ui/Common_WhiteImg_Cannon.png) center/contain no-repeat;filter:sepia(.4)}
+#bottom #box{margin-bottom:12px}
+#bottom #shopBtn{width:58px!important;height:58px!important;border-radius:50%;background:url(assets/x3ui/gift.png) center/62% no-repeat,url(assets/x3ui/Hud_btn_BtnBg.png) center/contain no-repeat!important;color:#fff;font-size:12px!important;font-weight:normal;padding-top:36px!important;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#burstBtn{background:url(assets/x3ui/Common_WhiteImg_Cannon.png) center 40%/48% no-repeat,url(assets/x3ui/img_heros_skill_Dazhao.png) center/contain no-repeat!important;font-weight:normal;color:#FFF6E9;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#burstBtn span{top:18px}
+#burstBtn svg circle:first-child{stroke:#0000}#eRing{stroke:#FFC21D}
+#burstBtn.ready{animation:none;box-shadow:none}#burstBtn.ready:after{content:'';position:absolute;inset:-6px;background:url(assets/x3ui/img_heros_skill_xuanzhong.png) center/contain no-repeat;animation:x3spin 2s linear infinite}
+@keyframes x3spin{to{transform:rotate(360deg)}}
+/* 弹窗：X3 通用弹窗底 img_cm_bg_tanchu + 标题条 img_cm_biaoti + 关闭钮；付费按钮 img_cm_anniu_gold */
+.ov{background:#000b}
+.ov .card{background:none;border-radius:0;border-style:solid;border-width:30px 46px;border-image:url(assets/x3ui/img_cm_bg_tanchu.png) 120 240 fill / 30px 46px stretch;color:#4D2B16;padding:24px 4px 6px;position:relative}
+.ov .card h3{position:absolute;left:-20px;right:-20px;top:-34px;height:44px;line-height:42px;margin:0;background:url(assets/x3ui/img_cm_biaoti.png) center/100% 100% no-repeat;color:#F8E597;font-weight:normal;font-size:18px;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+.btn{background:url(assets/x3ui/img_cm_anniu_gold.png) center/100% 100% no-repeat;color:#FFF6E9;font-weight:normal;text-shadow:1px 0px 0 #744E30,-1px 0px 0 #744E30,0px 1px 0 #744E30,0px -1px 0 #744E30,1px 1px 0 #744E30,-1px 1px 0 #744E30,1px -1px 0 #744E30,-1px -1px 0 #744E30;border-radius:0}
+.btn.small,#vipClose,#shopClose,#rankClose,#uLater{background:linear-gradient(#8a6a4a,#5a3e28)!important;border-radius:8px;text-shadow:1px 0px 0 #3a2414,-1px 0px 0 #3a2414,0px 1px 0 #3a2414,0px -1px 0 #3a2414,1px 1px 0 #3a2414,-1px 1px 0 #3a2414,1px -1px 0 #3a2414,-1px -1px 0 #3a2414}
+.ov .pack{background:url(assets/x3ui/img_multi_tier_buy_bg1.png) center/100% 100% no-repeat;border-radius:0;color:#323232;padding:12px 16px}
+.ov .pack .btn{background:url(assets/x3ui/img_cm_anniu_gold.png) center/100% 100% no-repeat;min-width:96px}
+.vipCard{background:#f3e6c880;border:1px solid #c9a36a;color:#4D2B16}
+.vipCard ul{list-style:none}.vipCard li{margin-left:0;padding-left:22px;background:url(assets/x3ui/img_TXDS_icon_gou.png) 0 2px/16px no-repeat}
+#rankFull div{padding:4px 10px;margin:2px 0;color:#3F2411;border-style:solid;border-width:8px;border-image:url(assets/x3ui/img_ledger_bg_taizhangliebiao.png) 46 50 46 50 fill / 8px stretch}
+#rankFull{max-height:520px;overflow:auto}
+/* 奖励卡、积分飘字（推币机 FlyScore：炮图标 + "+N" #F1E7CA） */
+.rcard{background:linear-gradient(90deg,#000c,#0008 70%,#0000);border:none;border-radius:0;border-left:3px solid #c9a36a;box-shadow:none;color:#FFF6E9;font-size:12px;text-shadow:1px 0px 0 #000,-1px 0px 0 #000,0px 1px 0 #000,0px -1px 0 #000,1px 1px 0 #000,-1px 1px 0 #000,1px -1px 0 #000,-1px -1px 0 #000;padding:3px 12px 3px 8px}
+.rcard:before{content:'';position:absolute;left:-18px;top:50%;width:46px;height:46px;margin-top:-23px;background:url(assets/x3ui/HUD_light.png) center/contain no-repeat;z-index:-1;opacity:.9}
+.pfly{color:#F1E7CA;font-style:normal;font-weight:normal;font-size:19px;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F;display:flex;align-items:center;gap:2px}
+.pfly:before{content:'';width:18px;height:18px;background:url(assets/x3ui/Common_WhiteImg_Cannon.png) center/contain no-repeat;filter:sepia(.4)}
+.pfly.w{color:#F1E7CA;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}.pfly i{color:#ff5a3a;font-style:normal;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F;order:2;font-size:14px;margin-left:2px}
+/* 第 10 发补给箱：推币机「获得大奖」——放射光 + 奖励标题条 */
+#boxFx{background:radial-gradient(circle at 50% 36%,#0000 0,#000b 75%)}
+#boxFx .c{margin-top:-200px;position:relative}
+#boxFx .c:before{content:'';position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;background:url(assets/x3ui/QualityLight.png) center/contain no-repeat;z-index:-1;animation:x3spin 6s linear infinite;opacity:.85}
+#boxFx em{font-style:normal;font-weight:normal;color:#FFF29E;font-size:26px;text-shadow:2px 0px 0 #000,-2px 0px 0 #000,0px 2px 0 #000,0px -2px 0 #000,2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000;padding:10px 40px;background:url(assets/x3ui/Common_Bg_Rewardtitle.png) center/100% 100% no-repeat}
+#boxFx b{font-weight:normal;color:#FFF6E9;text-shadow:2px 0px 0 #553317,-2px 0px 0 #553317,0px 2px 0 #553317,0px -2px 0 #553317,2px 2px 0 #553317,-2px 2px 0 #553317,2px -2px 0 #553317,-2px -2px 0 #553317}#boxFx small{color:#F1E7CA;text-shadow:1px 0px 0 #000,-1px 0px 0 #000,0px 1px 0 #000,0px -1px 0 #000,1px 1px 0 #000,-1px 1px 0 #000,1px -1px 0 #000,-1px -1px 0 #000}
+/* 换弹：推币机大炮引信条 */
+#reload{font-style:normal;font-weight:normal;letter-spacing:2px;color:#F1E7CA;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F;font-size:14px}
+#reload i{height:10px;background:url(assets/x3ui/Activity_Bar_Fuse.png) left center/240px 10px no-repeat;filter:grayscale(.7) brightness(.5);position:relative}
+#reload i b{background:url(assets/x3ui/Activity_Bar_Fuse.png) left center/240px 10px no-repeat;filter:brightness(2.2) saturate(1.2)}
+#mag{font-style:normal;font-weight:normal;color:#F1E7CA;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#coverTip{color:#F1E7CA;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#burstBadge{border:none;box-shadow:none;background:url(assets/x3ui/Activity_icon_5.png) center/100% 46% no-repeat;color:#FFFDA2;font-style:normal;font-weight:normal;text-shadow:2px 0px 0 #553317,-2px 0px 0 #553317,0px 2px 0 #553317,0px -2px 0 #553317,2px 2px 0 #553317,-2px 2px 0 #553317,2px -2px 0 #553317,-2px -2px 0 #553317}
+/* 换装抽屉 / 解锁：X3 暖色深底 + 品质底（原装=蓝 / 冬日公主=紫 / 永冬女神=金） */
+#dress{background:linear-gradient(#2b1d14f4,#160e09fa);border-top:2px solid #c9a36a;color:#F1E7CA}
+#dress .hd b{color:#F8E597;font-weight:normal;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#dLv{border-radius:0;background:#0009;border:1px solid #0006}#dLvF{background:none;border-style:solid;border-width:4px;border-image:url(assets/x3ui/Common_Bar_Commonly2.png) 8 fill / 4px stretch}
+#dLvT{color:#F0DDB0;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#dClose{background:url(assets/x3ui/img_cm_zhizuo_guanbianniu.png) center/contain no-repeat;font-size:0}
+#dTabs span{background:#ffffff10;border-radius:4px;color:#d8c8a8}#dTabs span.on{background:linear-gradient(#c9933f,#8a5a22);color:#FFF6E9;font-weight:normal;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+.dc{background:none;border:none;padding:0}
+.dc .im{background-position:center top!important;border-radius:0;border:5px solid transparent;border-image:url(assets/x3ui/img_cm_bg_blue.png) 30 / 5px stretch}
+.dc[data-t="2"] .im{border-image-source:url(assets/x3ui/img_cm_bg_Purple.png)}.dc[data-t="3"] .im{border-image-source:url(assets/x3ui/img_cm_bg_iconkuang_gold.png)}
+.dc.wear .im{box-shadow:0 0 0 2px #FFC21D,0 0 10px #FFC21D}.dc.wear{box-shadow:none}
+.dc .st{background:#FFC21D;color:#41230F;border-radius:0}
+.dc .n{color:#FFF6E9;font-weight:normal;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}.dc .tg{color:#d9b8ff}.dc .tg3{color:#FFC21D}.dc .bn{color:#cbb894}
+#dSet{color:#F8E597}#dFoot{color:#F0DDB0}
+#unlockOv .card{width:360px;border-image:url(assets/x3ui/img_cm_bg_tanchu.png) 120 240 fill / 30px 46px stretch!important;background:none;border-radius:0;border-style:solid!important;border-color:transparent!important;border-width:30px 46px!important}
+#unlockOv em{font-style:normal;font-weight:normal;color:#F8E597;position:absolute;left:-20px;right:-20px;top:-34px;height:44px;line-height:42px;background:url(assets/x3ui/img_cm_biaoti.png) center/100% 100% no-repeat;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F;font-size:18px}
+#unlockOv .im{background-size:cover!important;background-position:center top!important;border-radius:0;box-shadow:none;border:6px solid transparent;border-image:url(assets/x3ui/img_cm_bg_iconkuang_gold.png) 30 / 6px stretch;margin-top:16px}
+#unlockOv b{color:#4D2B16;font-weight:normal}#unlockOv small{color:#7F5F39}
+#lvToast{border-radius:0;background:url(assets/x3ui/img_gift_bg_32.png) center/100% 100% no-repeat;padding:8px 40px;color:#FFB44C;font-weight:normal;text-shadow:1px 0px 0 #2E120E,-1px 0px 0 #2E120E,0px 1px 0 #2E120E,0px -1px 0 #2E120E,1px 1px 0 #2E120E,-1px 1px 0 #2E120E,1px -1px 0 #2E120E,-1px -1px 0 #2E120E}
+#dCards.n4 .dc .im{height:112px}#dCards .dc[data-i="4"] .im{box-shadow:inset 0 0 14px #8fe1ff}#dCards.n4{gap:5px}#dCards.n4 .dc .n{font-size:10px}#dTabs span{font-size:11px}
+#unlockOv small{line-height:16px}
+
+/* v30b 左侧奖励栏：X3 道具格（品质底 + 道具图 + 右下数量角标），标题「奖励」用推币机「历史奖励」图标；新奖励从顶上插入，旧的往下推 */
+#feed{left:10px!important;width:60px!important;pointer-events:none}
+#feed .fh{display:flex;align-items:center;gap:2px;height:22px;margin-bottom:4px;padding:0 4px 0 0;background:linear-gradient(90deg,#000c,#0000);border-top:1px solid #a4a4a480;border-bottom:1px solid #a4a4a480;color:#D19A59;font-size:12px;text-shadow:0 1px 1px #000;white-space:nowrap;width:80px}
+#feed .fh i{width:22px;height:22px;margin:-4px 0 -4px -2px;background:url(assets/x3ui/items/history.png) center/contain no-repeat}
+#fList{position:relative}
+.it{position:relative;width:48px;height:48px;margin-bottom:5px;background:url(assets/x3ui/img_cm_bg_iconkuang.png) center/100% 100% no-repeat;transition:transform .25s ease}
+.it.q2{background-image:url(assets/x3ui/img_cm_bg_blue.png)}.it.q3{background-image:url(assets/x3ui/img_cm_bg_Purple.png)}.it.q4{background-image:url(assets/x3ui/img_cm_bg_iconkuang_gold.png)}
+.it .ic{position:absolute;inset:4px;background:center/contain no-repeat}
+.it .ct{position:absolute;right:3px;bottom:1px;font-size:11px;line-height:12px;color:#F9EED7;text-shadow:1px 0 0 #452813,-1px 0 0 #452813,0 1px 0 #452813,0 -1px 0 #452813}
+.it.new{animation:itIn .3s ease-out}@keyframes itIn{from{opacity:0;transform:translateY(-20px) scale(.6)}}
+.it.bump .ic{animation:itB .2s}@keyframes itB{50%{transform:scale(1.2)}}
+.ic.i-coin{background-image:url(assets/x3ui/items/coin.png)}.ic.i-exp{background-image:url(assets/x3ui/items/exp.png)}.ic.i-speed{background-image:url(assets/x3ui/items/speed.png)}
+.ic.i-box{background-image:url(assets/x3ui/items/box.png)}.ic.i-ticket{background-image:url(assets/x3ui/items/ticket.png)}
+.ic.i-ammo{background:url(assets/x3ui/Activity_icon_GoldShell.png) center/62% no-repeat;filter:hue-rotate(175deg) saturate(.8) brightness(1.15)}
+.ic.i-snow{background:radial-gradient(circle,#fff6c0 0,#ffd23a00 70%);}.ic.i-snow:after{content:'❄';position:absolute;inset:0;text-align:center;font:28px/40px sans-serif;color:#ffe9a0;text-shadow:0 0 6px #ffb000}
+.rcard.icard{background:none!important;border:none!important;padding:0!important}.rcard.icard:before{left:-16px;top:-16px;margin:0;width:80px;height:80px}
+.rcard.icard .it{margin:0}
+#tipLine{position:absolute;left:50%;top:186px;transform:translateX(-50%);z-index:24;pointer-events:none;padding:4px 30px;white-space:nowrap;font-size:13px;color:#FFB44C;background:url(assets/x3ui/img_gift_bg_32.png) center/100% 100% no-repeat;text-shadow:0 1px 1px #2E120E;opacity:0}
+#tipLine.show{animation:lvT 2s ease-out}
+
+/* v30c 完整伤害榜：X3 UIRank 结构（前三名左侧奖牌底纹 + 奖牌，台账行；「我的」固定在底部，上方分隔线） */
+#rankOv .card{width:440px}
+#rankHead{display:flex;padding:6px 14px;margin-bottom:4px;color:#FFF6E9;font-size:12px;text-shadow:1px 0px 0 #603620,-1px 0px 0 #603620,0px 1px 0 #603620,0px -1px 0 #603620,1px 1px 0 #603620,-1px 1px 0 #603620,1px -1px 0 #603620,-1px -1px 0 #603620;border-style:solid;border-width:8px;border-image:url(assets/x3ui/img_ledger_bg_taizhangliebiao3.png) 36 fill / 8px stretch}
+.rk{display:flex;align-items:center;height:40px;margin:3px 0;padding:0 14px 0 0;color:#3F2411;font-size:13px;border-style:solid;border-width:8px;border-image:url(assets/x3ui/img_ledger_bg_taizhangliebiao.png) 46 50 46 50 fill / 8px stretch;position:relative}
+.rk .no{width:56px;text-align:center;color:#7F5F39;font-size:15px;position:relative;align-self:stretch;display:flex;align-items:center;justify-content:center}
+.rk.t1 .no,.rk.t2 .no,.rk.t3 .no{margin-left:-8px;background:url(assets/x3ui/img_cm_rankbg_icon_1st.png) left center/auto 100% no-repeat}
+.rk.t2 .no{background-image:url(assets/x3ui/img_cm_rankbg_icon_2ed.png)}.rk.t3 .no{background-image:url(assets/x3ui/img_cm_rankbg_icon_3th.png)}
+.rk .no i{width:30px;height:34px;background:center/contain no-repeat}
+.rk .nm{flex:1}.rk .dm{color:#7F5F39}
+.rk.me .nm{color:#2f8a1d}
+#rankFull{max-height:430px!important;overflow:auto}
+#rankMine{margin-top:6px;padding-top:10px;background:url(assets/x3ui/img_TXDS_bg_fenggexian.png) center top/100% 4px no-repeat}
+/* v30c 炮手特权三档礼包（X3 多档位礼包 UIMultiTierPack：按档顺序买，已买换 bg2） */
+#vp #vipClose{background:#f4efe6!important;border-radius:50%!important;padding:0!important;min-width:0!important}
+#vipOv{z-index:30}#vp{position:absolute;inset:0;background:#2a1a12 url(assets/outfit/orig1.jpg) center -40px/100% auto no-repeat;overflow:hidden}
+#vp .vh{position:absolute;left:0;right:0;top:0;padding:14px 18px;background:linear-gradient(#000a,#0000)}#vp .vh b{font-size:30px;font-weight:normal;color:#FFC21D;text-shadow:2px 2px 0 #3a1d0a}#vp .vh .tm{display:block;color:#F1E7CA;font-size:13px;margin-top:2px}
+#vp .vh i{position:absolute;right:16px;top:14px;width:40px;height:40px;border-radius:50%;background:#f4efe6;color:#222;font:bold 24px/40px sans-serif;text-align:center;font-style:normal;cursor:pointer;box-shadow:0 0 0 3px #3a2a1a}
+#vp .vart .cap{position:absolute;right:26px;top:300px;background:#000a;color:#F1E7CA;font-size:12px;line-height:16px;padding:4px 12px;text-align:center;border-radius:3px}
+#vp .vbody{position:absolute;left:10px;right:10px;bottom:10px;height:510px;background:linear-gradient(#efe2c4,#d9c49b);border-radius:10px;border:3px solid #a9844c;box-shadow:0 -4px 20px #000a}
+.vcols{display:flex;justify-content:space-around;align-items:flex-end;padding:30px 12px 0;height:380px}
+.vc{position:relative;width:138px;text-align:center}.vc .pil{position:relative;border-radius:10px 10px 4px 4px;padding:52px 6px 12px;color:#fff;font-size:14px;line-height:19px;border:3px solid #e9c46a;box-shadow:inset 0 0 18px #0006}
+.vc:nth-child(1) .pil{height:230px;background:linear-gradient(#3f86d6,#1d4f9c)}.vc:nth-child(2) .pil{height:280px;background:linear-gradient(#9a4fd0,#55207f)}.vc:nth-child(3) .pil{height:320px;background:linear-gradient(#ffb22b,#d96a0c)}
+.vc .gem{position:absolute;left:50%;top:-26px;transform:translateX(-50%) rotate(45deg);width:34px;height:34px;border:3px solid #f6d57a;border-radius:4px}.vc:nth-child(1) .gem{background:#2aa8ff}.vc:nth-child(2) .gem{background:#b14cff}.vc:nth-child(3) .gem{background:#ff5a2a}
+.vc .qy{position:absolute;right:-10px;top:-6px;width:42px;height:42px;border-radius:50%;background:#e23838;color:#fff;font-size:13px;line-height:42px;box-shadow:0 0 0 2px #fff6}
+.vc .ic2{width:60px;height:60px;margin:0 auto 8px;border-radius:6px;background:#0004 center/80% no-repeat;border:2px solid #f6d57a}
+.vc b{display:block;font-size:16px;font-weight:normal;color:#fff;text-shadow:1px 1px 0 #0008}.vc small{display:block;font-size:12px;color:#ffe9a8;margin-top:4px}.vc .sk{width:58px;height:70px;margin:8px auto 2px;background:center top/cover no-repeat;border:2px solid #f6d57a;border-radius:4px;position:relative}.vc .sk:after{content:'×1';position:absolute;right:2px;bottom:0;font-size:11px;text-shadow:1px 1px 0 #000}
+.vc .pb{display:block;width:100%;margin-top:8px;height:40px;border:2px solid #a37a2f;border-radius:4px;font-size:18px;color:#5a3a12;background:linear-gradient(#fff2a8,#f0c24a);cursor:pointer}.vc .pb.gr{background:linear-gradient(#e9e9e9,#a9a9a9);color:#555;border-color:#888;cursor:default}
+.vc .ar{position:absolute;left:-26px;top:50%;color:#e9a12a;font-size:26px;text-shadow:1px 1px 0 #7a4a10}.vc.done .pil{filter:grayscale(.5) brightness(.85)}
+.vall{position:relative;text-align:center;margin-top:26px}.vall s{position:absolute;left:24px;top:18px;color:#6b4a2a;font-size:15px}.vall button{width:300px;height:54px;border-radius:27px;border:3px solid #e6c35a;background:linear-gradient(#5bbf4a,#2a7a24);color:#fff;font-size:22px;cursor:pointer;text-shadow:1px 1px 0 #0006}
+.vall em{position:absolute;right:52px;top:-6px;width:56px;height:56px;border-radius:50%;background:#d8332f;color:#fff;font-style:normal;font-size:16px;line-height:56px;transform:rotate(-12deg)}.vall.off{display:none}
+#vipAsk{display:none;position:absolute;inset:0;background:#0008;z-index:2}#vipAsk.show{display:block}#vipAsk .bx{position:absolute;left:30px;right:30px;top:330px;background:#f4ead3;border:3px solid #b8955a;border-radius:8px;padding:0 24px 22px;text-align:center;color:#4D2B16}
+#vipAsk h4{margin:0 auto 14px;width:220px;padding:8px 0;background:#7a5a36;color:#fff;font-size:18px;font-weight:normal;border-radius:0 0 8px 8px}#vipAsk p{font-size:16px;line-height:26px;margin:0 0 20px}#vipAsk p span{color:#d8332f}
+#vipAsk .bb{display:flex;justify-content:space-around}#vipAsk .bb button{width:140px;height:44px;border-radius:4px;color:#fff;font-size:17px;cursor:pointer;border:2px solid #0003}#vipAsk .r{background:linear-gradient(#f0714a,#c8341c)}#vipAsk .g{background:linear-gradient(#8fd45a,#3c9a26)}
+.tier{display:flex;align-items:center;gap:10px;padding:10px 14px;margin:6px 0;background:url(assets/x3ui/img_multi_tier_buy_bg1.png) center/100% 100% no-repeat;color:#323232;font-size:12px;line-height:17px;position:relative}
+.tier.done{background-image:url(assets/x3ui/img_multi_tier_buy_bg2.png);opacity:.8}.tier.lock{filter:grayscale(.7);opacity:.75}
+.tier .tn{width:42px;text-align:center;font-size:15px;color:#7F5F39}.tier .tb{flex:1}.tier .tb b{color:#4D2B16}
+.tier .btn{height:34px;min-width:92px;font-size:13px}.tier .st{min-width:92px;text-align:center;color:#2f8a1d}
+/* v30c 升级横幅（X3 获得大奖标题条） + 形象变化弹窗 */
+#lvBan{position:absolute;left:0;right:0;top:118px;z-index:26;pointer-events:none;text-align:center;opacity:0}
+#lvBan .bd{display:inline-block;min-width:360px;padding:12px 40px 10px;background:url(assets/x3ui/Common_Bg_Rewardtitle.png) center/100% 100% no-repeat}
+#lvBan b{display:block;font-size:30px;font-weight:normal;color:#FFF29E;text-shadow:2px 0px 0 #000,-2px 0px 0 #000,0px 2px 0 #000,0px -2px 0 #000,2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000}#lvBan small{display:block;font-size:13px;color:#F1E7CA;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#lvBan.show{animation:lvBan 2.2s ease-out}@keyframes lvBan{0%{opacity:0;transform:scaleY(.2)}10%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
+#lookOv{z-index:31}#lookOv .card{width:400px;text-align:center;color:#4D2B16}
+#lookOv .pr{display:flex;align-items:center;justify-content:center;gap:10px;margin:14px 0 8px}
+#lookOv .pr div{width:130px;height:166px;background:#1e1610 center top/cover no-repeat;border:6px solid transparent;border-image:url(assets/x3ui/img_cm_bg_iconkuang.png) 30 / 6px stretch}
+#lookOv .pr .nw{width:150px;height:192px;border-image-source:url(assets/x3ui/img_cm_bg_iconkuang_gold.png);box-shadow:0 0 18px #FFC21D}
+#lookOv .pr i{font-style:normal;font-size:26px;color:#c9933f}
+#lookOv b{font-size:16px;font-weight:normal}#lookOv small{display:block;color:#7F5F39;margin:4px 0 10px;line-height:17px}
+#burstBadge{width:200px!important;margin-left:-100px!important;font-size:24px!important;white-space:nowrap}
+
+#lvOv{z-index:29}#lvOv .card{width:340px;text-align:center;color:#4D2B16}
+#lvoT{font-size:34px;color:#FFF29E;text-shadow:2px 0px 0 #553317,-2px 0px 0 #553317,0px 2px 0 #553317,0px -2px 0 #553317,2px 2px 0 #553317,-2px 2px 0 #553317,2px -2px 0 #553317,-2px -2px 0 #553317;margin:14px 0 6px}
+#lvoD{font-size:17px;margin:6px 0}#lvoD b{font-weight:normal;font-size:20px}#lvoR{font-size:13px;color:#7F5F39}#lvoN{font-size:12px;color:#c9933f;margin:4px 0 12px}
+#cellN{position:absolute;right:-4px;top:-4px;min-width:20px;height:20px;padding:0 3px;background:url(assets/x3ui/items/cell.png) left center/14px no-repeat,#41230Fdd;border:1px solid #c9a36a;border-radius:10px;font-size:11px;line-height:18px;color:#F9EED7;padding-left:15px;display:none}
+.ic.i-cell{background-image:url(assets/x3ui/items/cell.png)}
+
+/* v30f 提示照力总「圣诞礼物工坊」：深色圆角提示框 / 红色警示条 / 角色头像引导框 / 收到物品 */
+#tipLine{background:rgba(22,26,42,.88)!important;border:1px solid #ffffff22;border-radius:6px;color:#fff!important;padding:8px 18px!important;font-size:14px!important;text-shadow:none!important;top:200px!important;display:flex;align-items:center;gap:8px}
+#tipLine i{width:26px;height:26px;background:center/contain no-repeat;display:none}
+#warnBar{position:absolute;left:40px;right:110px;top:640px;z-index:24;pointer-events:none;padding:9px 0;text-align:center;font-size:14px;color:#fff;background:rgba(150,28,40,.86);border-radius:6px;box-shadow:0 0 0 1px #ff8a8a40;opacity:0}
+#warnBar.show{animation:lvT 3s ease-out}
+#coverTip{left:84px!important;right:auto!important;width:320px;top:470px!important;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 8px;background:rgba(22,26,42,.88);border:1px solid #ffffff22;border-radius:8px;text-align:left!important;color:#fff!important;text-shadow:none!important;font-size:14px!important;line-height:20px}
+#coverTip .av{flex:none;width:56px;height:56px;border-radius:6px;background:#3a2a20 center 8%/180% no-repeat}
+#getOv{z-index:32;background:radial-gradient(circle at 50% 45%,#2a3320e8,#0a0d08f2)}
+#getOv .gw{text-align:center}#getOv h2{font-size:46px;font-weight:normal;color:#FFF29E;text-shadow:3px 0px 0 #553317,-3px 0px 0 #553317,0px 3px 0 #553317,0px -3px 0 #553317,3px 3px 0 #553317,-3px 3px 0 #553317,3px -3px 0 #553317,-3px -3px 0 #553317;margin-bottom:26px;letter-spacing:4px}
+#getOv .gl{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;max-width:440px;margin:0 auto 30px}
+#getOv .it{width:72px;height:72px}#getOv .it .ct{font-size:14px;line-height:15px}#getOv .gn{font-size:11px;color:#F1E7CA;margin-top:4px;width:72px;text-align:center}
+#getOv .btn{background:linear-gradient(#5fbf4a,#2f8a1d)!important;border-radius:8px;min-width:150px;height:44px;text-shadow:1px 0px 0 #1e4a12,-1px 0px 0 #1e4a12,0px 1px 0 #1e4a12,0px -1px 0 #1e4a12,1px 1px 0 #1e4a12,-1px 1px 0 #1e4a12,1px -1px 0 #1e4a12,-1px -1px 0 #1e4a12}
+.ic.i-shipskin{background-image:url(assets/x3ui/items/shipskin.png)}.ic.i-marchfx{background-image:url(assets/x3ui/items/marchfx.png)}.ic.i-supreme{background:url(assets/outfit/a3.jpg) center 10%/cover no-repeat;inset:5px;border-radius:4px}.ic.i-legend{background:url(assets/outfit/a2.jpg) center 10%/cover no-repeat;inset:5px;border-radius:4px}
+/* v30f 排行拆 每日榜 / 总榜 */
+#rkTabs{display:flex;gap:6px;margin:0 0 6px}#rkTabs span{flex:1;text-align:center;padding:6px 0;font-size:14px;color:#7F5F39;background:#e8d6ae;border-radius:6px 6px 0 0;cursor:pointer}#rkTabs span.on{background:linear-gradient(#c9933f,#8a5a22);color:#FFF6E9;text-shadow:1px 0px 0 #41230F,-1px 0px 0 #41230F,0px 1px 0 #41230F,0px -1px 0 #41230F,1px 1px 0 #41230F,-1px 1px 0 #41230F,1px -1px 0 #41230F,-1px -1px 0 #41230F}
+#rkRw{display:flex;flex-direction:column;gap:4px;margin:6px 0 2px;font-size:12px;color:#4D2B16}
+#rkRw .rw{display:flex;align-items:center;gap:8px;padding:2px 6px;background:#f3e6c8;border-radius:4px}#rkRw .rw b{width:52px;font-weight:normal;color:#7F5F39}#rkRw .rw .it{width:36px;height:36px;margin:0}#rkRw .rw .ct{font-size:9px}
+#rkRw .note{font-size:11px;color:#7F5F39}
+#rank h4 .tg{color:#9a8a6a;cursor:pointer;margin-left:6px;font-size:11px}#rank h4 .tg.on{color:#FFC21D}
+#luck{flex-wrap:wrap}#luckBarW{width:100%;height:4px;border-radius:2px;background:#0008;margin:3px 0 1px;overflow:hidden}#luckBar{display:block;height:100%;width:0;border-radius:2px;transition:width .2s}#luckMe{width:100%;font-size:10px;color:#71FF20;text-align:right}
+
+/* v30g 齐射状态照推币机 ContHarm：伤害图标 + 绿色加成 + 黑渐变计时条（钟 + 剩余时间） */
+#burstBadge{left:auto!important;right:10px!important;top:118px!important;width:110px!important;height:auto!important;margin:0!important;transform:none!important;border:none!important;border-radius:0!important;box-shadow:none!important;background:none!important;animation:none!important;font:inherit!important;line-height:normal!important;text-align:center;z-index:12}
+#burstBadge .bi{position:relative;width:90px;height:62px;margin:0 auto;background:url(assets/x3ui/Activity_icon_Damage.png) center/contain no-repeat;animation:x3pulse .8s ease-in-out infinite}
+@keyframes x3pulse{50%{transform:scale(1.06)}}
+#burstBadge .bi b{position:absolute;left:0;right:0;top:20px;font-weight:normal;font-size:16px;color:#fff;text-shadow:1px 0px 0 #553317,-1px 0px 0 #553317,0px 1px 0 #553317,0px -1px 0 #553317,1px 1px 0 #553317,-1px 1px 0 #553317,1px -1px 0 #553317,-1px -1px 0 #553317}
+#burstBadge .bi em{position:absolute;left:0;right:0;bottom:-14px;font-style:normal;font-size:13px;white-space:nowrap;color:#71FF20;text-shadow:1px 0px 0 #0c3300,-1px 0px 0 #0c3300,0px 1px 0 #0c3300,0px -1px 0 #0c3300,1px 1px 0 #0c3300,-1px 1px 0 #0c3300,1px -1px 0 #0c3300,-1px -1px 0 #0c3300}
+#burstBadge .bt{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:14px;height:20px;background:linear-gradient(90deg,#0000,#000b 20%,#000b 80%,#0000);color:#F1E7CA;font-size:14px}
+#burstBadge .bt i{width:15px;height:15px;background:url(assets/x3ui/Common_WhiteImg_time.png) center/contain no-repeat;filter:sepia(.4) brightness(.95)}
+#warnBar{left:80px!important;right:80px!important}
+#getOv{z-index:60!important}
+
+/* v30i 奖励栏：最多 5 个 + 半透明底板 */
+#fList{background:linear-gradient(180deg,rgba(20,14,8,.55),rgba(20,14,8,.35));border:1px solid #a4a4a440;border-radius:6px;padding:5px 5px 0;width:48px;min-height:53px;box-shadow:0 2px 6px #0006}
+#fList:empty{display:none}
+#fList .it .ct{white-space:nowrap}
+
+/* v30j 齐射按钮挪到自动炮击正下方，换装/自动炮击整体上移 */
+#dressBtn{bottom:584px!important}#focusBtn{bottom:486px!important}
+#bottom #burstBtn{position:absolute!important;right:5px;bottom:396px;margin:0!important}
+
+/* v30j 引导框：挪到船下方水面，去掉头像，纯文字 */
+#coverTip{left:50%!important;transform:translateX(-50%);width:auto!important;top:330px!important;padding:8px 18px!important;text-align:center!important;white-space:nowrap}
+#coverTip .av{display:none!important}
+.ic.i-blackskin{background:url(assets/outfit/a1.jpg) center 10%/cover no-repeat;inset:5px;border-radius:4px}
+.ic.i-nm1{background:url(assets/x3ui/items/np_radiant.png) center/96% auto no-repeat}.ic.i-nm2{background:url(assets/x3ui/items/np_gold.png) center/96% auto no-repeat}.ic.i-nm3{background:url(assets/x3ui/items/np_silver.png) center/96% auto no-repeat}
+/* v30r 弱点连击（照推币机 combo：Nice / Great / Fantastic 三档火焰底 + 大数字砸落 + 「伤害+X%」+ 倒计时条） */
+#comboW{position:absolute;left:6px;top:575px;width:150px;z-index:9;pointer-events:none;text-align:center;display:none}/* v30s 照 NIKKE：计数放左侧中部、人物身旁，不挡船和弱点 */
+#comboW .cb{position:relative;height:84px}#comboW .fl{position:absolute;inset:0;background:center/contain no-repeat;opacity:.95}
+#comboW.t1 .fl{background-image:url(assets/x3ui/Activity_icon_4.png)}#comboW.t2 .fl{background-image:url(assets/x3ui/Activity_icon_3.png)}#comboW.t3 .fl{background-image:url(assets/x3ui/Activity_icon_6.png);background-size:150% auto}
+#comboW .lb{position:absolute;left:0;right:0;top:4px;font:italic 20px "Microsoft YaHei";color:#FFF29E;text-shadow:2px 0 0 #8a2a00,-2px 0 0 #8a2a00,0 2px 0 #8a2a00,0 -2px 0 #8a2a00}
+#comboW .nm{position:absolute;left:0;right:0;top:28px}#comboW .nm b{font:italic 40px/44px "Microsoft YaHei";color:#fff;text-shadow:3px 0 0 #553317,-3px 0 0 #553317,0 3px 0 #553317,0 -3px 0 #553317}#comboW .nm span{font-size:14px;color:#F1E7CA;margin-left:2px;text-shadow:1px 1px 0 #000}
+#comboW .dm{margin-top:2px;font-size:15px;color:#71FF20;text-shadow:1px 0 0 #0c3300,-1px 0 0 #0c3300,0 1px 0 #0c3300,0 -1px 0 #0c3300}
+#comboW .bar{margin:4px auto 0;width:110px;height:6px;background:#000a;border-radius:3px;overflow:hidden}#comboW .bar i{display:block;height:100%;background:linear-gradient(90deg,#ffb22b,#ffe14a)}
+#comboW.slam .cb{animation:cbSlam .32s ease-out}@keyframes cbSlam{0%{transform:scale(1.7);opacity:.3}60%{transform:scale(.92);opacity:1}100%{transform:none}}
+.nps{display:flex;gap:4px;margin:6px 0 2px}.nps div{flex:1;text-align:center}.nps i{display:block;height:40px;background:center/contain no-repeat}.nps b{display:block;font-weight:normal;font-size:12px;color:#4D2B16}.nps small{font-size:11px;color:#7F5F39}
+/* v30u 命中弹出的奖励：去掉品质框和光圈，只留道具图 + 数量，缩到 30px，少挡画面 */
+.rcard.icard:before{display:none}
+.rcard.icard .it{width:30px;height:30px;background:none!important}.rcard.icard .it .ic{inset:0;filter:drop-shadow(0 0 2px #000) drop-shadow(0 1px 1px #000)}
+.rcard.icard .it .ct{right:-8px;bottom:-4px;font-size:11px}
+/* v30u 右侧竖列排版：上组整体下移补掉齐射下面的空档；炮手等级条去掉出界的小圆头像（换装按钮已显示），文字不再被截 */
+#dressBtn{bottom:470px!important}#focusBtn{bottom:372px!important}#bottom #burstBtn{bottom:282px!important}
+#bottom #mileIcon{display:none!important}#bottom #mile{margin:0 0 10px!important}#bottom #mileText{overflow:visible!important;font-size:10px}
+/* v30v 齐射：消耗道具 + 按钮倒计时 + 获取途径 */
+#burstBtn #bCd{position:absolute;left:0;right:0;top:-18px;font-size:13px;font-weight:normal;color:#FFF29E;text-shadow:1px 0 0 #553317,-1px 0 0 #553317,0 1px 0 #553317,0 -1px 0 #553317}
+#burstBtn #eRing{stroke:#ffd23a}#burstBtn:not(.ready):not(.on){filter:grayscale(.6) brightness(.85)}
+#wayOv{z-index:32}#wayOv .card{width:400px;color:#4D2B16}
+.wayHd{display:flex;gap:10px;align-items:center;margin:6px 0 10px}.wayHd b{font-weight:normal;font-size:16px;display:block}.wayHd small{font-size:12px;color:#7F5F39;line-height:17px}
+.way{display:flex;align-items:center;gap:10px;padding:8px 10px;margin:6px 0;background:url(assets/x3ui/img_multi_tier_buy_bg1.png) center/100% 100% no-repeat}
+.way .ic2{width:44px;height:44px;background:center/contain no-repeat}.way .wt{flex:1}.way .wt b{display:block;font-weight:normal;font-size:15px}.way .wt small{font-size:12px;color:#7F5F39}.way .btn{min-width:80px;height:34px}
+/* v30v 连击去掉火焰贴图，改成轻量文字（左侧淡黑渐变底 + 档位色发光数字），挪到奖励栏下方不再遮挡 */
+#comboW{width:128px!important;text-align:left!important;padding:4px 0 6px 8px;background:linear-gradient(90deg,#000a,#0000);border-left:2px solid #ffd77a88}
+#comboW .fl{display:none!important}#comboW .cb{height:auto!important}
+#comboW .lb{position:static!important;font:italic 13px/16px "Microsoft YaHei"!important;letter-spacing:1px;text-shadow:0 0 6px currentColor,1px 1px 0 #000!important;color:#FFE7A8!important}
+#comboW.t2 .lb{color:#ff9ad8!important}#comboW.t3 .lb{color:#ff7a4a!important}
+#comboW .nm{position:static!important}#comboW .nm b{font:italic 32px/34px "Microsoft YaHei"!important;text-shadow:0 0 10px #ffd77a,2px 2px 0 #3a1d0a!important}
+#comboW.t2 .nm b{text-shadow:0 0 10px #ff6ad0,2px 2px 0 #3a1d0a!important}#comboW.t3 .nm b{text-shadow:0 0 12px #ff5a2a,2px 2px 0 #3a1d0a!important}
+#comboW .dm{font-size:13px!important}#comboW .bar{margin:3px 0 0!important;width:96px!important;height:3px!important}
+</style>
+</head>
+<body>
+<div id="wrap">
+<div id="phone">
+  <div id="stage">
+    <div id="bg"></div>
+    <canvas id="sceneCv" width="1080" height="1920" style="position:absolute;inset:0;width:100%;height:100%;display:none"></canvas>
+    <canvas id="game" width="540" height="960"></canvas>
+    <canvas id="charCv" width="1080" height="1920" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none"></canvas>
+    <div id="railFallback"></div>
+    <div id="rail"></div>
+    <canvas id="heroCv" width="1080" height="1920"></canvas>
+    <canvas id="fx" width="540" height="960"></canvas>
+    <div id="vignette"></div>
+    <div id="cross"><svg viewBox="0 0 64 64"><g id="crossG" fill="none" stroke="#F1E7CA" stroke-width="2.5"><path d="M32 6v14M32 44v14M6 32h14M44 32h14"/><path d="M24 24l-4-4M40 24l4-4M24 40l-4 4M40 40l4 4" stroke-width="2"/><circle cx="32" cy="32" r="2.5" fill="#F1E7CA"/></g></svg><div id="mag">12 / 12</div></div>
+    <div id="banner"></div>
+    <div id="routeLbl"></div>
+    <div id="coverTip"><div class="av" id="ctAv"></div><div>按住画面：起身瞄准开火<br><span style="color:#FFC21D">瞄准红圈打弱点，伤害翻倍！</span></div></div>
+    <div id="reload">装填中<i><b id="reloadBar"></b></i></div>
+    <div id="comboW"><div class="cb"><div class="fl"></div><div class="lb"></div><div class="nm"><b id="cbN">0</b><span>连击</span></div></div><div class="dm" id="cbD"></div><div class="bar"><i id="cbBar"></i></div></div><div id="burstBadge"><div class="bi"><b>齐射</b><em>伤害×3 射速×3 连击×2</em></div><div class="bt"><i></i><span id="burstT">00:30</span></div></div>
+    <div id="boxFx"><div class="c"><em>恭喜！第 10 发补给箱</em><b>狙击能手</b><small></small></div></div>
+  </div>
+
+  <div id="routeBar"></div>
+  <script>setTimeout(()=>{const h=document.querySelector('h2'),r=document.getElementById('routeBar');if(h&&r){h.parentNode.insertBefore(r,h.nextSibling);r.classList.add('out')}})</script>
+  <div class="hud" id="top">
+    <div id="title"><span><b>圣夜号</b><span class="fault x3tag" id="fault"><i></i>故障 伤害<em>+50%</em></span></span><span><span class="modTag x3tag" id="modTag"><i></i>改造型 伤害<em>+100%</em></span> <span id="shipNo">第 1 艘</span></span></div>
+    <div id="hpbar"><div id="hpTrail"></div><div id="hpFill"></div><div id="hpText"></div></div>
+    <div id="sub"><span id="players">本服 128 人正在炮击</span><span id="leave">撤离倒计时 89:59</span></div>
+  </div>
+  <div class="hud" id="rank"><h4><span><span class="tg on" data-r="day" style="margin:0">今日榜</span><span class="tg" data-r="tot">总榜</span></span><span id="rankOpen" style="color:#9fb0d6;cursor:pointer">全部 ›</span></h4><div id="rankList"></div><div id="luck"><span>幸运大奖池</span><span id="luckN">0 弹</span><div id="luckBarW"><i id="luckBar"></i></div><span id="luckMe"></span></div></div>
+  <div class="hud" id="dressBtn"><div class="x3rb"><div class="ic" id="dressIc"></div></div><span class="x3lb">换装 <span id="dressS">Lv.1</span></span><i id="dressDot">!</i></div>
+  <div class="hud vip" id="focusBtn"><div class="x3rb"><div class="ic"></div></div><span class="x3lb" id="focusT">自动炮击</span><span class="tag" id="focusS">$49.99</span></div>
+  <div id="marq"><span id="marqT"></span></div>
+  <div id="lvToast"></div><div class="ov" id="lvOv"><div class="card"><h3>炮手升级</h3><div id="lvoT"></div><div id="lvoD"></div><div id="lvoR"></div><div id="lvoN"></div><button class="btn" id="lvoOk">好的</button></div></div><div id="lvBan"><div class="bd"><b id="lvBanT"></b><small id="lvBanS"></small></div></div><div class="ov" id="lookOv"><div class="card"><h3>形象已变化</h3><div class="pr"><div id="lkOld"></div><i>➜</i><div class="nw" id="lkNew"></div></div><b id="lkName"></b><small id="lkBonus"></small><button class="btn" id="lkOk">确认</button></div></div>
+  <div id="dress"><div class="hd"><b>炮手套装</b><div id="dLv"><div id="dLvF"></div><div id="dLvT"></div></div><div id="dClose">✕</div></div>
+    <div id="dTabs"></div><div id="dCards"></div>
+    <div id="dSet"></div>
+    <div id="dFoot"><span>套装券 <b id="dTk">0</b></span><button class="btn" id="dUseTk">套装券</button></div></div>
+  <div class="ov" id="unlockOv"><div class="card"><em>解锁新套装</em><div class="im" id="uIm"></div><b id="uName"></b><small id="uBonus"></small><button class="btn" id="uWear">立即穿戴</button> <button class="btn" id="uLater" style="background:#555">稍后</button></div></div>
+  <div class="hud" id="feed"><div class="fh"><i></i>奖励</div><div id="fList"></div></div><div id="tipLine"></div><div id="warnBar"></div><div class="ov" id="getOv"><div class="gw"><h2>收到物品！</h2><div class="gl" id="getList"></div><button class="btn" id="getOk">确认</button></div></div>
+
+  <div class="hud" id="bottom">
+    <div id="mile"><div id="mileFill"></div><div id="mileText"></div><div id="mileIcon" title="累计炮数大奖"></div></div>
+    <div id="row">
+      <div class="ammo">冰晶炮弹<i class="plus" id="ammoPlus"></i><b id="ammo">0</b><span class="fr">免费 <span id="free">10/10</span></span><span id="sniper" style="color:#71FF20;display:block"></span></div>
+      <div id="box"><div class="ring" id="boxRing"></div><div class="chest">🎁</div><span id="boxN">0/10</span><span id="scoreL">积分 <b id="scoreN">0</b></span></div>
+      <button class="btn small" id="autoBtn">自动<br>关</button>
+      <button class="btn small" id="b10">×10</button>
+      <button class="btn small" id="b50">×50</button>
+      <button class="btn" id="burstBtn"><span id="cellN"></span><svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="27" stroke="#ffffff22" stroke-width="5" fill="none"/><circle id="eRing" cx="31" cy="31" r="27" stroke="#8fe1ff" stroke-width="5" fill="none" stroke-dasharray="169.6" stroke-dashoffset="169.6" transform="rotate(-90 31 31)" stroke-linecap="round"/></svg><span style="position:relative">齐射</span><b id="bCd"></b></button>
+      <button class="btn small" id="shopBtn" style="background:#c4882a">补给</button>
+    </div>
+  </div>
+
+  <div class="ov" id="shop"><div class="card">
+    <h3>冰晶炮弹补给</h3>
+    <div class="pack"><span>炮弹 ×100</span><button class="btn" data-a="100" data-f="0">$4.99</button></div>
+    <div class="pack"><span>炮弹 ×450 · 齐射能源 ×1</span><button class="btn" data-a="450" data-f="1">$19.99</button></div>
+    <div class="pack"><span>炮弹 ×1200 · 齐射能源 ×2</span><button class="btn" data-a="1200" data-f="2">$49.99</button></div>
+    <div class="pack"><span>炮弹 ×2500 · 齐射能源 ×5</span><button class="btn" data-a="2500" data-f="5">$99.99</button></div>
+    <div style="text-align:center;margin-top:6px"><button class="btn small" id="shopClose">关闭</button></div>
+  </div></div>
+  <div class="ov" id="vipOv"><div id="vp">
+    <div class="vh"><b>炮手特权</b><span class="tm">◷ 6D 23:55:46</span><i id="vipClose">✕</i></div>
+    <div class="vart"><div class="cap">返场皮肤<br>圣诞炮手（黑丝）</div></div>
+    <div class="vbody"><div class="vcols" id="tiers"></div>
+    <div class="vall" id="vipAllW"><s>$79.97</s><button id="vipAll">一键全购：$49.99</button><em>-37%</em></div></div>
+    <div id="vipAsk"><div class="bx"><h4>提示</h4><p>购买本档后将无法再一键全购。一键全购只需 $49.99 即可获得全部 3 档，比逐档购买合计 <span>$79.97</span> 更划算！</p><div class="bb"><button class="r" id="vaOne">只买本档</button><button class="g" id="vaAll">一键全购</button></div></div></div>
+  </div></div>
+  <div class="ov" id="wayOv"><div class="card">
+    <h3>获取齐射能源</h3>
+    <div class="wayHd"><div class="it q4"><div class="ic i-cell"></div></div><div><b>齐射能源</b><small>使用后进入齐射 30 秒：伤害×3、射速×3、弱点全开、连击计数×2。当前拥有：<span id="wayN">0</span></small></div></div>
+    <div class="way"><div class="ic2" style="background-image:url(assets/x3ui/items/box.png)"></div><div class="wt"><b>补给商店</b><small>购买炮弹礼包附赠，$19.99 起</small></div><button class="btn" id="wayShop">前往</button></div>
+    <div class="way"><div class="ic2" style="background-image:url(assets/x3ui/items/cell.png)"></div><div class="wt"><b>炮手特权</b><small>每档都送，三档共 6 个</small></div><button class="btn" id="wayVip">前往</button></div>
+    <div style="text-align:center;margin-top:10px"><button class="btn small" id="wayClose">关闭</button></div>
+  </div></div>
+  <div class="ov" id="rankOv"><div class="card">
+    <h3>伤害排行</h3><div id="rkTabs"><span data-r="day" class="on">每日榜</span><span data-r="tot">总榜</span></div><div id="rkRw"></div>
+    <div id="rankHead"><span style="width:56px;text-align:center">排名</span><span style="flex:1">玩家</span><span id="rkCol">今日伤害</span></div><div id="rankFull"></div><div id="rankMine"></div>
+    
+    <div style="text-align:center;margin-top:8px"><button class="btn small" id="rankClose">关闭</button></div>
+  </div></div>
+  <div id="whiteFx"></div>
+  <div class="ov" id="burstOv"><video id="burstVid" src="assets/burst.mp4" muted playsinline preload="auto"></video><div class="t">冰封齐射</div></div>
+</div>
+
+<div id="side">
+  <h2>平安夜炮击战（暂定名）· NIKKE 版打飞艇 demo v27</h2>
+  <div>策划案：<code>策划案_v0.1.md</code>　开发方案：<code>开发方案_v1.md</code>。这一版<b>逐帧对齐 NIKKE 实机</b>，数值都是占位。</div>
+  <h3>v30r（12-11 晚）：弱点连击、特权礼包照工坊、榜单定稿</h3>
+  <ul>
+    <li><b>弱点连击</b>：只有打中弱点才算 1 次（打船身其他位置、打空不算，也不打断），3 秒内没再打中弱点就清零。10 / 30 / 60 次分别是 Nice（伤害 +5%）/ Great（+10%）/ Fantastic（+20%），表现照推币机 combo：火焰底 + 大数字砸落 + 「伤害+X%」+ 倒计时条。齐射期间每次弱点命中算 2 次。</li>
+    <li><b>炮手特权</b>照「工坊精灵特权」：三根柱子按顺序买，底部「一键全购 $49.99」（逐档合计 $79.97，-37%）；先买单档会弹提示，买了任意一档就不能再一键全购。</li>
+    <li><b>日榜</b>：1~3 名 航迹永久 + 船皮 7 天；4~10 名 航迹永久；11~20 名 航迹 7 天；21~50 名 圣诞币。<b>总榜</b>：前 20 名都拿至尊皮肤，「极光」铭牌照圣诞福箱分档（1 名三块 / 2~5 名黄金+白银 / 6~20 名白银）。</li>
+    <li><b>四阶</b>：★1 黑丝步枪 / ★2 永冬女神 / ★3 同衣服换冰晶炮 / ★4 满阶露出最多 + 极光炮；可换回低阶外观，伤害仍按最高阶。</li>
+  </ul>
+  <h3>v30g（12-11 下午）：提示照力总工坊、排行拆日榜/总榜、幸运池机制、子弹分三档</h3>
+  <ul>
+    <li><b>提示样式</b>照「圣诞礼物工坊」：深色圆角提示条、红色警示条（撤离前 60 秒 / 炮弹打完）、带角色头像的引导框、购买后全屏「收到物品！」。</li>
+    <li><b>排行拆两榜</b>：每日榜（0 点按当天伤害结算）送「圣夜号」船皮肤 + 「极光航迹」行军特效（第 1 永久、2~3 名 7 天、4~10 名特效 3 天）；总榜 1~3 名送至尊皮肤（永冬女神），4~10 名传说皮肤。名次档和天数是先填的，待定。</li>
+    <li><b>幸运大奖池</b>：全服每发炮弹往池里放 1 弹，每艘船结束（击沉或撤离）开一次奖。每打 1 发炮弹得 1 点幸运值，最多 100。幸运值越高中奖概率越高，满 100 即达到最大中奖概率（demo 设为 30%，可调）；没中奖时幸运值保留、带到下一艘继续攒，中奖后清零；本艘没开炮的人不参与这艘的开奖。大奖拿走池子的一半，另一半滚进下一艘。左上角显示「我的幸运值 X/100」和进度条，满了显示「已达最大概率」。</li>
+    <li><b>子弹三档</b>（参考雷电的火力升级）：1 档 拐杖糖火箭，橙色尾焰，1 发；2 档 冰晶长矛，冰蓝拖尾，2 发并排；3 档 极光鱼雷，紫色极光彩带拖尾，3 发扇形散开后收到准星。档位跟套装走，多出来的弹只是表现，伤害只算 1 发。</li>
+    <li><b>齐射状态</b>照推币机的「伤害加成」块：伤害图标 + 绿字效果 + 黑底倒计时，放在右上角。</li>
+    <li><b>套装升阶改自动</b>：到等级直接换上，只弹一个前后对比框，按「确认」关掉；B 方案（同一套升阶）不能手动切回低阶。</li>
+  </ul>
+  <h3>v30：界面换成 X3 原生 UI + 换装改「整套解锁」</h3>
+  <ul><li>界面素材全部取自 X3 客户端（主要照推币机打 BOSS 的局内界面）：血条、虚弱/伤害加成标签、逃离倒计时、伤害榜奖牌、幸运奖、掉落播报、全服跑马灯、击沉金翅横幅、HUD 圆按钮、货币栏、通用弹窗、品质框、获得大奖放射光、引信装填条；字体＝阿里巴巴普惠体（X3 中文运行时字体）</li>
+  <li>原件没有的（准星、BURST、我的行高亮、冰晶炮弹图标）用 X3 原件的配色自绘</li>
+  <li>血条按原件用<b>绿色</b>（X3 推币机 BOSS 血条就是绿的）</li>
+  <li>换装：不再拆部件，一套＝外观＋武器（炮弹特效）＋整套加成。抽屉顶部可切换两种方案对比：<b>A 三套不同套装</b>（圣诞炮手→冬日公主→永冬女神，Lv1/12/28）；<b>B 同一套逐阶升级</b>（永冬女神 ★1~★4，Lv1/8/18/28，素裙→半冰晶+小冠→全冰纱+冠→光环）。B 的阶段图是新出的概念图，人物视频暂用滤镜占位，正式要每阶出一套视频</li>
+  <li>链接带 <code>?outfit=B</code> 直接从方案 B 开局</li>
+  <li>左侧奖励栏：X3 道具格（品质底+道具图+数量角标），新奖励从顶上插入，旧的往下推；同类 1.5 秒内合并</li>
+  <li>完整伤害榜：X3 排行榜结构（前三名奖牌、台账行、「我的」固定在底部）</li>
+  <li>自动炮击 → 炮手特权三档礼包（按顺序买）：一档 $9.99 等级+5+炮弹+齐射能源、二档 $19.99 等级+10+炮弹+齐射能源、三档 $49.99 返场皮肤+自动炮击+炮弹+齐射能源</li>
+  <li>炮手等级改按造成的伤害涨（每 100 伤害 1 经验）；每级伤害 +2%，升级弹窗讲清伤害提升，形象变化单独弹窗（前后对比）</li>
+  <li>齐射：持续 30 秒倒计时、射速翻倍、子弹换曳光弹、船上额外亮 3 个弱点；礼包里的「齐射能源」可直接开齐射</li>
+  <li>往左打的导弹出膛就偏向目标，不再先往中间飞</li></ul>
+  <h3>v29：炮手养成换装——开炮涨等级，Lv6~30 逐件解锁头饰/上装/下装/武器 3 档（原装 → 冬日公主 → 永冬女神），右侧「换装」抽屉随时换、人物视频即时换装；武器档加伤害与弱点倍率并换导弹颜色；部件券可提前开下一件（只能按顺序）；集齐一档送对应皮肤（2 档=传说 冬日公主，3 档=至尊 永冬女神）。身体视频跟上装走，头饰/下装分区混搭待遮罩验证</h3>
+  <h3>v28：对照 P2 原版修手感——按下 0.2 秒出第一发、之后均匀 0.3 秒一发，点一下也出一发；瞄得越偏导弹越早转弯（不再回旋镖）；不显示伤害数字，改积分飞进宝箱（弱点红色 x2）；奖励在命中那一刻结算（打空直接进掉落栏）；去掉 ×10/×50；第 10 发补给箱压暗+恭喜；飞艇降临从右上俯冲进场、撤离时开走；修首次打开不显示人物</h3>
+  <h3>v27：追踪导弹——有弹体（白红弹身+尾翼+尾焰），沿炮管直飞到半程再圆滑转向准星，尾烟留空中散开，发射时目标出锁定圈</h3>
+  <h3>v26：集火改成「自动炮击」$49.99 特权（含返场换装 + 炮弹）；补齐 P2 机制——降临跑马灯+淡入、撤离（下一艘 ×0.8）、自我维修、改造型飞艇（每 3 艘一艘，耐久 ×3 伤害 ×2）、幸运大奖池（击沉开奖）；演示工具加了撤离/维修/改造型三个按钮</h3>
+  <h3>v25：加回弹道——直线曳光弹（照 P2 集火光束），炮口极快直射到准星，命中后光迹 0.12 秒淡出，再出星形火花</h3>
+  <h3>v24：打击照 P2 飞艇击落战——瞬时命中无弹道，命中点白绿星形火花，奖励卡在命中点弹出 0.4 秒再飞进掉落栏；命中判定放宽到整船（帆缝不再 MISS）</h3>
+  <h3>v23：子弹改成追踪导弹（沿炮管高速出膛→平滑转向追准星、近大远小、尾烟留空中慢慢散、发射时目标出锁定圈）；集火按钮挪到右侧控制栏</h3>
+  <h3>v22：船回到右侧炮管正对的位置（v20 的位置），大小保持 370</h3>
+  <h3>v21：船再放大并居中（宽 370）；发射改成追踪弹——沿炮管方向出膛、空中拐弯追向准星，视频炮管角度固定也不穿帮</h3>
+  <h3>v20：船再放大（宽 320，原来的 2 倍）、船身提亮（雾减半、亮度 ×1.4、暗部减轻）</h3>
+  <h3>v19：船放大到 1.5 倍（宽 160→240），吃水线不变</h3>
+  <h3>v18 改了什么（3D 海盗船 + 场景化）</h3>
+  <ul>
+    <li><b>船换成 3D 模型渲染</b>：圣诞海盗船（骷髅戴圣诞帽的帆和黑旗），按甲板仰视 12°、月光从右上打光渲染。</li>
+    <li><b>船融进海里</b>：吃水线以下被海面吃掉，水线浪花、倒影、航迹，远景冷雾和降饱和跟视频画面对齐。</li>
+    <li><b>受击</b>：闪白、木屑、火星，打到吃水线附近溅水花；3 个弱点改成船头铜炮 / 船尾金窗 / 瞭望台。</li>
+    <li><b>破损</b>：半血换焦黑破帆版 + 2 处冒烟，残血更破 + 3 处冒烟；沉没时浪花变大、倒影淡出。</li>
+  </ul>
+  <h3>v17 改了什么（纵深 + 船不动）</h3>
+  <ul>
+    <li><b>船固定在炮管指向的远处</b>（海平线右侧），炮管、弹道、船在同一条纵深线上，开火方向不再穿帮。</li>
+    <li><b>船不再左右巡航</b>，只保留很轻的上下浮动；受击改成原地抖动 + 闪白 + 轻微缩一下。</li>
+    <li>掉落列表挪到左侧排行榜下面，不再挡船。</li>
+  </ul>
+  <h3>v16 改了什么（打击穿帮）</h3>
+  <ul>
+    <li><b>弹迹不再从炮口拉一条长线</b>：视频里炮管朝向是固定的，准星拖到哪长线都会暴露「炮没对准」。现在只在准星前画一小段弹迹，NIKKE 也只在命中点出效果。</li>
+    <li><b>炮口坐标重新对准</b>视频里的炮口。</li>
+    <li><b>船被打中有反应</b>：每次命中船身闪白，并朝受击反方向轻微一晃。</li>
+  </ul>
+  <h3>v15 改了什么（衔接去残影，照钓鱼的做法）</h3>
+  <ul>
+    <li><b>片段之间硬切</b>，不再交叉淡化（钓鱼 crossFade:0）。原来 0.1 秒淡化会把攻击后坐的姿势和转身首帧叠成残影。</li>
+    <li><b>新片段跳到开头、真正出画后才切</b>（钓鱼 onScreen），不会闪一帧上次停留的画面。</li>
+    <li><b>首尾帧对齐</b>：起身 / 蹲回保留完整首尾帧，四个接缝的画面差都压到和循环接缝同一水平。</li>
+    <li><b>松手时等后坐回位再转身</b>（最多 0.75 秒），转身首帧和当前姿势一致。</li>
+  </ul>
+  <h3>v14 改了什么</h3>
+  <ul>
+    <li><b>画风改成 X3</b>：参照 X3 英雄立绘和钓鱼视频重绘，写实脸型、哑光皮肤、偏沉的配色，不再是二次元。</li>
+    <li><b>衔接重做</b>：起身和蹲回全程保持低姿，原地转身，不再站直、不再转圈。</li>
+  </ul>
+  <h3>v13 改了什么（姿势与钓鱼拉开区分）</h3>
+  <ul>
+    <li><b>去掉礼物箱</b>，人物全身连脚都在画面里（照桃乐丝）。</li>
+    <li><b>蹲姿改成正面朝镜头</b>（NIKKE 掩体待机常用），<b>开火改成斜后方 45° 单膝跪</b>（参考格拉维 / 火箭筒妮姬）。臀部全程不是正后方，和钓鱼的背身跪姿区分开。</li>
+    <li>起身时转身跪下扛炮，蹲回时转回正面；开火每轮 4 次闪光，和代码出弹对齐。</li>
+  </ul>
+  <h3>v12 改了什么（全屏布局参考 X3 推币机）</h3>
+  <ul>
+    <li><b>人物回到 v10 大小</b>（v11 放大过头了）。</li>
+    <li><b>界面参考推币机「夺宝总动员」</b>：上方标题、血条、伤害榜，右上掉落记录；底部不再放整条按钮，炮弹数、累计奖励、宝箱、自动、×10、×50、补给、齐射收成右侧一列小按钮。量过人物在所有画面里都在左侧 75% 以内，右侧这条永远是空的，所以人物下半身完全不被遮挡。</li>
+    <li>路线切换按钮在右边说明栏。</li>
+  </ul>
+  <h3>v11 改了什么（对照 NIKKE 桃乐丝实机）</h3>
+  <ul>
+    <li><b>人物放大约 1.6 倍</b>：头顶在屏高 13% 左右，背影占满画面宽度，和桃乐丝实机一样；炮口在右上，飞艇放在人头右上方，会被头和炮挡住一部分。</li>
+    <li><b>不挡人物</b>：路线切换按钮挪到右边说明栏；底部 HUD 底色变薄，透出人物下半身。</li>
+    <li>对比参考换成桃乐丝官方实战演示（B 站 BV1DP411m7VZ）。</li>
+  </ul>
+  <h3>v10 改了什么（12-10 晚，方案定稿：整屏视频）</h3>
+  <ul>
+    <li><b>层级</b>：飞艇在人身后了。同一段视频里抽出人物遮罩，把人物再画一层盖在飞艇上面（NIKKE 也是人在最前面）。</li>
+    <li><b>构图照 NIKKE</b>：镜头拉远，人在下半屏，上半屏全留给飞艇；掩体姿势改成躲在礼物箱后面。</li>
+    <li><b>手指</b>：重出关键帧时逐张放大检查手（肤色正常、五指分开），上一版发青、粘连的问题没有了。</li>
+    <li><b>开火</b>：炮口闪光是视频里的，弹道跟着视频闪光一起出（每闪一次打 4 发）；命中有火球和烟，画在人身后。</li>
+    <li><b>衔接</b>：起身、蹲回已裁成约 0.4 秒的成品片段，客户端直接播完即可；4 段合计约 9MB。</li>
+  </ul>
+  <h3>v9 改了什么（12-10 夜，照钓鱼玩法的做法）</h3>
+  <ul>
+    <li><b>贴图感的根因</b>：之前是把抠出来的人贴在另一张背景图上，人和背景光照、边缘、接触都对不上，动得再自然也像贴纸。钓鱼玩法的视频是<b>整屏一段</b>：人、甲板、海、天空在同一段视频里。</li>
+    <li><b>这版照做</b>：先把人和夜景重画成同一张插画（月光、极光轮廓光、栏杆灯笼的暖光、甲板上的影子），再用它做首尾帧生成 4 段整屏视频：蹲姿待机、起身转身、背身开火、蹲回。</li>
+    <li>按住：播起身转身（只取动作段，约 0.45 秒）→ 接开火循环（炮口冰蓝闪光、后坐、头发甩动、轻微震屏都是视频里的）；松手：播蹲回 → 接蹲姿待机。片段之间 0.1 秒交叉淡化（钓鱼用 0.15 秒）。</li>
+    <li>飞艇、准星、伤害数字、按钮照旧画在视频上面。底部按钮可切回 v8、v7、v6 对比。</li>
+  </ul>
+  <h3>v8 改了什么（12-10 夜，针对「贴图感太强」）</h3>
+  <ul>
+    <li><b>角色换成真视频</b>：蹲姿待机、背身待机各一段 5 秒的 Seedance 视频，首帧和尾帧都是定稿图，循环无缝、不来回倒放；提示词锁死了光效，全程亮度波动不到 1.5%，皇冠不再冒光。</li>
+    <li>视频先超分到 1440×2560 再抠绿，存成「左半颜色、右半透明度」的并排视频（和 Unity 里钓鱼玩法的 SBS 视频同一种格式），每段约 6MB。</li>
+    <li><b>开火</b>：Seedance 生成的开火视频会自己加镜头猛推和炮口火光，没法直接用；所以开火时视频照常播，每一发由 v7 的骨骼在视频画面上叠加后坐（炮后坐、肩头跟震、臀部和头发甩动），和每一发严格对齐。</li>
+    <li>切换衔接沿用 NIKKE 实测参数；底部按钮可切回「v7 骨骼」「v6 整图」对比。</li>
+    <li>也试了「3D 模型」路线：AI 一键建模的造型可用，但头发没有骨头动不了、抬手时薄纱袖子会被拉坏，而且是 3D 塑料质感，和 NIKKE 的 2D 手绘感差得远，不推荐。</li>
+  </ul>
+  <h3>v7 改了什么（12-10 晚，针对「开火时身体太死、切换生硬、待机光效穿帮」）</h3>
+  <ul>
+    <li><b>角色改成「骨骼」驱动</b>：NIKKE 的角色是骨骼动画，头发、上身、炮、臀部各动各的。这版把高清静态图铺成网格，给头发、头、上身、炮、臀部、薄纱各挂一个弹簧，每帧按弹簧把对应部位的网格挪一点。</li>
+    <li><b>开火</b>：炮往后坐约 10px 并上扬，肩和头晚半拍跟着震，臀部颤一下，头发被甩开再荡回；上身会微微转向准星。</li>
+    <li><b>切换</b>：整个人升起时，头发、臀部、薄纱因为惯性先往下坠一点再弹回，看起来是同一个人在动，不再是两张图在换。</li>
+    <li><b>待机</b>：删掉了 AI 生成的待机视频（皇冠会周期性冒一团光、来回倒放），改成程序做的呼吸（上身起伏、头和炮晚一点跟）和头发、薄纱的轻飘。</li>
+    <li>底部按钮可切回「v6 整图」对比。</li>
+  </ul>
+  <h3>v6 改了什么（12-10 下午，针对「两个状态之间硬切、衔接生硬」和抠图）</h3>
+  <ul>
+    <li><b>重新逐帧对了 NIKKE 的切换</b>：它其实也是一帧切过去，不顺的感觉不来自「切」，来自「头在跳」。NIKKE 切换那一帧，背身的头和蹲着的头在同一高度，之后约 0.17 秒减速升高约 100px、末尾略冲过头；切换前还有 1 帧蹲姿微沉；两个姿势头一样大。上一版是头直接瞬移 100 多 px 再做 28px 小弹，所以显得硬。</li>
+    <li><b>4 种衔接可以并排比</b>（底部按钮）：① NIKKE 修正（推荐，按上面实测复刻）② 再加切换帧冰光闪一下 ③ 真实过渡帧（AI 生成的 12 帧转身动作，0.3 秒）④ 上一版做对照。</li>
+    <li><b>蹲姿放大到和背身头一样大</b>，换了与背身同一套衣服的蹲姿图，并配上同衣服的待机呼吸循环。</li>
+    <li><b>抠图换成「反混」算法</b>：按绿色含量算出每个像素的透明度，再把绿色从半透明发丝里减掉还原真色，发丝和薄纱保留半透明、没有绿边。nano banana 分层抠图边缘也很好，但它会重新构图、重画、拆成几层，和视频帧对不齐，只能用在静态图上。</li>
+  </ul>
+  <h3>v5 改了什么（12-10 上午，针对「屁股被挡住、贴图糊、没做出 NIKKE 精髓」）</h3>
+  <ul>
+    <li><b>背身重出图，照 NIKKE 的构图</b>：低机位在她正后方，单膝跪、上身前倾，从头顶到臀部紧凑地收在下半屏。臀部完整露在底部按钮栏上方，不再被挡、不再出画。</li>
+    <li><b>位置按 NIKKE 全屏实测</b>：手机是按宽度铺满、底部对齐，所以按这个方式换算到 9:16。背身头顶约 36%、头宽约 20% 屏宽、臀部收在约 85%；蹲姿头顶约 46%。</li>
+    <li><b>贴图不再糊</b>：人物层改成 2 倍像素绘制；素材从 540×960 提到 1080~1620 宽；待机循环先 2 倍超分再抠像。</li>
+    <li><b>开火时身体软弹</b>：仿 NIKKE Spine 物理，每发后坐力带动臀部一带做阻尼弹动。</li>
+    <li>衣着控制在主流手游尺度：紧身缎面裙包住臀部，靠曲线表现，不露。</li>
+  </ul>
+  <h3>v4 改了什么（对照 NIKKE 实机 30 帧/秒逐帧）</h3>
+  <ul>
+    <li><b>NIKKE 根本没有转身动画</b>：实机里蹲姿（侧对镜头）和背身瞄准之间是<b>一帧硬切</b>，切过去的那一帧就已经在开火；新姿势再用 3~4 帧（约 0.12 秒）从略低处弹上来站定。蹲回同理。v2、v3 的「转身视频」方向错了，已全部拿掉。</li>
+    <li><b>镜头完全不动</b>，不再推拉。</li>
+    <li><b>比例照 NIKKE 量的</b>：背身头顶在 47% 高度、水平居中，能看到从头到腰；蹲姿头顶在 54%，整个人蹲着、侧身朝右。人物在船舷前面，不被挡。</li>
+    <li><b>两个姿势都有待机动作</b>：Seedance 生成的呼吸、头发和袖纱飘动，循环播放。</li>
+    <li>修了开火后坐力在低帧率下会算爆、人物歪倒消失的问题。</li>
+  </ul>
+  <h3>怎么玩</h3>
+  <ul>
+    <li><b>按住画面</b>起身连射，<b>拖动</b>移准星，松手蹲回。红色光点是弱点（×2）。</li>
+    <li>命中攒能量，满了点<b>齐射</b>；<b>集火</b>每发扣 10 弹、伤害 ×20；<b>自动</b>也会走起身、换弹的节奏。</li>
+  </ul>
+  <h3>素材说明</h3>
+  <ul>
+    <li>两张关键帧：GPT 以 NIKKE 实机截图为构图参考、104007 为角色参考生成；待机循环用 Seedance 2.5 首帧生成，绿幕抠像。</li>
+    <li>手持冰晶炮是新加的设定，美术还没确认；齐射特写暂借 104007 换装展示视频；敌舰、海面、船舷都是占位。</li>
+  </ul>
+  <h3>演示工具</h3>
+  <div class="tools">
+    <button id="tLow">敌舰血量调到 3%（看击沉）</button>
+    <button id="tAmmo">炮弹 +500</button>
+    <button id="tEnergy">能量充满</button>
+    <button id="tFault">血量调到 19%（看故障）</button>
+    <button id="tLeave">撤离倒计时调到 3 秒（看撤离）</button>
+    <button id="tRepair">立刻触发自我维修</button>
+    <button id="tMod">下一艘改成改造型</button>
+    <button id="tExp">炮手经验 +200</button>
+    <button id="tTk">套装券 +1</button>
+  </div>
+  <h3>这一版请你看</h3>
+  <ul>
+    <li>按住、松开的手感是不是和 NIKKE 一样「啪」地切过去。</li>
+    <li>背身和蹲姿的大小、位置。</li>
+    <li><a href="assets/compare_nikke.mp4" target="_blank" style="color:#7ff0e0">对比视频</a>：左 NIKKE 实机、右 demo，同一时间轴逐帧对齐（按下 / 松开的时刻和 NIKKE 一致）。</li>
+  </ul>
+</div>
+</div>
+
+<script src="assets/routes/routes.js"></script>
+<script>
+(()=>{
+const W=540,H=960;
+const $=id=>document.getElementById(id);
+const phone=$('phone'),stage=$('stage'),gc=$('game').getContext('2d'),fc=$('fx').getContext('2d');
+function fit(){const side=window.innerWidth>1000?444:0;const s=Math.min((window.innerHeight-24)/H,(window.innerWidth-side-24)/W,1.2);phone.style.transform=`scale(${s})`;phone.style.margin=`${(H*s-H)/2}px ${(W*s-W)/2}px`;phone._s=s}
+window.addEventListener('resize',fit);fit();
+
+// ---------- assets ----------
+// v18：敌船换成 3D 渲染版（assets/ship3d/，五张图同尺寸同裁切，可直接互换不跳位）；旧图 assets/ship.png 不再加载
+let shipImg=new Image();shipImg.src='assets/ship3d/ship_main.png';
+let shipMask=null;
+shipImg.onload=()=>{const c=document.createElement('canvas');c.width=shipImg.width;c.height=shipImg.height;const x=c.getContext('2d');x.drawImage(shipImg,0,0);shipMask=x.getImageData(0,0,c.width,c.height)};
+const railImg=new Image();railImg.onerror=()=>{$('rail').style.display='none';$('railFallback').style.display='block'};railImg.src='assets/rail.png';
+// hero frame sequence: assets/seq/meta.js defines window.SEQ={n,ext,muz:{x,y}}
+const ROUTES=window.ROUTES||{};const RKEYS=Object.keys(ROUTES);
+let RID=(new URLSearchParams(location.search).get('route'))||localStorage.getItem('cannonRoute8')||RKEYS[0];if(!ROUTES[RID])RID=RKEYS[0];
+const LOADED={};function ld(src){const im=new Image();im.src=src;return im}
+function loadRoute(id){const r=ROUTES[id];const base=`assets/routes/${r.dir||id}/`;const ck=base+[r.na,r.nb,r.ntu,r.ntd].join(',');if(LOADED[ck])return LOADED[ck];const o={a:r.kind==='seq'?null:ld(base+'a.webp'),b:r.kind==='seq'?null:ld(base+'b.webp'),rise:[],duck:[],loop:[],ia:[],ib:[],tu:[],td:[]};for(let i=0;i<(r.ntu||0);i++)o.tu.push(ld(base+`tu${String(i).padStart(2,'0')}.webp`));for(let i=0;i<(r.ntd||0);i++)o.td.push(ld(base+`td${String(i).padStart(2,'0')}.webp`));for(let i=0;i<(r.na||0);i++)o.ia.push(ld(base+`ia${String(i).padStart(2,'0')}.webp`));for(let i=0;i<(r.nb||0);i++)o.ib.push(ld(base+`ib${String(i).padStart(2,'0')}.webp`));
+  if(r.vid)setTimeout(()=>{if(VID)VID.load(r.vid,base)});if(r.scene)setTimeout(()=>SCN.load(r.scene,base));for(let i=0;i<(r.n||0);i++)o.rise.push(ld(base+`r${String(i).padStart(2,'0')}.webp`));for(let i=0;i<(r.nd||0);i++)o.duck.push(ld(base+`d${String(i).padStart(2,'0')}.webp`));for(let i=0;i<(r.nl||0);i++)o.loop.push(ld(base+`l${String(i).padStart(2,'0')}.webp`));return LOADED[ck]=o}
+let RT=loadRoute(RID);let SEQ=ROUTES[RID]||{};
+function sceneVis(){const on=!!(SEQ&&SEQ.scene);$('sceneCv').style.display=on?'block':'none';$('rail').style.visibility=on?'hidden':'';if(!on)$('charCv').style.display='none';if(on&&typeof SCN!=='undefined')SCN.reset()}setTimeout(sceneVis);
+function setRoute(id){if(!ROUTES[id])return;RID=id;SEQ=ROUTES[id];RT=loadRoute(id);localStorage.setItem('cannonRoute8',id);sceneVis();document.querySelectorAll('.rbtn').forEach(b=>b.classList.toggle('on',b.dataset.r===id));const l=$('routeLbl');l.textContent='转身路线：'+SEQ.name;l.classList.add('show');clearTimeout(l._t);l._t=setTimeout(()=>l.classList.remove('show'),1600)}
+RKEYS.forEach((k,n)=>{const b=document.createElement('button');b.className='rbtn'+(k===RID?' on':'');b.dataset.r=k;b.textContent=(n+1)+' '+ROUTES[k].short;b.onclick=e=>{e.stopPropagation();setRoute(k)};b.onpointerdown=e=>e.stopPropagation();$('routeBar').appendChild(b)});
+if(RKEYS.length<2)$('routeBar').style.display='none';
+addEventListener('keydown',e=>{const n=+e.key;if(n>=1&&n<=RKEYS.length)setRoute(RKEYS[n-1])});
+const heroFallback=new Image();heroFallback.src='assets/hero.png';
+const hc=$('heroCv').getContext('2d');const HDPR=2;// 人物层按 2 倍像素画，手机上不糊
+$('mileIcon').style.backgroundImage='url(assets/legend.png)';
+
+// ---------- state ----------
+const S={cell:1,luckV:0,dayMe:0,totMe:150000,myShots:0,allShots:0,luckMiss:0,ammo:300,free:10,beacon:2,energy:0,shots:0,box:0,sniper:0,auto:false,burstT:0,focusT:0,
+  hp:0,maxHp:0,shipN:1,leave:90*60,alive:true,dmgMe:0,hitstop:0,shake:0,vip:false,leaving:false,mod:false,nextMod:false,luck:86400,repairCD:6,score:0};
+const others=['北海之狼','Kael','雪夜玫瑰','Ironclad','小鹿斑斑','Morgana','船长阿七','Frost','圣诞老人本人','Odin','航海家','Luna'].map((n,i)=>({n,d:0,day:Math.round(20000+Math.random()*60000),tot:Math.round(300000+Math.random()*900000),sh:0}));
+// v30f 排行拆每日榜 / 总榜：每日榜按当天累计伤害（0 点结算），总榜按活动期累计
+let RK='day';const RKRW={day:[['1~3 名',[['marchfx','极光航迹 行军特效（永久）',1,4],['shipskin','圣夜号 船皮肤（7天）',1,4]]],['4~10 名',[['marchfx','极光航迹 行军特效（永久）',1,4],['coin','圣诞币',300,1]]],['11~20 名',[['marchfx','极光航迹 行军特效（7天）',1,3],['coin','圣诞币',200,1]]],['21~50 名',[['coin','圣诞币',150,1]]]],
+ tot:[['第 1 名',[['supreme','至尊皮肤 永冬女神',1,4],['nm1','极光·璀璨冠+黄金冠+白银冠（铭牌）',3,4],['speed','建造/招募/研究加速 3h 各',30,2]]],['2~5 名',[['supreme','至尊皮肤 永冬女神',1,4],['nm2','极光·黄金冠+白银冠（铭牌）',2,4],['speed','加速 3h 各 25~15',20,2]]],['6~20 名',[['supreme','至尊皮肤 永冬女神',1,4],['nm3','极光·白银冠（铭牌）',1,3],['speed','加速 3h 各 11~7',9,2]]],['21~100 名',[['speed','加速 3h 各 5~3',4,2]]]]};
+function marquee(t,green){const m=$('marq'),x=$('marqT');x.textContent=t;m.classList.toggle('green',!!green);m.style.display='block';x.style.animation='none';x.offsetWidth;x.style.animation='';clearTimeout(m._t);m._t=setTimeout(()=>m.style.display='none',3200)}
+// v26 P2 机制：降临跑马灯 + 淡入；改造型（每 3 艘一艘，或演示按钮指定）血量 ×3、伤害 ×2
+let baseHp=0;
+function newShip(mult){baseHp=Math.round((baseHp||300000)*(mult||1));S.mod=S.nextMod||(S.shipN>1&&S.shipN%3===0);S.nextMod=false;
+  S.maxHp=S.mod?baseHp*3:baseHp;S.leaving=false;ship.alpha=0;ship.appear=0;ship.sink=0;
+  $('modTag').style.display=S.mod?'inline':'none';$('hpbar').classList.toggle('mod',S.mod);$('title').querySelector('b').textContent=S.mod?'改造型·圣夜号':'圣夜号';
+  if(newShip.n=(newShip.n||0)+1,newShip.n>1)marquee(S.mod?'⚠ 改造型圣夜号来袭！耐久 ×3 · 全服伤害 ×2 ⚠':'圣夜号 已经降临！全服一起把它击落！');else ship.appear=-.7;
+  S.hp=S.maxHp;S.alive=true;S.dmgMe=0;S.myShots=0;S.allShots=0;others.forEach(o=>{o.d=0;o.sh=0});S.leave=90*60;wp.t=0;pickWeak();updHP(true)}
+// weak point anchors on ship image (relative)
+// v18：弱点来自 assets/ship3d/weak.json（归一化坐标）；这里内置一份同样的值，加载到 json 后以 json 为准
+const WEAK=[{x:.88,y:.58,n:'船头铜炮'},{x:.117,y:.647,n:'船尾金框大窗'},{x:.479,y:.305,n:'主桅瞭望台'}];
+fetch('assets/ship3d/weak.json').then(r=>r.ok?r.json():null).then(a=>{if(Array.isArray(a)&&a.length){WEAK.length=0;a.forEach(o=>WEAK.push(o));wp.act=wp.act.filter(i=>i<WEAK.length);if(!wp.act.length)pickWeak()}}).catch(()=>{});
+const wp={act:[],t:0,hp:{}};const WHP=5;// v30u 弱点改成「打 5 下击破 → 立刻在别处亮新弱点」，不再按时间轮换、没有 CD
+function pickWeak(){if(S.burstT>0){wp.t=S.burstT+.5;return}const k=Math.random()<.45?2:1;const idx=[...WEAK.keys()].sort(()=>Math.random()-.5).slice(0,k);wp.act=idx;wp.hp={};idx.forEach(i=>wp.hp[i]=WHP);wp.t=1e9}
+function weakBreak(i){const p=weakPos(i);floatText(p.x,p.y-26,'击破！','crit');burstParticles(p.x,p.y,30,'#ff6a5a',300,.7,5);S.shake=Math.max(S.shake,12);S.hitstop=.09;
+  if(S.burstT>0){wp.hp[i]=WHP;return}// 齐射时弱点全开，击破后原地重新亮起
+  const free=[...WEAK.keys()].filter(k=>!wp.act.includes(k));const n=free.length?free[Math.floor(Math.random()*free.length)]:i;wp.act=wp.act.map(k=>k===i?n:k);delete wp.hp[i];wp.hp[n]=WHP}
+// ship transform
+const ship={x:310,y:275,w:260,h:0,rot:0,sink:0,alpha:1};
+let T=0;
+function shipPos(dt){if(S.alive){const so=SEQ&&SEQ.ship;ship.w=so?so.w:260;ship.x=(so?so.x:310)+Math.sin(T*.39)*(so?so.amp:60);ship.by=(so?so.y:275);ship.y=ship.by+Math.sin(T*1.3)*(so&&so.bob!=null?so.bob:6);ship.rot=Math.sin(T*1.1)*(so&&so.amp===0?.008:.025);if(ship.appear<1){ship.appear=Math.min(1,ship.appear+dt/2);const a=Math.max(0,ship.appear),e=1-Math.pow(1-a,3);/* v28 降临：从右上方俯冲进场 */ship.x+=(1-e)*300;ship.y-=(1-e)*230;ship.rot+=(1-e)*.22;ship.alpha=Math.min(1,a*3)}}else if(S.leaving){/* v28 撤离：转向驶出画面 */ship.x+=dt*150;ship.y-=dt*45;ship.rot-=dt*.05;ship.alpha=Math.max(0,ship.alpha-dt*.35)}else{ship.sink+=dt*90;ship.rot+=dt*.12;ship.alpha=Math.max(0,ship.alpha-dt*.45)}ship.h=ship.w*(shipImg.height||1066)/(shipImg.width||1024)}
+function toShip(px,py){const dx=px-ship.x,dy=py-(ship.y+ship.sink);const c=Math.cos(-ship.rot),s=Math.sin(-ship.rot);const lx=dx*c-dy*s,ly=dx*s+dy*c;return{u:lx/ship.w+.5,v:ly/ship.h+.5}}
+function onShip(px,py){if(!shipMask)return true;const {u,v}=toShip(px,py);if(u<0||u>1||v<0||v>1)return false;if(SEQ&&SEQ.scene&&SHIPFX.on&&v>SHIPFX.waterline)return false;const mw=shipMask.width,mh=shipMask.height,al=(uu,vv)=>{if(uu<0||uu>1||vv<0||vv>1)return 0;return shipMask.data[(Math.floor(vv*mh)*mw+Math.floor(uu*mw))*4+3]};
+  // v24 照 P2 用整船碰撞体：帆与桅杆之间的缝隙也算打中（准星附近 6% 船宽内有船体即命中）
+  const r=SEQ&&SEQ.scene?.06:0;if(al(u,v)>60)return true;if(!r)return false;for(let a=0;a<12;a++){const an=a*Math.PI/6;for(const f of [.5,1])if(al(u+Math.cos(an)*r*f,v+Math.sin(an)*r*f*mw/mh)>60)return true}return false}
+function weakPos(i){const a=WEAK[i];const lx=(a.x-.5)*ship.w,ly=(a.y-.5)*ship.h;const c=Math.cos(ship.rot),s=Math.sin(ship.rot);return{x:ship.x+lx*c-ly*s,y:ship.y+ship.sink+lx*s+ly*c}}
+function weakAt(px,py){for(const i of wp.act){const p=weakPos(i);if(Math.hypot(px-p.x,py-p.y)<30)return i}return -1}
+
+// ---------- particles ----------
+const P=[],F=[],B=[],EX=[],shotQ=[];
+function burstParticles(x,y,n,col,sp,life,size){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=sp*(.3+Math.random());P.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*.2,life,max:life,col,size:size*(.5+Math.random()),g:120})}}
+function smoke(x,y){P.push({x,y,vx:(Math.random()-.5)*12,vy:-25-Math.random()*20,life:2,max:2,col:'smoke',size:14+Math.random()*12,g:0})}
+function floatText(x,y,txt,kind){F.push({x:x+(Math.random()-.5)*70,y:y-Math.random()*40,txt,kind,t:0})}
+const MIMG=[1,2,3].map(i=>{const im=new Image();im.src=`assets/x3ui/missile_t${i}.png`;return im});
+function shoot(tx,ty,ice,cb){const m=muzzle();
+  // v24 照 P2 飞艇击落战：瞬时命中、没有弹道（视频里的枪口火光就是出膛）；命中点出白绿星形火花，奖励卡在命中点弹出再飞进掉落栏
+  if(SEQ&&SEQ.scene&&S.burstT>0){B.push({tr:1,x0:m.x,y0:m.y,x1:tx+(Math.random()-.5)*6,y1:ty+(Math.random()-.5)*6,t:0,dur:.1,ice,cb});flash(m.x,m.y,true);return}
+  // v30w ★1 已换回原炮型，弹道统一套 ★2 的追踪导弹模板（wt 不再有 0）；下面这段粒子分支保留不再触发 // v30l ★1 没有弹体：一串冰蓝粒子直线射入（不追踪）；★2~★4 才是追踪导弹，一阶比一阶强
+  if(SEQ&&SEQ.scene&&lookWt()===0){const n=4;for(let q=0;q<n;q++)setTimeout(()=>B.push({tr:1,pt:1,x0:m.x,y0:m.y,x1:tx+(Math.random()-.5)*10,y1:ty+(Math.random()-.5)*10,t:0,dur:.16,ice,cb:q===0?cb:null}),q*22);flash(m.x,m.y,true);return}
+  if(SEQ&&SEQ.scene){// v27 追踪导弹（用户定：先沿炮管直飞，到中间再转向）：路径 = 炮管方向直线到中点 P → 二次曲线(控制点沿炮管延长)切入准星；沿路径匀加速
+    const D=SEQ.barrel||{x:.66,y:-.75},dl=Math.hypot(D.x,D.y),dx=D.x/dl,dy=D.y/dl,L=Math.hypot(tx-m.x,ty-m.y)||1;
+    // v28 偏角越大越早转：0° 直飞到一半；≥52° 出膛即弧线，控制点也缩短，避免回旋镖
+    // v30z2 备选弹道「冷发射 + 空中二次点火」（?traj=2）：先严格沿炮管直线冲出一段（不点火、只冒淡烟、弹体缩小=飞远），
+    // 冲出末端炸一圈点火环、尾焰亮起，再走一条从准星斜上方俯冲入靶的三次曲线；全程看得见弹体，往左打会先往右上冲一段再兜回
+    if(TRAJ===2){const wt=Math.max(1,lookWt()),d1=Math.max(48,Math.min(78,.24*L)),PI={x:m.x+dx*d1,y:m.y+dy*d1};
+      const L2=Math.hypot(tx-PI.x,ty-PI.y)||1,e1=Math.max(25,Math.min(40,.12*L2)),B1={x:PI.x+dx*e1,y:PI.y+dy*e1},up=Math.max(55,Math.min(95,.35*L2));
+      let qx=tx-B1.x,qy=ty-B1.y;const ql=Math.hypot(qx,qy)||1;qx/=ql;qy/=ql;const a2=.32*L2,B2={x:tx-qx*a2+(Math.random()-.5)*14,y:Math.max(55,ty-qy*a2-up*.45)};
+      const pts=[{x:m.x,y:m.y}];for(let n=1;n<=8;n++)pts.push({x:m.x+dx*d1*n/8,y:m.y+dy*d1*n/8});
+      for(let n=1;n<=36;n++){const u=n/36,v=1-u;pts.push({x:v*v*v*PI.x+3*v*v*u*B1.x+3*v*u*u*B2.x+u*u*u*tx,y:v*v*v*PI.y+3*v*v*u*B1.y+3*v*u*u*B2.y+u*u*u*ty})}
+      const cum=[0];for(let n=1;n<pts.length;n++)cum.push(cum[n-1]+Math.hypot(pts[n].x-pts[n-1].x,pts[n].y-pts[n-1].y));const len=cum[cum.length-1];
+      // v30z3 炮口不再叠 Canvas 火光（视频里本身有出膛火光，叠上去位置/时机对不上会穿帮），只保留空中点火环
+      B.push({hm:1,m2:1,wt,pts,cum,len,s:0,hide:0,s1:d1,v0:850,t1:(d1+18)/850,t2:Math.max(.16,Math.min(.3,.14+(len-d1)/2600)),x:m.x,y:m.y,a:Math.atan2(dy,dx),t:0,x1:tx,y1:ty,ice,cb,hist:[]});
+      LOCK.push({x:tx,y:ty,t:0});return}
+    // v30z 弹道（GPT/Gemini 一致建议）：开火先沿炮管方向喷一团定向火光+硝烟，导弹在火光里短暂不显形（遮住最穿帮的转向段），
+    // 破焰后沿一条「只往上微拱、单调朝准星」的二次曲线加速俯冲入靶；偏角小时控制点沿炮管，偏角大时换成连线中点上方的拱，按偏角平滑过渡
+    const sm=(e0,e1,x)=>{const t=Math.max(0,Math.min(1,(x-e0)/(e1-e0)));return t*t*(3-2*t)},lp=(a,b,t)=>a+(b-a)*t;
+    const ang=Math.acos(Math.max(-1,Math.min(1,((tx-m.x)*dx+(ty-m.y)*dy)/L))),kL=sm(.6,1.9,ang),wt=Math.max(1,lookWt());
+    const hide=.035+.03*kL,vx0=lp(dx,.15,kL),vy0=lp(dy,-.99,kL),vl0=Math.hypot(vx0,vy0)||1,dV=lp(24,36,kL);
+    const P0={x:m.x+vx0/vl0*dV,y:m.y+vy0/vl0*dV},L0=Math.hypot(tx-P0.x,ty-P0.y)||1;
+    const PR={x:P0.x+dx*L0*.36,y:P0.y+dy*L0*.36},archH=Math.max(24,Math.min(72,24+.18*L0*Math.sin(ang*.5)));
+    const PA={x:(P0.x+tx)*.5,y:Math.max(45,Math.min(P0.y,ty)-archH+(Math.random()-.5)*14)},P1={x:lp(PR.x,PA.x,kL),y:lp(PR.y,PA.y,kL)};
+    const pts=[],N=36;for(let n=0;n<=N;n++){const u=n/N,v=1-u;pts.push({x:v*v*P0.x+2*v*u*P1.x+u*u*tx,y:v*v*P0.y+2*v*u*P1.y+u*u*ty})}
+    const cum=[0];for(let n=1;n<pts.length;n++)cum.push(cum[n-1]+Math.hypot(pts[n].x-pts[n-1].x,pts[n].y-pts[n-1].y));const len=cum[cum.length-1];
+    flashes.push({x:m.x,y:m.y,t:0,ice,d:{x:dx,y:dy}});
+    B.push({hm:1,wt,pts,cum,len,s:0,hide,fdur:Math.max(.21,Math.min(.36,.19+len/2200)),x:P0.x,y:P0.y,a:Math.atan2(pts[1].y-P0.y,pts[1].x-P0.x),t:0,x1:tx,y1:ty,ice,cb,hist:[]});
+    LOCK.push({x:tx,y:ty,t:0});return}
+  B.push({x0:m.x,y0:m.y,x1:tx,y1:ty,t:0,dur:.14,ice,cb});if(!(SEQ&&SEQ.scene))flash(m.x,m.y,ice)}
+let flashes=[];const TRAJ=+(new URLSearchParams(location.search).get('traj')||2),SMOKE=[],LOCK=[],STAR=[],HITFX=[];function flash(x,y,ice){flashes.push({x,y,t:0,ice})}
+function muzzle(){if(SEQ.kind==='snap'&&SEQ.pb){const P=SEQ.pb,m=SEQ.muz;return toWorld({x:P.tx+(m.x-P.ax)*P.s+heroOff.x,y:P.ty+(m.y-P.ay)*P.s+(SEQ.dy||0)+heroOff.y})}const m=SEQ.muz||{x:462,y:478};const k=SEQ.s||1;return toWorld({x:m.x*k+(SEQ.dx||0)+heroOff.x,y:H-(H-m.y)*k+(SEQ.dy||0)+heroOff.y})}
+const CAM={ox:270,oy:300,zA:1.08};let camZ=1;
+function toWorld(p){return{x:(p.x-CAM.ox)/camZ+CAM.ox,y:(p.y-CAM.oy)/camZ+CAM.oy}}
+function toScreen(p){return{x:(p.x-CAM.ox)*camZ+CAM.ox,y:(p.y-CAM.oy)*camZ+CAM.oy}}
+
+// ---------- sound ----------
+let AC=null;function boom(v,ice){try{AC=AC||new AudioContext();const t=AC.currentTime,len=.18;const buf=AC.createBuffer(1,AC.sampleRate*len,AC.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);const s=AC.createBufferSource();s.buffer=buf;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=ice?2400:900;const g=AC.createGain();g.gain.value=.25*v;s.connect(f).connect(g).connect(AC.destination);s.start(t)}catch(e){}}
+
+// ---------- combat ----------
+const POOL=[['圣诞币',5,40],['圣诞币',12,25],['加速 5 分钟',1,15],['英雄经验',500,10],['冰晶炮弹',2,6],['装扮兑换券',1,3],['金色雪花',1,1]];
+function roll(){if(Math.random()<cur('rare')){const rare=POOL.filter(p=>p[2]<=6);return rare[Math.floor(Math.random()*rare.length)]}let r=Math.random()*100;for(const p of POOL){if((r-=p[2])<0)return p}return POOL[0]}
+function rewardCard(x,y,t,c){const ph=$('phone'),d=document.createElement('div'),o=itemOf(t);d.className='rcard'+(o?' icard':'');if(o)d.innerHTML=itHTML(o);else d.textContent=t;if(c&&!o)d.style.color=c;
+  d.style.left=(x/W*100)+'%';d.style.top=(y/H*100)+'%';ph.appendChild(d);
+  requestAnimationFrame(()=>d.classList.add('pop'));
+  setTimeout(()=>{const f=$('fList').getBoundingClientRect(),pr=ph.getBoundingClientRect();d.classList.add('fly');d.style.left=((f.left-pr.left+24)/pr.width*100)+'%';d.style.top=((f.top-pr.top+24)/pr.height*100)+'%'},420);
+  setTimeout(()=>{d.remove();feed(t,c)},820)}
+// v30b 奖励栏：道具图标 + 数量角标。名称→X3 道具图（按道具表里的含义借：圣诞糖果=节日兑换币、冒险阅历=英雄经验、通用加速、圣诞礼盒、圣诞酒馆邀请函≈兑换券）
+const IT={'圣诞币':['coin',1],'英雄经验':['exp',2],'加速 5 分钟':['speed',2],'冰晶炮弹':['ammo',3],'炮弹':['ammo',3],'装扮兑换券':['ticket',3],'金色雪花':['snow',4],'补给箱':['box',3],'返场换装':['ticket',4],'齐射能源':['cell',4]};
+function itemOf(t){const m=/^(?:.*：)?(.+?) ×(\d+)/.exec(t);if(!m||!IT[m[1].trim()])return null;return{k:m[1].trim(),n:+m[2],ic:IT[m[1].trim()][0],q:IT[m[1].trim()][1]}}
+function itHTML(o){return `<div class="it q${o.q}"><div class="ic i-${o.ic}"></div><span class="ct">${o.n>=10000?(o.n/1000|0)+'K':o.n>=1000?(o.n/1000).toFixed(1)+'K':o.n}</span></div>`}
+function tip(t){const e=$('tipLine');e.textContent=t;e.classList.remove('show');void e.offsetWidth;e.classList.add('show')}
+let feedQ=[];function feed(t,c){const o=itemOf(t);if(!o){tip(t);return}
+  const f=$('fList'),now=performance.now(),top=f.firstChild;
+  // 同类奖励 1.5 秒内合并：角标数字累加，不另起一格
+  if(top&&top._k===o.k&&now-top._t<1500){top._n+=o.n;top._t=now;top.querySelector('.ct').textContent=top._n>=10000?(top._n/1000|0)+'K':top._n;top.classList.remove('bump');void top.offsetWidth;top.classList.add('bump');return}
+  const old=[...f.children].map(e=>[e,e.getBoundingClientRect().top]);
+  const w=document.createElement('div');w.innerHTML=itHTML(o);const d=w.firstChild;d._k=o.k;d._n=o.n;d._t=now;d.classList.add('new');f.prepend(d);
+  // 旧的往下推：FLIP 动画
+  old.forEach(([e,y0])=>{const dy=y0-e.getBoundingClientRect().top;if(dy){e.style.transition='none';e.style.transform=`translateY(${dy}px)`;requestAnimationFrame(()=>{e.style.transition='';e.style.transform=''})}});
+  while(f.children.length>5)f.lastChild.remove()}
+function costPerShot(){return S.focusT>0?10:1}
+function haveAmmo(n){if(S.free+S.ammo<n&&!S._wa){S._wa=1;warn('炮弹打完了，补给里可以买');setTimeout(()=>S._wa=0,5000)}return S.free+S.ammo>=n}
+// v30f 幸运大奖池机制：全服每发炮弹往池里放 1 弹；每艘船结束（击沉或撤离）开奖一次。
+// 中奖概率 = 你本艘打出的炮弹 ÷ 本艘全服炮弹 ×（1 + 0.2×连续没中次数，最多 ×2）——打得越多越容易中，没中会攒「幸运值」；
+// 大奖拿走池子 50%，另外 50% 滚进下一艘（池子越滚越大，开奖时全服跑马灯）
+// v30y 幸运值 0~100：每打 1 发 +1，满 100 封顶 = 已达最大中奖概率 LUCK_MAXP；没中会带到下艘继续攒，中了清零；本艘没开炮不参与
+const LUCK_MAX=100,LUCK_MAXP=.3;function luckChance(){if(!S.myShots)return 0;return LUCK_MAXP*S.luckV/LUCK_MAX}
+function luckyDraw(){const pc=luckChance(),win=Math.random()<pc,who=win?'你':others[Math.floor(Math.random()*others.length)].n,prize=Math.round(S.luck*.5);
+  setTimeout(()=>{marquee(`幸运大奖池开奖：${who} 获得 冰晶炮弹 ×${prize.toLocaleString()}！`);
+    if(win){S.ammo+=prize;S.luckV=0;getItems([['ammo','冰晶炮弹',prize,3]]);ui()}else{if(S.myShots)tip(S.luckV>=LUCK_MAX?'这次没中，幸运值已满，下艘继续保持最大概率':`这次没中，幸运值 ${S.luckV} 保留到下艘继续攒`)}
+    S.luck=Math.round(S.luck*.5)},1800)}
+function getItems(list){$('routeBar').style.visibility='hidden';$('getList').innerHTML=list.map(([ic,n,c,q])=>`<div><div class="it q${q}"><div class="ic i-${ic}"></div><span class="ct">${c>1?c.toLocaleString():''}</span></div><div class="gn">${n}</div></div>`).join('');$('getOv').classList.add('show')}
+function warn(t){const e=$('warnBar');e.textContent=t;e.classList.remove('show');void e.offsetWidth;e.classList.add('show')}
+function spend(n){const a=Math.min(S.free,n);S.free-=a;S.ammo-=n-a}
+function dmgCalc(weak){let d=100*(0.9+Math.random()*.2)*wpnMul()*(1+comboB());const mul=[];if(weak){d*=weakMul()}if(S.hp/S.maxHp<=.2)d*=1.5;if(S.sniper>0){d*=1.5;S.sniper--}if(S.burstT>0)d*=3;if(S.mod)d*=2;return Math.round(d)}
+let lastFeedT=0;
+// v30r 弱点连击：只有打中弱点才 +1（齐射期间 +2，等于加速攒档），打到船身其他位置、打空都不算也不断；3 秒内没再打中弱点就清零
+const CMB={th:[[60,.20,'Fantastic !!!',3],[30,.10,'Great !',2],[10,.05,'Nice !',1]],win:3};S.combo=0;S.comboLeft=0;
+function comboTier(){return CMB.th.find(x=>S.combo>=x[0])||null}
+function comboB(){const t=comboTier();return t?t[1]:0}
+function comboHit(){const t0=comboTier();S.combo+=S.burstT>0?2:1;S.comboLeft=CMB.win;const t=comboTier(),w=$('comboW');w.style.display='block';w.className=t?'t'+t[3]:'';
+  w.querySelector('.lb').textContent=t?t[2]:'';$('cbN').textContent=S.combo;const nx=[...CMB.th].reverse().find(x=>S.combo<x[0]);
+  $('cbD').innerHTML=t?`伤害+${Math.round(t[1]*100)}%`:`<span style="color:#F1E7CA">再 ${nx[0]-S.combo} 次 伤害+5%</span>`;
+  if(t!==t0||!t||S.combo%5===0){w.classList.remove('slam');void w.offsetWidth;w.classList.add('slam')}if(t&&t!==t0)tip(`弱点连击 ${t[2].replace(/ !+/,'')}：伤害 +${Math.round(t[1]*100)}%`)}
+function comboTick(dt){if(S.combo<=0)return;S.comboLeft-=dt;$('cbBar').style.width=Math.max(0,S.comboLeft/CMB.win*100)+'%';if(S.comboLeft<=0){S.combo=0;$('comboW').style.display='none'}}
+function fireOne(tx,ty,opts={}){
+  if(!S.alive)return false;
+  const c=costPerShot();if(!haveAmmo(c)){openShop();return false}
+  spend(c);S.shots++;S.luck+=c;S.myShots+=c;S.allShots+=c;S.luckV=Math.min(LUCK_MAX,S.luckV+c);
+  if(S.burstT<=0){HS.mag--;if(HS.mag<=0){HS.reload=1.15}}
+  const ice=S.burstT>0;
+  boom(S.focusT>0?1.4:1,ice);
+  heroKick();
+  shoot(tx,ty,ice,()=>{
+    const hit=onShip(tx,ty);
+    if(!hit){burstParticles(tx,ty,10,'#cfe9ff',120,.5,3);floatText(tx,ty,'MISS','miss');if(SEQ&&SEQ.scene&&SHIPFX.on){const wl=shipWL();if(ty>wl-3)waterSplash(tx,ty,.5+Math.max(0,1-(ty-wl)/90)*.2)}giveReward(tx,ty,false);return}
+    const w=weakAt(tx,ty);if(w>=0)comboHit();const d=dmgCalc(w>=0);if(w>=0){wp.hp[w]=(wp.hp[w]??WHP)-1;if(wp.hp[w]<=0)weakBreak(w)}const cr=$('cross');cr.classList.remove('hit');void cr.offsetWidth;cr.classList.add('hit');
+    S.dmgMe+=d;S.dayMe+=d;S.totMe+=d;dmgExp(d);applyDmg(d,true);ship.hitT=.09;ship.kx=(tx-ship.x)>0?-1:1;
+    S.energy=Math.min(30,S.energy+1);
+    if(SEQ&&SEQ.scene)EX.push({x:tx+(Math.random()-.5)*18,y:ty+(Math.random()-.5)*14,t:0,r:(w>=0?62:44)*(ice?1.15:1),ice});shipHitFx(tx,ty,w>=0,ice,1);
+    // v18：场景版命中碎屑改画在船层（shipHitFx，人物在前）；fx 层的圆点粒子在人物上面，只给非场景路线保留
+    if(!(SEQ&&SEQ.scene&&SHIPFX.on))burstParticles(tx,ty,w>=0?26:14,ice?'#9fe8ff':(w>=0?'#ffcf5a':'#ff9a4a'),w>=0?260:170,.6,w>=0?5:4);
+    // v28 照 P2：不显示伤害数字，只出积分（弱点红色 x2），积分飞进宝箱
+    pointFly(tx,ty-12,w>=0);giveReward(tx,ty,true);
+    S.shake=Math.max(S.shake,w>=0||S.focusT>0?9:4);if(w>=0||S.focusT>0)S.hitstop=.075;
+  });
+  // per shot lottery
+  if(!(SEQ&&SEQ.scene)){const r=roll();if(performance.now()-lastFeedT>350||r[2]<=6){feed(`${r[0]} ×${r[1]}`,r[2]<=3?'#ffd77a':null);lastFeedT=performance.now()}}
+  S.box++;if(S.box>=10){S.box=0;openBox()}
+  ui();return true;
+}
+// v28 每发都有奖（P2 规则「每次攻击均能获得奖励」），但在命中那一刻结算：打中在命中点弹卡，打空直接进掉落栏
+function giveReward(x,y,hit){const r=roll(),t=`${r[0]} ×${r[1]}`,c=r[2]<=3?'#ffd77a':null;if(hit)rewardCard(x+28,y-14,t,c);else feed(t,c)}
+function pointFly(x,y,weak){const pts=weak?200:100;const ph=$('phone'),d=document.createElement('div');d.className='pfly'+(weak?' w':'');d.innerHTML=(weak?'<i>x2</i>':'')+'+'+pts;
+  d.style.left=(x/W*100)+'%';d.style.top=(y/H*100)+'%';ph.appendChild(d);requestAnimationFrame(()=>d.classList.add('pop'));
+  setTimeout(()=>{const b=$('box').getBoundingClientRect(),pr=ph.getBoundingClientRect();d.classList.add('fly');d.style.left=((b.left-pr.left+b.width/2)/pr.width*100)+'%';d.style.top=((b.top-pr.top+10)/pr.height*100)+'%'},480);
+  setTimeout(()=>{d.remove();S.score+=pts;$('scoreN').textContent=S.score.toLocaleString();$('box').animate([{transform:'scale(1)'},{transform:'scale(1.18)'},{transform:'scale(1)'}],{duration:220})},900)}
+function openBox(){const lucky=Math.random()<.75,sn=cur('sn');if(lucky){S.sniper=sn}if(lucky)tip(`补给箱：狙击能手（${sn} 发，伤害 ×1.5）`);else feed('补给箱：圣诞币 ×60');
+  {const o=$('boxFx');o.querySelector('b').textContent=lucky?'狙击能手':'圣诞币 ×60';o.querySelector('small').textContent=lucky?`接下来 ${sn} 发 伤害 ×1.5`:'第 10 发补给';o.classList.remove('show');void o.offsetWidth;o.classList.add('show')}const b=$('box');b.animate([{transform:'scale(1)'},{transform:'scale(1.5)'},{transform:'scale(1)'}],{duration:400})}
+function applyDmg(d,mine){if(!S.alive)return;S.hp=Math.max(0,S.hp-d);updHP();if(mine)rankRender();if(S.hp<=0)kill(mine)}
+function kill(mine){S.alive=false;S.hitstop=.18;S.shake=22;const c={x:ship.x,y:ship.y};
+  for(let i=0;i<5;i++)setTimeout(()=>{burstParticles(c.x+(Math.random()-.5)*260,c.y+(Math.random()-.5)*140,40,['#ffcf5a','#ff5a3a','#fff','#7fe3ff','#3cd65a'][i],320,1.1,6);S.shake=16;boom(1.8)},i*160);
+  const b=$('banner');b.classList.remove('leave');b.innerHTML=`圣夜号 已击沉！<small>${mine?'你打出了最后一击 · 尾刀奖：金色雪花 ×1':'全服参与者获得击沉奖'}<br>本艘你造成 ${S.dmgMe.toLocaleString()} 伤害</small>`;b.style.display='block';
+  if(mine)feed('尾刀奖：金色雪花 ×1','#ffd77a');feed('击沉奖：圣诞币 ×200','#ffd77a');
+  luckyDraw();
+  setTimeout(()=>{b.style.display='none';S.shipN++;$('shipNo').textContent=`第 ${S.shipN} 艘`;newShip(1.1)},4200)}
+// v26 撤离：倒计时到 0 没打掉 → 飞艇驶离，下一艘耐久 ×0.8
+function leaveShip(){if(!S.alive)return;S.alive=false;S.leaving=true;luckyDraw();const b=$('banner');b.classList.add('leave');b.innerHTML=`圣夜号 撤离了…<small>没能在时限内击沉 · 参与奖照发<br>下一艘耐久 ×0.8</small>`;b.style.display='block';feed('撤离参与奖：圣诞币 ×80','#9fb0d6');
+  setTimeout(()=>{b.style.display='none';S.shipN++;$('shipNo').textContent=`第 ${S.shipN} 艘`;newShip(.8)},4200)}
+// v26 自我维修：血量 <30% 时每 6 秒判一次，20% 概率回血 10%（最多回到 30%），绿色跑马灯 + 绿光
+function selfRepair(force){if(!S.alive)return;const add=Math.min(Math.round(S.maxHp*.1),Math.max(0,Math.round(S.maxHp*.3)-S.hp));if(add<=0&&!force)return;S.hp+=Math.max(add,force?Math.round(S.maxHp*.05):0);updHP();
+  marquee('圣夜号 正在自我维修！快集中火力！',true);floatText(ship.x,ship.y-60,'自我维修 +'+Math.max(add,1).toLocaleString(),'heal');$('hpbar').classList.add('repair');setTimeout(()=>$('hpbar').classList.remove('repair'),1500);
+  for(let i=0;i<14;i++)setTimeout(()=>{const p=weakPos(Math.floor(Math.random()*WEAK.length));burstParticles(p.x,p.y,6,'#6dffa8',80,.7,3)},i*60)}
+function updHP(instant){const p=S.hp/S.maxHp*100;$('hpFill').style.width=p+'%';const tr=$('hpTrail');if(instant){tr.style.transition='none';tr.style.width=p+'%';tr.offsetWidth;tr.style.transition=''}else tr.style.width=p+'%';$('hpText').textContent=`${S.hp.toLocaleString()} / ${S.maxHp.toLocaleString()}`;$('fault').style.display=p<=20&&S.alive?'inline':'none'}
+function heroKick(){if(RIGS&&SEQ&&SEQ.rig){heroOff.vy+=(SEQ.rig.rootKick||60);heroOff.vr-=.06;RIGS.kick(SEQ.rig.aim);return}const ks=SEQ&&SEQ.kick!=null?SEQ.kick:1;heroOff.vy+=170*ks;heroOff.vr-=.22*ks;JG.v+=(SEQ&&SEQ.soft?SEQ.soft.k:0)}
+const heroOff={x:0,y:0,vy:0,r:0,vr:0};
+const MAG=12;const HS={st:'cover',f:0,hold:0,reload:0,mag:MAG,dir:1};let RISE=.34,DUCK=.3;
+
+// burst
+function whiteFlash(ms){const w=$('whiteFx');w.animate([{opacity:0},{opacity:1,offset:.35},{opacity:0}],{duration:ms,easing:'ease-out'})}
+// v30d 齐射：持续 BURST_DUR 秒 → 射速翻倍、子弹换曳光弹、船上同时亮一堆弱点（结束收回）
+const BURST_DUR=30;
+function burstWeakOn(){WEAK.splice(0,WEAK.length,...WEAK.filter(w=>!w.tmp));const n0=WEAK.length;
+  for(let k=0;k<3;k++)WEAK.push({x:.2+.6*(k+.2+Math.random()*.6)/3,y:.5+Math.random()*.2,n:'齐射弱点',tmp:1});
+  wp.act=[...WEAK.keys()];wp.t=BURST_DUR+.5;tip(`齐射 ${BURST_DUR} 秒：弱点全开！`)}
+function burstWeakOff(){for(let i=WEAK.length-1;i>=0;i--)if(WEAK[i].tmp)WEAK.splice(i,1);pickWeak()}
+function doBurst(){if(S.burstT>0||!S.alive)return;if(S.cell>0){S.cell--;feed('使用 齐射能源 ×1')}else{openCellWay();return}// v30v 齐射只消耗「齐射能源」道具，没有就弹获取途径
+  // v30s 不再播齐射动画，按下直接进状态
+  S.burstT=BURST_DUR;burstWeakOn();HS.reload=0;HS.mag=MAG;$('vignette').classList.add('on');$('burstBadge').style.display='block';S.shake=10;flash(muzzle().x,muzzle().y,true);ui()}
+// focus
+// v26 集火 → 自动炮击特权（$49.99：自动 + 返场换装 + 炮弹）；买过后按钮就是开关
+const VIP=[{p:'$9.99',lv:5,ammo:300,cell:1,ic:'exp',t:'炮手等级 +5',d:'伤害 +10%'},
+ {p:'$19.99',lv:10,ammo:600,cell:2,ic:'exp',t:'炮手等级 +10',d:'伤害 +20%'},
+ {p:'$49.99',auto:1,ammo:1200,cell:3,ic:'cell',t:'自动炮击',d:'本期永久'}];
+// v30r 照「工坊精灵特权」：三根柱子按顺序买 + 一键全购（$49.99 拿全部 3 档，比逐档 $79.97 划算；买过任意一档就不能再一键全购）
+S.vipTier=0;let vipPend=-1;
+function tierUI(){$('tiers').innerHTML=VIP.map((v,i)=>`<div class="vc ${i<S.vipTier?'done':''}">${i?'<span class="ar">➜</span>':''}<div class="pil"><div class="gem"></div><div class="qy">权益</div><div class="ic2" style="background-image:url(assets/x3ui/items/${v.ic}.png)"></div><b>${v.t}</b><small>${v.d}</small>${v.auto?'<div class="sk" style="background-image:url(assets/outfit/a1.jpg)"></div><small>圣诞炮手<br>返场皮肤</small>':''}<small style="color:#fff9">炮弹×${v.ammo} 能源×${v.cell}</small></div><button class="pb ${i===S.vipTier?'':'gr'}" data-i="${i}">${i<S.vipTier?'已购买':v.p}</button></div>`).join('');
+  $('vipAllW').classList.toggle('off',S.vipTier>0)}
+function grantTier(i,acc){const v=VIP[i];S.vipTier++;S.ammo+=v.ammo;S.cell+=v.cell;acc.ammo+=v.ammo;acc.cell+=v.cell;if(v.lv)addLevels(v.lv);if(v.auto){S.vip=true;S.auto=true;acc.skin=1}}
+function finishBuy(acc){const it=[...(acc.skin?[['blackskin','返场皮肤 圣诞炮手',1,4]]:[]),['ammo','冰晶炮弹',acc.ammo,3],['cell','齐射能源',acc.cell,4]];feed(`冰晶炮弹 ×${acc.ammo}`);feed(`齐射能源 ×${acc.cell}`);
+  if(acc.skin){feed('返场换装 ×1');marquee('自动炮击已开启');$('vipOv').classList.remove('show')}getItems(it);tierUI();ui()}
+function buyTier(i){if(i!==S.vipTier)return;const acc={ammo:0,cell:0};grantTier(i,acc);finishBuy(acc)}
+function buyAll(){if(S.vipTier>0)return;const acc={ammo:0,cell:0};for(let i=0;i<3;i++)grantTier(i,acc);finishBuy(acc)}
+$('tiers').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;if(i!==S.vipTier)return;if(S.vipTier===0){vipPend=i;$('vipAsk').classList.add('show')}else buyTier(i)};
+$('vaOne').onclick=()=>{$('vipAsk').classList.remove('show');buyTier(vipPend)};$('vaAll').onclick=()=>{$('vipAsk').classList.remove('show');buyAll()};$('vipAll').onclick=buyAll;
+function doFocus(){if(!S.vip){tierUI();$('vipOv').classList.add('show');return}S.auto=!S.auto;ui()}
+$('vipClose').onclick=()=>$('vipOv').classList.remove('show');
+// batch
+function batch(n){if(!S.alive)return;const c=costPerShot()*n;if(!haveAmmo(c)){openShop();return}spend(c);let tot=0,weakN=0;for(let i=0;i<n;i++){const w=Math.random()<.5;if(w)weakN++;tot+=dmgCalc(w);}S.shots+=n;S.energy=Math.min(30,S.energy+n);
+  for(let i=0;i<Math.min(6,n);i++)setTimeout(()=>{const tx=ship.x+(Math.random()-.5)*ship.w*.6,ty=ship.y+(Math.random()-.3)*ship.h*.4;shoot(tx,ty,S.burstT>0,()=>{if(!(SEQ&&SEQ.scene&&SHIPFX.on))burstParticles(tx,ty,16,'#ffb05a',200,.6,4);shipHitFx(tx,ty,false,S.burstT>0,.8);S.shake=8});boom(1);heroKick()},i*90);
+  setTimeout(()=>{S.dmgMe+=tot;S.dayMe+=tot;S.totMe+=tot;dmgExp(tot);applyDmg(tot,true);floatText(ship.x,ship.y-40,`×${n} 齐发 ${tot.toLocaleString()}`,'crit')},600);
+  const got={};for(let i=0;i<n;i++){const r=roll();got[r[0]]=(got[r[0]]||0)+r[1]}Object.entries(got).slice(0,4).forEach(([k,v])=>feed(`${k} ×${v}`));
+  S.box+=n;let nb=0,lk=0;while(S.box>=10){S.box-=10;nb++;if(Math.random()<.75)lk++}if(nb){if(lk)S.sniper=3;feed(`补给箱 ×${nb}`);if(lk)tip(`补给箱开出狙击能手 ×${lk}`)}ui()}
+
+// ---------- input ----------
+let holding=false,aim={x:310,y:280},fireCD=0,paused=false,nextShot=0,pressShots=0;
+function pt(e){const r=stage.getBoundingClientRect(),s=phone._s;const t=e.touches?e.touches[0]:e;return{x:(t.clientX-r.left)/s,y:(t.clientY-r.top)/s}}
+stage.addEventListener('pointerdown',e=>{if(paused)return;holding=true;pressShots=0;aim=pt(e);stage.setPointerCapture(e.pointerId)});
+stage.addEventListener('pointermove',e=>{const p=pt(e);aim=p});
+stage.addEventListener('pointerup',()=>{holding=false;// v28 点一下也出一发（照 P2 松手结算）
+  if(SEQ&&SEQ.scene&&!paused&&pressShots===0&&S.alive&&HS.reload<=0&&!$('shop').classList.contains('show')){const w=toWorld(aim);fireOne(w.x,w.y);pressShots=1;nextShot=T+.3}});stage.addEventListener('pointercancel',()=>holding=false);
+$('autoBtn').onclick=()=>{S.auto=!S.auto;$('autoBtn').innerHTML='自动<br>'+(S.auto?'开':'关');$('autoBtn').classList.toggle('on',S.auto)};
+$('b10').onclick=()=>batch(10);$('b50').onclick=()=>batch(50);
+$('burstBtn').onclick=doBurst;$('focusBtn').onclick=doFocus;
+function openShop(){$('shop').classList.add('show')}
+function openCellWay(){$('wayN').textContent=S.cell;$('wayOv').classList.add('show')}
+$('wayClose').onclick=()=>$('wayOv').classList.remove('show');$('wayShop').onclick=()=>{$('wayOv').classList.remove('show');openShop()};$('wayVip').onclick=()=>{$('wayOv').classList.remove('show');tierUI();$('vipOv').classList.add('show')};
+$('shopBtn').onclick=openShop;$('ammoPlus').onclick=e=>{e.stopPropagation();openShop()};$('shopClose').onclick=()=>$('shop').classList.remove('show');
+document.querySelectorAll('#shop .pack .btn').forEach(b=>b.onclick=()=>{S.ammo+=+b.dataset.a;S.cell+=+b.dataset.f;feed(`购买成功（演示）：炮弹 +${b.dataset.a}`+(+b.dataset.f?` · 齐射能源 +${b.dataset.f}`:''),'#9dff9d');$('shop').classList.remove('show');ui()});
+$('rankOpen').onclick=()=>{rankRender(true);$('rankOv').classList.add('show')};$('rankClose').onclick=()=>$('rankOv').classList.remove('show');
+$('tLow').onclick=()=>{S.hp=Math.round(S.maxHp*.03);updHP()};$('tAmmo').onclick=()=>{S.ammo+=500;ui()};$('tEnergy').onclick=()=>{S.energy=30;ui()};$('tFault').onclick=()=>{S.hp=Math.round(S.maxHp*.19);updHP()};$('tLeave').onclick=()=>{S.leave=3};$('tRepair').onclick=()=>{if(S.hp/S.maxHp>.25){S.hp=Math.round(S.maxHp*.15);updHP()}selfRepair(true)};$('tMod').onclick=()=>{S.nextMod=true;feed('下一艘会是改造型','#d9a0ff')};
+
+// ===== v29 炮手养成：开炮涨等级 → 逐档解锁 4 个部件（头饰/上装/下装/武器 × 3 档），可混搭；集齐一档送对应皮肤 =====
+// 3 档 = 爱莉希雅原装 → 冬日公主（传说 104006）→ 永冬女神（至尊 104007）。武器档加伤害、弱点倍率并换导弹颜色；其余部件给活动内小加成。
+// v30 换装改「整套解锁」：一套 = 外观 + 武器（炮弹特效）+ 整套加成，不再拆部件。两种方案可在抽屉里切换对比
+const OM={
+ A:{tab:'方案A 三套不同套装',unit:'套',lv:[1,12,28],
+   items:[{n:'圣诞炮手',q:'原装',img:'assets/outfit/a1.jpg',w:'黄铜圣诞炮',vid:1,f:''},{n:'冬日公主',q:'传说',img:'assets/outfit/a2.jpg',w:'冰晶连发炮',vid:2,f:''},{n:'永冬女神',q:'至尊',img:'assets/outfit/a3.jpg',w:'极光聚能炮',vid:3,f:''}],
+   wt:[1,2,3],dmg:[0,.15,.35],weak:[2,2.3,2.6],rare:[0,.2,.4],sn:[3,4,5],free:[10,11,12],
+   desc:'每套独立外观，含专属武器；新套装按炮手等级解锁，也可用套装券提前开下一套'},
+ B:{tab:'方案B 同一套逐阶升级',unit:'阶',lv:[1,8,18,28],
+   items:[{n:'圣诞炮手 ★1',q:'初阶',img:'assets/outfit/a1.jpg',w:'寒铁炮',vid:8,f:''},{n:'永冬女神 ★2',q:'进阶',img:'assets/outfit/y2.jpg',w:'极光聚能炮',vid:3,f:''},{n:'永冬女神 ★3',q:'武器升级',img:'assets/outfit/y3.jpg',w:'冰晶聚能炮',vid:6,f:''},{n:'永冬女神 ★4',q:'满阶',img:'assets/outfit/y4.jpg',w:'极光聚能炮·极',vid:7,f:''}],
+   wt:[1,1,2,3],dmg:[0,.1,.22,.35],weak:[2,2.2,2.4,2.6],rare:[0,.13,.27,.4],sn:[3,4,4,5],free:[10,11,11,12],
+   desc:'开局就穿这一套，越打越亮：每升一阶外观换一档、武器换一档特效；已解锁的阶可以随时换着穿——只换外观和子弹样式，伤害、弱点倍率等加成永远按已解锁的最高阶算'}};
+const G={mode:(new URLSearchParams(location.search).get('outfit')||'B').toUpperCase()==='A'?'A':'B',lv:1,exp:0,own:1,wear:1,ticket:0,seen:1};
+window.__suf='_t8';
+function M(){return OM[G.mode]}function cur(k){return M()[k][G.own-1]}function lookWt(){return M().wt[G.wear-1]}// v30q 子弹外观跟当前穿的那阶（和手里的武器对得上），伤害等加成仍按最高阶// v30k 加成按最高已解锁阶算，穿哪阶只是外观
+function needExp(lv){return 20+lv*8}
+function lvDmg(lv){return (lv-1)*.02}// 炮手每级伤害 +2%
+function wpnMul(){return 1+cur('dmg')+lvDmg(G.lv)}function weakMul(){return cur('weak')}
+function bonusTxt(m,i){return `伤害 +${Math.round(m.dmg[i]*100)}% · 弱点 ×${m.weak[i]} · 稀有掉落 +${Math.round(m.rare[i]*100)}%<br>补给箱狙击 ${m.sn[i]} 发 · 每日免费炮 ${m.free[i]}`}
+// v30c 炮手等级按造成的伤害涨：每 100 伤害 = 1 经验（打弱点、齐射、改造型伤害高，升得快）
+G.acc=0;function dmgExp(d){G.acc+=d;const n=Math.floor(G.acc/100);if(n){G.acc-=n*100;addExp(n)}}
+function addLevels(k){const from=G.lv;for(let i=0;i<k&&G.lv<30;i++){G.lv++;onLevel(G.lv,true)}lvPopup(from,G.lv);dressUI()}
+function addExp(n){G.exp+=n;const from=G.lv;while(G.lv<30&&G.exp>=needExp(G.lv)){G.exp-=needExp(G.lv);G.lv++;onLevel(G.lv,true)}if(G.lv>=30)G.exp=0;if(G.lv>from){lvPopup(from,G.lv);dressUI()}}
+function onLevel(lv,quiet){const m=M();const k=m.lv.indexOf(lv);let got=false;if(k>0&&G.own<k+1){G.own=k+1;got=true}
+  feed(`圣诞币 ×${lv*10}`);if(got)G.pendUnlock=G.own}
+// v30e 升级弹窗：讲清楚伤害提高了多少；有新套装/升阶时，关掉后接着弹解锁
+function lvPopup(a,b){const m=M(),nx=m.lv.find(l=>l>b);$('lvoT').textContent=b-a>1?`Lv.${a} ➜ Lv.${b}`:`Lv.${b}`;
+  $('lvoD').innerHTML=`炮手伤害 <span style="color:#7F5F39">+${Math.round(lvDmg(a)*100)}%</span> ➜ <b style="color:#2f8a1d">+${Math.round(lvDmg(b)*100)}%</b>`;
+  $('lvoR').textContent=`升级奖励：圣诞币 ×${(a+1+b)*(b-a)*5}`;$('lvoN').textContent=nx?`Lv.${nx} ${G.mode==='A'?'解锁新套装':'套装升阶'}`:'已满级';
+  // v30v 升级不再弹窗（不打断开炮），改成横幅；有套装升阶时横幅放完再弹确认
+  lvBanner(a,b);if(G.pendUnlock){const u=G.pendUnlock;G.pendUnlock=0;setTimeout(()=>popUnlock(u),1600)}}
+function lvBanner(a,b){const m=M(),nx=m.lv.find(l=>l>b);$('lvBanT').textContent=b-a>1?`炮手等级 Lv.${a} ➜ Lv.${b}`:`炮手升级 Lv.${b}`;
+  $('lvBanS').textContent=`伤害 +${Math.round(lvDmg(b)*100)}%　·　圣诞币 ×${(a+1+b)*(b-a)*5}`+(nx?`　·　Lv.${nx} ${G.mode==='A'?'解锁新套装':'套装升阶'}`:'');
+  const e=$('lvBan');e.classList.remove('show');void e.offsetWidth;e.classList.add('show')}
+// v30g 套装升阶自动生效：到等级直接换上，只弹一个确认窗（前后对比）
+function popUnlock(i){wearSet(i,G.mode==='A'?'解锁新套装':'套装升阶');if(i===M().items.length)setTimeout(()=>marquee(G.mode==='A'?'解锁至尊套装「永冬女神」！':'永冬女神 升至满阶！'),600)}
+function useTicket(){const m=M();if(G.own>=m.items.length)return;if(G.ticket<=0){feed('没有套装券（补给礼包里有）','#9fb0d6');return}G.ticket--;G.own++;popUnlock(G.own);dressUI()}
+function wearSet(i,title){if(G.own<i||G.wear===i)return;$('lookOv').querySelector('h3').textContent=title||'形象已变化';const m=M(),o=m.items[G.wear-1],n=m.items[i-1];G.wear=i;whiteFlash(260);applyLook();dressUI();ui();
+  // v30c 形象变化单独弹窗：前后对比
+  $('lkOld').style.backgroundImage=`url(${o.img})`;$('lkNew').style.backgroundImage=`url(${n.img})`;$('lkName').textContent=`${n.n}（${n.w}）`;$('lkBonus').innerHTML='炮手形象、炮弹特效已更换<br>'+bonusTxt(m,i-1);
+  setTimeout(()=>$('lookOv').classList.add('show'),450)}
+$('getOk').onclick=()=>{$('getOv').classList.remove('show');$('routeBar').style.visibility=''};
+$('lkOk').onclick=()=>$('lookOv').classList.remove('show');
+$('lvoOk').onclick=()=>{$('lvOv').classList.remove('show');if(G.pendUnlock){const u=G.pendUnlock;G.pendUnlock=0;setTimeout(()=>popUnlock(u),200)}};
+// 人物视频：A=每套一套视频（_t1/_t2/原片）；B=同一套视频，低阶先用滤镜占位（正式要每阶出一套视频）
+function applyLook(){const it=M().items[G.wear-1];if(SCN&&SCN.skin)SCN.skin(it.vid);$('charCv').style.filter=it.f}
+function dressUI(){const m=M(),it=m.items[G.wear-1];$('dressS').textContent=`Lv.${G.lv}`;$('dressIc').style.backgroundImage=`url(${it.img})`;$('dressDot').style.display=G.own>G.seen?'block':'none';
+  $('dLvF').style.width=(G.lv>=30?100:G.exp/needExp(G.lv)*100)+'%';$('dLvT').textContent=G.lv>=30?'Lv.30 已满级':`Lv.${G.lv}　${G.exp}/${needExp(G.lv)}（每 100 伤害 +1）`;$('dTk').textContent=G.ticket;
+  $('dTabs').innerHTML='';$('dTabs').style.display='none';
+  if($('dress').classList.contains('show'))G.seen=G.own;
+  $('dCards').className='n'+m.items.length;
+  $('dCards').innerHTML=m.items.map((x,k)=>{const i=k+1,own=G.own>=i;return `<div class="dc ${own?'':'lock'} ${G.wear===i?'wear':''}" data-t="${G.mode==='A'?i:Math.min(3,i)}" data-i="${i}">${G.wear===i?'<span class="st">穿戴中</span>':''}<div class="im" style="background-image:url(${x.img})">${own?'':`<div class="lk">Lv.${m.lv[k]} ${G.mode==='A'?'解锁':'升阶'}</div>`}</div><div class="n ${k===m.items.length-1?'tg3':k?'tg':''}">${x.n}</div><div class="bn">${x.q} · ${x.w}<br>伤害+${Math.round(m.dmg[k]*100)}% 弱点×${m.weak[k]}${own&&G.wear!==i?'<br><span style="color:#71FF20">点击换上</span>':''}</div></div>`}).join('');
+  $('dUseTk').textContent=G.own<m.items.length?`套装券：提前${G.mode==='A'?'解锁':'升到'}「${m.items[G.own].n}」`:'已全部解锁';
+  $('dSet').innerHTML=`${m.desc}<br><span style="color:#F0DDB0">当前加成（★${G.own}）：</span>${bonusTxt(m,G.own-1)}`}
+$('dressBtn').onclick=()=>{$('dress').classList.add('show');dressUI()};$('dClose').onclick=()=>$('dress').classList.remove('show');
+$('dTabs').onclick=e=>{const t=e.target.closest('span');if(t&&t.dataset.m!==G.mode){const keepLv=G.lv;G.mode=t.dataset.m;const m=M();G.own=1;for(let k=1;k<m.lv.length;k++)if(keepLv>=m.lv[k])G.own=k+1;G.wear=G.own;G.seen=G.own;applyLook();dressUI();ui()}};
+$('dCards').onclick=e=>{const c=e.target.closest('.dc');if(c&&!c.classList.contains('lock'))lookOnly(+c.dataset.i)};
+// v30k 只换装：已解锁的阶点一下就换外观，不弹窗、不改加成
+function lookOnly(i){if(G.own<i||G.wear===i)return;G.wear=i;whiteFlash(200);applyLook();dressUI();tip(`已换上「${M().items[i-1].n}」外观，伤害仍按 ★${G.own} 计算`)}
+$('dUseTk').onclick=useTicket;
+$('uWear').onclick=()=>{const o=$('unlockOv');o.classList.remove('show');wearSet(+o.dataset.t)};$('uLater').onclick=()=>$('unlockOv').classList.remove('show');
+$('tExp').onclick=()=>addExp(200);$('tTk').onclick=()=>{G.ticket++;dressUI()};
+// ---------- UI ----------
+const MILE=[100,300,1000,3000,6000];
+function ui(){$('ammo').textContent=S.ammo.toLocaleString();$('free').textContent=`${S.free}/${cur('free')}`;$('boxN').textContent=`${S.box}/10`;$('boxRing').style.setProperty('--p',S.box*10);$('sniper').textContent=S.sniper>0?`狙击能手 ×${S.sniper}`:'';
+  $('eRing').setAttribute('stroke-dashoffset',S.burstT>0?169.6*(1-S.burstT/BURST_DUR):169.6);$('burstBtn').classList.toggle('ready',S.cell>0&&S.burstT<=0);$('burstBtn').classList.toggle('on',S.burstT>0);$('bCd').textContent=S.burstT>0?Math.ceil(S.burstT)+'s':'';$('cellN').style.display=S.burstT>0?'none':'block';$('cellN').textContent=S.cell;
+  const next=MILE.find(m=>m>S.shots)||MILE[MILE.length-1];const prev=[0,...MILE].filter(m=>m<=S.shots).pop()||0;
+  {const m=M(),nx=G.own<m.items.length?G.own:-1;$('mileFill').style.width=(G.lv>=30?100:G.exp/needExp(G.lv)*100)+'%';$('mileText').textContent=`炮手 Lv.${G.lv}`;$('mile').title=nx>=0?`下一${m.unit}：${m.items[nx].n}（Lv.${m.lv[nx]}）`:'已全部解锁';$('mileIcon').style.backgroundImage=`url(${(nx>=0?m.items[nx]:m.items[m.items.length-1]).img})`}
+  $('focusT').textContent='自动炮击';$('focusS').textContent=S.vip?(S.auto?'已开启':'已关闭'):VIP[S.vipTier].p;$('focusBtn').classList.toggle('on',S.vip&&S.auto)}
+function rankArr(){const key=RK;return[...others.map(o=>({n:o.n,d:o[key]})),{n:'我',d:key==='day'?S.dayMe:S.totMe,me:1}].sort((a,b)=>b.d-a.d)}
+function rkRwHTML(){return RKRW[RK].map(([t,its])=>`<div class="rw"><b>${t}</b>${its.map(([ic,n,c,q])=>`<div class="it q${q}" title="${n}"><div class="ic i-${ic}"></div><span class="ct">${c>1?c:''}</span></div><span>${n}${c>1?' ×'+c:''}</span>`).join('')}</div>`).join('')+`<div class="note">${RK==='day'?'每日 0 点按当天累计伤害结算，邮件发奖':'活动结束按累计伤害结算，前 20 名都能拿至尊皮肤；累计伤害达到 2500 才能上榜'}</div>`+(RK==='tot'?`<div class="nps">${[['radiant','极光·璀璨冠','第 1 名'],['gold','极光·黄金冠','前 5 名'],['silver','极光·白银冠','前 20 名']].map(([k,n,r])=>`<div><i style="background-image:url(assets/x3ui/items/np_${k}.png)"></i><b>${n}</b><small>${r}</small></div>`).join('')}</div>`:'')}
+function rankRender(full){const arr=rankArr();
+  if(full){const row=(r,i)=>`<div class="rk ${i<3?'t'+(i+1):''} ${r.me?'me':''}"><div class="no">${i<3?`<i class="md${i+1}" style="background-image:url(assets/x3ui/img_cm_rank_icon_${['1st','2ed','3th'][i]}.png)"></i>`:i+1}</div><div class="nm">${r.n}</div><div class="dm">${r.d.toLocaleString()}</div></div>`;
+    $('rkRw').innerHTML=rkRwHTML();$('rkCol').textContent=RK==='day'?'今日伤害':'累计伤害';[...$('rkTabs').children].forEach(e=>e.classList.toggle('on',e.dataset.r===RK));
+    $('rankFull').innerHTML=arr.map(row).join('');const mi=arr.findIndex(r=>r.me);$('rankMine').innerHTML=row(arr[mi],mi);return}
+  const top=arr.slice(0,3);const mi=arr.findIndex(r=>r.me);let h=top.map((r,i)=>`<div class="r ${r.me?'me':''}"><span><i class="md md${i+1}"></i>${r.n}</span><span>${fmt(r.d)}</span></div>`).join('');if(mi>2)h+=`<div class="r me"><span>${mi+1}. 我</span><span>${fmt(arr[mi].d)}</span></div>`;$('rankList').innerHTML=h;
+  document.querySelectorAll('#rank h4 .tg').forEach(e=>e.classList.toggle('on',e.dataset.r===RK));const rk=$('rank');$('feed').style.top=(rk.offsetTop+rk.offsetHeight+6)+'px'}
+document.querySelectorAll('#rank h4 .tg').forEach(e=>e.onclick=()=>{RK=e.dataset.r;rankRender()});
+$('rkTabs').onclick=e=>{const t=e.target.closest('span');if(t){RK=t.dataset.r;rankRender(true);rankRender()}};
+function fmt(n){return n>=1e4?(n/1e4).toFixed(1)+'万':n}
+
+// ---------- loop ----------
+let last=performance.now(),otherCD=0,uiCD=0;
+newShip(1);dressUI();ui();setTimeout(()=>marquee('圣夜号 已经降临！全服一起把它击落！'),1600);
+function loop(now){let dt=Math.min(.05,(now-last)/1000);last=now;
+  if(paused){requestAnimationFrame(loop);return}
+  if(S.hitstop>0){S.hitstop-=dt;dt*=.05}
+  T+=dt;shipPos(dt);
+  // weak rotate
+  if(S.alive){wp.t-=dt;if(wp.t<=0)pickWeak()}
+  // timers
+  comboTick(dt);if(S.burstT>0){$('bCd').textContent=Math.ceil(S.burstT)+'s';$('eRing').setAttribute('stroke-dashoffset',169.6*(1-S.burstT/BURST_DUR));}if(S.burstT>0){S.burstT-=dt;$('burstT').textContent=`00:${String(Math.ceil(Math.max(0,S.burstT))).padStart(2,'0')}`;if(S.burstT<=0){$('vignette').classList.remove('on');$('burstBadge').style.display='none';burstWeakOff();ui()}}
+  if(S.focusT>0){S.focusT-=dt;uiCD-=dt;if(uiCD<0){ui();uiCD=.5}if(S.focusT<=0)ui()}
+  if(S.alive){S.repairCD-=dt;if(S.repairCD<=0){S.repairCD=6;if(S.hp/S.maxHp<.3&&Math.random()<.2)selfRepair()}if(S.leave<=0)leaveShip()}
+  $('luckN').textContent=fmt(S.luck)+' 弹';$('luckMe').innerHTML=S.myShots||S.luckV?(S.luckV>=LUCK_MAX?`幸运值 <b style="color:#ffd23f">${LUCK_MAX}</b> · 已达最大概率`:`我的幸运值 <b style="color:#71FF20">${S.luckV}/${LUCK_MAX}</b>`)+(S.myShots?'':' · 本艘开炮才参与'):'开炮即参与开奖';$('luckBar').style.width=S.luckV+'%';$('luckBar').style.background=S.luckV>=LUCK_MAX?'linear-gradient(90deg,#ffb020,#ffe27a)':'linear-gradient(90deg,#3fae1a,#9cff5a)';
+  if(S.alive){if(S.leave>60&&S.leave-dt<=60)warn('圣夜号 60 秒后撤离，快打弱点！');S.leave-=dt;const m=Math.max(0,S.leave);$('leave').textContent=`撤离倒计时 ${String(Math.floor(m/60)).padStart(2,'0')}:${String(Math.floor(m%60)).padStart(2,'0')}`}
+  // other players
+  otherCD-=dt;if(otherCD<=0&&S.alive){otherCD=.35+Math.random()*.5;const o=others[Math.floor(Math.random()*others.length)];const d=Math.round(300+Math.random()*1800);S.luck+=2;o.d+=d;o.day+=d;o.tot+=d;const k=1+Math.floor(Math.random()*3);o.sh+=k;S.allShots+=k;applyDmg(d,false);
+    if(Math.random()<.6){const tx=ship.x+(Math.random()-.5)*ship.w*.55,ty=ship.y+(Math.random()-.2)*ship.h*.35;if(SEQ&&SEQ.scene&&SHIPFX.on)shipHitFx(tx,ty,false,false,.35);else burstParticles(tx,ty,8,'#ffb05a',120,.45,3)}rankRender()}
+  // firing
+  fireCD-=dt;
+  const autoTarget=()=>{if(wp.act.length&&Math.random()<.8){const p=weakPos(S.burstT>0?wp.act[Math.floor(Math.random()*wp.act.length)]:wp.act[0]);return{x:p.x+(Math.random()-.5)*14,y:p.y+(Math.random()-.5)*14}}return{x:ship.x+(Math.random()-.5)*ship.w*.5,y:ship.y+(Math.random()-.1)*ship.h*.3}};
+  const shopOpen=$('shop').className.indexOf('show')>=0;
+  // ---- hero state machine: cover -> rise(turn) -> aim -> duck ----
+  if(HS.reload>0){HS.reload-=dt;$('reload').style.display='block';$('reloadBar').style.width=Math.min(100,(1-HS.reload/1.15)*100)+'%';if(HS.reload<=0){HS.mag=MAG;$('reload').style.display='none'}}
+  const want=(holding||S.auto)&&S.alive&&HS.reload<=0&&!shopOpen;
+  if(want)HS.hold=.45;else HS.hold-=dt;
+  if(SEQ.kind==='snap'){// NIKKE 实机：一帧内硬切姿势 + 新姿势 0.1 秒弹动落定，镜头不动
+    if(want)HS.hold=SEQ.hold||.15;
+    if(!want)HS.pre=null;
+    // 起身前先下压蓄力 anti 秒（NIKKE 实机：切换前 1 帧蹲姿微沉），再切背身
+    if(want&&HS.st!=='aim'){if(SEQ.anti){if(HS.pre==null)HS.pre=SEQ.anti;else HS.pre-=dt}
+      if(!SEQ.anti||HS.pre<=0){HS.pre=null;HS.st='aim';HS.f=1;HS.popT=0;HS.popFrom=SEQ.popUp||40;HS.aimT=T;HS.trT=0}}
+    else if(HS.st==='aim'&&((!want&&HS.hold<=0)||HS.reload>0)){HS.st='cover';HS.f=0;HS.popT=0;HS.popFrom=SEQ.popDown||-24;HS.trT=0}
+    HS.popT=(HS.popT||0)+dt;HS.trT=(HS.trT==null?9:HS.trT)+dt;
+  }else{
+  if(SEQ.rise)RISE=SEQ.rise;if(SEQ.duckT)DUCK=SEQ.duckT;
+    if(HS.st==='cover'&&want)HS.st='rise';
+    if(HS.st==='rise'){HS.f+=dt/RISE;if(HS.f>=1){HS.f=1;HS.st='aim';HS.aimT=T}}
+    if(HS.st==='aim'&&((!want&&HS.hold<=0)||HS.reload>0))HS.st='duck';
+    if(HS.st==='duck'){if(want){HS.st='rise'}else{HS.f-=dt/DUCK;if(HS.f<=0){HS.f=0;HS.st='cover'}}}
+  }
+  const ef=SEQ.kind==='snap'?0:(HS.f<.5?2*HS.f*HS.f:1-Math.pow(-2*HS.f+2,2)/2);camZ=SEQ&&SEQ.scene?1:1+(CAM.zA-1)*ef;
+  const camT=`scale(${camZ.toFixed(4)})`;$('bg').style.transform=camT;$('game').style.transform=camT;$('fx').style.transform=camT;$('rail').style.transform=`scale(${(1+.07*ef).toFixed(4)})`;
+  $('ctAv').style.backgroundImage=`url(${M().items[G.wear-1].img})`;$('coverTip').style.opacity=HS.st==='cover'&&!S.auto&&!holding&&S.alive?1:0;
+  if(SEQ&&SEQ.scene){shotQ.length=0;// v28 出弹不再等视频闪光：按下 0.2 秒出第一发，之后均匀 0.3 秒一发（齐射 0.2）
+    // v30z4 整屏视频：起身视频没放完（炮还没架好）不出弹，等切到开火视频再打，免得炮弹从半空/水面冒出来
+    if(HS.st!=='aim'||(SEQ&&SEQ.scene&&SCN.cur()!=='fire'))nextShot=0;else{if(!nextShot)nextShot=T+.2;if(T>=nextShot&&S.alive&&!shopOpen){if(holding){const w=toWorld(aim);fireOne(w.x,w.y);pressShots++}else if(S.auto){const t=autoTarget();aim=toScreen(t);fireOne(t.x,t.y)}nextShot=T+(S.burstT>0?.09:.3)}}}
+  else if(fireCD<=0&&S.alive&&!shopOpen&&(HS.st==='aim'||(HS.st==='rise'&&HS.f>.8))){if(holding){const w=toWorld(aim);fireOne(w.x,w.y);fireCD=.2}else if(S.auto){const t=autoTarget();aim=toScreen(t);fireOne(t.x,t.y);fireCD=.2}}
+  // hero spring
+  {// 后坐力弹簧：固定 1/240 秒小步积分，任何帧率都稳定（旧写法在 30fps 下会发散，人物歪倒消失）
+    let rem=dt;while(rem>1e-6){const h=Math.min(rem,1/240);rem-=h;heroOff.vy+=(-heroOff.y*900-heroOff.vy*34)*h;heroOff.y+=heroOff.vy*h;heroOff.vr+=(-heroOff.r*900-heroOff.vr*34)*h;heroOff.r+=heroOff.vr*h;JG.v+=(-JG.y*1500-JG.v*7)*h;JG.y+=JG.v*h}}
+  drawHero();
+  // shake
+  S.shake*=Math.pow(.0015,dt);const sx=(Math.random()-.5)*S.shake,sy=(Math.random()-.5)*S.shake;stage.style.transform=`translate(${sx}px,${sy}px)`;
+  // crosshair
+  const cr=$('cross');cr.style.left=aim.x+'px';cr.style.top=aim.y+'px';const aw=toWorld(aim);const onW=S.alive&&weakAt(aw.x,aw.y)>=0;cr.classList.toggle('weak',onW);cr.classList.toggle('cover',HS.st==='cover'||HS.st==='duck');$('crossG').setAttribute('stroke',onW?'#FFC21D':(S.burstT>0?'#8fe1ff':'#F1E7CA'));$('mag').textContent=S.burstT>0?'∞':`${HS.mag} / ${MAG}`;
+  draw(dt);requestAnimationFrame(loop)}
+function okIm(im){return im&&im.complete&&im.naturalWidth}
+
+// ===== 轻量骨骼（仿 Spine 网格变形）=====
+// NIKKE 的角色是 Spine：头发、上身、炮、臀部各有各的惯性。这里把静态高清图铺成 40×72 的网格，
+// 每块「骨头」用一个椭圆范围圈住一个部位，各挂一个阻尼弹簧；每帧按弹簧状态把网格顶点挪一挪再画（WebGL）。
+// 呼吸、头发飘、开火时炮后坐/肩膀跟/臀部颤、起身时头发和臀部滞后，都从这里出。坐标用 540×960 的图内坐标。
+const RIGS=(()=>{
+  const cv=document.createElement('canvas');const gl=cv.getContext('webgl',{premultipliedAlpha:true,alpha:true,preserveDrawingBuffer:true,antialias:false});
+  if(!gl)return null;
+  const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);return o};
+  const pr=gl.createProgram();
+  gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;attribute vec2 uv;varying vec2 v;void main(){v=uv;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}'));
+  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 v;uniform sampler2D t;uniform float sb,y0,hx;void main(){if(sb<.5){gl_FragColor=texture2D(t,v);return;}float vy=(v.y-y0)/(1.-y0);if(vy<0.||v.x<0.||v.x>1.){gl_FragColor=vec4(0.);return;}vec3 c=texture2D(t,vec2(min(v.x*.5,.5-hx),vy)).rgb;float a=texture2D(t,vec2(max(.5+v.x*.5,.5+hx),vy)).r;gl_FragColor=vec4(min(c,vec3(a)),a);}'));
+  gl.linkProgram(pr);gl.useProgram(pr);
+  const NX=40,NY=72,NV=(NX+1)*(NY+1);const UV=new Float32Array(NV*2),POS=new Float32Array(NV*2);
+  for(let j=0;j<=NY;j++)for(let i=0;i<=NX;i++){const k=(j*(NX+1)+i)*2;UV[k]=i/NX;UV[k+1]=j/NY}
+  const IDX=new Uint16Array(NX*NY*6);let q=0;for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const a=j*(NX+1)+i,b=a+1,c=a+NX+1,d=c+1;IDX.set([a,b,c,b,d,c],q);q+=6}
+  const bUV=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bUV);gl.bufferData(gl.ARRAY_BUFFER,UV,gl.STATIC_DRAW);
+  const lUV=gl.getAttribLocation(pr,'uv');gl.enableVertexAttribArray(lUV);gl.vertexAttribPointer(lUV,2,gl.FLOAT,false,0,0);
+  const bP=gl.createBuffer();const lP=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(lP);
+  const bI=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bI);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,IDX,gl.STATIC_DRAW);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  const TEX=new Map();const uSB=gl.getUniformLocation(pr,'sb'),uY0=gl.getUniformLocation(pr,'y0'),uHX=gl.getUniformLocation(pr,'hx');const VT=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,VT);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  function tex(im){let t=TEX.get(im);if(t)return t;t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
+    for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);TEX.set(im,t);return t}
+  // 每根骨头的弹簧状态：x,y 平移（像素）、r 旋转（弧度）、s 纵向缩放
+  const ST={};const st=n=>ST[n]||(ST[n]={x:0,y:0,r:0,s:0,vx:0,vy:0,vr:0,vs:0});
+  // 画一帧：bones=该姿势的骨头表；pose 是 'aim' 或 'cover'
+  // vo={y0}：im 是左右并排透明视频（视频只含原画面 y0 以下部分），每帧重新上传
+  function draw(im,bones,vo){const iw=vo?im.videoWidth/2:im.naturalWidth,ih=vo?Math.round(im.videoHeight/(1-vo.y0)):im.naturalHeight;if(cv.width!==iw||cv.height!==ih){cv.width=iw;cv.height=ih}
+    const bs=bones.map(b=>{const S=st(b.id),pv=b.pv||b.c,cs=Math.cos(S.r),sn=Math.sin(S.r);return{b,S,pv,cs,sn}});
+    for(let k=0;k<NV;k++){const px=UV[k*2]*540,py=UV[k*2+1]*960;let dx=0,dy=0;
+      for(const o of bs){const b=o.b;const ex=(px-b.c[0])/b.r[0],ey=(py-b.c[1])/b.r[1],d2=ex*ex+ey*ey;if(d2>=1)continue;let w=(1-d2);w*=w;
+        if(b.tip){const tx=px-o.pv[0],ty=py-o.pv[1];w*=Math.min(1.4,Math.sqrt(tx*tx+ty*ty)/b.tip)}
+        const qx=px-o.pv[0],qy=(py-o.pv[1])*(1+o.S.s);const nx=o.cs*qx-o.sn*qy+o.pv[0]+o.S.x,ny=o.sn*qx+o.cs*qy+o.pv[1]+o.S.y;
+        dx+=w*(nx-px);dy+=w*(ny-py)}
+      POS[k*2]=(px+dx)/540;POS[k*2+1]=(py+dy)/960}
+    gl.viewport(0,0,iw,ih);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindBuffer(gl.ARRAY_BUFFER,bP);gl.bufferData(gl.ARRAY_BUFFER,POS,gl.DYNAMIC_DRAW);gl.vertexAttribPointer(lP,2,gl.FLOAT,false,0,0);
+    if(vo){gl.bindTexture(gl.TEXTURE_2D,VT);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.uniform1f(uSB,1);gl.uniform1f(uY0,vo.y0);gl.uniform1f(uHX,.5/im.videoWidth)}
+    else{gl.uniform1f(uSB,0);gl.bindTexture(gl.TEXTURE_2D,tex(im))}gl.drawElements(gl.TRIANGLES,IDX.length,gl.UNSIGNED_SHORT,0);return cv}
+  // 物理：每根骨头 = 弹簧回到「目标」（呼吸、飘动、瞄准偏转是目标在动），外力来自开火冲量和整个人的加速度
+  let prevRoot=null,prevRootV=0,lastPose=null;
+  function step(dt,pose,bones,rootY,aimX){
+    if(pose!==lastPose){lastPose=pose;prevRoot=rootY;prevRootV=0}
+    const rv=(rootY-(prevRoot==null?rootY:prevRoot))/Math.max(dt,1e-3);const acc=(rv-prevRootV);prevRoot=rootY;prevRootV=rv;
+    for(const b of bones){const S=st(b.id),k=b.k||300,c=b.c2||(2*Math.sqrt(k)*.35);
+      // 目标
+      let tx=0,ty=0,tr=0,ts=0;
+      const ph=T*2*Math.PI/(b.brT||3);if(b.br)ts=b.br*Math.sin(ph);if(b.bob)ty=-b.bob*Math.sin(ph-(b.brLag||0));// 呼吸：上身纵向伸缩，头/炮随后跟着起伏
+      if(b.sway){tx+=b.sway*Math.sin(T*1.1+(b.ph||0));tr+=b.sway*.004*Math.sin(T*.8+1+(b.ph||0))}
+      if(b.aimR&&pose==='aim')tr+=b.aimR*((aimX-270)/270);
+      // 整个人上下加速时，挂在身上的软东西（头发/臀部）反方向滞后
+      if(b.lag)S.vy-=acc*b.lag;
+      let rem=dt;while(rem>1e-6){const h=Math.min(rem,1/240);rem-=h;
+        S.vx+=(-(S.x-tx)*k-S.vx*c)*h;S.x+=S.vx*h;S.vy+=(-(S.y-ty)*k-S.vy*c)*h;S.y+=S.vy*h;
+        S.vr+=(-(S.r-tr)*k-S.vr*c)*h;S.r+=S.vr*h;S.vs+=(-(S.s-ts)*k-S.vs*c)*h;S.s+=S.vs*h}
+      const L=b.lim||40;S.x=Math.max(-L,Math.min(L,S.x));S.y=Math.max(-L,Math.min(L,S.y))}}
+  function kick(bones){for(const b of bones){if(!b.kick)continue;const S=st(b.id),K=b.kick;S.vx+=K[0]||0;S.vy+=K[1]||0;S.vr+=K[2]||0;S.vs+=K[3]||0}}
+  // 没有 WebGL（或显卡上下文丢了）就退回整张图绘制，人物不会消失
+  return{draw,step,kick,ST,ok:()=>!gl.isContextLost()}})();
+// 视频版角色：Seedance 生成的绿幕循环 → 抠成「左右并排」透明视频（左=预乘颜色，右=透明度），这里用 WebGL 合回带透明的画面。
+// 每段首尾帧是同一张定稿图，所以首尾无缝；cover=蹲姿待机，aim=背身待机，fire=背身连射。y0=视频只含原画面 y0 以下的部分（省体积）。
+const VID=(()=>{const cv=document.createElement('canvas');const gl=cv.getContext('webgl',{premultipliedAlpha:true,alpha:true,preserveDrawingBuffer:true,antialias:false});if(!gl)return null;
+  const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);return o};const pr=gl.createProgram();
+  gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 v;void main(){v=vec2((p.x+1.)*.5,(1.-p.y)*.5);gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 v;uniform sampler2D t;uniform float hx;void main(){vec3 c=texture2D(t,vec2(min(v.x*.5,.5-hx),v.y)).rgb;float a=texture2D(t,vec2(max(.5+v.x*.5,.5+hx),v.y)).r;gl_FragColor=vec4(min(c,vec3(a)),a);}'));
+  gl.linkProgram(pr);gl.useProgram(pr);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const lp=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(lp);gl.vertexAttribPointer(lp,2,gl.FLOAT,false,0,0);const uhx=gl.getUniformLocation(pr,'hx');
+  const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  const C={};let cur=null,need=0,lastT=null;
+  const test=()=>!!(window.__vt&&window.__vt.manual);// 录对比视频时用虚拟时钟：视频暂停，逐帧按逻辑时间定位
+  function load(defs,base){for(const k in defs){const d=defs[k],key=base+d.src;if(C[k]&&C[k].key===key)continue;
+    const el=document.createElement('video');el.muted=true;el.playsInline=true;el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.loop=true;el.preload='auto';el.src=key;
+    const c=C[k]={key,el,d,t:0,ok:false};el.addEventListener('loadeddata',()=>{c.ok=true;if(cur===k&&!test())el.play().catch(()=>{})});el.load()}}
+  // 切到另一段：从第 0 帧（= 定稿图）开始放；其余段停在第 0 帧待命，切回来时不会闪一帧旧画面
+  function use(k){if(!C[k])k='aim';if(cur===k||!C[k])return;cur=k;for(const n in C){const e=C[n].el;if(n!==k){e.pause();try{e.currentTime=0}catch(_){}}}
+    const c=C[k];c.t=0;try{c.el.currentTime=0}catch(_){}if(!test())c.el.play().catch(()=>{})}
+  function tick(){if(lastT==null)lastT=T;const dt=Math.max(0,T-lastT);lastT=T;if(cur&&C[cur])C[cur].t+=dt}
+  function prep(k){if(!C[k])k='aim';use(k);const c=C[k];if(!c)return null;if(c.el.readyState<2||!c.el.videoWidth){if(c.el.paused&&!test())c.el.play().catch(()=>{});else if(test()&&!c.kicked){c.kicked=1;c.el.currentTime=.001}return null}const el=c.el;
+    if(test()){const tt=c.t%Math.max(.1,(el.duration||5)-.02);if(Math.abs(el.currentTime-tt)>.004){need++;el.addEventListener('seeked',()=>need--,{once:true});el.currentTime=tt}}
+    else if(el.paused)el.play().catch(()=>{});return{el,y0:c.d.y0||0}}
+  function frame(k){if(!C[k])k='aim';use(k);const c=C[k];if(!c||c.el.readyState<2||!c.el.videoWidth)return null;const el=c.el;
+    if(test()){const tt=c.t%Math.max(.1,(el.duration||5)-.02);if(Math.abs(el.currentTime-tt)>.004){need++;el.addEventListener('seeked',()=>need--,{once:true});el.currentTime=tt}}
+    else if(el.paused)el.play().catch(()=>{});
+    const w=el.videoWidth/2,h=el.videoHeight;if(!w)return null;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+    gl.viewport(0,0,w,h);gl.bindTexture(gl.TEXTURE_2D,tx);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,el);
+    gl.uniform1f(uhx,.5/el.videoWidth);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);return{cv,y0:c.d.y0||0}}
+  // 录屏脚本用：等所有定位完成
+  function sync(){return new Promise(res=>{const f=()=>need<=0?res(true):setTimeout(f,10);f()})}
+  return{load,use,tick,prep,frame,sync,C,cur:()=>cur}})();
+// 整屏场景视频（钓鱼玩法同款做法）：人物、甲板、海面、天空是同一段不透明视频，不再「抠出来的人贴在背景上」。
+// 片段：cover=蹲姿待机循环，rise=起身转身（只取动作段并加速），fire=背身开火循环，duck=蹲回（同上）。t0/t1=取片段的起止秒，rate=播放倍速。
+const SCN=(()=>{const cv=$('sceneCv');const x=cv.getContext('2d');const C={};let cur=null,lastT=null,need=0,mode=null;
+  // v15 照钓鱼：片段之间硬切（crossFade:0），首尾帧按关键帧对齐；交叉淡化会把两个不同姿势叠成残影
+  const pv=document.createElement('canvas');pv.width=cv.width;pv.height=cv.height;const px=pv.getContext('2d');let fade=9;const FD=0;let shown=null;
+  const test=()=>!!(window.__vt&&window.__vt.manual);
+  function load(defs,base){for(const k in defs){const d=defs[k],key=base+d.src.replace(/[.]mp4$/,(window.__suf||'')+'.mp4');if(C[k]&&C[k].key===key)continue;
+    const el=document.createElement('video');el.muted=true;el.playsInline=true;el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.preload='auto';el.src=key;el.load();C[k]={key,el,d,t:0,done:false}}}
+  function play(k,onEnd){const c=C[k];if(!c)return;if(cur&&FD>0){px.clearRect(0,0,pv.width,pv.height);px.drawImage(cv,0,0);fade=0}cur=k;c.t=0;c.done=false;c.onEnd=onEnd||null;for(const n in C)if(n!==k&&n!==shown)C[n].el.pause();
+    const el=c.el;el.loop=!!c.d.loop;el.playbackRate=c.d.rate||1;const t0=c.d.t0||0;c.ready=Math.abs(el.currentTime-t0)<.02&&el.readyState>=2;if(!c.ready){const ok=()=>{c.ready=true};el.addEventListener('seeked',ok,{once:true});el.addEventListener('loadeddata',ok,{once:true});el.addEventListener('canplay',ok,{once:true})}try{el.currentTime=t0}catch(_){}if(!test())el.play().catch(()=>{})}
+  let prevVT=null;function shotsCheck(c,vt){const sh=c.d.shots;if(!sh){prevVT=null;return}if(prevVT!=null)for(const s of sh){const hit=vt>=prevVT?(s>prevVT&&s<=vt):(s>prevVT||s<=vt);if(hit)for(let i=0;i<(c.d.burst||4);i++)shotQ.push(T+i*.06)}prevVT=vt}
+  function tick(){if(lastT==null)lastT=T;const dt=Math.max(0,Math.min(.1,T-lastT));lastT=T;fade+=dt;const c=C[cur];if(!c)return;if(c._k!==cur){c._k=cur;prevVT=null}const d=c.d,el=c.el,r=d.rate||1;c.t+=dt*r;
+    const t0=d.t0||0,t1=d.t1||(el.duration||5);let tt=t0+c.t;
+    const end=()=>{if(c.done)return false;c.done=true;const f=c.onEnd;c.onEnd=null;if(f){f();return true}return false};
+    if(test()){// 录屏：按逻辑时间逐帧定位
+      if(d.loop)tt=t0+(c.t%Math.max(.1,t1-t0-.02));else if(tt>=t1){tt=t1;if(end())return}
+      shotsCheck(c,tt);
+      if(Math.abs(el.currentTime-tt)>.004){need++;el.addEventListener('seeked',()=>need--,{once:true});el.currentTime=tt}}
+    else{// 实际运行：视频自己播，过渡片段播到 t1 就接下一段
+      if(el.readyState>=2)shotsCheck(c,el.currentTime);
+      if(!d.loop&&(el.ended||el.currentTime>=t1-.01)&&el.readyState>=2){if(end())return}
+      if(el.paused&&!c.done)el.play().catch(()=>{})}}
+  // 状态 → 片段：进入瞄准播 rise 再接 fire 循环；回到掩体播 duck 再接 cover 循环
+  function setMode(m){if(m===mode)return;const first=mode==null;mode=m;
+    if(m==='aim'){if(first||!C.rise)play('fire');else play('rise',()=>play('fire'))}
+    else{const go=()=>{if(mode!==m)return;if(first||!C.duck)play('cover');else play('duck',()=>play('cover'))};
+      const f=C.fire;let wait=0;if(!first&&cur==='fire'&&f&&f.d.shots){const vt=f.el.currentTime,dur=f.el.duration||3;let since=9;for(const s of f.d.shots){const d0=(vt-s+dur)%dur;if(d0<since)since=d0}if(since<.75)wait=(.75-since)/(f.d.rate||1)}
+      if(wait>0){const t=T+wait;const w=()=>{if(mode!==m)return;if(T>=t)go();else requestAnimationFrame(w)};w()}else go()}}
+  // 人物遮挡层（v10）：同一段视频，按遮罩把人物再画一遍到飞艇上面 —— 飞艇在人身后，不再盖住头
+  const CH=(()=>{const c=$('charCv');const g=c.getContext('webgl',{premultipliedAlpha:true,alpha:true});if(!g)return null;
+    const sh=(t,src)=>{const o=g.createShader(t);g.shaderSource(o,src);g.compileShader(o);return o};
+    const pr=g.createProgram();g.attachShader(pr,sh(g.VERTEX_SHADER,'attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}'));
+    g.attachShader(pr,sh(g.FRAGMENT_SHADER,'precision mediump float;varying vec2 u;uniform sampler2D t;uniform float k;void main(){vec3 c=texture2D(t,vec2(u.x*(1080./1620.),u.y)).rgb;float a=texture2D(t,vec2((1080.+u.x*540.)/1620.,u.y*.5)).r;a=smoothstep(.15,.85,a)*k;gl_FragColor=vec4(c*a,a);}'));
+    g.linkProgram(pr);g.useProgram(pr);const b=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
+    const L=g.getAttribLocation(pr,'p');g.enableVertexAttribArray(L);g.vertexAttribPointer(L,2,g.FLOAT,false,0,0);
+    const T=g.createTexture();g.bindTexture(g.TEXTURE_2D,T);[g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T].forEach(w=>g.texParameteri(g.TEXTURE_2D,w,g.CLAMP_TO_EDGE));g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);
+    const K=g.getUniformLocation(pr,'k');
+    return{draw(el,k){g.viewport(0,0,c.width,c.height);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.texImage2D(g.TEXTURE_2D,0,g.RGB,g.RGB,g.UNSIGNED_BYTE,el);g.uniform1f(K,k);g.drawArrays(g.TRIANGLE_STRIP,0,4)},
+      clear(){g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT)},show(v){c.style.display=v?'':'none'}}})();
+  function draw(){let c=C[cur];if(c&&!c.ready&&!shown&&c.el.readyState>=2)c.ready=true;/* v28 首屏兜底 */if(c&&(c.ready||test())&&c.el.readyState>=2){if(shown&&shown!==cur&&C[shown])C[shown].el.pause();shown=cur}else c=C[shown];if(c&&c.el.readyState>=2){x.globalAlpha=1;const mk=!!c.d.mask;
+    if(mk)x.drawImage(c.el,0,0,1080,1920,0,0,cv.width,cv.height);else x.drawImage(c.el,0,0,cv.width,cv.height);
+    if(CH){CH.show(mk);if(mk)CH.draw(c.el,fade<FD?fade/FD:1)}if(fade<FD){x.globalAlpha=1-fade/FD;x.drawImage(pv,0,0);x.globalAlpha=1}}}
+  function sync(){return new Promise(res=>{const f=()=>need<=0?res(true):setTimeout(f,10);f()})}
+  function reset(){mode=null;cur=null}
+  // v29 换装：同一动作换一套同步视频（原装 _t1 / 冬日公主 _t2 / 至尊=原文件），从同一时间点接着播
+  function skin(t){const suf=t===3?'':'_t'+t;window.__suf=suf;for(const k in C){const c=C[k],url=c.key.replace(/(_t\d)?\.mp4$/,suf+'.mp4');if(url===c.key)continue;const tt=c.el.currentTime;c.key=url;c.ready=false;const el=c.el;el.src=url;el.load();
+      const ok=()=>{c.ready=true};el.addEventListener('loadeddata',()=>{try{el.currentTime=tt}catch(_){}ok();if(k===cur&&!test())el.play().catch(()=>{})},{once:true})}}
+  return{load,play,tick,setMode,draw,sync,reset,skin,C,cur:()=>cur,cv}})();
+// 软体弹动（仿 NIKKE Spine 物理）：开火时臀部一带按阻尼弹簧上下颤，图像切成横条逐条偏移
+const JG={y:0,v:0};
+function blit(im){if(RIGS&&RIGS.ok()&&SEQ&&SEQ.rig&&(im===RT.a||im===RT.b)){hc.drawImage(RIGS.draw(im,im===RT.b?SEQ.rig.aim:SEQ.rig.cover),0,0,W,H);return}
+  const sb=SEQ&&SEQ.soft&&HS.st==='aim'?SEQ.soft:null;
+  if(!sb||Math.abs(JG.y)<.05){hc.drawImage(im,0,0,W,H);return}
+  const iw=im.naturalWidth,ih=im.naturalHeight,N=48,sh=H/N;
+  for(let i=0;i<N;i++){const y=i*sh,c=y+sh/2,w=Math.exp(-Math.pow((c-sb.y)/sb.r,2));const dy=JG.y*w,sx=1+JG.y*w*.004;
+    hc.drawImage(im,0,y/H*ih,iw,(sh+1.5)/H*ih,W*(1-sx)*.5+(sb.x?(sb.x-W/2)*(1-sx):0),y+dy,W*sx,sh+1.5)}}
+function seqFrame(arr,pos,alpha){// pos float in [0,n-1]; blend neighbours
+  const n=arr.length;if(!n)return false;pos=Math.max(0,Math.min(n-1,pos));const i0=Math.floor(pos),i1=Math.min(n-1,i0+1),fr=pos-i0;
+  if(!okIm(arr[i0]))return false;hc.globalAlpha=alpha;blit(arr[i0]);
+  if(SEQ.blend!==false&&fr>.02&&okIm(arr[i1])){hc.globalAlpha=alpha*fr;blit(arr[i1])}hc.globalAlpha=1;return true}
+function drawHero(){if(VID)VID.tick();
+  if(SEQ&&SEQ.scene){hc.setTransform(1,0,0,1,0,0);hc.clearRect(0,0,hc.canvas.width,hc.canvas.height);SCN.setMode(HS.st==='aim'?'aim':'cover');SCN.tick();SCN.draw();return}hc.setTransform(HDPR,0,0,HDPR,0,0);hc.imageSmoothingQuality='high';hc.clearRect(0,0,W,H);
+  const r=SEQ||{};const f=HS.f;const ef=f<.5?2*f*f:1-Math.pow(-2*f+2,2)/2;const aimK=f;
+  const br=HS.st==='cover'?Math.sin(T*2)*.006:(HS.st==='aim'?Math.sin(T*1.6)*.003:0);
+  hc.save();hc.translate(W/2,H);hc.rotate(heroOff.r*aimK);hc.scale(1+br*.4,1+br);hc.translate(-W/2+heroOff.x*aimK+(r.dx||0),-H+heroOff.y*aimK+(r.dy||0));if(r.s&&r.s!==1){hc.translate(0,H);hc.scale(r.s,r.s);hc.translate(0,-H)}
+  let done=false;
+  if(r.kind==='seq'){
+    if(HS.st==='duck'&&RT.duck.length)done=seqFrame(RT.duck,(1-f)*(RT.duck.length-1),1);
+    else if(HS.st==='aim'&&RT.loop.length&&(holding||S.auto)){const n=RT.loop.length,t=(T-(HS.aimT||0))*(r.lfps||9)%(2*n-2);done=seqFrame(RT.loop,t<n?t:2*n-2-t,1)}
+    else done=seqFrame(RT.rise,(r.ease?ef:f)*(RT.rise.length-1),1);
+  }else if(r.kind==='snap'){
+    // 两个姿势之间的衔接（tr.mode）：cut=一帧硬切（NIKKE 原样）；fade=旧姿势边移边淡出、新姿势从旧位置长到自己的位置；
+    // smear=新姿势带几层竖向拖影；seq=播一小段真实过渡帧（Seedance 首尾帧生成，屏幕坐标），再接待机
+    const aimP=HS.st==='aim';const D=r.popDur||.12;const k=Math.min(1,(HS.popT||0)/D);
+    const c1=r.popOver==null?1.6:r.popOver,c3=c1+1,eb=1+c3*Math.pow(k-1,3)+c1*Math.pow(k-1,2);// easeOutBack：略冲过头再回
+    const tr=r.tr||{mode:'cut'};const TD=tr.dur||.12;const tk=Math.min(1,(HS.trT==null?9:HS.trT)/TD);const te=1-Math.pow(1-tk,3);
+    const Pin=aimP?r.pb:r.pa,Pout=aimP?r.pa:r.pb;
+    const L=(a,b,t)=>a+(b-a)*t,LP=(A,B,t)=>({ax:L(A.ax,B.ax,t),ay:L(A.ay,B.ay,t),tx:L(A.tx,B.tx,t),ty:L(A.ty,B.ty,t),s:L(A.s,B.s,t)});
+    const preDy=(HS.pre!=null&&!aimP)?(r.antiDy||20):0;
+    const pose=(aim,P,al,dy)=>{hc.save();hc.translate(0,dy||0);if(P){hc.translate(P.tx,P.ty);hc.scale(P.s,P.s);hc.translate(-P.ax,-P.ay)}
+      if(r.vid&&VID){const k=aim?((holding||S.auto)&&HS.st==='aim'&&r.vid.fire?'fire':'aim'):'cover';
+        if(RIGS&&RIGS.ok()&&r.rig){const pv=VID.prep(k);if(pv){hc.globalAlpha=al;hc.drawImage(RIGS.draw(pv.el,aim?r.rig.aim:r.rig.cover,{y0:pv.y0}),0,0,W,H);hc.globalAlpha=1;hc.restore();return true}}
+        const fv=VID.frame(k);
+        if(fv){hc.globalAlpha=al;hc.drawImage(fv.cv,0,fv.y0*H,W,(1-fv.y0)*H);hc.globalAlpha=1;hc.restore();return true}}
+      const arr=aim?RT.ib:RT.ia;let ok=false;if(arr.length){const n=arr.length,t=T*(r.ifps||12)%(2*n-2);ok=seqFrame(arr,t<n?t:2*n-2-t,al)}
+      if(!ok){const im=aim?RT.b:RT.a;if(okIm(im)){hc.globalAlpha=al;blit(im);hc.globalAlpha=1;ok=true}}hc.restore();return ok};
+    let ok=false;const popY=(HS.popFrom||0)*(1-eb);
+    if(RIGS&&r.rig){const dtR=Math.min(.05,Math.max(0,T-(RIGS._t==null?T:RIGS._t)));RIGS._t=T;const ps=aimP?'aim':'cover';const bn=aimP?r.rig.aim:r.rig.cover;
+      RIGS.step(dtR,ps,bn,(popY+preDy)/(Pin.s||1)+heroOff.y,aim.x)}
+    if(tk<1&&tr.mode==='seq'){const fr=aimP?RT.tu:RT.td;if(fr.length){ok=seqFrame(fr,te*(fr.length-1),1)}}
+    if(!ok&&tk<1&&tr.mode==='fade'){pose(!aimP,LP(Pout,Pin,te),1-te,0);ok=pose(aimP,LP(Pout,Pin,te),te,0)}
+    else if(!ok&&tk<1&&tr.mode==='flash'){// 闪光遮切：新姿势从略小弹到原大，同时整个人亮一下（冰光），把切换那一帧盖住
+      const sc=(tr.from||.9)+(1-(tr.from||.9))*te,P0=Pin,P1={ax:P0.ax,ay:P0.ay+(tr.pivot||420),tx:P0.tx,ty:P0.ty+(tr.pivot||420)*P0.s,s:P0.s*sc};
+      ok=pose(aimP,P1,1,0);hc.save();hc.globalCompositeOperation='lighter';const fl=(1-tk)*(tr.amt||.85);pose(aimP,P1,fl,0);pose(aimP,P1,fl*.6,0);hc.restore()}
+    else if(!ok&&tk<1&&tr.mode==='smear'){const dir=aimP?1:-1;for(let g=3;g>=1;g--)pose(aimP,Pin,.35*(1-te)/g,dir*g*(1-te)*(tr.px||26));pose(!aimP,Pout,Math.max(0,1-tk*3),0);ok=pose(aimP,Pin,1,popY)}
+    if(!ok)ok=pose(aimP,Pin,1,(tr.mode==='seq'||tr.mode==='fade')?0:popY+preDy);
+    done=ok;
+  }else if(r.kind==='pop'){// NIKKE-style: sink behind cover, pop up turned
+    const D=r.depth||300;
+    if(f<.5){const k=f/.5;const e=k*k;if(okIm(RT.a)){hc.globalAlpha=1-e*.6;hc.drawImage(RT.a,0,D*e,W,H)}}
+    else{const k=(f-.5)/.5;const e=1-(1-k)*(1-k);if(okIm(RT.b)){hc.globalAlpha=.4+.6*e;hc.drawImage(RT.b,0,D*(1-e),W,H)}}
+    hc.globalAlpha=1;done=true;
+  }else if(r.kind==='fade'){// cross-dissolve with small turn wobble
+    if(okIm(RT.a)&&okIm(RT.b)){hc.globalAlpha=1-ef;hc.save();hc.translate(W*.3,H);hc.scale(1-.04*ef,1-.04*ef);hc.translate(-W*.3,-H);hc.drawImage(RT.a,0,40*Math.sin(Math.PI*f),W,H);hc.restore();
+      hc.globalAlpha=ef;hc.save();hc.translate(W*.3,H);hc.scale(.96+.04*ef,.96+.04*ef);hc.translate(-W*.3,-H);hc.drawImage(RT.b,0,40*Math.sin(Math.PI*f),W,H);hc.restore();hc.globalAlpha=1;done=true}
+  }
+  hc.restore();
+  if(!done&&heroFallback.complete&&heroFallback.naturalWidth){hc.save();hc.translate(heroOff.x,heroOff.y);hc.drawImage(heroFallback,20,430,380,380*heroFallback.height/heroFallback.width);hc.restore()}}
+// ===== v18 场景化：敌船融进夜海（全部 canvas 代码，画在 #game 层 → 人物遮罩层 charCv 在它上面，HUD 更上面）=====
+// 坐标全部用「船图归一化坐标」(u,v ∈ 0~1，左上为 0,0)，换船图后只改 SHIPFX 里的数，不用改代码。
+const SHIPFX={on:true,
+  waterline:.87,      // 吃水线：船图从上往下的归一化高度，这条线以下被海面吃掉（旧图底部自带的卡通浪也一起裁掉）
+  feather:.035,        // 吃水线上方的渐隐带厚度（占船高），船身下沿淡入海面
+  wet:.07,            // 吃水线上方「湿痕/压暗」带的厚度（占船高）
+  hull:null,          // 吃水线处船体左右范围 [x0,x1]（归一化）；null = 按船图透明度自动量（换图后自动适配）
+  bow:1,              // 船头朝向：1 = 船头在右，-1 = 船头在左（船首浪、航迹方向按它走）
+  foam:{amp:1,rate:1},// 吃水线浪花带：粗细倍率；船首浪/航迹/船侧翻涌粒子的生成倍率
+  refl:{alpha:.62,len:.6,wave:2.4,tint:'rgba(26,56,104,.42)'},  // 倒影：透明度、长度（占水上船高）、横向扰动像素、冷色罩
+  fog:'rgba(54,86,136,.10)',            // 大气透视：与远处夜空/海面同色的雾（采样自视频 y≈250~330）
+  sat:'saturate(.95) contrast(1.02) brightness(1.4)', // 远处物体降饱和、降对比
+  light:{hi:'rgba(190,222,255,.2)',lo:'rgba(6,14,38,.14)',rim:.45,rimCol:'rgb(176,212,255)',rimPx:.009}, // 月光在右上：右上亮、左下暗、右上边缘冷色轮廓光（rimPx=轮廓宽，占船图宽）
+  smoke:[{x:.42,y:.64,hp:.5},{x:.70,y:.60,hp:.5},{x:.16,y:.54,hp:.25}], // 冒烟点（归一化），hp=血量比例低于它才冒
+  splashBand:.24,     // 命中点离吃水线在「船高×此比例」以内 → 海面溅水花
+  img:{main:null,hit:ld('assets/ship3d/ship_hit.png'),dmg1:ld('assets/ship3d/ship_dmg1.png'),dmg2:ld('assets/ship3d/ship_dmg2.png')}, // 预留：换图接口（main=主图，hit=受击帧，dmg1=半血，dmg2=残血），用 __dbg.setShipImages({...}) 塞 Image
+  _hull:null,_bake:new Map()};
+SHIPFX.rebake=()=>{SHIPFX._bake.clear();SHIPFX._hull=null};
+// 吃水线处船体左右范围：从主图透明度量（取吃水线上方一点的那一行）
+function shipHull(){if(SHIPFX.hull)return SHIPFX.hull;if(SHIPFX._hull)return SHIPFX._hull;if(!shipMask)return[.12,.8];
+  const m=shipMask,y0=Math.floor((SHIPFX.waterline-.025)*m.height);let a=m.width,b=0;for(let y=y0-3;y<=y0+3;y++)for(let x=0;x<m.width;x++)if(m.data[(y*m.width+x)*4+3]>60){if(x<a)a=x;if(x>b)b=x}
+  return SHIPFX._hull=b>a?[a/m.width,b/m.width]:[.12,.8]}
+function shipWL(){return (ship.by!=null?ship.by:ship.y)+(SHIPFX.waterline-.5)*ship.h}
+function shipLocal(u,v){const lx=(u-.5)*ship.w,ly=(v-.5)*ship.h,c=Math.cos(ship.rot),s=Math.sin(ship.rot);return{x:ship.x+lx*c-ly*s,y:ship.y+ship.sink+lx*s+ly*c}}
+// 烘焙：雾、降饱和、左下暗右上亮、湿痕、右上冷色轮廓光 —— 都是静态的，每张图 × 每个尺寸只算一次
+function shipBake(img){const bw=Math.max(8,Math.round(ship.w*2)),bh=Math.max(8,Math.round(bw*img.height/img.width)),key=img.src+'|'+bw;let k=SHIPFX._bake.get(key);if(k)return k;
+  k=document.createElement('canvas');k.width=bw;k.height=bh;const x=k.getContext('2d');const L=SHIPFX.light;
+  x.filter=SHIPFX.sat||'none';x.drawImage(img,0,0,bw,bh);x.filter='none';
+  x.globalCompositeOperation='source-atop';x.fillStyle=SHIPFX.fog;x.fillRect(0,0,bw,bh);
+  let g=x.createLinearGradient(bw,0,0,bh);g.addColorStop(0,L.hi);g.addColorStop(.45,'rgba(0,0,0,0)');g.addColorStop(1,L.lo);x.fillStyle=g;x.fillRect(0,0,bw,bh);
+  const wl=SHIPFX.waterline*bh;g=x.createLinearGradient(0,wl-SHIPFX.wet*bh,0,wl);g.addColorStop(0,'rgba(8,22,48,0)');g.addColorStop(1,'rgba(8,22,48,.42)');x.fillStyle=g;x.fillRect(0,0,bw,bh);
+  // 轮廓光：剪影减去「往左下挪一点的剪影」= 只剩右上边缘
+  const r=document.createElement('canvas');r.width=bw;r.height=bh;const rx=r.getContext('2d');const o=Math.max(1.5,bw*L.rimPx);
+  rx.drawImage(img,0,0,bw,bh);rx.globalCompositeOperation='source-in';rx.fillStyle=L.rimCol;rx.fillRect(0,0,bw,bh);rx.globalCompositeOperation='destination-out';rx.drawImage(img,-o,o,bw,bh);
+  x.globalCompositeOperation='lighter';x.globalAlpha=L.rim;x.filter='blur(.6px)';x.drawImage(r,0,0);x.filter='none';x.globalAlpha=1;x.globalCompositeOperation='source-over';
+  SHIPFX._bake.set(key,k);return k}
+const SFX=[],WK=[];// SFX：命中木屑/火星/水花/烟（船层）；WK：船首浪、航迹、船侧翻涌
+const wbC=document.createElement('canvas'),wbX=wbC.getContext('2d'),rbC=document.createElement('canvas'),rbX=rbC.getContext('2d');
+let smokeAcc=[];
+function sfxPush(p){if(SFX.length<500)SFX.push(p)}
+function waterSplash(x,y,k){k=k||1;const n=Math.round(10*k);for(let i=0;i<n;i++){const a=-Math.PI/2+(Math.random()-.5)*1.1;const v=(110+Math.random()*170)*Math.sqrt(k);sfxPush({t:'drop',x:x+(Math.random()-.5)*10*k,y,vx:Math.cos(a)*v*.55,vy:Math.sin(a)*v,g:620,life:.55+Math.random()*.35,max:.9,r:1.2+Math.random()*1.4*k,wl:y})}
+  sfxPush({t:'ring',x,y,life:.7,max:.7,r:22*k});sfxPush({t:'ring',x,y,life:.5,max:.5,r:12*k})}
+function shipHitFx(tx,ty,weak,ice,k){if(!(SEQ&&SEQ.scene&&SHIPFX.on))return;k=k||1;const m=(weak?2:1)*k;
+  const chipC=['#a8743f','#c48d55','#7a4e2a','#8f6034','#b8342a','#2f6b4a','#e6dcc6'];
+  for(let i=0,n=Math.round(9*m);i<n;i++){const v=Math.sqrt(m);sfxPush({t:'chip',x:tx,y:ty,vx:(Math.random()-.5)*230*v,vy:-(70+Math.random()*190)*v,g:560,life:.8+Math.random()*.5,max:1.3,w:2.6+Math.random()*3,h:1.4+Math.random()*1.6,a:Math.random()*6,va:(Math.random()-.5)*24,c:chipC[Math.floor(Math.random()*chipC.length)]})}
+  const spC=ice?['#e6fbff','#9fe8ff','#6fcfff']:['#fff2b0','#ffc04a','#ff8a2a'];
+  for(let i=0,n=Math.round((ice?6:9)*m);i<n;i++){const a=Math.random()*Math.PI*2,v=(150+Math.random()*200)*Math.sqrt(m);sfxPush({t:'spark',x:tx,y:ty,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,g:320,life:.1+Math.random()*.18,max:.28,c:spC[i%3]})}
+  sfxPush({t:'glow',x:tx,y:ty,life:.13,max:.13,r:(weak?18:11)*Math.sqrt(k),ice});
+  if(weak)for(let i=0;i<2;i++)sfxPush({t:'smk',x:tx+(Math.random()-.5)*8,y:ty,vx:(Math.random()-.5)*14,vy:-14-Math.random()*10,life:1.2,max:1.2,r:5,gr:14,a:.28});
+  const wl=shipWL();if(ty>wl-SHIPFX.splashBand*ship.h){const [h0,h1]=shipHull();const xx=Math.max(ship.x+(h0-.5)*ship.w,Math.min(ship.x+(h1-.5)*ship.w,tx));waterSplash(xx,wl+1,(weak?1.6:1)*k)}}
+function drawShipScene(dt){
+  const hk=Math.max(0,ship.hitT||0)/.09;ship.hitT=(ship.hitT||0)-1/60;const hpP=S.hp/S.maxHp;
+  const I=SHIPFX.img;let im=okIm(I.main)?I.main:shipImg;if(hpP<.25&&okIm(I.dmg2))im=I.dmg2;else if(hpP<.5&&okIm(I.dmg1))im=I.dmg1;const hitIm=hk>0&&okIm(I.hit)?I.hit:null;
+  const bk=shipBake(im);const wl=shipWL(),sinkK=S.alive?0:Math.min(1,ship.sink/60);
+  // 1) 船画到离屏 wb：上沿留足、下沿正好是吃水线 —— 超出下沿的部分（吃水 + 沉没下去的部分）天然被裁掉
+  const top=Math.floor((ship.by!=null?ship.by:ship.y)-ship.h*.75),bx=Math.floor(ship.x-ship.w*.8),bw=Math.ceil(ship.w*1.6),bh=Math.max(4,Math.ceil(wl-top));
+  if(wbC.width!==bw||wbC.height!==bh){wbC.width=bw;wbC.height=bh}else wbX.clearRect(0,0,bw,bh);
+  wbX.save();wbX.translate(ship.x-bx+hk*(Math.random()-.5)*5,ship.y+ship.sink-top+hk*(Math.random()-.5)*4);wbX.rotate(ship.rot+hk*.01*(ship.kx||1));wbX.scale(1-hk*.025,1-hk*.025);
+  wbX.drawImage(bk,-ship.w/2,-ship.h/2,ship.w,ship.h);if(hitIm){wbX.globalAlpha=Math.min(1,hk*hk)*.3;wbX.drawImage(shipBake(hitIm),-ship.w/2,-ship.h/2,ship.w,ship.h);wbX.globalAlpha=1}wbX.restore();
+  wbX.globalCompositeOperation='source-atop';
+  if(hk>0){wbX.fillStyle=`rgba(255,245,225,${hk*(hitIm?.1:.45)})`;wbX.fillRect(0,0,bw,bh)}
+  if(hpP<.5){wbX.fillStyle=`rgba(30,8,0,${(.5-hpP)*(im!==shipImg&&im!==I.main&&im!==I.hit?.3:.6)})`;wbX.fillRect(0,0,bw,bh)}
+  // 吃水线渐隐
+  wbX.globalCompositeOperation='destination-out';const fh=Math.max(2,SHIPFX.feather*ship.h);let g=wbX.createLinearGradient(0,bh-fh,0,bh);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,1)');wbX.fillStyle=g;wbX.fillRect(0,bh-fh,bw,fh);wbX.globalCompositeOperation='source-over';
+  // 2) 倒影：wb 竖直翻转，按 2px 横条做波纹错位，向下渐隐，偏冷
+  const R=SHIPFX.refl,rh=Math.max(4,Math.ceil(bh*R.len)),pad=Math.ceil(R.wave*3+4);
+  if(rbC.width!==bw+pad*2||rbC.height!==rh){rbC.width=bw+pad*2;rbC.height=rh}else rbX.clearRect(0,0,rbC.width,rh);
+  for(let d=0;d<rh;d+=2){const off=Math.sin(d*.3-T*2.2)*R.wave*(.4+d/rh*1.4)+Math.sin(d*.11+T*1.3)*R.wave*.5;rbX.globalAlpha=.62+.38*Math.sin(d*.85+T*3.1);rbX.drawImage(wbC,0,bh-d-2,bw,2,pad+off,d,bw*(1+d/rh*.04),2)}
+  rbX.globalAlpha=1;rbX.globalCompositeOperation='destination-in';g=rbX.createLinearGradient(0,0,0,rh);g.addColorStop(0,'rgba(0,0,0,.9)');g.addColorStop(.5,'rgba(0,0,0,.35)');g.addColorStop(1,'rgba(0,0,0,0)');rbX.fillStyle=g;rbX.fillRect(0,0,rbC.width,rh);
+  rbX.globalCompositeOperation='source-atop';rbX.fillStyle=R.tint;rbX.fillRect(0,0,rbC.width,rh);rbX.globalCompositeOperation='source-over';
+  const [h0,h1]=shipHull(),X0=ship.x+(h0-.5)*ship.w,X1=ship.x+(h1-.5)*ship.w,bow=SHIPFX.bow>=0?1:-1,XB=bow>0?X1:X0,XS=bow>0?X0:X1;
+  gc.save();gc.globalAlpha=R.alpha*ship.alpha;gc.drawImage(rbC,bx-pad,wl+1);gc.restore();
+  // 3) 吃水线接触暗影（替换原来的椭圆阴影）
+  gc.fillStyle=`rgba(4,14,34,${.38*ship.alpha})`;gc.beginPath();gc.ellipse((X0+X1)/2,wl+2,(X1-X0)/2+10,4.5,0,0,7);gc.fill();
+  // 4) 航迹/船首浪/船侧翻涌粒子生成（船不走，浪照样翻）
+  const rate=(SHIPFX.foam.rate||1)*(S.alive?1:4)*ship.alpha;
+  if(Math.random()<dt*9*rate)WK.push({k:'spray',x:XB+bow*(Math.random()*4-1),y:wl-Math.random()*2,vx:bow*(6+Math.random()*14),vy:-(6+Math.random()*14),life:.8+Math.random()*.6,max:1.4,r:.8+Math.random()*1});
+  if(Math.random()<dt*5*rate)WK.push({k:'wake',x:XS-bow*Math.random()*4,y:wl+1+Math.random()*2,vx:-bow*(5+Math.random()*9),vy:.6,life:2+Math.random(),max:3,r:3+Math.random()*4});
+  if(Math.random()<dt*7*rate)WK.push({k:'churn',x:X0+(X1-X0)*Math.random(),y:wl+Math.random()*1.5,vx:(Math.random()-.5)*6,vy:-(3+Math.random()*6),life:.5+Math.random()*.5,max:1,r:1+Math.random()*1.4});
+  if(WK.length>260)WK.splice(0,WK.length-260);
+  for(let i=WK.length-1;i>=0;i--){const p=WK[i];p.life-=dt;if(p.life<=0){WK.splice(i,1);continue}if(p.k==='spray'){p.vy+=40*dt;if(p.y>wl+2){p.y=wl+2;p.vy=0;p.vx*=.96}}p.x+=p.vx*dt;p.y+=p.vy*dt;const a=p.life/p.max;
+    if(p.k==='wake'){gc.fillStyle=`rgba(200,225,250,${.3*a*ship.alpha+.05*(1-ship.alpha)*a})`;gc.beginPath();gc.ellipse(p.x,p.y,p.r*(2-a),1.2,0,0,7);gc.fill()}}
+  // 5) 船本体
+  gc.save();gc.globalAlpha=ship.alpha;gc.drawImage(wbC,bx,top);gc.restore();
+  // 6) 吃水线浪花带（随时间微动；沉没时变大）
+  const fs=(SHIPFX.foam.amp||1)*(1+sinkK*2.2),fa=Math.min(1,ship.alpha+.35*sinkK);
+  gc.fillStyle=`rgba(210,232,255,${.22*fa})`;gc.beginPath();gc.ellipse((X0+X1)/2,wl+.5,(X1-X0)/2+4*fs,2.2*fs,0,0,7);gc.fill();
+  {const N=36,ext=3*fs,xa=X0-ext,xb=X1+ext;gc.beginPath();
+    for(let i=0;i<=N;i++){const u=i/N,end=bow>0?u:1-u,x=xa+(xb-xa)*u;const th=(1.1+.8*Math.sin(T*2.4+i*1.9)+end*end*2.2)*fs*Math.sin(Math.PI*Math.min(1,u*6,(1-u)*6)/2+.0001);gc[i?'lineTo':'moveTo'](x,wl-th*.9+Math.sin(T*1.8+i*.9)*.5)}
+    for(let i=N;i>=0;i--){const u=i/N,end=bow>0?u:1-u,x=xa+(xb-xa)*u;const th=(1+.6*Math.sin(T*2.1+i*1.3)+end*end*1.4)*fs*Math.sin(Math.PI*Math.min(1,u*6,(1-u)*6)/2+.0001);gc.lineTo(x,wl+th*.7)}
+    gc.closePath();gc.fillStyle=`rgba(226,240,255,${.62*fa})`;gc.fill();
+    for(let i=0;i<10;i++){const u=((i*.137+T*.035*(i%2?1:-1))%1+1)%1,end=bow>0?u:1-u,x=X0+(X1-X0)*u,a=Math.max(0,Math.sin(T*1.9+i*2.3));gc.fillStyle=`rgba(245,250,255,${.7*a*fa})`;gc.beginPath();gc.ellipse(x,wl-.3,(2+end*2.5)*fs,(1+end)*fs*.8,0,0,7);gc.fill()}}
+  for(const p of WK){if(p.k==='wake')continue;const a=p.life/p.max,rr=p.r*(1.4-a*.4)*(1+sinkK),fl=p.y>=wl+1.5?.45:1;gc.fillStyle=`rgba(235,246,255,${(p.k==='spray'?.6:.5)*a})`;gc.beginPath();gc.ellipse(p.x,p.y,rr*(2-fl),rr*fl,0,0,7);gc.fill()}
+  // 7) 损伤冒烟：半血以下 2 个固定点，残血再加 1 个；残血 20% 以下偶尔有火星
+  if(S.alive){SHIPFX.smoke.forEach((s,i)=>{if(hpP>=s.hp)return;smokeAcc[i]=(smokeAcc[i]||0)+dt*(hpP<.25?4.2:3);while(smokeAcc[i]>=1){smokeAcc[i]-=1;const p=shipLocal(s.x,s.y);sfxPush({t:'smk',x:p.x+(Math.random()-.5)*4,y:p.y,vx:-6-Math.random()*6,vy:-15-Math.random()*8,life:2.4+Math.random()*.8,max:3.2,r:3,gr:8,a:hpP<.25?.62:.5,dark:hpP<.25})}
+      if(hpP<.2&&Math.random()<dt*3){const p=shipLocal(s.x,s.y);for(let j=0;j<2;j++)sfxPush({t:'spark',x:p.x,y:p.y,vx:(Math.random()-.5)*30,vy:-40-Math.random()*40,g:40,life:.4+Math.random()*.3,max:.7,c:'#ff8a3a'})}})}
+  // 8) 船层粒子（木屑/火星/水花/烟）—— 都在人物遮罩层下面
+  for(let i=SFX.length-1;i>=0;i--){const p=SFX[i];p.life-=dt;if(p.life<=0){SFX.splice(i,1);continue}const a=p.life/p.max;
+    if(p.t==='ring'){const q=1-a;gc.strokeStyle=`rgba(225,240,255,${.55*a})`;gc.lineWidth=1.4;gc.beginPath();gc.ellipse(p.x,p.y,4+p.r*q,(4+p.r*q)*.22,0,0,7);gc.stroke();continue}
+    if(p.t==='glow'){const q=1-a,R2=p.r*(.6+q*.6);const gg=gc.createRadialGradient(p.x,p.y,0,p.x,p.y,R2);gg.addColorStop(0,`rgba(255,255,235,${a})`);gg.addColorStop(.4,p.ice?`rgba(140,220,255,${.8*a})`:`rgba(255,170,60,${.8*a})`);gg.addColorStop(1,'rgba(0,0,0,0)');gc.globalCompositeOperation='lighter';gc.fillStyle=gg;gc.beginPath();gc.arc(p.x,p.y,R2,0,7);gc.fill();gc.globalCompositeOperation='source-over';continue}
+    if(p.g)p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
+    if(p.t==='smk'){p.r+=p.gr*dt;p.vx*=.995;const fade=Math.min(1,(p.max-p.life)/.3)*Math.sqrt(a);gc.fillStyle=p.dark?`rgba(96,98,110,${p.a*fade})`:`rgba(150,158,176,${p.a*fade})`;gc.beginPath();gc.arc(p.x,p.y,p.r,0,7);gc.fill();continue}
+    if(p.t==='chip'){if(p.y>wl+2&&p.vy>0){if(Math.random()<.5)sfxPush({t:'ring',x:p.x,y:wl+1,life:.35,max:.35,r:5});SFX.splice(i,1);continue}p.a+=p.va*dt;gc.save();gc.globalAlpha=Math.min(1,a*1.6);gc.translate(p.x,p.y);gc.rotate(p.a);gc.fillStyle=p.c;gc.fillRect(-p.w/2,-p.h/2,p.w,p.h);gc.restore();continue}
+    if(p.t==='spark'){if(p.y>wl+2&&p.vy>0){SFX.splice(i,1);continue}gc.globalCompositeOperation='lighter';gc.strokeStyle=p.c;gc.globalAlpha=Math.min(1,a*1.5);gc.lineWidth=2;gc.beginPath();gc.moveTo(p.x,p.y);gc.lineTo(p.x-p.vx*.045,p.y-p.vy*.045);gc.stroke();gc.globalAlpha=1;gc.globalCompositeOperation='source-over';continue}
+    if(p.t==='drop'){if(p.y>p.wl+2&&p.vy>0){SFX.splice(i,1);continue}gc.fillStyle=`rgba(220,238,255,${.85*a})`;gc.beginPath();gc.arc(p.x,p.y,p.r,0,7);gc.fill();continue}}
+}
+function useShipImg(im){shipImg=im;const go=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);shipMask=x.getImageData(0,0,c.width,c.height);SHIPFX.rebake()};if(okIm(im))go();else im.addEventListener('load',go,{once:true})}
+function draw(dt){
+  gc.clearRect(0,0,W,H);
+  // ship
+  if(shipImg.complete&&shipImg.width&&SEQ&&SEQ.scene&&SHIPFX.on)drawShipScene(dt);
+  else if(shipImg.complete&&shipImg.width){gc.save();gc.globalAlpha=ship.alpha;const hk=Math.max(0,ship.hitT||0)/.09;ship.hitT=(ship.hitT||0)-1/60;gc.translate(ship.x+hk*(Math.random()-.5)*5,ship.y+ship.sink+hk*(Math.random()-.5)*4);gc.rotate(ship.rot+hk*.01*(ship.kx||1));gc.scale(1-hk*.025,1-hk*.025);
+    // shadow on water
+    gc.fillStyle='rgba(0,10,30,.35)';gc.beginPath();gc.ellipse(0,ship.h*.45,ship.w*.45,14,0,0,7);gc.fill();
+    gc.drawImage(shipImg,-ship.w/2,-ship.h/2,ship.w,ship.h);
+    // damage tint
+    if(hk>0){gc.globalCompositeOperation='source-atop';gc.fillStyle=`rgba(255,245,225,${hk*.45})`;gc.fillRect(-ship.w/2,-ship.h/2,ship.w,ship.h);gc.globalCompositeOperation='source-over'}
+    const hpP=S.hp/S.maxHp;if(hpP<.5){gc.globalCompositeOperation='source-atop';gc.fillStyle=`rgba(40,10,0,${(.5-hpP)*.6})`;gc.fillRect(-ship.w/2,-ship.h/2,ship.w,ship.h);gc.globalCompositeOperation='source-over'}
+    gc.restore();
+    const hpP2=S.hp/S.maxHp;if(S.alive&&hpP2<.5&&Math.random()<dt*(hpP2<.2?14:6)){const p=weakPos(Math.floor(Math.random()*WEAK.length));smoke(p.x,p.y)}
+    if(S.alive&&hpP2<.2&&Math.random()<dt*10){const p=weakPos(Math.floor(Math.random()*WEAK.length));burstParticles(p.x,p.y,3,'#ff7a2a',40,.5,4)}
+  }
+  // weak points
+  if(S.alive)for(const i of wp.act){const p=weakPos(i);const pul=1+Math.sin(T*8)*.15;const g=gc.createRadialGradient(p.x,p.y,0,p.x,p.y,30*pul);g.addColorStop(0,'rgba(255,60,60,.95)');g.addColorStop(.35,'rgba(255,40,40,.5)');g.addColorStop(1,'rgba(255,0,0,0)');gc.fillStyle=g;gc.beginPath();gc.arc(p.x,p.y,30*pul,0,7);gc.fill();gc.strokeStyle='rgba(255,180,180,.9)';gc.lineWidth=2;gc.beginPath();gc.arc(p.x,p.y,16*pul,0,7);gc.stroke();
+    const tl=(wp.hp[i]??WHP)/WHP;gc.strokeStyle='rgba(255,255,255,.7)';gc.beginPath();gc.arc(p.x,p.y,22,-Math.PI/2,-Math.PI/2+Math.PI*2*tl);gc.stroke()}
+  // 命中爆炸（飞艇层）：先亮白闪，再橙红火球膨胀，最后灰烟散开
+  for(let i=EX.length-1;i>=0;i--){const e=EX[i];e.t+=dt;const k=e.t/1.1;if(k>=1){EX.splice(i,1);continue}
+    for(let j=0;j<5;j++){const a=j*1.26+e.x*.01,sr=e.r*(.35+k*.9),sx=e.x+Math.cos(a)*e.r*.45*(.4+k),sy=e.y+Math.sin(a)*e.r*.3*(.4+k)-k*30;gc.fillStyle=`rgba(70,70,82,${.38*(1-k)})`;gc.beginPath();gc.arc(sx,sy,sr,0,7);gc.fill()}
+    if(e.t<.32){const q=e.t/.32,R=e.r*(.4+q*.8);const g=gc.createRadialGradient(e.x,e.y,0,e.x,e.y,R);g.addColorStop(0,`rgba(255,255,240,${1-q})`);g.addColorStop(.35,e.ice?`rgba(150,225,255,${.95*(1-q*.6)})`:`rgba(255,190,80,${.95*(1-q*.6)})`);g.addColorStop(.75,e.ice?`rgba(60,140,255,${.6*(1-q)})`:`rgba(230,70,30,${.6*(1-q)})`);g.addColorStop(1,'rgba(0,0,0,0)');gc.globalCompositeOperation='lighter';gc.fillStyle=g;gc.beginPath();gc.arc(e.x,e.y,R,0,7);gc.fill();gc.globalCompositeOperation='source-over'}}
+  // fx canvas
+  fc.clearRect(0,0,W,H);
+  // v30m 受击按阶区分（单发、只靠拖尾和受击拉开档次）：★2 橙火花爆点 / ★3 冰晶碎片+冲击环 / ★4 极光双环+光柱+碎晶
+  for(let i=HITFX.length-1;i>=0;i--){const h=HITFX[i];h.t+=dt;const D=[0,.35,.5,.7][h.wt],q=h.t/D;if(q>=1){HITFX.splice(i,1);continue}const a=1-q;
+    fc.save();fc.globalCompositeOperation='lighter';fc.translate(h.x,h.y);const C=['','255,170,70','140,220,255','200,150,255'][h.wt];
+    const R=[0,26,40,58][h.wt]*(0.4+q),g=fc.createRadialGradient(0,0,0,0,0,R);g.addColorStop(0,`rgba(255,255,255,${a*.9})`);g.addColorStop(.35,`rgba(${C},${a*.7})`);g.addColorStop(1,`rgba(${C},0)`);fc.fillStyle=g;fc.beginPath();fc.arc(0,0,R,0,7);fc.fill();
+    for(const s of h.sh){const d=s.v*h.t,x=Math.cos(s.a)*d,y=Math.sin(s.a)*d+60*h.t*h.t;fc.fillStyle=h.wt===3?`hsla(${(s.a*50+h.t*400)%360},100%,75%,${a})`:`rgba(${C},${a})`;
+      if(h.wt===1){fc.fillRect(x-1.2,y-1.2,2.4,2.4)}else{fc.save();fc.translate(x,y);fc.rotate(s.a);fc.beginPath();fc.moveTo(5,0);fc.lineTo(0,2);fc.lineTo(-5,0);fc.lineTo(0,-2);fc.closePath();fc.fill();fc.restore()}}
+    if(h.wt>=2){fc.strokeStyle=`rgba(${C},${a})`;fc.lineWidth=3*a+1;fc.beginPath();fc.arc(0,0,20+90*q,0,7);fc.stroke()}
+    if(h.wt===3){fc.strokeStyle=`rgba(120,255,220,${a*.8})`;fc.lineWidth=2;fc.beginPath();fc.arc(0,0,10+150*q,0,7);fc.stroke();
+      const bg=fc.createLinearGradient(0,-160,0,20);bg.addColorStop(0,'rgba(200,150,255,0)');bg.addColorStop(1,`rgba(220,200,255,${a*.6})`);fc.fillStyle=bg;fc.fillRect(-8*a-2,-160,16*a+4,180)}
+    fc.restore()}
+  for(let i=STAR.length-1;i>=0;i--){const p=STAR[i];p.t+=dt;const q=p.t/.16;if(q>=1){STAR.splice(i,1);continue}const R=(10+16*Math.sin(Math.min(1,q*1.6)*Math.PI/2))*(1-q*.3),a=1-q;
+    fc.save();fc.globalCompositeOperation='lighter';fc.translate(p.x,p.y);fc.rotate(q*.6);const col=p.ice?'150,230,255':'190,255,210';
+    const g=fc.createRadialGradient(0,0,0,0,0,R*.9);g.addColorStop(0,`rgba(255,255,255,${a})`);g.addColorStop(.4,`rgba(${col},${.8*a})`);g.addColorStop(1,`rgba(${col},0)`);fc.fillStyle=g;fc.beginPath();fc.arc(0,0,R*.9,0,7);fc.fill();
+    fc.fillStyle=`rgba(255,255,255,${a})`;for(let r=0;r<4;r++){fc.rotate(Math.PI/2);fc.beginPath();fc.moveTo(0,-R*1.25);fc.lineTo(R*.13,0);fc.lineTo(-R*.13,0);fc.closePath();fc.fill()}
+    fc.restore()}
+  for(let i=SMOKE.length-1;i>=0;i--){const p=SMOKE[i];p.t+=dt;const k=p.t/p.life;if(k>=1){SMOKE.splice(i,1);continue}const r=p.r+p.g*k;p.y-=dt*6;
+    fc.fillStyle=p.ice?`rgba(200,235,255,${.32*(1-k)})`:`rgba(225,215,205,${.30*(1-k)})`;fc.beginPath();fc.arc(p.x,p.y,r,0,7);fc.fill();
+    if(k<.18){fc.fillStyle=p.ice?`rgba(170,235,255,${.7*(1-k/.18)})`:`rgba(255,190,100,${.7*(1-k/.18)})`;fc.beginPath();fc.arc(p.x,p.y,p.r*.8,0,7);fc.fill()}}
+  for(let i=LOCK.length-1;i>=0;i--){const L=LOCK[i];L.t+=dt;const k=L.t/.35;if(k>=1){LOCK.splice(i,1);continue}const r=26-14*Math.min(1,k*1.6);
+    fc.strokeStyle=`rgba(255,80,80,${.9*(1-k)})`;fc.lineWidth=2;fc.beginPath();fc.arc(L.x,L.y,r,0,7);fc.stroke();
+    for(let a=0;a<4;a++){const an=a*Math.PI/2+k*1.2;fc.beginPath();fc.moveTo(L.x+Math.cos(an)*(r+3),L.y+Math.sin(an)*(r+3));fc.lineTo(L.x+Math.cos(an)*(r+9),L.y+Math.sin(an)*(r+9));fc.stroke()}}
+  for(let i=B.length-1;i>=0;i--){const b=B[i];b.t+=dt;const k=Math.min(1,b.t/b.dur);
+    if(b.tr&&b.pt){// v30l ★1 粒子弹：冰蓝光点 + 短碎屑拖尾
+      const x=b.x0+(b.x1-b.x0)*k,y=b.y0+(b.y1-b.y0)*k,ang=Math.atan2(b.y1-b.y0,b.x1-b.x0);fc.save();fc.globalCompositeOperation='lighter';
+      for(let q=0;q<7;q++){const d=q*9,r=3.2-q*.38,px=x-Math.cos(ang)*d+(Math.random()-.5)*3,py=y-Math.sin(ang)*d+(Math.random()-.5)*3;fc.fillStyle=`rgba(${q?'140,220,255':'235,250,255'},${.95-q*.12})`;fc.beginPath();fc.arc(px,py,Math.max(.6,r),0,7);fc.fill()}
+      const gl=fc.createRadialGradient(x,y,0,x,y,10);gl.addColorStop(0,'rgba(170,230,255,.8)');gl.addColorStop(1,'rgba(170,230,255,0)');fc.fillStyle=gl;fc.beginPath();fc.arc(x,y,10,0,7);fc.fill();fc.restore();
+    }else if(b.tr){// 曳光弹：直线高速，亮芯 + 长拖尾
+      const x=b.x0+(b.x1-b.x0)*k,y=b.y0+(b.y1-b.y0)*k,ang=Math.atan2(b.y1-b.y0,b.x1-b.x0),Lt=Math.min(150,Math.hypot(x-b.x0,y-b.y0)),sx=x-Math.cos(ang)*Lt,sy=y-Math.sin(ang)*Lt;
+      fc.save();fc.globalCompositeOperation='lighter';fc.lineCap='round';
+      let g=fc.createLinearGradient(sx,sy,x,y);g.addColorStop(0,'rgba(255,140,40,0)');g.addColorStop(1,'rgba(255,190,90,.75)');fc.strokeStyle=g;fc.lineWidth=7;fc.beginPath();fc.moveTo(sx,sy);fc.lineTo(x,y);fc.stroke();
+      g=fc.createLinearGradient(sx,sy,x,y);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,250,225,1)');fc.strokeStyle=g;fc.lineWidth=2.4;fc.beginPath();fc.moveTo(sx,sy);fc.lineTo(x,y);fc.stroke();
+      fc.fillStyle='rgba(255,240,200,.9)';fc.beginPath();fc.arc(x,y,3.2,0,7);fc.fill();fc.restore();
+      if(k>=1){B.splice(i,1);STAR.push({x:b.x1,y:b.y1,t:0,ice:false});b.cb&&b.cb()}continue}
+    if(b.hm){if(b.t<b.hide)continue;let ign=true,pp;const px=b.x,py=b.y;if(b.m2){// v30z5 炮弹在炮口直接出现、带着初速冲出（匀速 v0），点火后从同一速度继续加速，全程速度连续不掉速
+if(b.t<b.t1){ign=false;pp=0;b.s=Math.min(b.s1,b.v0*b.t-18)}else{if(!b.ig){b.ig=1;flashes.push({x:b.x,y:b.y,t:.02,ice:b.ice,ring:1})}const L2=b.len-b.s1,tau=Math.min(b.t2,b.t-b.t1),ac=Math.max(0,2*(L2-b.v0*b.t2)/(b.t2*b.t2));pp=tau/b.t2;b.s=Math.min(b.len,b.s1+b.v0*tau+.5*ac*tau*tau);if(tau>=b.t2)b.s=b.len}}else{if(!b.shown){b.shown=1;flashes.push({x:b.x,y:b.y,t:.03,ice:b.ice,sm:1})}pp=Math.min(1,(b.t-b.hide)/b.fdur);b.s=b.len*(.28*pp+.72*pp*pp)}
+      let n=1;while(n<b.cum.length-1&&b.cum[n]<b.s)n++;const p0=b.pts[n-1],p1=b.pts[n],seg=(b.cum[n]-b.cum[n-1])||1,f0=(b.s-b.cum[n-1])/seg;
+      b.x=p0.x+(p1.x-p0.x)*f0;b.y=p0.y+(p1.y-p0.y)*f0;b.a=Math.atan2(p1.y-p0.y,p1.x-p0.x);if(b.s>=b.len){b.x=b.x1;b.y=b.y1}
+      const prog=pp,sc=b.m2?(ign?.92-.2*prog:1.05-.13*Math.min(1,b.t/b.t1)):1.22-.44*prog,WP=b.ice?['150,230,255','#dff6ff','#3aa6d8']:[['255,170,70','#f4f0ea','#c8202e'],['130,220,255','#e8f8ff','#2b8fd6'],['200,150,255','#f6eaff','#8a3dff']][(b.wt||1)-1],col=WP[0];
+      if(!ign&&b.m2&&b.s>6&&Math.random()<.6)SMOKE.push({x:b.x-Math.cos(b.a)*10,y:b.y-Math.sin(b.a)*10,r:2,g:6,t:0,life:.3,ice:b.ice});
+      if(ign)for(let q=0;q<3;q++){const f=q/3;SMOKE.push({x:px+(b.x-px)*f-Math.cos(b.a)*8*sc,y:py+(b.y-py)*f-Math.sin(b.a)*8*sc,r:2.2*sc,g:9*sc,t:0,life:.5+Math.random()*.3,ice:b.ice})}
+      // v30z6 出膛前 0.1s 按炮口截面裁切：弹体从炮管里滑出来，炮口后面那截不画
+      const clip=b.m2&&!ign;if(clip){const o=b.pts[0],q=b.pts[1],ql=Math.hypot(q.x-o.x,q.y-o.y)||1,ux=(q.x-o.x)/ql,uy=(q.y-o.y)/ql;fc.save();fc.beginPath();fc.moveTo(o.x-uy*300,o.y+ux*300);fc.lineTo(o.x+uy*300,o.y-ux*300);fc.lineTo(o.x+uy*300+ux*600,o.y-ux*300+uy*600);fc.lineTo(o.x-uy*300+ux*600,o.y+ux*300+uy*600);fc.closePath();fc.clip()}
+      fc.save();fc.translate(b.x,b.y);fc.rotate(b.a);fc.scale(sc,sc);
+      if(ign){fc.globalCompositeOperation='lighter';const fl=14+Math.random()*8,g=fc.createLinearGradient(-6-fl,0,-6,0);g.addColorStop(0,`rgba(${col},0)`);g.addColorStop(.6,`rgba(${col},.85)`);g.addColorStop(1,'rgba(255,255,255,1)');
+        fc.fillStyle=g;fc.beginPath();fc.moveTo(-6,-3.2);fc.lineTo(-6-fl,0);fc.lineTo(-6,3.2);fc.closePath();fc.fill();
+        const gl=fc.createRadialGradient(-6,0,0,-6,0,12);gl.addColorStop(0,`rgba(${col},.9)`);gl.addColorStop(1,`rgba(${col},0)`);fc.fillStyle=gl;fc.beginPath();fc.arc(-6,0,12,0,7);fc.fill();fc.globalCompositeOperation='source-over'}
+      if(ign)b.hist.push({x:b.x,y:b.y});if(b.hist.length>16)b.hist.shift();
+      if(b.wt>=2&&b.hist.length>2){fc.restore();fc.save();fc.globalCompositeOperation='lighter';fc.lineCap='round';fc.lineJoin='round';const hs=b.hist;
+        for(let q=1;q<hs.length;q++){const f=q/hs.length;fc.strokeStyle=b.wt===2?`rgba(140,225,255,${f*.8})`:`hsla(${150+f*170},100%,70%,${f*.85})`;fc.lineWidth=(b.wt===2?3:6)*f;fc.beginPath();fc.moveTo(hs[q-1].x,hs[q-1].y);fc.lineTo(hs[q].x,hs[q].y);fc.stroke()}
+        fc.restore();fc.save();fc.translate(b.x,b.y);fc.rotate(b.a);fc.scale(sc,sc)}
+      const MI=MIMG[(b.wt||1)-1];if(!b.ice&&MI.complete&&MI.naturalWidth){const lw=b.wt===3?30:26,lh=lw*MI.naturalHeight/MI.naturalWidth;fc.drawImage(MI,-lw*.55,-lh/2,lw,lh)}else{
+      fc.fillStyle=WP[1];fc.beginPath();fc.moveTo(9,0);fc.quadraticCurveTo(6,-3,2,-3);fc.lineTo(-6,-3);fc.lineTo(-6,3);fc.lineTo(2,3);fc.quadraticCurveTo(6,3,9,0);fc.fill();
+      fc.fillStyle=WP[2];fc.fillRect(-1,-3,2.2,6);fc.beginPath();fc.moveTo(9,0);fc.quadraticCurveTo(7,-2.4,5,-2.8);fc.lineTo(5,2.8);fc.quadraticCurveTo(7,2.4,9,0);fc.fill();
+      fc.beginPath();fc.moveTo(-3,-3);fc.lineTo(-7,-6.5);fc.lineTo(-7,-3);fc.closePath();fc.moveTo(-3,3);fc.lineTo(-7,6.5);fc.lineTo(-7,3);fc.closePath();fc.fill();}
+      fc.restore();if(clip)fc.restore();
+      if(b.x===b.x1&&b.y===b.y1){B.splice(i,1);STAR.push({x:b.x1,y:b.y1,t:0,ice:b.ice});if(b.hm&&b.wt>=1)HITFX.push({x:b.x1,y:b.y1,t:0,wt:b.wt,sh:Array.from({length:6+b.wt*4},()=>({a:Math.random()*7,v:120+Math.random()*160*b.wt}))});b.cb&&b.cb()}continue}const e=1-Math.pow(1-k,2);const x=b.x0+(b.x1-b.x0)*e,y=b.y0+(b.y1-b.y0)*e-(b.short?0:Math.sin(k*Math.PI)*30);
+    const tx=b.x0+(b.x1-b.x0)*Math.max(0,e-.25),ty=b.y0+(b.y1-b.y0)*Math.max(0,e-.25);const gr=fc.createLinearGradient(tx,ty,x,y);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(1,b.ice?'rgba(150,230,255,.9)':'rgba(255,200,120,.9)');fc.strokeStyle=gr;fc.lineWidth=6*(1-k*.5);fc.lineCap='round';fc.beginPath();fc.moveTo(tx,ty);fc.lineTo(x,y);fc.stroke();
+    fc.fillStyle=b.ice?'#e6fbff':'#fff3c8';fc.beginPath();fc.arc(x,y,5*(1-k*.4),0,7);fc.fill();
+    if(k>=1){B.splice(i,1);b.cb&&b.cb()}}
+  // v30z 定向炮口火光：沿炮管的火舌锥 + 垂直炮管的冲击环 + 快散硝烟，遮住导弹出膛转向
+  for(const f of flashes){if(!f.d||f.dd)continue;f.dd=1;for(let q=0;q<4;q++)SMOKE.push({x:f.x+f.d.x*(10+q*9)+(Math.random()-.5)*10,y:f.y+f.d.y*(10+q*9)+(Math.random()-.5)*10,r:7+q*2,g:22,t:0,life:.18+Math.random()*.08,ice:f.ice})}
+  for(const f of flashes){if(!f.ring||f.t>.12)continue;const k=f.t/.12;fc.save();fc.globalCompositeOperation='lighter';fc.strokeStyle=`rgba(255,230,170,${1-k})`;fc.lineWidth=3*(1-k)+.5;fc.beginPath();fc.arc(f.x,f.y,5+19*k,0,7);fc.stroke();
+    const g2=fc.createRadialGradient(f.x,f.y,0,f.x,f.y,16);g2.addColorStop(0,`rgba(255,250,220,${1-k})`);g2.addColorStop(1,'rgba(255,180,80,0)');fc.fillStyle=g2;fc.beginPath();fc.arc(f.x,f.y,16,0,7);fc.fill();fc.restore()}
+  for(const f of flashes){if(!f.d||f.t>.11)continue;const k=f.t/.11,a=Math.atan2(f.d.y,f.d.x),al=1-k;fc.save();fc.translate(f.x,f.y);fc.rotate(a);fc.globalCompositeOperation='lighter';
+    const ln=60*(.7+.3*Math.sin(Math.min(1,k*2)*Math.PI/2)),g=fc.createLinearGradient(0,0,ln,0);g.addColorStop(0,`rgba(255,255,240,${al})`);g.addColorStop(.35,`rgba(255,215,140,${.9*al})`);g.addColorStop(1,'rgba(255,140,60,0)');
+    fc.fillStyle=g;fc.beginPath();fc.moveTo(-4,0);fc.quadraticCurveTo(ln*.35,-22,ln,0);fc.quadraticCurveTo(ln*.35,22,-4,0);fc.fill();
+    fc.strokeStyle=`rgba(255,235,200,${.7*al})`;fc.lineWidth=3*al+1;fc.beginPath();fc.ellipse(14,0,5+10*k,20+18*k,0,0,7);fc.stroke();fc.restore()}
+  for(let i=flashes.length-1;i>=0;i--){const f=flashes[i];f.t+=dt;const k=f.t/.09;if(k>1){flashes.splice(i,1);continue}const r=46*(1-k*.3);const g=fc.createRadialGradient(f.x,f.y,0,f.x,f.y,r);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.3,f.ice?'rgba(140,220,255,.9)':'rgba(255,190,90,.9)');g.addColorStop(1,'rgba(255,120,0,0)');fc.fillStyle=g;fc.beginPath();fc.arc(f.x,f.y,r,0,7);fc.fill()}
+  for(let i=P.length-1;i>=0;i--){const p=P[i];p.life-=dt;if(p.life<=0){P.splice(i,1);continue}p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;const a=p.life/p.max;
+    if(p.col==='smoke'){p.size+=dt*14;fc.fillStyle=`rgba(60,60,70,${a*.35})`}else{fc.fillStyle=p.col;fc.globalAlpha=a}
+    fc.beginPath();fc.arc(p.x,p.y,p.size*(p.col==='smoke'?1:a+.3),0,7);fc.fill();fc.globalAlpha=1}
+  for(let i=F.length-1;i>=0;i--){const f=F[i];f.t+=dt;if(f.t>.9){F.splice(i,1);continue}const k=f.t/.9;const pop=f.t<.12?1+(.12-f.t)*6:1;
+    const size={weak:26,crit:30,n:19,miss:16,heal:24}[f.kind]*pop;fc.font=`900 italic ${size}px "Microsoft YaHei",sans-serif`;fc.textAlign='center';fc.globalAlpha=1-Math.max(0,k-.6)/.4;
+    fc.lineWidth=4;fc.strokeStyle='#000a';const y=f.y-k*50;fc.strokeText(f.txt,f.x,y);fc.fillStyle={weak:'#ffe14a',crit:'#ff8a2a',n:'#ffffff',miss:'#9aa7bd',heal:'#6dffa8'}[f.kind];fc.fillText(f.txt,f.x,y);fc.globalAlpha=1}
+}
+requestAnimationFrame(loop);
+setInterval(()=>{if(S.free<10)S.free++;ui()},30*60*1000);
+rankRender();
+// 调试入口：停在转身任意进度看帧（自动化测试用）
+window.__dbg={B,shoot,muzzle,wpAct:()=>JSON.stringify([wp.act,wp.hp]),G,addLevels,comboHit,comboB,buyAll,buyTier,lookOnly,wpnMul,weakMul,lookWt,getItems,doBurst,luckyDraw,popUnlock,S,ship,SHIPFX,WEAK,SFX,WK,onShip,freeze(v){paused=v;if(!v)last=performance.now()},hitFx:shipHitFx,WP(){wp.t=99;const p=weakPos(wp.act[0]);return[p.x,p.y]},setShipImages(o){for(const k in o)SHIPFX.img[k]=o[k];if(o.main)useShipImg(o.main);SHIPFX.rebake()},JG,RIGS,VID,SCN,vidSync:()=>Promise.all([VID?VID.sync():true,SCN.sync()]),pose(st,f,pt){paused=true;HS.st=st;HS.f=f;HS.popT=pt==null?9:pt;drawHero()},HS,resume(){paused=false},setRoute};
+})();
+</script>
+</body>
+</html>

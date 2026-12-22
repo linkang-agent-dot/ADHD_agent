@@ -1,0 +1,56 @@
+245:     return None
+246: 
+247: 
+248: def scan_all_routes(routes: list, windows: list, test_mode: bool = False,
+249:                     direct_only: bool = False) -> dict:
+250:     """Launch one browser and scan all routes across all windows."""
+251:     today_data = {}
+252:     route_fail_count = 0
+253: 
+254:     with sync_playwright() as p:
+255:         browser = p.chromium.launch(headless=True)
+256:         ua = random.choice(USER_AGENTS)
+257:         vp = random.choice(VIEWPORTS)
+258:         context = browser.new_context(
+259:             user_agent=ua,
+260:             viewport=vp,
+261:             locale="zh-CN",
+262:             timezone_id="Asia/Shanghai",
+263:         )
+264:         page = context.new_page()
+265: 
+266:         route_counter = 0
+267:         for label, days_start, days_end, suffix, window_key in windows:
+268:             today_d = datetime.now()
+269:             start_d = (today_d + timedelta(days=days_start)).strftime("%m.%d")
+270:             end_d = (today_d + timedelta(days=days_end)).strftime("%m.%d")
+271:             mode_tag = "直飞模式" if direct_only else "全价模式"
+272:             print(f"\n📅 {label} ({start_d} ~ {end_d}) [{mode_tag}]")
+273: 
+274:             for route in routes:
+275:                 if route_fail_count >= 3:
+276:                     print("  🛑 连续3条航线失败，停止扫描")
+277:                     break
+278: 
+279:                 if route_counter > 0:
+280:                     delay = random.uniform(3.0, 7.0)
+281:                     time.sleep(delay)
+282:                 route_counter += 1
+283: 
+284:                 result = scan_route_in_range(page, route, days_start, days_end, test_mode,
+285:                                              direct_only=direct_only)
+286:                 if result:
+287:                     key = route["name"] + suffix
+288:                     today_data[key] = {
+289:                         "price": result["price"],
+290:                         "dep_date": result["dep_date"],
+291:                         "window": window_key,
+292:                     }
+293:                     route_fail_count = 0
+294:                 else:
+295:                     route_fail_count += 1
+296: 
+297:         browser.close()
+298: 
+299:     return today_data
+300: 

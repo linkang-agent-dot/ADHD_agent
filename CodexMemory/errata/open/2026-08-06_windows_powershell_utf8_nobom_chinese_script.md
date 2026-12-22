@@ -11,3 +11,9 @@
 - 再犯 2026-08-13：检查 Unity Editor.log 文件头时使用 Get-Content -Encoding Byte，参数转换失败
 
 - 再犯 2026-08-17：在本机查询C盘容量时 Get-Volume 无法加载 Microsoft.Windows.Storage.Core
+
+- 再犯 2026-11-04：辅助msgid统计漏首行，报3222，独立复核实为3223；零同号冲突结论不变。
+
+- 再犯 2026-11-12：上传与HTTP200成功，线上整体SHA比较失败。
+
+- 再犯 2026-11-17：AWM任务20261117-124627-5683ed同步成功但run.ps1被远端Restricted策略拒绝

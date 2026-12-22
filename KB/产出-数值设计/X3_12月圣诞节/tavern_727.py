@@ -1,0 +1,3 @@
+import json
+from pathlib import Path
+root=Path(__file__).parent/'最佳酒馆7天可行性_20261119_证据';d=json.loads((root/'score_tables_df_all.json').read_text(encoding='utf-8'));multi=[r for r in d['ActvScore__ActvScoreMulti'] if r.get('ContentID')=='727'];tasks={i.strip() for r in multi for i in r['TaskID'].split('|')};groups={r['ScoreGroup'] for r in multi};print('727 STAGES',json.dumps(multi,ensure_ascii=False));print('TASKS',json.dumps([r for r in d['ActvScore__ActvScoreTask'] if r['_id'] in tasks],ensure_ascii=False));print('REWARDS',json.dumps([r for r in d['ActvScore__ActvScoreGroup'] if r.get('ScoreGroup') in groups],ensure_ascii=False))

@@ -1,0 +1,165 @@
+{
+  "at": "2026-11-02T13:07:05.100302+08:00",
+  "ref": "d4c6627a997912ed1ab66ab7e35b981ec123ae5b",
+  "classification": "SOURCE_CHAIN_CONFIRMED_NO_ADDITIONAL_FIX_NEEDED",
+  "method": "Fresh source/config static audit; no extra Unity page/device/server request execution claimed. Existing nine routing method tests remain separate.",
+  "findings": {
+    "data_to_request": "Plain UIRankData -> mRankType unchanged -> base PullRankList -> RankMeta Req key.rankType unchanged; mIsWorldTrendRank=false so no stage-specific world trend request.",
+    "server_scope": "cfg catalog6 local activity player rank -> local Config.ServerID; catalog12 CrossRankTypes -> Center. No client list slicing or later MainRankID fallback.",
+    "condition": "ShowRankCondition uses CRankCfg.I(mRankType).RankCondition: sea80000 vs world150000.",
+    "rewards": "OnShown/ShowRankRewards look up RankTypeRewardIds by mRankType, provider passes same type to rank reward template.",
+    "title": "Generic Text_RankRewad_title or Text_RankNoReward_Title based on reward presence. Not dynamically using RankName, but not hardcoded World Ranking. No distinct sea title promised.",
+    "cache_and_ack": "OnShown clears list/cache and reward data; ack.key.rankType must match current mRankType."
+  },
+  "configs": [
+    {
+      "rankID": 2032,
+      "catalog": 12,
+      "rankName": "积分榜",
+      "condition": 150000,
+      "rewardSlotIDs": [
+        1006213,
+        1006214,
+        1006215,
+        1006216,
+        1006217,
+        1006218,
+        1006219,
+        1006220
+      ],
+      "firstRewardID": 66161
+    },
+    {
+      "rankID": 2033,
+      "catalog": 6,
+      "rankName": "海域排名",
+      "condition": 80000,
+      "rewardSlotIDs": [
+        1006221,
+        1006222,
+        1006223,
+        1006224,
+        1006225,
+        1006226,
+        1006227,
+        1006228
+      ],
+      "firstRewardID": 66169
+    }
+  ],
+  "anchors": [
+    {
+      "file": "UIWorldTrendRank.cs.snapshot",
+      "symbol": "protected override void OnShown()",
+      "line": 33,
+      "excerpt": "        protected override void OnShown()\n        {\n            base.OnShown();\n\n            var worldTrendData = Data as UIWorldTrendRankData;\n            mStageID = worldTrendData?.StageID ?? 0;\n            mIsWorldTrendRank = worldTrendData != null;\n            mRankRewardItemDatas.Clear();\n            mRankType = Data.RankType;\n            UIHelper.ShowRankCondition(mRankType, mTFWTextTxtCondition);\n            mRankId = Data.RankID;\n            mGoPageRank.SetActive(false);\n            mGoPageReward.SetActive(false);\n            mGoMyRank.SetActive(false);\n            var rewardIds = CRankRewardSlotCfg.Instance.RankTypeRewardIds.GetValueOrDefault(mRankType)?.Vals;\n            mTFWTextTxtTitle.text = rewardIds?.Count > 0 ? \"Text_RankRewad_title\" : \"Text_RankNoReward_Title\";\n            mGoTabs.SetActive(rewardIds?.Count > 0);\n\n            // 通过 UIRankData.InitTab 指定初始页签；调用方需保证在 Show 本 UI 之前祖先 UI 已 settle\n            // （见 UIHelper.GotoIPORankReward 里对 UIIPOTabPage + UIIPOMain 的 await）。\n            // 无奖励配置时 InitTab=1 无意义，回退到榜单页。\n            int initTab = Data.InitTab == 1 && rewardIds?.Count > 0 ? 1 : 0;\n            mClickTab = initTab;\n            mTabGroupControllerTabs.SwitchTab(initTab);\n        }",
+      "sha256": "74f7c66388e0e4b4ac26bd04556f56a303aa0e542cb09e365766bb5ca8a5b038"
+    },
+    {
+      "file": "UIWorldTrendRank.cs.snapshot",
+      "symbol": "protected override void PullRankList",
+      "line": 82,
+      "excerpt": "        protected override void PullRankList(int begin)\n        {\n            if (mIsWorldTrendRank)\n            {\n                var worldTrendMeta = G.Player.GetMeta<WorldTrendMeta>();\n                var stageItem = worldTrendMeta.GetWorldTrendStageItem(mStageID);\n                if (stageItem == null)\n                {\n                    return;\n                }\n\n                if (stageItem.isEnd)\n                {\n                    if (mRankItemDatas.Count == 0)\n                    {\n                        worldTrendMeta.ReqGetWorldTrendStageSpecialData(mStageID);\n                    }\n                }\n                else\n                {\n                    base.PullRankList(begin);\n                }\n            }\n            else\n            {\n                base.PullRankList(begin);\n            }\n        }\n",
+      "sha256": "74f7c66388e0e4b4ac26bd04556f56a303aa0e542cb09e365766bb5ca8a5b038"
+    },
+    {
+      "file": "UIWorldTrendRank.cs.snapshot",
+      "symbol": "private void ShowRankRewards()",
+      "line": 191,
+      "excerpt": "        private void ShowRankRewards()\n        {\n            mGoPageReward.SetActive(true);\n            mGoPageRank.SetActive(false);\n            mGoMyRank.SetActive(false);\n            if (mRankRewardItemDatas.Count == 0)\n            {\n                var rewardIds = CRankRewardSlotCfg.Instance.RankTypeRewardIds.GetValueOrDefault(mRankType)?.Vals;\n                mRankRewardItemDatas.Clear();\n                mRankRewardItemDatas.AddRange(rewardIds ?? new List<int>());\n            }\n\n            // 从\"通用获取途径 → 前往联盟IPO 排行榜\"直接以 InitTab=1 打开时，OnShown 同帧 SetActive(true)\n            // 立刻 RefreshCells 会读到未 settle 的 viewport 尺寸 → cell 铺不出，强制同步 layout 一遍。\n            var scrollRectTransform = mLoopVerticalScrollRectPageReward.transform as RectTransform;\n            if (scrollRectTransform != null)\n            {\n                LayoutRebuilder.ForceRebuildLayoutImmediate(scrollRectTransform);\n            }\n\n            mLoopVerticalScrollRectPageReward.totalCount = mRankRewardItemDatas.Count;\n            mLoopVerticalScrollRectPageReward.RefreshCells(true);",
+      "sha256": "74f7c66388e0e4b4ac26bd04556f56a303aa0e542cb09e365766bb5ca8a5b038"
+    },
+    {
+      "file": "UIWorldTrendRank.cs.snapshot",
+      "symbol": "private void ProviderRewardData",
+      "line": 180,
+      "excerpt": "        private void ProviderRewardData(UIRankAwardTemplate item, int index)\n        {\n            if (index >= mRankRewardItemDatas.Count || index < 0)\n            {\n                return;\n            }\n\n            // 传自身名次给行模板点亮\"当前档\"高亮; 未上榜/榜单未拉取时 rank 为 0, 行为与原先一致(不高亮)。\n            item.BindData(mRankType, mRankRewardItemDatas[index], mSelfRankSlotItemData?.rank ?? 0);\n        }",
+      "sha256": "74f7c66388e0e4b4ac26bd04556f56a303aa0e542cb09e365766bb5ca8a5b038"
+    },
+    {
+      "file": "UIRankBase.cs.snapshot",
+      "symbol": "protected override void OnShown()",
+      "line": 27,
+      "excerpt": "        protected override void OnShown()\n        {\n            base.OnShown();\n            mOrignRankTypesDatas.Clear();\n            mRankItemDatas.Clear();\n            mUIRankTemplateSlotItem.Show();\n        }\n",
+      "sha256": "55fa6245f5cdf7a644a977430404087096fdaa67485cb3ec5644cb8988600416"
+    },
+    {
+      "file": "UIRankBase.cs.snapshot",
+      "symbol": "protected virtual void PullRankList",
+      "line": 200,
+      "excerpt": "        protected virtual void PullRankList(int begin)\n        {\n            var end = begin + RankType.RANK_PAGE_SIZE;\n            if (mOrignRankTypesDatas.TryGetValue(mRankType, out var datas))\n            {\n                var curNum = datas.totalRanklist.Count;\n                if (curNum >= end || curNum >= datas.totalNum)\n                {\n                    Refresh(datas);\n                    return;\n                }\n            }\n\n            var rankMeta = G.Player.GetMeta<RankMeta>();\n            end = Math.Min(end, RankType.GetMaxSize(mRankType));\n            rankMeta.ReqPullRankList(mRankType, mRankId, begin, end, 0);\n        }\n",
+      "sha256": "55fa6245f5cdf7a644a977430404087096fdaa67485cb3ec5644cb8988600416"
+    },
+    {
+      "file": "UIRankBase.cs.snapshot",
+      "symbol": "if (mAck.key.rankType != mRankType)",
+      "line": 132,
+      "excerpt": "            if (mAck.key.rankType != mRankType)\n            {\n                return;\n            }\n\n            mScrollHelper.ReleaseDragState();\n            Refresh(mAck);\n            TryLocateSelfRank();",
+      "sha256": "55fa6245f5cdf7a644a977430404087096fdaa67485cb3ec5644cb8988600416"
+    },
+    {
+      "file": "RankMeta.cs.snapshot",
+      "symbol": "public ErrorCode ReqPullRankList",
+      "line": 107,
+      "excerpt": "        public ErrorCode ReqPullRankList(int rankType, long rankId, int begin, int end, int seasonNun, int reqServerID = 0)\n        {\n            if (!CRankCfg.ContainsKey(rankType))\n            {\n                return ErrCode.ErrCodeRankInvalidType;\n            }\n\n            if (begin > end)\n            {\n                return ErrCode.ErrCodeRankInvalidRange;\n            }\n\n            if (end - begin > RankType.RANK_PAGE_SIZE)\n            {\n                return ErrCode.ErrCodeRankRangeExceeded;\n            }\n\n            if (RankType.SeasonRankTypes.Contains(rankType))\n            {\n                if (seasonNun <= 0)\n                {\n                    return ErrCode.ErrCodeRankInvalidSeasonNum;\n                }\n            }\n\n            SendGameMsg(new PullRankListReq()\n            {\n                key = new RankKey() { rankType = rankType, ID = rankId }, begin = begin, end = end, seasonNum = seasonNun, reqServerID = reqServerID\n            });\n\n            return ErrCodeCommon.ErrCodeSuccess;\n        }",
+      "sha256": "912605aa6764812a7ba36ac494d54680b58cde5bfaaa4061c95702d2203f8b10"
+    },
+    {
+      "file": "UIHelper.Rank.cs.snapshot",
+      "symbol": "public static void ShowRankCondition",
+      "line": 23,
+      "excerpt": "        public static void ShowRankCondition(int rankType, TFWText conditionText)\n        {\n            var rankCondition = CRankCfg.I(rankType)?.RankCondition ?? 0;\n            if (rankCondition == 0)\n            {\n                conditionText.text = \"\";\n            }\n            else\n            {\n                conditionText.text = LocalizationMgr.Format(\"Text_Rank_Condition_Tip\", ThreeDigitsCommaSeparated(rankCondition));\n            }\n        }",
+      "sha256": "55c746eac732e906b7c528926df8738614eb8b99e1dd39bfffcb5cb45b4448c1"
+    },
+    {
+      "file": "RankConst.cs.snapshot",
+      "symbol": "public const int RANK_CATALOG_ACTIVITY_PLAYER",
+      "line": 24,
+      "excerpt": "        public const int RANK_CATALOG_ACTIVITY_PLAYER = 6; // 玩家活动排行榜\n",
+      "sha256": "d247ef8542641743d12ac5a16f9fb67fded627f62457e3aeb6eedb56e81681d4"
+    },
+    {
+      "file": "RankConst.cs.snapshot",
+      "symbol": "public const int RANK_CATALOG_CROSS_RANK",
+      "line": 36,
+      "excerpt": "        public const int RANK_CATALOG_CROSS_RANK = 12; // 跨服排行榜\n",
+      "sha256": "d247ef8542641743d12ac5a16f9fb67fded627f62457e3aeb6eedb56e81681d4"
+    },
+    {
+      "file": "RankConst.cs.snapshot",
+      "symbol": "var crossRankTypeIds =",
+      "line": 234,
+      "excerpt": "            var crossRankTypeIds = CRankCfg.Instance.RankType2TypeIDs.GetValueOrDefault(RANK_CATALOG_CROSS_RANK);\n\n            if (crossRankTypeIds != null && crossRankTypeIds.Vals.Count > 0)\n            {\n                foreach (var rankTypeID in crossRankTypeIds.Vals)\n                {\n                    CrossRankTypes.Add(rankTypeID);\n                    PlayerRankTypes.Add(rankTypeID);\n                }\n            }",
+      "sha256": "d247ef8542641743d12ac5a16f9fb67fded627f62457e3aeb6eedb56e81681d4"
+    },
+    {
+      "file": "RankConst.cs.snapshot",
+      "symbol": "var activityRankTypeIds =",
+      "line": 119,
+      "excerpt": "            var activityRankTypeIds = CRankCfg.Instance.RankType2TypeIDs.GetValueOrDefault(RANK_CATALOG_ACTIVITY_PLAYER);\n\n            if (activityRankTypeIds != null && activityRankTypeIds.Vals.Count > 0)\n            {\n                foreach (var rankTypeID in activityRankTypeIds.Vals)\n                {\n                    PlayerRankTypes.Add(rankTypeID);\n                    ActivityRankTypes.Add(rankTypeID);\n                }\n            }",
+      "sha256": "d247ef8542641743d12ac5a16f9fb67fded627f62457e3aeb6eedb56e81681d4"
+    },
+    {
+      "file": "RankConst.cs.snapshot",
+      "symbol": "public static bool ShowServerName",
+      "line": 296,
+      "excerpt": "        public static bool ShowServerName(int rankType)\n        {\n            return KvkRankTypes.Contains(rankType) || CrossRankTypes.Contains(rankType) || KvkSeasonRankTypes.Contains(rankType);\n        }",
+      "sha256": "d247ef8542641743d12ac5a16f9fb67fded627f62457e3aeb6eedb56e81681d4"
+    },
+    {
+      "file": "ServerRankMeta.cs.snapshot",
+      "symbol": "public async Task<T> CallRankMgrMethodAsync",
+      "line": 169,
+      "excerpt": "        public async Task<T> CallRankMgrMethodAsync<T>(int rankType, long rankId, IRequest msg, int serverID) where T : IResponse\n        {\n            // TODO：不允许直接使用RankMgr, 目前都是单进程, 后续需要改成跨进程调用\n            serverID = serverID == 0 ? Config.ServerID : serverID;\n\n            if (RankType.WonderRankTypes.Contains(rankType))\n            {\n                var result = await GetModule<SceneMgr>().CallSelfWorldMapSceneMsgAsync<T>(-1, msg, Master.ID);\n                return result;\n            }\n            else if (RankType.ActivitySelfUnionRankTypes.Contains(rankType))\n            {",
+      "sha256": "cd67ea727f6f0bf70e47b8ba6bc3d0ddd08cf1c92c569dd31c5153af42c62fb4"
+    },
+    {
+      "file": "ServerRankMeta.cs.snapshot",
+      "line": 246,
+      "excerpt": "            else if (RankType.CrossRankTypes.Contains(rankType))\n            {\n                var result = await GetModule<RankModule>().CallCenterServiceMsgAsync<T>(msg, Player.ID);\n                return result;\n            }\n            else\n            {\n                var result = await GetModule<MessageSender>().CallServiceMsgAsync<T>(serverID, msg, Player.ID);\n                return result;\n            }",
+      "sha256": "cd67ea727f6f0bf70e47b8ba6bc3d0ddd08cf1c92c569dd31c5153af42c62fb4"
+    }
+  ],
+  "extra_product_changes": 0,
+  "native_three_views_verified": false
+}

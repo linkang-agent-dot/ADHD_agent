@@ -8,3 +8,7 @@
 - 状态：open
 
 - 再犯 2026-08-19：批量生成 Git 相对路径时使用 -replace 单反斜杠，正则非法，git mv 收到空源路径并退出。
+
+- 再犯 2026-11-24：进程树测试发现Job里除预期两个python还有conhost，根进程退出后console宿主可能稍后结束
+
+- 再犯 2026-12-02：rg 参数直接传 ActivityMeta.SmallRandomWheel*.cs 在 Windows 报 os error 123

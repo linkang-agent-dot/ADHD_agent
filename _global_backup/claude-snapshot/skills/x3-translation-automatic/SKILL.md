@@ -42,7 +42,18 @@ X3项目有两种多语言文本来源，本技能处理从扫描到翻译到提
 | 配置表文本 | `TXT_` | xlsx表中Row4标注为TXT_的字段 | CompositeI18n自动扫描提取 |
 | 策划案文本 | `Text_` | 策划案中客户端读取的文本 | 需先手动填写到LocalLanguage.xlsx，再运行扫描 |
 
-### 翻译语言（10种）
+### 翻译语言（⚠️ 实际是 16 种，不是 10 种）
+
+**tsv 真源 `tsv/i18n/Text__Text.tsv` 的列位（0-based）**：
+`[0]`key `[1]`状态 `[2]`中文修改备份 ·
+**`[3]`cn `[4]`en `[5]`sp `[6]`fr `[7]`id `[8]`de `[9]`kr `[10]`zh `[11]`ru `[12]`ua `[13]`jp `[14]`it `[15]`pl `[16]`po `[17]`tr `[18]`th**
+
+☠ **本文档下面那份"10 种语言/col4-col13"是旧的、不完整**（2026-09-01 实证：照它填会漏
+`jp 日语 / it 意大利语 / pl 波兰语 / po 葡萄牙语 / tr 土耳其语 / th 泰语` 六个）。
+`i18n_leak_audit.py` 审的就是 15 个外语列，漏填会直接报 `EMPTY` block。
+**新增行必须把 `[3]`~`[18]` 十六列全填满。**
+
+### 翻译语言（旧记载·仅供参考）
 
 CN(简中) / EN(英) / SP(西班牙) / FR(法) / ID(印尼) / DE(德) / KR(韩) / ZH(繁中) / RU(俄) / UA(乌克兰)
 
@@ -435,6 +446,17 @@ Text 表里有些单元格含**真换行**（无引号包裹），一个逻辑�
 **正确姿势＝逻辑行重组**：只有以 `TXT_` / `Text_` / **`LC_` / `lc_`** 开头的物理行才算新行，其余并入上一行，再按 tab 切列。
 ⚠️ **`LC_*` / `lc_*` 前缀必须认**（`LC_MENU_guild_redpack_*`、`LC_minigame_coin_pusher_*`、`LC_UNION_ipo_*`）——只认 `TXT_`/`Text_` 的解析器会把它们并进上一行，导致上一行"看起来非空"。
 
+> ⚠️ **重组时必须先把前 4 行表头切出去**（2026-09-22 实测，只要拿重组结果**回写**文件就会中）：
+> Text 表前 4 行（`optional/string/键值/Key`）**都不以 `TXT_`/`Text_`/`LC_` 开头**，
+> 上面那个循环跑到它们时 `cur is None`，会走进 "既不开新行也不并入上一行" 的空分支
+> ⇒ **表头被静默丢掉**。只读不写（审计）看不出来；一旦回写，导表直接报：
+> `RuntimeError: [i18n] Text TSV must keep cn/en at columns 3/4`。
+> ✅ 写法：`header, body = phys[:4], phys[4:]`，只对 `body` 重组，最后 `header + rows` 写回；
+> 并给 else 分支兼底 `rows.append(l)`（别丢任何行）。
+> ☑️ 判据：改完 `head -1` 应该还是 `optional	optional	optional	cn	en	...`；
+> 若变成某个 `TXT_*` 就是中了。修法：**别在坏文件上接着改**，
+> 用 `git show origin/<分支>:gdconfig/tsv/i18n/Text__Text.tsv` 拿干净基线重做。
+
 > 📌 修正此前记载：曾把这个坑记成"会误报 EMPTY（假阳性）"。**方向反了**——假阳性只是看着烦，假阴性是真漏。两种都存在：按物理行解析既可能把后续语言列误判成空（假阳性），也可能把尾部泄漏截断隐形（假阴性）。**统一解法都是逻辑行重组。**
 
 ### 陷阱 8：按主题词圈范围会漏，实测倍数级（2026-07-29 马戏节实证）
@@ -445,3 +467,24 @@ Text 表里有些单元格含**真换行**（无引号包裹），一个逻辑�
 1. **按配置外键反查**：`ActvOnline__ActvOnline.tsv` 的 col38(GroupId) 取该节日全部活动 → 再顺各表 FK 取到 Item/Pack/ChainPack/MemorialCard/RuleTips 的 ID → 拼出 key 前缀集合。这条最全。
 2. **按 git 新增行**：`git diff <基线>..<ref> -- tsv/i18n/Text__Text.tsv` 取新增行的 key。适合"这批新配的有没有漏翻"，但会混进别的案子，需再按 ①分类。
 工具：`scan_new_i18n.py`（本 skill scripts 目录，实现了②+逻辑行重组）。
+
+### 陷阱 9：`--changed` 在多 worktree 环境**整个不可用**（2026-09-01 实证，比陷阱 3.5 更严重）
+
+陷阱 3.5 说"worktree 里要带 `--tsv`"。实测**带了 `--tsv` 也不行**：`--changed` 的 `git diff HEAD`
+仍跑在**主仓** `C:\x3\gdconfig`，而主仓常有别人在途的 i18n 未提交改动
+⇒ 报出**别人的** 478 条 block（`EN_LEAK=30 CJK_LEAK=59 EMPTY=389`），自己那几行淹没在里面，等于没审。
+
+✅ **正确姿势：按自己本次的 key 用 `--prefix` 限定**（`--grep` 也行，但按主题词圈范围会漏，见陷阱 8）：
+```bash
+python i18n_leak_audit.py --tsv <worktree>\tsv\i18n\Text__Text.tsv \
+       --prefix TXT_ActvOnline_ActvDesc_10390,TXT_ActvOnline_ActvName_10390
+```
+判别信号：`--changed` 报出的 key 你根本没碰过 → 就是审到别人头上了。
+
+### 技巧：新增文本与已有行**同文**时，把 key 并进那一行，别新建行
+Text 表首列支持 `TXT_A|TXT_B|TXT_C` 打包（扫描器合并同值 key 就是这么存的）。
+新活动的 `ActvName` 与已有活动完全同文时（如三个新"每日豪礼"），**把新 key 追加到已有行的 key 串**
+⇒ 16 语种直接复用、**零翻译风险、零新增行**。只有真正不同的文案（如 `ActvDesc`）才新建行。
+
+### 例：俱乐部 QTE 时间轴文本（非扫描 key）
+`TXT_HeroClubQte_<皮肤ID>_L/R<n>` 不来自任何配置表字段，CompositeI18n 扫描扫不到，按陷阱 6 直接追加进 tsv、填满 16 列。约定和台账见 `KB\产出-本地化与美术\X3\11月至尊层3QTE_20261110\QTE时间轴文本key_约定.md`。

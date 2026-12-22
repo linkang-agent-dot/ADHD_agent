@@ -10,3 +10,5 @@
 - 再犯 2026-08-18：点击Submit merge request后浏览器控制等待Runtime.evaluate超时，若盲目重试可能重复建MR
 
 - 再犯 2026-08-20：打开 B 站视频并读取页面状态时 Page.getFrameTree 在 3 秒内超时
+
+- 再犯 2026-08-31：滚动福利区并截图的Node REPL调用连续运行超过时限后kernel reset

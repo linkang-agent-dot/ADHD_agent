@@ -1,0 +1,180 @@
+# -*- coding: utf-8 -*-
+"""每天自动清 C/D 盘的「过期过程稿」（计划任务 ClaudeDiskAutoPurge 调用）。
+
+只清用户已授权「过期直接删」的几类，规则来源见 memory：
+ 1. D:\\KB_录屏过程稿 下的 jpg/png（拆帧、评审截图帧），文件 mtime > FRAME_DAYS 天。mp4/webm/gif/fbx 等成品不动。
+    （用户 2026-10-28 确认删旧 jpg+png，并要求做成自动；对应 feedback_recording_intermediates_3day_purge）
+ 2. %TEMP%\\claude\\C--Users-linkang\\<会话id>：
+    a. 整个会话闲置 > SESSION_IDLE_H 小时 → 整目录删。判闲 = 目录内最新文件 / 会话 jsonl / 目录本身 三者取最新
+       （只看目录 mtime 会误判，10-21 差点删掉 13G 在跑会话的产物）。
+    b. 还活着的会话：只删「图片 ≥ 20 张的拆帧目录」里 mtime > FRAME_DAYS 天的图片，散图不动。
+ 3. %TEMP%\\x3_protogen_bak：本地灌配置前的 ProtoGen 快照，保留最新 PROTOGEN_KEEP 份（每天约攒 1.5G）。
+ 4. %TEMP%\\x3_cfg_bak_*：改 tsv 前的临时备份，mtime > CFG_BAK_DAYS 天。
+
+用法：python disk_auto_purge.py [--dry-run]
+产出：KB/_自动流水/磁盘清理/磁盘清理_latest.md + 追加日志 purge_log.txt
+"""
+import os, sys, time, shutil, argparse, datetime
+
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
+
+REC_ROOT = r"D:\KB_录屏过程稿"
+TEMP = os.environ.get("TEMP") or os.path.expanduser(r"~\AppData\Local\Temp")
+SESSION_ROOT = os.path.join(TEMP, "claude", "C--Users-linkang")
+JSONL_ROOT = os.path.expanduser(r"~\.claude\projects\C--Users-linkang")
+PROTOGEN_BAK = os.path.join(TEMP, "x3_protogen_bak")
+OUT_DIR = r"C:\ADHD_agent\KB\_自动流水\磁盘清理"
+
+FRAME_DAYS = 3
+SESSION_IDLE_H = 48
+PROTOGEN_KEEP = 5
+CFG_BAK_DAYS = 2
+FRAME_DIR_MIN_IMAGES = 20
+IMG_EXT = (".jpg", ".jpeg", ".png")
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--dry-run", action="store_true")
+args = ap.parse_args()
+
+now = time.time()
+stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+stats = {}  # 类别 -> [文件数, 字节]
+
+
+def free(drive):
+    try:
+        return shutil.disk_usage(drive).free / 1024 ** 3
+    except OSError:
+        return -1
+
+
+def add(cat, n, b):
+    s = stats.setdefault(cat, [0, 0])
+    s[0] += n
+    s[1] += b
+
+
+def rm_file(path, cat):
+    try:
+        size = os.path.getsize(path)
+        if not args.dry_run:
+            os.remove(path)
+        add(cat, 1, size)
+    except OSError:
+        pass  # 被占用就跳过，下次再来
+
+
+def tree_stat(path):
+    """返回 (文件数, 字节, 最新 mtime)。"""
+    n = b = 0
+    latest = os.path.getmtime(path)
+    for dp, _, fs in os.walk(path):
+        for f in fs:
+            try:
+                st = os.stat(os.path.join(dp, f))
+            except OSError:
+                continue
+            n += 1
+            b += st.st_size
+            latest = max(latest, st.st_mtime)
+    return n, b, latest
+
+
+def rm_tree(path, cat):
+    n, b, _ = tree_stat(path)
+    if not args.dry_run:
+        shutil.rmtree(path, ignore_errors=True)
+    add(cat, n, b)
+
+
+def prune_empty_dirs(root):
+    if args.dry_run:
+        return
+    for dp, ds, fs in os.walk(root, topdown=False):
+        if dp != root and not os.listdir(dp):
+            try:
+                os.rmdir(dp)
+            except OSError:
+                pass
+
+
+before = {"C": free("C:\\"), "D": free("D:\\")}
+
+# 1. D 盘录屏过程稿里的旧图
+if os.path.isdir(REC_ROOT):
+    cut = now - FRAME_DAYS * 86400
+    for dp, _, fs in os.walk(REC_ROOT):
+        for f in fs:
+            p = os.path.join(dp, f)
+            if f.lower().endswith(IMG_EXT):
+                try:
+                    if os.path.getmtime(p) < cut:
+                        rm_file(p, "录屏过程稿旧图")
+                except OSError:
+                    pass
+    prune_empty_dirs(REC_ROOT)
+
+# 2. 会话 scratchpad
+if os.path.isdir(SESSION_ROOT):
+    cut = now - FRAME_DAYS * 86400
+    for sid in os.listdir(SESSION_ROOT):
+        sp = os.path.join(SESSION_ROOT, sid)
+        if not os.path.isdir(sp):
+            continue
+        _, _, latest = tree_stat(sp)
+        jl = os.path.join(JSONL_ROOT, sid + ".jsonl")
+        if os.path.exists(jl):
+            latest = max(latest, os.path.getmtime(jl))
+        if (now - latest) / 3600 > SESSION_IDLE_H:
+            rm_tree(sp, "闲置会话目录")
+            continue
+        # 活会话：只清拆帧目录里的旧帧
+        for dp, _, fs in os.walk(sp):
+            imgs = [f for f in fs if f.lower().endswith(IMG_EXT)]
+            if len(imgs) < FRAME_DIR_MIN_IMAGES or os.path.normpath(dp) == os.path.normpath(sp):
+                continue
+            for f in imgs:
+                p = os.path.join(dp, f)
+                try:
+                    if os.path.getmtime(p) < cut:
+                        rm_file(p, "活会话旧拆帧")
+                except OSError:
+                    pass
+
+# 3. ProtoGen 快照留最新 N 份
+if os.path.isdir(PROTOGEN_BAK):
+    snaps = [os.path.join(PROTOGEN_BAK, d) for d in os.listdir(PROTOGEN_BAK)
+             if os.path.isdir(os.path.join(PROTOGEN_BAK, d))]
+    snaps.sort(key=os.path.getmtime, reverse=True)
+    for d in snaps[PROTOGEN_KEEP:]:
+        rm_tree(d, "ProtoGen快照")
+
+# 4. 配置临时备份
+for d in os.listdir(TEMP):
+    p = os.path.join(TEMP, d)
+    if d.startswith("x3_cfg_bak_") and os.path.isdir(p) and now - os.path.getmtime(p) > CFG_BAK_DAYS * 86400:
+        rm_tree(p, "配置临时备份")
+
+after = {"C": free("C:\\"), "D": free("D:\\")}
+
+# 报告
+os.makedirs(OUT_DIR, exist_ok=True)
+total = sum(b for _, b in stats.values())
+lines = ["# 磁盘自动清理 %s%s" % (stamp, "（dry-run）" if args.dry_run else ""), "",
+         "C 盘可用：%.1fG → %.1fG　D 盘可用：%.1fG → %.1fG" % (before["C"], after["C"], before["D"], after["D"]), "",
+         "| 类别 | 文件数 | 体积 |", "|---|---|---|"]
+for cat, (n, b) in stats.items():
+    lines.append("| %s | %d | %.2fG |" % (cat, n, b / 1024 ** 3))
+lines += ["| **合计** | | **%.2fG** |" % (total / 1024 ** 3), "",
+          "规则：录屏过程稿 jpg/png >%d天 · 闲置会话 >%dh · 活会话拆帧 >%d天 · ProtoGen 留 %d 份 · cfg_bak >%d天"
+          % (FRAME_DAYS, SESSION_IDLE_H, FRAME_DAYS, PROTOGEN_KEEP, CFG_BAK_DAYS)]
+with open(os.path.join(OUT_DIR, "磁盘清理_latest.md"), "w", encoding="utf-8") as fh:
+    fh.write("\n".join(lines) + "\n")
+with open(os.path.join(OUT_DIR, "purge_log.txt"), "a", encoding="utf-8") as fh:
+    fh.write("%s%s total=%.2fG %s C=%.1f D=%.1f\n" % (
+        stamp, " dry" if args.dry_run else "", total / 1024 ** 3,
+        " ".join("%s=%d/%.2fG" % (k, v[0], v[1] / 1024 ** 3) for k, v in stats.items()), after["C"], after["D"]))
+print("\n".join(lines))

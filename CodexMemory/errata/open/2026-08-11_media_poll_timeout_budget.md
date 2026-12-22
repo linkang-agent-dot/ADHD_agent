@@ -8,3 +8,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-20：把 seedance_ 前缀的无效本地占位任务号向用户说明为后端 Seedance 受理证据，随后发现真实任务号是 generate_video_ 前缀。
+
+- 再犯 2026-08-28：video_remove_background使用video_url首次异步提交表面成功，但check-task返回缺少必填参数video_path

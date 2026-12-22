@@ -1,0 +1,45 @@
+if(!UnityEditor.EditorApplication.isPlaying||Logic.G.PlayerID!=__UID__L||Logic.G.ServerID!=__SID__)
+    throw new System.Exception("wrong next-round QA");
+var key="SmallRandomWheel.Next.CleanCapture";
+if(System.AppDomain.CurrentDomain.GetData(key)!=null)throw new System.Exception("capture observer already installed");
+var dir=@"__OUTPUT__/runtime_six/";System.IO.Directory.CreateDirectory(dir);
+bool run=false,stop=false,reward=false;float spinAt=-1,rewardAt=-1;int cleanFrames=0;
+var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+var success=TFW.Localization.LocalizationMgr.Get("Text_PAY_SUCCESS");
+UnityEditor.EditorApplication.CallbackFunction callback=()=>{
+    if(!UnityEditor.EditorApplication.isPlaying)return;
+    var page=UI.WndMgr.Get<UI.UIActvSmallRandomPack>();
+    if(page!=null&&page.IsActive){
+        bool spinning=(bool)page.GetType().GetField("mSpinning",flags).GetValue(page);
+        var record=page.GetType().GetField("mAnimatingRecord",flags).GetValue(page);
+        if(spinning&&record!=null){
+            if(spinAt<0)spinAt=UnityEngine.Time.realtimeSinceStartup;
+            bool successVisible=false;
+            var tips=UI.WndMgr.Get<UI.UIFloatTips>();
+            if(tips!=null&&tips.IsActive){
+                foreach(var text in ((UnityEngine.GameObject)tips.GetType().GetProperty("GameObject",flags).GetValue(tips)).GetComponentsInChildren<TFW.UI.TFWText>(false)){
+                    if(!text.gameObject.activeInHierarchy||text.color.a<=.01f||text.canvasRenderer.GetAlpha()<=.01f)continue;
+                    if(text.text!=success&&text.text!="Text_PAY_SUCCESS")continue;
+                    bool visible=true;
+                    for(var t=text.transform;t!=null;t=t.parent){
+                        var group=t.GetComponent<UnityEngine.CanvasGroup>();
+                        if(group!=null&&group.alpha<=.01f){visible=false;break;}
+                    }
+                    if(visible){successVisible=true;break;}
+                }
+            }
+            cleanFrames=successVisible?0:cleanFrames+1;
+            if(!run&&cleanFrames>=2&&UnityEngine.Time.realtimeSinceStartup-spinAt>=.6f){
+                UnityEngine.ScreenCapture.CaptureScreenshot(dir+"02_running.png");run=true;
+            }
+        }
+        if(run&&!stop&&spinning&&record==null){UnityEngine.ScreenCapture.CaptureScreenshot(dir+"03_stopped.png");stop=true;}
+    }
+    var popup=UI.WndMgr.Get<UI.UIActvSmallRandomRewardPop>();
+    if(!reward&&popup!=null&&popup.IsActive){
+        if(rewardAt<0)rewardAt=UnityEngine.Time.realtimeSinceStartup;
+        if(UnityEngine.Time.realtimeSinceStartup-rewardAt>1){UnityEngine.ScreenCapture.CaptureScreenshot(dir+"04_result.png");reward=true;}
+    }
+};
+UnityEditor.EditorApplication.update+=callback;System.AppDomain.CurrentDomain.SetData(key,callback);
+return "CLEAN_STATE_OBSERVER_INSTALLED_DO_NOT_HIDE_PURCHASE_TOAST";

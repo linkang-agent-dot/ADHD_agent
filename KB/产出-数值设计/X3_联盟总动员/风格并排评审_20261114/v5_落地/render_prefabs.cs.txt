@@ -1,0 +1,30 @@
+// UnityMCP execute_code 用：远航赛 10 个 prefab 离屏渲 1080×1920 PNG（Edit 模式，不进 Play、不改场景，临时物体渲完即删）。
+// 前提：unity_kit.py overlay 后已 AssetDatabase.Refresh。文字是 prefab 默认文本（静态档），数据态等运行档。
+// ☠ 11-17 实测：ScreenSpaceCamera + CanvasScaler 在 Edit 模式渲出纯底色（画布不布局）；改 WorldSpace 画布 1080×1920 + 正交相机 size=960 + 全部置 UI 层才出图。
+var names = new string[]{"UIActvGuildRegatta","UIActvGuildRegattaBoard","UIActvGuildRegattaRank","UIActvGuildRegattaReward","UIActvGuildRegattaFleet",
+  "UIActvGuildRegattaMerit","UIActvGuildRegattaLeague","UIActvGuildRegattaRankReward","UIActvGuildRegattaMeritUp","UIActvGuildRegattaSeasonMerit"};
+var outDir = "D:/X3_v5_shots/"; System.IO.Directory.CreateDirectory(outDir);
+var sb = new System.Text.StringBuilder();
+foreach (var n in names)
+{
+    var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Res/UI/Prefab/ActvGuildRegatta/" + n + ".prefab");
+    if (prefab == null) { sb.Append("MISS " + n + "; "); continue; }
+    var root = new GameObject("__shot", typeof(RectTransform));
+    var canvas = root.AddComponent<Canvas>(); canvas.renderMode = RenderMode.WorldSpace;
+    var rrt = (RectTransform)root.transform; rrt.sizeDelta = new Vector2(1080, 1920); rrt.position = new Vector3(9000, 9000, 0); rrt.localScale = Vector3.one;
+    var camGo = new GameObject("__shotCam"); var cam = camGo.AddComponent<Camera>();
+    cam.orthographic = true; cam.orthographicSize = 960; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.12f, 0.12f, 0.14f, 1f); cam.cullingMask = ~0; cam.nearClipPlane = 0.1f; cam.farClipPlane = 1000;
+    camGo.transform.position = new Vector3(9000, 9000, -100); canvas.worldCamera = cam;
+    var rtex = new RenderTexture(1080, 1920, 24); cam.targetTexture = rtex;
+    var inst = (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(prefab); inst.transform.SetParent(root.transform, false);
+    var irt = inst.GetComponent<RectTransform>(); irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one; irt.offsetMin = Vector2.zero; irt.offsetMax = Vector2.zero; irt.localScale = Vector3.one;
+    foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 5;
+    foreach (var lg in inst.GetComponentsInChildren<UnityEngine.UI.LayoutGroup>(true)) UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)lg.transform);
+    Canvas.ForceUpdateCanvases(); cam.Render();
+    RenderTexture.active = rtex; var tex = new Texture2D(1080, 1920, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, 1080, 1920), 0, 0); tex.Apply(); RenderTexture.active = null;
+    System.IO.File.WriteAllBytes(outDir + n + ".png", tex.EncodeToPNG());
+    UnityEngine.Object.DestroyImmediate(tex); cam.targetTexture = null; rtex.Release(); UnityEngine.Object.DestroyImmediate(rtex);
+    UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(camGo);
+    sb.Append("OK " + n + "; ");
+}
+return sb.ToString();

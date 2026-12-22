@@ -1,0 +1,3 @@
+WITH d AS(SELECT order_id FROM iceberg.v1090.ods_user_order WHERE partition_date BETWEEN '2026-10-03' AND '2026-11-01' AND pay_status=1 GROUP BY 1 HAVING count(*)>1)
+ SELECT currency_type,pay_channel,server_id,actual_charge,count(*) n,round(sum(pay_price),2) gmv FROM iceberg.v1090.ods_user_order
+ WHERE partition_date BETWEEN '2026-10-03' AND '2026-11-01' AND pay_status=1 AND order_id IN (SELECT order_id FROM d) GROUP BY 1,2,3,4

@@ -1,0 +1,1 @@
+SELECT * FROM iceberg.v1090.dl_user_rlevel_all_info WHERE game_cd=1090 AND partition_date BETWEEN '2026-11-20' AND '2026-11-23' AND CAST(user_id AS varchar)='2803199' ORDER BY partition_date DESC LIMIT 4

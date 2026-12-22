@@ -1,0 +1,23 @@
+"""Seal the visually checked packet; keeps leader verdict pending and original approved media intact."""
+import json,hashlib
+from datetime import datetime
+from pathlib import Path
+R=Path(__file__).resolve().parent.parent;A=R/'美术资产/交付暂存/A主城_20261119';D=A/'LW角色发黑_01a1f6a7';E=Path('E:/CompetitorRender/LWLight_01a1f6a7_20261120');P=R/'美术资产/审查接触表/20261120/LW角色发黑_三款_01a1f6a7_1127'
+read=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest();now=datetime.now().astimezone().isoformat()
+assert not (P/'封存回执.json').exists();m=read(P/'manifest.json');stage={r['id']:r for r in read(E/'sample_stage.json')['records']}
+assert sha(Path(m['source_frozen_sample_manifest']))==m['source_frozen_sample_manifest_sha256'];assert sha(Path(m['source_review_manifest']))==m['source_review_manifest_sha256']
+for key in ['contact','equal_crop_color_closeup']:assert sha(Path(m[key]))==m[key+'_sha256']
+notes={'16166':'狼体由近黑恢复深灰，毛色仍保原深色设计，未见明显过曝。','16216':'普通熊身恢复棕色；火焰态面罩仍黑，背部棕色与火焰保留，未在图上补色。','16054':'Pug恢复棕褐色，池砖蓝色及泳圈黄色可辨，未见泛白。'}
+for row in m['records']:
+ oldcam=stage[row['id']]['old_record']['camera'];assert [row['camera_euler'][k] for k in ['x','y','z']]==oldcam['euler'] and row['FOV']==oldcam.get('FOV',oldcam.get('field_of_view'))
+ row.update(old_native_camera_euler_and_FOV_match=True,visual_color_verdict='self_review_passed_no_visible_overexposure; pending leader approval',visual_note=notes[row['id']])
+m.update(self_visual_review_at=now,self_visual_review='full-frame same-index/time contact and identical-crop closeup inspected; pending leader approval',all_old_camera_euler_FOV_match=True)
+(P/'manifest.json').write_text(json.dumps(m,ensure_ascii=False,indent=2),encoding='utf-8')
+lease=read(Path('C:/ADHD_agent/KB/方法论/活动程序开发/X3云Unity接入_20261117/awm_device_lease.json'));assert not any('01a1f6a7' in str(v.get('current_owner')) and v.get('state')=='in_use' for v in lease['devices'].values())
+suspended=read(A/'SS_01a1f6a7/挂起回执_1127.json');assert suspended['status']=='挂起·待续' and len(set(suspended['ids']))==40
+receipt={'at':now,'ids':m['ids'],'manifest':str(P/'manifest.json'),'manifest_sha256':sha(P/'manifest.json'),'contact':m['contact'],'contact_sha256':m['contact_sha256'],'equal_crop_color_closeup':m['equal_crop_color_closeup'],'equal_crop_color_closeup_sha256':m['equal_crop_color_closeup_sha256'],'all715_frame_indices_times_holds_match':sum(r['native_frames'] for r in m['records'])==715,'camera_position_error_max':max(r['same_camera_position_error_max'] for r in m['records']),'actual_engine_time_difference_max':max(r['old_new_actual_engine_time_error_max'] for r in m['records']),'old_camera_euler_FOV_match':True,'self_visual_review':'passed for submission, not leader approval','leader_verdict':'pending','ready_for_gallery':False,'bulk_started':False,'official_replacement_count':0,'new_render_jobs':0,'own_active_devices':0,'source_frozen_review_unchanged':True,'SS40_suspended':True,'website_modified':False}
+(P/'封存回执.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf-8');(D/'报审_1127同帧.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf-8')
+entry=D/'README.md';old=entry.read_text(encoding='utf-8-sig');entry.write_text('> 最新收到11:27：SS40已挂起，LW为当前任务。三款16166/16216/16054同机位同帧报审已放[审查入口](../../../审查接触表/20261120/LW角色发黑_三款_01a1f6a7_1127/README.md)，可直接看[总接触表](../../../审查接触表/20261120/LW角色发黑_三款_同机位同帧_01a1f6a7.png)及[同帧同裁框核色近看](../../../审查接触表/20261120/LW角色发黑_三款_同帧同裁框近看_01a1f6a7.png)。715帧时序逐对一致、机位位置误差0、Euler/FOV一致、最大实际引擎时间差0.000006s；自验未见明显过曝，待leader颜色批准后才批量。此次复用已有真机原生录制，新租机/新渲染/正式替换均0，封存绑定见[本次报审](报审_1127同帧.json)。\n\n'+old,encoding='utf-8')
+p=Path('C:/ADHD_agent/CodexDispatch/reports/01a1f6a7-0341-7dd2-8bad-1c1403d0e1c7.md');old=p.read_text(encoding='utf-8-sig');p.write_text('# 当前11:27：LW三款同机位同帧已送审，待颜色批准；SS40挂起\n\n'+now+'：16166 Abbaddon、16216 All Day Every Day、16054 Pug三款已交审查接触表/20261120/LW角色发黑_三款_01a1f6a7_1127，manifest SHA '+receipt['manifest_sha256']+'；同目录总表及同裁框近看已目视。715帧的帧号/文件/原时刻/持有时长逐对一致，机位位置差0、Euler/FOV一致，最大实际引擎时刻差5.722e-6秒。原Shader/材质/贴图未改，原生可见灯1。狼深灰/熊棕/Pug棕褐恢复，未见明显过曝，leader_verdict=pending、ready=false，批量0/正式替换0；本次无新租机/新渲染。SS40 README顶部挂起·待续、40ID/ResConfigToolProvider断点与入口齐，不再追链。以下历史优先级由本条覆盖。\n\n---\n\n'+old,encoding='utf-8')
+with Path('C:/ADHD_agent/CodexMemory/MEMORY.md').open('a',encoding='utf-8') as f:f.write('\n- [11:27切换：SS40挂起，LW三款同帧送审](../KB/竞品节日限定知识库/美术资产/审查接触表/20261120/LW角色发黑_三款_01a1f6a7_1127/README.md)：覆盖SS优先口径；715帧逐对时序/机位已核，三款对照与等裁框近看已交，V28仅通用灯/旗标、不补色，待leader颜色批准后批量。SS40保ResConfigToolProvider断点，停止追链，0新设备/0正式替换。\n')
+print(json.dumps(receipt,ensure_ascii=False))

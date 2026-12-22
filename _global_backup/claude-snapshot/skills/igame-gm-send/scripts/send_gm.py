@@ -13,6 +13,9 @@ import urllib.request
 ENDPOINTS = {
     "beta": "https://ms-inner-gateway-qa.tap4fun.com/ark/gm-operate/add",
     "dev": "https://ms-inner-gateway-dev.tap4fun.com/ark/gm-operate/add",
+    # 🔴 prod 走生产网关，且 GM 要进审批队列：提交后 detail 的 returnInfo 一开始全 null
+    #    ≠ 失败，等审批放行后再复查 detail 才有真结果（见 memory reference_igame_gm_send）。
+    "prod": "https://webgw-cn.tap4fun.com/ark/gm-operate/add",
 }
 
 
@@ -32,7 +35,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--env",
-        choices=("beta", "dev"),
+        choices=("beta", "dev", "prod"),
         default="dev",
         help="Target environment (default: dev)",
     )
@@ -84,7 +87,8 @@ def load_auth(auth_file: str) -> tuple[str, str]:
 def main() -> int:
     args = parse_args()
     endpoint = ENDPOINTS[args.env]
-    origin = "https://igame-qa.tap4fun.com" if args.env == "beta" else "https://igame-dev.tap4fun.com"
+    origin = {"beta": "https://igame-qa.tap4fun.com",
+              "prod": "https://igame.tap4fun.com"}.get(args.env, "https://igame-dev.tap4fun.com")
 
     try:
         players = parse_csv_int(args.players)

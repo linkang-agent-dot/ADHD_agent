@@ -1,0 +1,2 @@
+SELECT substr(cast(created_at - INTERVAL '8' HOUR AS varchar),1,10) d_utc, count(DISTINCT user_id) buyers, sum(pay_price) rev
+FROM v1090.ods_user_order WHERE partition_date BETWEEN '2026-11-16' AND '2026-11-19' AND created_at>=TIMESTAMP '2026-11-16 08:00:00' AND created_at<TIMESTAMP '2026-11-19 08:00:00' AND pay_status=1 AND iap_id IN ('2081001','2081002','2081003','2081004','2081005','2081006') GROUP BY 1 ORDER BY 1

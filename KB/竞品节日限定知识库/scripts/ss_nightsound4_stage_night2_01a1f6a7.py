@@ -1,0 +1,23 @@
+"""Two default-prefab observations; no original night activation or fake GIF claim."""
+import json,hashlib,os,shutil,sys
+from pathlib import Path
+from datetime import datetime
+sys.stdout.reconfigure(encoding='utf-8')
+D=Path('D:/CompetitorRender/SSNightSound4_01a1f6a7_20261121');O=D/'原源闭包';H=Path('D:/CompetitorRender/SSHard15_01a1f6a7_20261120/原生输入/ss_hard_first10_r14b_2355');Q=D/'原生待提交/Night2_R14b默认态';assert not Q.exists();rd=lambda p:json.loads(p.read_text(encoding='utf-8-sig'));sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest();assert shutil.disk_usage('D:/').free>5*2**30+180*2**20
+graph=rd(O/'四根原对象引用闭包.json');roots={r['id']:r for r in rd(O/'四根与依赖计划.json')['selected_roots']};logical={r['catalog']['id']:r for r in rd(O/'原逻辑依赖已解包.json')['records']};hand={r['id']:r for r in rd(D/'正式交接原文.json')['records']};profiles={r['id']:r for r in rd(O/'四根原生渲染输入预检.json')['records']};(Q/'requests').mkdir(parents=True);(Q/'original-bundles').mkdir();runs=[];audits=[]
+sys.path.insert(0,'D:/gamelab_cache/tools/python-libs');import UnityPy
+for sid in ['29200832','29200690']:
+ row=next(r for r in graph['records'] if r['id']==sid);pr=profiles[sid];assert row['all_original_PPtrs_resolved'] and not row['original_clips'];assert pr['component_counts'].get('ParticleSystem',0)==pr['component_counts'].get('Animator',0)==0
+ env=UnityPy.load(hand[sid]['original_source']);obs={o.path_id:o for o in env.objects};go={i:o.read_typetree() for i,o in obs.items() if o.type.name=='GameObject'};mb=[o.read_typetree() for o in obs.values() if o.type.name=='MonoBehaviour'];assert len(mb)==1;f=mb[0];assert f['type']==0 and all(not f[k]['m_PathID'] for k in ['inAnim','inSprite','inLight']) and not f['inAmbientIntensity'] and not f['inBloom'];assert not go[f['m_GameObject']['m_PathID']]['m_IsActive']
+ cfg=dict(skinId=sid,rootBundle=roots[sid]['bundle']['name'],rootPath=row['resource_key'],bundles=[dict(name=logical[b]['catalog']['name'],file=str(b)+'.unity3d',sha256=logical[b]['sha256']) for b in row['logical_bundle_ids']],fps=12,width=768,height=768,expectedParticles=0,expectedAnimators=0,expectedSprites=2,expectedScripts=['Assembly-CSharp::NightElement'],expectedOriginalNullMeshSlots=[],sourceInactiveU2D=[],sourceInactiveSorting=[],seconds=6,padding=1.35,pixelFit=True,cameraEuler=dict(x=45,y=45,z=0))
+ for label,capture in [('diagnostic',False),('cycle',True)]:
+  r=dict(cfg,runId=sid+'-'+label,capture=capture);r['seconds']=6 if capture else 3;(Q/'requests'/(sid+'-'+label+'.json')).write_text(json.dumps(r,ensure_ascii=False,indent=2),encoding='utf-8')
+ for b in row['logical_bundle_ids']:
+  r=logical[b];src=Path(r['path']);q=Q/'original-bundles'/(str(b)+'.unity3d');assert sha(src)==r['sha256']
+  if q.exists():assert sha(q)==r['sha256']
+  else:os.link(src,q) if src.drive.lower()==q.drive.lower() else shutil.copyfile(src,q)
+ runs.append(dict(id=sid,seconds=6,owner='01a1f6a7',strict_all_emitters_loop_claim=False,source_has_dynamic=True,observation_scope='original daytime prefab default, hidden night layer retained'))
+ audits.append(dict(id=sid,original_root_sha256=sha(Path(hand[sid]['original_source'])),whole_PPtr_resolved=True,Night_type=0,original_Night_activeSelf=False,original_Night_SpriteName=f['SpriteName'],original_Night_node_not_forced=True,default_runtime_supported_scope=True,full_Night_UV_restored=False,night_shader_evidence=hand[sid]['mechanism_proof']))
+for n in ['SsOriginalCapture.apk','device_batch.py','png_probe.py']:os.link(H/n,Q/n)
+shutil.copytree(H/'runtime-source',Q/'runtime-source');shutil.copyfile(H/'semantic-source.json',Q/'semantic-source.json');parent=rd(H/'input.json');identity=dict(parent,ids=[r['id'] for r in runs],own_ids=[r['id'] for r in runs],joint_owner_ids=[],derived_from_frozen_input=str(H),derived_input_sha256=sha(H/'input.json'),scope='Source default-daytime native observation; if frames static deliver PNG, never relabel reference PNG as qualified GIF')
+(Q/'input.json').write_text(json.dumps(identity,ensure_ascii=False,indent=2),encoding='utf-8');(Q/'batch.json').write_text(json.dumps(dict(runs=runs,new_visual_qualification=False),ensure_ascii=False,indent=2),encoding='utf-8');(D/'Night2_原默认分支兼容审计.json').write_text(json.dumps(dict(at=datetime.now().astimezone().isoformat(),input=str(Q),records=audits,APK_sha256=sha(Q/'SsOriginalCapture.apk'),native_validated=False,qualified_count=0,new_AWM_jobs=0,submission_policy='10–20 rule not waived by this source proof; wait explicit small-tail allocation'),ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(dict(input=str(Q),ids=[r['id'] for r in runs],source_supported=True,native_validated=False,qualified=0,new_AWM_jobs=0),ensure_ascii=False))

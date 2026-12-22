@@ -71,6 +71,8 @@ def main():
     ap.add_argument('--max', default='', help='固定 MaxNum，留空=固定发 Min')
     ap.add_argument('--migrate-only', action='store_true', help='只整理连续块，不加行')
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--start-seq', type=int, default=0,
+                    help='fresh 块最小起点 seq（跨分支 cherry-pick 时给一个四分支都空的号，避免撞别的分支已用的 seq）；小于表内 max 时忽略')
     a = ap.parse_args()
 
     if not a.migrate_only and not a.add_item:
@@ -82,6 +84,8 @@ def main():
     groups = [int(x) for x in a.groups.split(',')]
     raw, nl = load(path)
     mx = exact_max_seq(raw)
+    if a.start_seq and a.start_seq - 1 > mx:
+        mx = a.start_seq - 1
     print("精确 max seq =", mx)
 
     old = {g: [] for g in groups}

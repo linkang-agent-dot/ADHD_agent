@@ -34,5 +34,5 @@ X3 `gdconfig` 仓库经常多人/多窗口并行：
 4. 派写入 sub-agent 时，在 prompt 里要求 sub-agent 写完后报告"当前分支是 X"，主会话据此核对
 
 ## 关联
-- [[reference_x3_gdconfig_repo]] — X3 配置仓库路径和分支命名规范
+- [[reference_x3_gdconfig_truth]] — X3 配置仓库路径和分支命名规范
 - [[reference_x3_score_activity]] — 实战案例 X3NEW-734/736

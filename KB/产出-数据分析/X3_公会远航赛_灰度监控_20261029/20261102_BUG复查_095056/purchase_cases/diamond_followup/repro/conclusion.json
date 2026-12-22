@@ -1,0 +1,316 @@
+{
+  "case": "AI-43992",
+  "user_id": "2086290",
+  "server_id": "2280",
+  "phase": "actual_method_probe_complete_waiting_approved_readonly_state",
+  "generated_at": "2026-11-02T10:37:45.159844+08:00",
+  "diagnosis": {
+    "player_verdict": "UNCONFIRMED_PENDING_ACTUAL_STATE",
+    "verified_flow_verdict": "NORMAL_COMPLETED_UNCLAIMED_TASK_BLOCKS_NEW_ACCEPT_AND_CAN_BE_CLAIMED",
+    "summary": "真实方法已验证：有效已完成首任务未领奖时，买600钻仍不能接另一格；选另一公会格0进度是该格未接取，回原个人格能正常领奖释放。合法链路未发现显示/状态损坏。构造过期/不一致快照能隐藏领奖入口，但未证玩家命中，不能据此给本案定BUG。",
+    "what_is_now_definite": "“完成未领奖→买次数→另一公会格0→互斥”这个行为组合本身不是BUG；“点回原个人格是否显示领奖”是下一条有判别力的事实。",
+    "cannot_cross": "历史首次接取成功Ack、实际curTask/板槽及当前客户端数据仍缺；禁止把本地构造前提当生产玩家状态，也禁止把master当生产/DLC真实版本。"
+  },
+  "production_readonly_query": {
+    "operation_id": 6995,
+    "command": "guildregattashow",
+    "server_id": 2280,
+    "user_id": 2086290,
+    "gm_source": {
+      "ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+      "file": "server/GameServer.Hotfix/PlayerMeta/Activity/ActivityMeta.GuildRegatta.Gm.cs",
+      "method": "GMGuildRegattaShow",
+      "assessment": "仅本地变量/读取字段/拼字符串，未赋值玩家数据/无领奖刷新网络调用"
+    },
+    "status": "PENDING_APPROVAL_NOT_EXECUTED",
+    "detail": {
+      "success": true,
+      "returnInfo": null,
+      "executeTime": 0
+    },
+    "process_statuses": [
+      1,
+      2
+    ],
+    "approver_list_present": true,
+    "approver_identities": "not copied into status summary; raw official response retained locally",
+    "detail_api_link": "https://webgw-cn.tap4fun.com/ark/gm-operate/detail?id=6995",
+    "process_api_link": "https://webgw-cn.tap4fun.com/ark/gm-operate/getProcess?id=6995",
+    "ui_list_link": "https://igame.tap4fun.com/#/toolbox/gm",
+    "result": "尚无玩家状态，网关success仅登记",
+    "no_approval_or_bypass": true,
+    "last_checked_at": "2026-11-02T10:36:46+08:00",
+    "final_process_statuses": [
+      1,
+      2
+    ],
+    "final_detail_file": "readonly_gm_detail_final.json",
+    "final_process_file": "readonly_gm_process_final.json",
+    "polling_stopped": true
+  },
+  "actual_method_evidence": {
+    "fixed_source_ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "selection": "Roslyn按名称抽取原方法体；仅移除region行；未重写判断或状态变更",
+    "server_methods": [
+      "CheckGuildRegattaCanAccept",
+      "GuildRegattaPersonalTaskOp",
+      "GuildRegattaUnionTaskOpAsync",
+      "GuildRegattaSetTaskProgress",
+      "RefreshGuildRegattaTaskListen",
+      "ClearGuildRegattaCurTask",
+      "OnGuildRegattaTaskOpReq",
+      "OnGuildRegattaBuyChanceReq",
+      "OnGuildRegattaTaskRewardReq"
+    ],
+    "client_methods": [
+      "GetTask",
+      "IsMine",
+      "GetState",
+      "GetStateText",
+      "RefreshSelection",
+      "OnBtnActionTrigger",
+      "OnGuildRegattaAck"
+    ],
+    "shared_methods": [
+      "GuildRegattaAlgorithm whole source",
+      "GuildRegattaUtils.GetMaxTimes"
+    ],
+    "faked_boundaries": [
+      "configuration values and unrelated task selection",
+      "clock/player eligibility preconditions",
+      "storage debit backend",
+      "union RPC score acknowledgement and BI sink",
+      "Unity widgets/event dispatch/navigation"
+    ],
+    "not_proven": [
+      "Unity真实画面/触摸/生命周期",
+      "生产真实服务器程序集",
+      "4654/4710历史DLC实际二进制差异或来源",
+      "错配状态能否由合法生产流程自然产生"
+    ]
+  },
+  "verified_scenarios": [
+    {
+      "scenario": "valid_completed_task_purchase_other_tile_claim",
+      "result": "PASS_EXPECTED_RULE",
+      "blocked": {
+        "State": "Available",
+        "Progress": "0/15",
+        "Action": "TXT_GuildRegatta_Accept",
+        "LastError": 1017266,
+        "buyTimes": 3,
+        "cost": 600
+      },
+      "afterClaim": {
+        "score": 60,
+        "completedTasks": 1,
+        "curReleased": true
+      }
+    },
+    {
+      "scenario": "refresh_current_personal_cannot_create_identity_mismatch",
+      "result": "PASS_EXPECTED_RULE"
+    },
+    {
+      "scenario": "injected_client_slot_quest_mismatch",
+      "result": "CONDITIONAL_FAULT_REPRODUCED_NOT_PLAYER_PROVEN",
+      "State": "Available",
+      "Progress": "0/250",
+      "Action": "TXT_GuildRegatta_Accept",
+      "LastError": 1017274,
+      "Pulls": 0,
+      "sourceOfMismatch": "injected fixture, not produced by valid flow"
+    },
+    {
+      "scenario": "injected_server_curTask_board_identity_mismatch",
+      "result": "CONDITIONAL_FAULT_REPRODUCED_NOT_PLAYER_PROVEN",
+      "State": "Available",
+      "Progress": "0/250",
+      "Action": "TXT_GuildRegatta_Accept",
+      "LastError": 1017266,
+      "sourceOfMismatch": "explicitly injected orphan state; normal current-slot refresh is rejected"
+    },
+    {
+      "scenario": "injected_client_snapshot_missing_curTask",
+      "result": "CONDITIONAL_FAULT_REPRODUCED_NOT_PLAYER_PROVEN",
+      "Progress": "0/250",
+      "LastError": 1017266,
+      "sourceOfMismatch": "injected fixture, not actual DLC binaries"
+    }
+  ],
+  "precise_decision_table": [
+    {
+      "when": "两端curTask均有效为已完成个人slot0，板槽type/slot/questId匹配",
+      "actual_test": "买100/200/300扣600后仍HasTask1017266；原格250/250、Claim，真实领奖清curTask并加60分，重复领奖被拒",
+      "verdict": "正常互斥；若玩家只选了别的格，属于当前任务定位/引导问题，不是购买未到账。"
+    },
+    {
+      "when": "仅客户端个人板槽questId过期，服务端板槽正确",
+      "actual_test": "所选个人格显示0/250和Accept；服务端先验questId，返回TaskNotFound1017274",
+      "verdict": "错配表象能复现；须拿两端板槽才可证明本玩家命中。"
+    },
+    {
+      "when": "服务端curTask.questId与服务端个人板槽questId不一致",
+      "actual_test": "客户端镜像同样错配时0/250+Accept，服务端curTask仍占用返回HasTask1017266；当前格正常Refresh被禁止，不能由本探针合法刷新制造该错配",
+      "verdict": "显式注入的孤儿状态可复现领奖入口丢失；尚无自然形成链或玩家实证。"
+    },
+    {
+      "when": "服务端当前任务合法，客户端快照缺curTask但板槽身份正确",
+      "actual_test": "客户端0/250+Accept，服务端HasTask1017266；本次错误Ack只弹提示和本地刷新，未主动拉权威状态",
+      "verdict": "显式注入过期快照可复现；没有执行历史DLC二进制，不能归因DLC回退。"
+    }
+  ],
+  "next_step": "等待后台审核只读单6995后读取detail.returnInfo；优先核cur是否个人slot0/9315001、progress250且completed及used/buy。若如此，再取当前个人slot0点击后的画面/客户端字段判断入口是否匹配；GMShow不含questId，不能单独排除身份错配。无需再购买或清任务。",
+  "minimum_extra_fields": [
+    "server curTask(type/slot/questId/cfgId/progress/completed)",
+    "server personalTasks[0](cfgId/questId/startTime)",
+    "client same curTask and board slot fields, current selection",
+    "buyTimes/usedTimes/passLevel"
+  ],
+  "actual_changes": {
+    "product_code": "none",
+    "configuration": "none",
+    "production_player_data": "none; readonly operation not yet executed",
+    "igame_operation_record": "readonly GM request6995 registered, pending approval",
+    "jira": "none",
+    "external_messages": "none",
+    "new_files_only": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\purchase_cases\\diamond_followup\\repro"
+  },
+  "validation": {
+    "verified_at": "2026-11-02T10:37:45.158915+08:00",
+    "command": "dotnet run --project ActualMethodProbe.csproj --verbosity quiet",
+    "working_directory": "C:\\ADHD_agent\\KB\\产出-数据分析\\X3_公会远航赛_灰度监控_20261029\\20261102_BUG复查_095056\\purchase_cases\\diamond_followup\\repro",
+    "exit_code": 0,
+    "final_stdout": "probe_run_final.log",
+    "final_stderr_empty": true,
+    "real_method_execution": true,
+    "source_ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "scenarios": 5,
+    "normal_scenarios_passed": 2,
+    "constructed_mismatch_scenarios_observed": 3,
+    "product_files_modified": false,
+    "main_or_old_worktree_built": false,
+    "existing_isolated_worktree_readonly_inventory": "C:/x3p-wt-regatta-startup-fix-20261030 had existing in-flight edits; not modified or built",
+    "production_query": "6995 pending approval; no returnInfo",
+    "limitations": [
+      "not Unity pixel/input/runtime verification",
+      "no actual historical DLC assembly comparison",
+      "state mismatches are constructed preconditions, not proven reachable or player state"
+    ]
+  },
+  "failed_probe_iterations": "probe_run.log/compile_errors.txt为测试边界漏依赖；probe_run2_stderr.log反证了原先客户端quest错配会返回HasTask的假设，最终按真实TaskNotFound区分；被测业务方法没有修改。",
+  "evidence": [
+    {
+      "file": "ActualMethodProbe.csproj",
+      "sha256": "7f1ae083f69396c5b487970a8ae3be1f924cd7a0d2048bfa4d2eba202b6cc0bd"
+    },
+    {
+      "file": "build_repro_conclusion.py",
+      "sha256": "423b0cc170453c39a8d714d4979140c364623267fcad55c3985d868f6e4a25b0"
+    },
+    {
+      "file": "compile_errors.txt",
+      "sha256": "017a7d6a3e76f67b1faacc781423f04334c4412371accd693a71262046dd9c7a"
+    },
+    {
+      "file": "error_code_values.json",
+      "sha256": "db289be17ce3b368c5eb0a492b0c9d8fb2984a7ba3354c876ab91378ff78eab0"
+    },
+    {
+      "file": "extracted_probe_source.cs.txt",
+      "sha256": "c88415e0aaab7fdd4d5f9f47c8236971df33ad80d942c5b4ba3b64188187c79b"
+    },
+    {
+      "file": "fixture.cs.txt",
+      "sha256": "4023c4753ba2b2c44b4684413c0b111ba86e13b588abcf5d7162f9d9b33c566d"
+    },
+    {
+      "file": "probe_results.json",
+      "sha256": "854dd4a63d197c8eeddd0431ced546fba42fa534d8f06c57690c4d24654beb88"
+    },
+    {
+      "file": "probe_run.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "probe_run2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "probe_run2_stderr.log",
+      "sha256": "3d69538f4d44441dbbe5b99dfdcf216699e7d36eb02663401546d409963c290d"
+    },
+    {
+      "file": "probe_run3.log",
+      "sha256": "7272dc03ee974803f19e95c9e0e3e4bd37e8a18fb5bee0a54354221e314fc9c7"
+    },
+    {
+      "file": "probe_run3_stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "probe_run_final.log",
+      "sha256": "749dab252f3949f7022a81ea15592f97a339ec0c9bf79c79594e325e5f8fc44c"
+    },
+    {
+      "file": "probe_run_final_stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "probe_run_stderr.log",
+      "sha256": "1a798b952797a836bba5567fe8c4816a15a0cc1fde0c53cd7cd7133ac096417a"
+    },
+    {
+      "file": "Program.cs",
+      "sha256": "fa07ca4a35bfc6b043a2d35fa99f2d35b3c59a757c6c8ce7723813d78db6b1b0"
+    },
+    {
+      "file": "readonly_gm_detail.json",
+      "sha256": "1c7923d2516ebfaa59af0bb473dfd77df9b0c20305b3128d44873f4c6f64a32f"
+    },
+    {
+      "file": "readonly_gm_detail_final.json",
+      "sha256": "1c7923d2516ebfaa59af0bb473dfd77df9b0c20305b3128d44873f4c6f64a32f"
+    },
+    {
+      "file": "readonly_gm_detail_poll2.json",
+      "sha256": "1c7923d2516ebfaa59af0bb473dfd77df9b0c20305b3128d44873f4c6f64a32f"
+    },
+    {
+      "file": "readonly_gm_detail_poll3.json",
+      "sha256": "1c7923d2516ebfaa59af0bb473dfd77df9b0c20305b3128d44873f4c6f64a32f"
+    },
+    {
+      "file": "readonly_gm_process.json",
+      "sha256": "9c94744f37ba814c0e9e1472679386463c6e8fefa503592c7fe7a225d69d248b"
+    },
+    {
+      "file": "readonly_gm_process_final.json",
+      "sha256": "9c94744f37ba814c0e9e1472679386463c6e8fefa503592c7fe7a225d69d248b"
+    },
+    {
+      "file": "readonly_gm_request.json",
+      "sha256": "674cd9f30a7472afd00c5d948b4aa5108e8bdef9fdb3efbbc3564defb8470eb3"
+    },
+    {
+      "file": "readonly_gm_submit.json",
+      "sha256": "e68d3fa2765ae9931cb7b2e4956b4e2a5c0e4d25dbfbf65d4da8c0b43d365dcd"
+    },
+    {
+      "file": "source_manifest.json",
+      "sha256": "5574d53c4f5d3aaa34639b49b6a2fe0ec8609ab120e4c3eed91c93d1f817c24c"
+    },
+    {
+      "file": "status.json",
+      "sha256": "abd4beb9056965a726c7cea4820dd304cccb374490fa8b54e9f434c9a54b0168"
+    },
+    {
+      "file": "status.md",
+      "sha256": "b2c5dbdf9bed661ca765cced99e65d3115288c1b8bbc52df1b2e9416750dcd66"
+    },
+    {
+      "file": "validation.json",
+      "sha256": "63a1f74e57a4cecf58036017003077b5c95c918c1abace79ba7497b1f686983d"
+    }
+  ]
+}

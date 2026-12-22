@@ -1,0 +1,130 @@
+# 待批闸门补丁 — 原定 2026-09-04，**至 2026-09-25 仍未落地（已逾期 21 天）**
+
+> 🚨 **2026-09-25 周蒸馏复核（第 3 次）**：闸门 `~\.codex\hooks\cmd_lint_gate.py` 的 md5 仍为
+> `90c1f1d0d49d279b7d7cfb33967ff19e`，与 `.bak-20260904` / `.bak-20260918` / `.bak-20260925` 四者完全一致——三周零改动。
+>
+> **本周新增成本**：09-25 窗口（REPEAT_LOG 第 1907-1961 行，55 条）42 次 lint 拦截里 **40 次（95%）是这两条规则误拦**
+> （rg -g 位置 31 次、foreach 体内嵌套管道 9 次，逐条核 note），另有 3 条确定 + 5 条疑似下游自责条目。
+> **三周累计误拦 239 次**（129 + 70 + 40）。唯一真违规的 lint 是 ps-inline-git-in-expr 2 次（pwsh 实测确会 ParserError，该规则保留）。
+>
+> 规则内容与修法**未变**，下文照旧有效。验收命令末尾的 `distill_verify.py` 日期改用当日。
+> 如果短期无法做完整替换，**最小止血 = 把 RULES 里这两个三元组整行注释掉**（fail-open，不会造成新误拦），括号配对匹配器可以之后再装。
+
+---
+
+# 待批闸门补丁 — 原定 2026-09-04，**至 2026-09-18 仍未落地（已逾期 14 天）**
+
+> 🚨 **2026-09-18 周蒸馏复核**：闸门 `~\.codex\hooks\cmd_lint_gate.py` 的 md5 与
+> `cmd_lint_gate.py.bak-20260904` **完全一致**（`90c1f1d0d49d279b7d7cfb33967ff19e`），两周零改动，本补丁一行未装。
+>
+> **逾期成本（实测，非估算）**：09-18 窗口（REPEAT_LOG 第 1781-1906 行，126 条）里
+> **91 条 = 72% 是这两条缺陷规则的下游** —— 70 次误拦（`rg-glob-after-path` 55 + `ps-foreach-pipe` 15）、
+> 21 条「自责 errata」（模型把误拦当成自己犯错写进流水）、3 条错挂 lesson。
+> 两周累计误拦已达 **199 次**（09-04 窗口 129 + 本窗口 70）。
+>
+> 规则内容与修法**未变**，下文照旧有效；已在 ripgrep 14.1.1 上重测确认结论仍成立：
+> `rg --files <目录> -g '*.md'` 与 `-g` 前置结果一致、均 exit 0；os error 123 只由「通配符拼进路径」触发。
+> 验收命令末尾的 `distill_verify.py` 日期请改用当日（如 `20260918`）。
+
+---
+**状态：未落地。** 本次为无头巡检会话，写 `~\.codex\hooks\` 被安全分类器拒（Bash 写脚本 / Write / Edit
+三种路径全被拒，改 lint/hook 属敏感操作），**没有做任何绕行**。备份已就位：
+`~\.codex\hooks\cmd_lint_gate.py.bak-20260904`。
+
+放行后按下面两步改 `~\.codex\hooks\cmd_lint_gate.py`，然后跑验收命令。
+
+## 为什么改（证据）
+
+本周 174 次 lint 拦截里 **129 次（74%）是误拦**：
+
+| 规则 | 本周 | 结论 |
+|---|---|---|
+| `rg-glob-after-path` | 99（全闸门最高） | **规则本身是错的 → 退役** |
+| `ps-foreach-pipe` | 30 | 正则咬错花括号 → 换括号配对匹配器 |
+
+- `rg-glob-after-path`：实测 ripgrep 14.1.1，`rg --files <目录> -g '*.md'` 与 `-g` 前置**结果完全一致、均 exit 0**；
+  内容搜索同样正常。os error 123 的真凶只是**把通配符拼进路径**（`rg pat C:\dir\*.md`），那类已由
+  `rg-wildcard-path` 覆盖。79/99 条 note 明确是「路径在前、`-g` 在后」的合法命令，另诱发约 20 条自责 errata。
+- `ps-foreach-pipe`：旧正则「非右花括号若干 + 右花括号 + 竖线」只能咬到 foreach 体内**第一个** `}`，于是体内合法
+  嵌套管道（`Where-Object {...} |`、`Group-Object {...} |`、`[pscustomobject]@{...} |`）全被判违规。抽样 14 条
+  **14/14 全为误拦**，且旧正则还**漏拦**了真违规 `foreach(...){ @{...} } | Export-Csv`。
+
+## 第 1 步：退役 `rg-glob-after-path`
+
+删掉 RULES 里这个三元组（原第 36–40 行），可留一条注释说明退役原因与日期。
+
+## 第 2 步：`ps-foreach-pipe` 换括号配对匹配器
+
+① 把该三元组里的 `re.compile(...)` **那一行**替换为：
+
+```python
+        _ForeachPipeMatcher(),
+```
+
+② 在 `RULES = [` **之前**插入两个类。鸭子类型即可——`main()` 只用 `.search()` 和 `.group(0)`，
+`distill_verify.py` 只读 `RULES[i][0]`，故 RULES 元组形状与下游都不受影响：
+
+```python
+class _Hit:
+    """最小 match 替身：main() 只用 m.group(0)。"""
+
+    def __init__(self, text: str) -> None:
+        self._t = text
+
+    def group(self, _n: int = 0) -> str:
+        return self._t
+
+
+class _ForeachPipeMatcher:
+    """只有 foreach 体的「真闭合右花括号」后紧跟单个 | 才算命中。
+
+    2026-09-04 修：旧正则只能咬到体内第一个右花括号，把体内合法嵌套管道全判成违规，
+    一周误拦 30 次（抽样 14/14）。改为从体的左花括号起做括号配对；配不平就放行
+    （fail-open，宁漏不误拦）；|| 是 pwsh7 管道链操作符，不拦。
+    """
+
+    _HEAD = re.compile(r"foreach\s*\([^)]{1,200}\)\s*\{")
+    _SCAN_LIMIT = 6000
+
+    def search(self, blob: str):
+        for head in self._HEAD.finditer(blob):
+            depth = 0
+            i = head.end() - 1  # 指向体的左花括号
+            stop = min(len(blob), i + self._SCAN_LIMIT)
+            while i < stop:
+                ch = blob[i]
+                if ch == '{':
+                    depth += 1
+                elif ch == '}':
+                    depth -= 1
+                    if depth == 0:
+                        rest = blob[i + 1:i + 60]
+                        # 载荷是 json.dumps 过的，换行/制表为字面两字符转义序列
+                        for esc in ('n', 't', 'r'):
+                            rest = rest.replace(chr(92) + esc, ' ')
+                        rest = rest.lstrip()
+                        if rest.startswith('|') and not rest.startswith('||'):
+                            return _Hit(blob[head.start():i + 1] + ' |')
+                        break
+                i += 1
+        return None
+```
+
+⚠️ `_HEAD` 那行的正则含反斜杠。**工具层会把双反斜杠吃成单个（连带引号的 heredoc 也吃）**——若用脚本写入，
+一律在 python 里用 `chr(92)` 拼字符串再 `write_text`，写完 grep 复核。手工编辑器粘贴则无此问题。
+
+## 验收（装完必跑）
+
+```
+python C:/ADHD_agent/CodexMemory/scripts/gate_matcher_selftest.py     # 应 18 条全绿、exit 0
+python C:/ADHD_agent/CodexMemory/scripts/distill_verify.py 20260904   # 7 项全绿、exit 0
+```
+
+**装之前 selftest 是故意红的**（5 条 FAIL 精确描述上述两个缺陷）——那是待修证据，不是 harness 坏了。
+装完应转全绿；`rg-glob-after-path` 的断言不存在（该规则退役后 RULES 里查不到即符合预期）。
+
+## 装完的后续动作
+
+1. 下周蒸馏**重测 foreach 真频次**（预期本周记的 37 掉到个位数）；若仍高再判断是否真需要拦。
+2. 规则卡卡头「闸门反向体检」节与 rg / foreach 两行的「待装」字样改成已落地日期。
+3. 规则卡 rg 行累计 ×42 里混着 `-g` 误拦诱发的自责 errata（17 次再犯 + 3 个新文件），核实是否回冲计数。

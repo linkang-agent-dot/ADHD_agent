@@ -1,0 +1,120 @@
+{
+  "case_id": "AICS-6ae6e50cf46a0266109b689c",
+  "player_id": "2776402",
+  "server_id": "2860",
+  "jira_source": "AI-43971",
+  "phase": "DLC/资源回退追查完成；入口因果待包体或运行时补证",
+  "diagnosis": "已证同一设备标识下patch/table/msg版本组合回退并恢复；反馈提交落低版本阶段，匹配低版本常量的历史源码缺远航赛配置与UI条件类，强支持旧资源影响活动可见性的解释，尚未核实实际4615包体。",
+  "entrance_answer": {
+    "supported": "玩家明确说“游戏里的Регата活动消失”，支持远航赛活动可见性/活动入口层面的反馈。",
+    "not_established": "原话未指明主城HUD按钮、公会主页横幅或活动中心页签；18条消息无附件，不能说某个指定位置或所有入口同时消失。",
+    "latest_original_text": [
+      "у меня в игре пропало событие \"Регата\"",
+      "сегодня утром"
+    ]
+  },
+  "version_source": {
+    "warehouse": "ods_user_login.attribute4；服务端BIUserLogin.cs167-168写入clientInfo.patchVer",
+    "protocol": "生产PlayService LoginReq.cInfo.patchVer/tableDataVer/msgVer白名单解析，3个小窗原日志交叉确认",
+    "integrity_boundary": "patchVer是客户端上报值；不是已下载全部资源的文件完整性或包体哈希证明。当前资源号的代码路径从main bundle缓存LatestVersion取值，无缓存可回落AppInfos.Version的Build段。"
+  },
+  "key_timeline_bjt": [
+    {
+      "time": "2026-11-01 08:52:29",
+      "meaning": "回退前最后一次已观测登录",
+      "app": "0.10.4615",
+      "patch": 4710,
+      "table": 113137,
+      "msg": 2651
+    },
+    {
+      "time": "2026-11-01 10:21:24",
+      "meaning": "首次观测低版本登录；实际回退发生在上次高版至此次之间",
+      "app": "0.10.4615",
+      "patch": 4615,
+      "table": 109951,
+      "msg": 2638
+    },
+    {
+      "time": "2026-11-01 14:58:07",
+      "meaning": "低版本阶段最后一次已观测登录；该阶段20次登录均patch4615"
+    },
+    {
+      "time": "2026-11-01 15:07:14",
+      "meaning": "玩家反馈提交时间，不是实际消失起始；原话今天早上，玩家时区未知"
+    },
+    {
+      "time": "2026-11-01 18:14:35",
+      "meaning": "首次观测恢复高版本登录；恢复发生在上次低版至此次之间",
+      "app": "0.10.4615",
+      "patch": 4710,
+      "table": 113137,
+      "msg": 2651
+    },
+    {
+      "time": "2026-11-02 07:10/08:13/08:20",
+      "meaning": "复用先前证据：高版本阶段完成领奖3任务；本轮未重跑参与查询"
+    }
+  ],
+  "confirmed": [
+    "67次逐登录的app/build均0.10.4615，但attribute4按4678→4681→4690→4697→4699→4710→4615→4710变化；不能因appversion不变排除DLC变化。",
+    "11/1生产user_login原日志24条与DatainpatchVer一致；3次LoginReq证实patch、tableDataVer、msgVer同步降低/恢复，scriptVer均7。",
+    "67次open_udid/device_id/android_id/google_aid/third_part_device_id各只有1个非空值，型号均Xiaomi24095PCADG，bundle均com.tap4fun.x3.ru；新设备切换没有证据支持。设备查询仅存哈希与一致性，未落原始标识。",
+    "历史81d786d8a71ac76924b018ea24e6aa91ca326b1f的MESSAGE_VERSION2638和TABLE_DATA_VERSION109951恰与低版LoginReq一致；该源码ActvOnline无109401，且ActivityGuildRegattaCondition.cs不存在。",
+    "固定当前源码b5630381ff3的HUD链会跳过无活动配置或GetActivityUIType为空的项目；当前配置109401为type93、MainEntrance2、PlayerLv10..99，RequireFunction/FinshTask/UIOverride/OpenReq为空。当前链未发现该活动显式MinRes数值阈值。",
+    "当前TgsHelper.GetResVersion与登录页Res取main缓存LatestVersion，空时回落母包Build；修复按钮可打清缓存标记并重启，下次启动调用ResourceMgr.ClearCacheAsync。此机制存在不等于该玩家实际点过修复。"
+  ],
+  "unconfirmed": [
+    "实际4615母包/DLC清单及加载的ActvOnline.bytes、热更DLL是否对应历史候选81d786d8；源码常量对相同不是包体哈希证明。",
+    "回退由修复按钮、清缓存/重装、资源清单异常还是入口策略造成；同一安装身份未确证，new_open_udid全空，稳定设备标识不能排除同设备重装。",
+    "低版本当时客户端activityDict是否有活动实例、CActvOnline.I(109401)是否为空、type93 UI条件是否注册、最终HUD/公会横幅是否隐藏。",
+    "玩家所说早上的准确时区和发生时刻；只能确认反馈提交落在观测低版本阶段，不能拿15:07当消失起始。"
+  ],
+  "plan": "优先调查资源版本回退原因，并核实际4615包/清缓存回退后的活动配置与type93 UI映射；未发现显式阈值时不补造MinRes规则、不改业务配置。",
+  "next_step": [
+    "拿线上实际4615和4710的manifest/DLL及ActvOnline.bytes校验：4615是否缺109401、type93 handler/UIActvGuildRegatta；记录资源哈希和构建对应commit。",
+    "在隔离测试设备复现4710→修复/清缓存→4615→补丁恢复4710，逐阶段只读记录main.LatestVersion、ClientInfo版本三元组、activityDict实例、CActvOnline109401、GetActivityUIType和HUD最终列表；能复现缺项才定入口因果。",
+    "回拉该玩家11/1 08:52—10:21之间客户端启动/更新日志（Repair/ClearCache、manifest和下载结果、目标/已应用main版本）；不要拿服务端成功登录代替资源完整性。"
+  ],
+  "evidence": [
+    "player_login_version_fields.json",
+    "player_login_version_fields.sql",
+    "login_schema.json",
+    "login_schema.sql",
+    "version_timeline.json",
+    "device_identity_hashed.json",
+    "device_identity_hashed.sql",
+    "login_protocol_versions.json",
+    "bi_login_nov1.json",
+    "app_before_rollback_login.json",
+    "app_rollback_login.json",
+    "app_restore_login.json",
+    "aics_messages_latest.json",
+    "source_chain.json",
+    "activity_config_gates.json",
+    "version109951_source_candidate.json",
+    "bi_warehouse_crosscheck.json"
+  ],
+  "validation": {
+    "login_rows": 67,
+    "low_patch_login_rows": 20,
+    "latest_aics_messages": 18,
+    "latest_aics_attachments": 0,
+    "protocol_snapshots": 3,
+    "bi_log_rows_nov1": 24,
+    "app_log_rows": [
+      1,
+      52,
+      169
+    ],
+    "all_log_queries_limit": 1000,
+    "all_log_windows_le_24h": true,
+    "saturated_queries": 0,
+    "device_ids_stable": true,
+    "source_ref": "b5630381ff322b0de5f61095bae9b30e3ef39206",
+    "low_version_source_candidate": "81d786d8a71ac76924b018ea24e6aa91ca326b1f",
+    "runtime_reproduced": false,
+    "bi_warehouse_exact_matches": 24
+  },
+  "actual_changes": "无游戏代码/配置/生产/Jira/消息修改；仅新增dlc_followup调查证据与报告。"
+}

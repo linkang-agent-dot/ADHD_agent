@@ -1,0 +1,4 @@
+只读快速复核静态稿最后一轮层级修正，不运行/写文件。根C:/ADHD_agent/KB/产出-交互原型/X3_2026黑五钓鱼_20261111，仍不接主流程、不得动视频。
+上一审review-reward-static-v1.md无P0/P1。本次只改reports/reward-static-v1里的构建源和静态HTML：托盘复用现有完整wood资产旋转90度、16px九宫格，降低亮底抢主卡并消除原parchment“翼”；托盘top710高190，cell68，数量1按ItemUnitView showAmount=true、hideAmount默认0（helper仅<=0隐藏）保留。金币icon内边距由84%改76%，鱼饵仍84%。提示从937上移923，底约934，鱼篓可见顶955，留约21px，托盘底900与篓留55px。
+请看最终compare.png、after-new.png、proposal.json/results.json（路径reports/reward-static-v1）。只需确认这些改动无新P0/P1、静态提案可转用户。场景/鱼篓坐标与原图对齐，60%黑遮罩原本就有，不说原来没设；10鱼是本次收获，非目标进度；NEW只首获变体。主网页/源码/媒体hash全未变。关闭缩向篮口只写待批准后的动作方案，不是假接入。
+如仍有视觉P2一句话说即可，不再要求多轮自审磨样式，交用户判断。

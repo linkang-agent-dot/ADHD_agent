@@ -1,0 +1,1 @@
+SELECT activity_id,activity_type,reason_id,count(distinct user_id) users FROM iceberg.v1090.ods_user_activity WHERE partition_date BETWEEN '2026-11-16' AND '2026-11-19' AND activity_type='28' GROUP BY 1,2,3 ORDER BY users DESC LIMIT 25

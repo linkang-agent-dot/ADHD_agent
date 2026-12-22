@@ -1,0 +1,4 @@
+import sys,json,csv
+from pathlib import Path
+sys.stdout.reconfigure(encoding='utf-8');p=Path(r'C:\ADHD_agent\KB\_自动流水\客服单\CS-306118');rows=list(csv.reader((p/'evidence/config/Reward__Reward.tsv').open(encoding='utf-8-sig',newline=''),delimiter='\t'));i=next(i for i,r in enumerate(rows) if r and r[0]=='ID');rr=[dict(zip(rows[i],r)) for r in rows[i+1:] if r and r[0].isdigit()];print('RECYCLE',json.dumps([r for r in rr if r.get('RewardID') in ['2072','2074']],ensure_ascii=False))
+j=json.loads((p/'evidence/currency_history.json').read_text(encoding='utf-8'));print('historyrows',len(j));print('shop_purchases',json.dumps([r for r in j if r['reason_id']=='shopitem_buy_item'],ensure_ascii=False));print('1218 earliest', [r for r in j if r['asset_id']=='Item_1218'][-1:]);print('latest_time',j[0]['created_at'])

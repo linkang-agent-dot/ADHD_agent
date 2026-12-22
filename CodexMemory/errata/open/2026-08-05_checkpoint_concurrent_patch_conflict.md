@@ -9,3 +9,9 @@
 
 
 - 再犯 2026-08-12：apply_patch 仅在 HANDOFF 记录未调用后端，也因命中服务名被 PreToolUse 阻断
+
+- 再犯 2026-08-27：按开工读取值对CLAUDE_REVIEW_CHECKPOINT.md执行apply_patch时目标行已变化，补丁校验失败
+
+- 再犯 2026-08-31：apply_patch 更新 CLAUDE_REVIEW_CHECKPOINT.md 时刚读取的时间行已不匹配
+
+- 再犯 2026-11-14：多文件apply_patch更新checkpoint时冗余首行锚点校验失败

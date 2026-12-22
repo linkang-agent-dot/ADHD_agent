@@ -1,0 +1,173 @@
+{
+  "goal": "在beta510运行时让12档Guard2与平台活动2UTC测试窗一致，读回且可恢复；当前仅计划未执行",
+  "generated_utc": "2026-11-05T07:02:25.220337+00:00",
+  "environment": "beta",
+  "gameid": "x3",
+  "server_id": 510,
+  "map_id": 511,
+  "base_url": null,
+  "base_url_status": "BLOCKED: requires reachable official Door admin endpoint; do not use production",
+  "source_commit": "2921d4a8ddd9c222d1bdf4c7f951f4a0a8c12b0a",
+  "read_before_write": [
+    {
+      "method": "POST",
+      "path": "/ark/tmpcfg/510/getdata",
+      "body": {}
+    },
+    {
+      "method": "POST",
+      "path": "/ark/tmpcfg/510/getcfgdata",
+      "body": {
+        "cfgName": "OapTopUp",
+        "beginIdx": 0,
+        "endIdx": 100,
+        "searchField": "Key",
+        "searchText": "oap_topup_"
+      }
+    }
+  ],
+  "required_checks": [
+    "保存原覆盖列表及完整行快照；exact Key+Id匹配12行且无重复",
+    "目标36个fName若存在任何原覆盖，即使值相同也在第一次写入前停止；chgdata会复用旧opID，不能自动覆盖他人项",
+    "使用响应每行_index；不得按Id或列表顺序猜_index",
+    "确认当前Threshold/Content与对应表一致，原值若有差异先报leader",
+    "所有12行先改StartTime/EndTime再切Guard2，写一次保存返回opID与查回",
+    "成功应答不是全局完成；回查12行所有目标字段，保留map同步日志",
+    "不改Threshold/Content/Key/旧legacy行，不写Mongo",
+    "只删除本轮新增opID回滚，不能清空其他人原有临时覆盖，最后逐字段比原快照"
+  ],
+  "target_values": {
+    "StartTime": "2026-11-04 00:00:00",
+    "EndTime": "2026-12-13 00:00:00",
+    "Guard": "2"
+  },
+  "field_types": {
+    "StartTime": "string UTC",
+    "EndTime": "string UTC end exclusive",
+    "Guard": "int serialized as setValue string"
+  },
+  "rows": [
+    {
+      "Key": "oap_topup_31",
+      "Id": "131",
+      "Threshold_keep": 1000,
+      "Content_keep": 8260011,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_32",
+      "Id": "132",
+      "Threshold_keep": 3000,
+      "Content_keep": 8260012,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_33",
+      "Id": "133",
+      "Threshold_keep": 5000,
+      "Content_keep": 8260013,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_34",
+      "Id": "134",
+      "Threshold_keep": 10000,
+      "Content_keep": 8260014,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_35",
+      "Id": "135",
+      "Threshold_keep": 20000,
+      "Content_keep": 8260015,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_36",
+      "Id": "136",
+      "Threshold_keep": 40000,
+      "Content_keep": 8260016,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_37",
+      "Id": "137",
+      "Threshold_keep": 60000,
+      "Content_keep": 8260017,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_38",
+      "Id": "138",
+      "Threshold_keep": 100000,
+      "Content_keep": 8260018,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_39",
+      "Id": "139",
+      "Threshold_keep": 100,
+      "Content_keep": 8260019,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_40",
+      "Id": "140",
+      "Threshold_keep": 500,
+      "Content_keep": 8260020,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_41",
+      "Id": "141",
+      "Threshold_keep": 15000,
+      "Content_keep": 8260021,
+      "runtime_index": null
+    },
+    {
+      "Key": "oap_topup_42",
+      "Id": "142",
+      "Threshold_keep": 80000,
+      "Content_keep": 8260022,
+      "runtime_index": null
+    }
+  ],
+  "change_request_template": {
+    "method": "POST",
+    "path": "/ark/tmpcfg/510/chgdata",
+    "body": {
+      "cfgName": "OapTopUp",
+      "fName": "<actual _index>.<field>",
+      "setValue": "<target_values[field]>"
+    }
+  },
+  "rollback_template": {
+    "method": "POST",
+    "path": "/ark/tmpcfg/510/deldata",
+    "body": {
+      "cfgName": "OapTopUp",
+      "opID": "<only the opID created by this test>"
+    }
+  },
+  "guard_coverage": "随后为T5/T6分组切0/1，再回2；每次保留读回证据和独立角色水位，不把开关回归当修复验收",
+  "executed": false,
+  "existing_op_behavior": "TmpCfgMgr.AddOrUpdateOp reuses existing opId for same cfgName+fName and overwrites setValue; chgdata is an upsert, not guaranteed insert",
+  "initial_target_conflict_policy": "After resolving all 12 actual indexes, form exact36 fNames. If getdata contains ANY matching OapTopUp fName before initial test writes, STOP and report leader; do not overwrite or delete it even if its value equals baseline.",
+  "concurrency_policy": "Coordinate a single operator for these36 target fields during writes. Re-read target ops before each initial field write; any newly appearing unowned op stops writes. No compare-and-swap support is assumed.",
+  "ownership_tracking": {
+    "initial_before_ops": "save full original list",
+    "owned_ops": "record only confirmed newly created target cfgName/fName/opID; all initial target fields must be absent",
+    "later_guard_switches": "may update only this run owned fNames; returned opID must match owned ID; preserve initial pre-test snapshots",
+    "unexpected_opid": "If response returns an opID from initial before list or an unowned ID, stop subsequent writes immediately, save response and current values, do not delete it; report possible concurrent overwrite to leader for recovery using before snapshot",
+    "rollback": "delete only IDs recorded as owned by this run; never assume all returned IDs are owned"
+  },
+  "server_time_policy": {
+    "decision": "KEEP_CURRENT_SERVER_TIME_NO_ROLLBACK",
+    "approved_by": "LEADER_DISPATCH 2026-11-05 15:55",
+    "center73_500_2370": "do not change",
+    "test_window_start_utc": "2026-11-04T00:00:00Z",
+    "test_window_end_utc_exclusive": "2026-12-13T00:00:00Z",
+    "game_guard_target": 2,
+    "actual_clock_reset_required": false
+  }
+}

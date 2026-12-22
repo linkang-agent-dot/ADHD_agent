@@ -1,0 +1,25 @@
+# -*- coding: utf-8 -*-
+from defs import *
+
+
+@convertTable
+def table_convert_func(otable):
+	ContentIndexIds = {}
+	ActivityOrderIds = {}
+	for item in otable.table:
+		ContentID = item.ContentID
+		ActivityOrderIds[item.ID] = item.Order
+		
+		if ContentID not in ContentIndexIds:
+			ContentIndexIds[ContentID] = {}
+			ContentIndexIds[ContentID]["Vals"] = []
+		
+		ContentIndexIds[ContentID]["Vals"].append(item.ID)
+	
+	for ContentID in ContentIndexIds:
+		newVals = sorted(ContentIndexIds[ContentID]["Vals"], key=lambda x: -ActivityOrderIds[x])
+		ContentIndexIds[ContentID]["Vals"] = newVals
+	row = otable.addNewRow("ContentIndexIds", DOMAIN_ALL, Dict(Int(), ListInnerMessage(Int())), "活动内容信息")
+	setattr(row, "ContentIndexIds", ContentIndexIds)
+	
+	return otable

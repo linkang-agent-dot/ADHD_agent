@@ -15,3 +15,5 @@
 - 再犯 2026-08-21：在命令行顶层 foreach 块后直接追加管道，PowerShell 报 An empty pipe element is not allowed
 
 - 再犯 2026-08-25：PowerShell ParserError: An empty pipe element is not allowed
+
+- 再犯 2026-08-31：PowerShell ParserError: An empty pipe element is not allowed

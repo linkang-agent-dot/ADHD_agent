@@ -26,3 +26,43 @@
 - 再犯 2026-08-19：rg -c 多文件输出为 path:count，Measure-Object -Sum 无法解析为数字
 
 - 再犯 2026-08-27：invoke的参数类型JSON被PowerShell剥离引号，随后errata描述里再嵌套引号也失败
+
+- 再犯 2026-08-28：在数组构造中直接写多个Test-Path -LiteralPath表达式，PowerShell把逗号解析为同一参数的多值并报LiteralPath重复
+
+- 再犯 2026-08-28：更新卡91解锁配置时，补丁只锚定重复的set行，把1023001误改为4而不是1023005。
+
+- 再犯 2026-08-31：ffmpeg color filter 中 $color:s 被解析为作用域变量，实际 color 值变空，三张验收预览生成失败
+
+- 再犯 2026-09-01：同一中文 KB 文件前一补丁成功，下一补丁报 os error 3，但紧接 Test-Path/Get-Item 均确认文件存在
+
+- 再犯 2026-09-01：向 -LiteralPath 同时传  数组和另一个字符串时发生 Object[] 转 String 失败
+
+- 再犯 2026-09-01：给 -Filter 同时传两个文件名导致 Object[] 无法转换成 String
+
+- 再犯 2026-10-31：回查历史成功任务时某JSON顶层为列表，直接get触发AttributeError。
+
+- 再犯 2026-11-01：验收脚本展开奖励表时把默认已展开的details又收起，导致13表可见断言失败
+
+- 再犯 2026-11-02：checker发现口径D91-180仍写剔零前付费人日12119人数2005，实际重跑后12114和2004
+
+- 再犯 2026-11-04：离线元信息打印capture.get触发AttributeError
+
+- 再犯 2026-11-06：读取numeric_pending.json误当字典，实际是列表导致AttributeError
+
+- 再犯 2026-11-10：自动竿新模型JSON序列化时paired_checks中的numpy.bool报不可序列化
+
+- 再犯 2026-11-16：恢复任务读取root_kinshot时整对象ConvertTo-Json导致14万token输出被截断
+
+- 再犯 2026-11-18：主数组元素仍为list，直接调用get触发AttributeError；同条命令后续rg成功使总exit为0。
+
+- 再犯 2026-11-19：修改source_clip_bundle字段时python -c中的反斜杠双引号被PS拆解，报EOF
+
+- 再犯 2026-11-20：README补丁使用current临时字样作为锚点，实际行为当前中文整行，验证失败未写入
+
+- 再犯 2026-11-20：SS本地验收读取动画事件凭据报str无read_text
+
+- 再犯 2026-11-21：发布已通过GUI94状态，后置来源接管脚本把scope字符串传给只接Path的共享read，AttributeError；正式回执和网页未受影响。
+
+- 再犯 2026-11-26：GitLab MR GET 的URL插值把URL变量和字符问号误读，URI无效
+
+- 再犯 2026-12-07：补发名单快照脚本未发起查询即报 WindowsPath + str TypeError。

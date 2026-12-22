@@ -1,0 +1,152 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>09:57既有配置口</title><style>body{overflow-wrap:anywhere;margin:0;background:#f4f1e9;color:#183047;font:16px/1.85 "Microsoft YaHei",sans-serif}header,main{max-width:1400px;margin:0 auto;padding:32px}header{padding-top:48px}h1{font:42px/1.3 serif}h2{font:30px/1.5 serif}h3,strong{color:#805e25}article{background:#fffdf8;border:1px solid #ded5c6;padding:28px}nav{position:sticky;top:0;background:#f4f1e9;padding:10px 0;display:flex;gap:8px;overflow:auto}button{cursor:pointer;background:transparent;border:0;padding:14px;color:#183047;white-space:nowrap;font:inherit}button[aria-selected=true]{background:#183047;color:white}.table-wrap{overflow:auto;margin:24px 0}table{border-collapse:collapse;min-width:1100px;width:100%;font-size:14px}td,th{padding:12px;border:1px solid #ded5c6;vertical-align:top}th{background:#e9e3d6}tr:nth-child(even){background:#f8f5ef}[hidden]{display:none!important}@media(max-width:600px){header,main{padding:12px}article{padding:18px}h1{font-size:30px}}@media print{nav,header button{display:none}article[hidden]{display:block!important}article{break-before:page}table{min-width:0;font-size:10px}td,th{padding:4px}}
+#panel-piggy table{min-width:1100px}
+
+#panel-bp table{min-width:1100px}
+
+#panel-retake table{min-width:1000px}
+
+#panel-auto table{min-width:1100px}
+/*COMPONENT_CHOICES*/
+.component-choice-table{min-width:0!important;width:100%;table-layout:fixed}.component-choice-table td,.component-choice-table th{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:700px){.component-choice-table,.component-choice-table tbody,.component-choice-table tr,.component-choice-table td{display:block;width:100%;box-sizing:border-box}.component-choice-table thead{display:none}.component-choice-table tr{border:1px solid #d8cbb8;margin:12px 0}.component-choice-table td{border:0;border-bottom:1px solid #e8ded0}.component-choice-table td:before{content:attr(data-label);display:block;font-weight:bold;color:#725528;margin-bottom:6px}}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}code{overflow-wrap:anywhere}</style><main><article><h1>09:57 既有配置口：行号 → 字段 → 交接值</h1>
+<p>本轮只使用 e8 已实现的配置口，<strong>集齐直接发34／68／135整数鱼币</strong>，不加PointCoinBp／TargetCoinBp，不再把26／27／28复用为命中奖励。币价仍为$0.048/鱼币。本表覆盖09:51的新增字段、按命中序号查奖和小数币执行映射；此前80策略校准结果仅对应已撤出的候选，不能套到本表。</p>
+<h2>集齐奖励：直接给e8填这三行</h2>
+<p>表：<code>ActvFishingGameOrderRule__ActvFishingGameOrderRule.tsv</code>。RuleKind均为<code>TARGET_COMPLETE_REWARD</code>；OrderQuality分别1／2／3；MatchCount保持现有0。只修改RewardOutcomeJson的count，itemID及weight保持。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>行ID</th>
+<th>本轮档位</th>
+<th>字段</th>
+<th>占位 → 交接值</th>
+<th>集齐价值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>26</td>
+<td>稀有</td>
+<td>RewardOutcomeJson[0].count</td>
+<td>200 → <strong>34</strong></td>
+<td>$1.632</td>
+</tr>
+<tr>
+<td>27</td>
+<td>史诗</td>
+<td>RewardOutcomeJson[0].count</td>
+<td>400 → <strong>68</strong></td>
+<td>$3.264</td>
+</tr>
+<tr>
+<td>28</td>
+<td>传说</td>
+<td>RewardOutcomeJson[0].count</td>
+<td>800 → <strong>135</strong></td>
+<td>$6.480</td>
+</tr>
+</tbody>
+</table></div>
+<p>“占位”取09:57派送的200／400／800；复核时e8工作树已落为34／68／135，本窗未重复修改。JSON可直接复制，不能把<code>.count</code>当作独立TSV列：</p>
+<p>行 26：</p>
+<pre><code class="language-json">[{"itemID":9201077,"count":34,"weight":1}]
+</code></pre>
+<p>行 27：</p>
+<pre><code class="language-json">[{"itemID":9201077,"count":68,"weight":1}]
+</code></pre>
+<p>行 28：</p>
+<pre><code class="language-json">[{"itemID":9201077,"count":135,"weight":1}]
+</code></pre>
+<p>依据：沿已有约五五分预算的集齐部分34／68／135，替换200／400／800占位；本轮不擅加1%折损。第三种命中还会另领其自己的基础命中奖励，集齐币不是把第三种基础奖覆盖掉。</p>
+<h2>目标抽取权重：4／5／6行</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>行ID</th>
+<th>本轮品质</th>
+<th>FishQuality1Weight 稀有</th>
+<th>FishQuality2Weight 史诗</th>
+<th>FishQuality3Weight 传说</th>
+<th>FishQuality4Weight 非凡</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4</td>
+<td>稀有轮</td>
+<td><strong>70</strong></td>
+<td><strong>28</strong></td>
+<td><strong>2</strong></td>
+<td><strong>0</strong></td>
+</tr>
+<tr>
+<td>5</td>
+<td>史诗轮</td>
+<td><strong>55</strong></td>
+<td><strong>40</strong></td>
+<td><strong>4</strong></td>
+<td><strong>1</strong></td>
+</tr>
+<tr>
+<td>6</td>
+<td>传说轮</td>
+<td><strong>35</strong></td>
+<td><strong>55</strong></td>
+<td><strong>8</strong></td>
+<td><strong>2</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>相较原占位的传说／非凡权重20/0、30/10、40/20，分别下调至2/0、4/1、8/2。前两列一并给全，避免只改后两列后分母混用。已解锁、仍有未选鱼的品质内归一化；0权重通常不抽，代码在可选品质权重和全为0时会回退，不能表述为所有状态下绝对禁出。轮品质抽取1/2/3行RandomWeight保持100／50／10。读取工作树时4/5/6已是本矩阵，本窗没有再次修改。</p>
+<h2>最新命中奖励与约五五分：不需要新增命中序号</h2>
+<p>已复核e8新提交<code>6f4835490a8</code>：命中和集齐都按本轮档位读取；第1/2/3次打勾发相同基础奖。此前读取旧代码时的“命中按鱼品质20/40/80/160”已被此提交覆盖。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>本轮品质</th>
+<th>命中行ID</th>
+<th>每次基础币</th>
+<th>3次基础合计</th>
+<th>集齐币</th>
+<th>基础／集齐占比</th>
+<th>整轮币</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>稀有</td>
+<td>19</td>
+<td>11</td>
+<td>33</td>
+<td>34</td>
+<td>49.25%／50.75%</td>
+<td>67</td>
+</tr>
+<tr>
+<td>史诗</td>
+<td>20</td>
+<td>22</td>
+<td>66</td>
+<td>68</td>
+<td>49.25%／50.75%</td>
+<td>134</td>
+</tr>
+<tr>
+<td>传说</td>
+<td>21</td>
+<td>45</td>
+<td>135</td>
+<td>135</td>
+<td>50%／50%</td>
+<td>270</td>
+</tr>
+</tbody>
+</table></div>
+<p>相对原11/11/12、22/22/23拆分，稀有和史诗整轮各少1币；基础占比最大偏离50%约0.75个百分点，符合用户允许±2%的近似比例。无需再新增按命中序号读取，22旧第4档不会被本轮1～3档调用，26～28专作完成不能复用。第三次基础奖与完成奖同时发，均是整数币。</p>
+<h2>现有代码与测算边界</h2>
+<ul>
+<li>×5／×10已批内逐条，最高竿手动10、自动每次1按用户已定口径；本窗不重复要求开发。</li>
+<li>09:51的普通5000bp／目标100bp、免费BP14币、逐礼包新增币校准，<strong>不是本次现有码口下的正式发币方案</strong>；旧7×2048路径、最差相邻-4.71%及+2.73%对齐数字不得当当前结果。还需基于直接整数奖励重算，不能说表已经满足逐级返还和福箱同预算对齐。</li>
+<li>e8当前默认渔场已改为21760002；旧模型Farm21760001不是当前渔场证据。后续重算应读取新默认渔场，不能只改一列奖励后沿用旧路径数字。</li>
+</ul>
+<p><strong>交付状态：6行具体交接数已列出，命中/完成近似五五通过；本窗只改文档，不改TSV或游戏代码。整期投放与逐级返还对齐仍待按现有口重算，不作为本表已通过项。</strong></p></article></main></html>

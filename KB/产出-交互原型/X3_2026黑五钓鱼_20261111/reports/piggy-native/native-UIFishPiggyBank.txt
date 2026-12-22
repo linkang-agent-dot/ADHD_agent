@@ -1,0 +1,157 @@
+using GameCommon;
+using GameCommon.Cfg;
+using GameEvent;
+using Logic;
+using TFW;
+using TFW.UI;
+using UnityEngine;
+
+namespace UI
+{
+    [GameCommon.Identifier(1184729373)]
+    [UIDescribe(assetPath: "Assets/Res/UI/Prefab/FishingGame/Dependencies/UiFishingPiggyBank.prefab",
+        layer: nameof(UILayer.Window), label: UILabel.None)]
+    public sealed class UIFishPiggyBank : UIBase<FishingGameUIData>
+    {
+        private const int PACK_ID = 4903076;
+        private const string CONTENT = "content/Layout/Bg/Content/";
+
+        protected override void OnLoad()
+        {
+            mTitle = Find<TFWText>("content/Layout/Bg/TittleBg/Txt");
+            mProgress = Find<TFWText>(CONTENT + "Use/UseBg/TxtNum");
+            mProgressSlider = Find<TFWSlider>(CONTENT + "Use/Cont1/Slider");
+            mProgressSlider.interactable = false;
+            mProgressSlider.minValue = 0;
+            mProgressSlider.maxValue = 1;
+            mProgressSlider.wholeNumbers = false;
+            mBuy = FindObject(CONTENT + "ButtonGroup/BtnGold");
+            mLocked = FindObject(CONTENT + "ButtonGroup/BtnGray");
+            mAnimation = FindObject("content/HummerAni");
+            mFullEffect = FindObject("content/Layout/Effect");
+            mDice = FindObject("content/Layout/Bg/TittleBg/Dice");
+            mLight = FindObject("content/Layout/Bg/TittleBg/Light");
+            mDiscount = FindObject("content/Layout/Discount");
+            UIHelper.AddListener(EventTriggerType.Click, FindObject("content/Layout/Bg/BtnClose"), (_, _) => CloseSelf());
+            UIHelper.AddListener(EventTriggerType.Click, mBuy, (_, _) => Buy());
+        }
+
+        protected override void OnShown()
+        {
+            base.OnShown();
+            mBuying = false;
+            RefreshView();
+        }
+
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.FishingGameStateChanged, OnStateChanged, this);
+            EventMgr.I.RegisterEvent(TEventType.RefreshPackGiftUI, OnGiftChanged, this);
+            EventMgr.I.RegisterEvent(TEventType.BuyGiftSuccess, OnPurchased, this);
+        }
+
+        protected override void UnregisterEvent()
+        {
+            EventMgr.I.UnregisterEvent(this);
+            base.UnregisterEvent();
+        }
+
+        private void OnStateChanged(long id)
+        {
+            if (IsActive && id == Data.ActivityId) RefreshView();
+        }
+
+        private void OnGiftChanged(long id)
+        {
+            if (IsActive) RefreshView();
+        }
+
+        private void OnPurchased(long id, int cfgId)
+        {
+            if (IsActive && cfgId == PACK_ID) CloseSelf();
+        }
+
+        private void RefreshView()
+        {
+            var meta = G.Player.GetMeta<ActivityMeta>();
+            var config = meta.GetFishingGameConfig(Data.ActivityId);
+            var state = meta.GetFishingGameData(Data.ActivityId);
+            if (config == null || state == null)
+            {
+                mProgressSlider.SetValueWithoutNotify(0);
+                mBuy.SetActive(false);
+                mLocked.SetActive(true);
+                return;
+            }
+
+            var gift = meta.GetFishingGameGift(Data.ActivityId, PACK_ID);
+            var target = config.PiggyTargetScore;
+            var progress = Mathf.Clamp(state.piggyProgress, 0, target);
+            var full = progress >= target;
+            var purchased = gift?.purchaseNum > 0;
+            mProgress.text = $"{progress}/{target}";
+            mProgressSlider.SetValueWithoutNotify(target > 0 ? Mathf.Clamp01((float)progress / target) : 0);
+            mTitle.text = full
+                ? FishingGameText.Get("LC_EVENT_monopoly_piggy_bank_tips")
+                : FishingGameText.Get("LC_EVENT_fishing_piggy_bank_desc", target, config.PiggyScorePerFish);
+            mFullEffect.SetActive(full);
+            mDice.SetActive(!full);
+            mLight.SetActive(!full);
+            mAnimation.SetActive(full && !purchased);
+            mBuy.SetActive(full && !purchased && gift != null);
+            mLocked.SetActive(!full && !purchased);
+            var price = UIHelper.GetGiftFormattedPrice(PACK_ID);
+            SetPrice(mBuy, price);
+            SetPrice(mLocked, price);
+            // 奖励已按 X3 同类活动适配，礼包价值标记统一由原生 Pack.Tag 决定。
+            UIHelper.SetPackBasicInfo(PACK_ID, tagObj: mDiscount);
+            UIHelper.SetGray(mBuy, mBuying);
+        }
+
+        private void Buy()
+        {
+            if (mBuying || !IsActive) return;
+            var meta = G.Player.GetMeta<ActivityMeta>();
+            var gift = meta.GetFishingGameGift(Data.ActivityId, PACK_ID);
+            var config = meta.GetFishingGameConfig(Data.ActivityId);
+            if (gift == null || config == null || (meta.GetFishingGameData(Data.ActivityId)?.piggyProgress ?? 0) < config.PiggyTargetScore)
+            {
+                UIHelper.PopErrCodeTips(ErrCode.ErrCodeFishingGameRewardNotReady);
+                return;
+            }
+
+            var error = G.Player.GetMeta<GiftMeta>().CheckCanBuyGift(gift.ID, true);
+            if (error != ErrCodeCommon.ErrCodeSuccess)
+            {
+                UIHelper.PopErrCodeTips(error);
+                return;
+            }
+
+            mBuying = true;
+            RefreshView();
+            var activityId = Data.ActivityId;
+            G.Player.GetMeta<GiftMeta>().ReqBuyGift(gift.ID, null, (result, _) =>
+            {
+                if (!IsActive || Data.ActivityId != activityId) return;
+                mBuying = false;
+                if (result == ErrCodeCommon.ErrCodeSuccess) CloseSelf();
+                else RefreshView();
+            });
+        }
+
+        private static void SetPrice(GameObject button, string price)
+        {
+            var root = button.transform.Find("Layout/UniformText");
+            if (root == null) return;
+            foreach (var text in root.GetComponentsInChildren<TFWText>(true)) text.text = price;
+        }
+
+        private T Find<T>(string path) where T : Component => FindObject(path).GetComponent<T>();
+        private GameObject FindObject(string path) => GameObject.transform.Find(path).gameObject;
+        private TFWText mTitle, mProgress;
+        private TFWSlider mProgressSlider;
+        private GameObject mBuy, mLocked, mAnimation, mFullEffect, mDice, mLight, mDiscount;
+        private bool mBuying;
+    }
+}

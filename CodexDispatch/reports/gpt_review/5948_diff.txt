@@ -1,0 +1,1337 @@
+# !5948 X3NEW-黑五三轮续册与两轮同奖（默认关闭）
+# feature/cardbook-prestige-20261120 -> dev_festival  head=ddfd0b9390049d9af04030f851089dee27f772f9
+
+--- client/Assets/Res/Config/Proto/CardGallaryBook.proto
++++ client/Assets/Res/Config/Proto/CardGallaryBook.proto
+@@ -28,5 +28,8 @@ message CCardGallaryBookCfg { // ICfgProtoBase
+   repeated int32 OpenTime = 13; // unknown 
+   CExpression OpenReq = 14; // unknown 
+   int32 RecycleCoin = 15; // 回收币道具 
++  int32 PrestigeOpen = 16; // 续册开关 
++  int32 PrestigeMaxRounds = 17; // 续册轮数上限 
++  repeated int32 PrestigeBookRewards = 18; // 续轮整本奖 
+ 
+ }
+
+--- client/Assets/Res/Config/Proto/CardGallaryGroup.proto
++++ client/Assets/Res/Config/Proto/CardGallaryGroup.proto
+@@ -21,5 +21,6 @@ message CCardGallaryGroupCfg { // ICfgProtoBase
+   int32 DisplayOrder = 8; // unknown 
+   int32 RewardsFirst = 9; // 读RewardID 
+   int32 RewardsFollow = 10; // unknown 
++  repeated int32 RewardsFollowExtra = 11; // 第3轮起页奖 
+ 
+ }
+
+--- client/Assets/Scripts/CSShared/Common/Cfg/CfgProtos/CardGallaryBook.cs
++++ client/Assets/Scripts/CSShared/Common/Cfg/CfgProtos/CardGallaryBook.cs
+@@ -187,6 +187,21 @@ namespace GameCommon.Cfg
+         /// </summary>
+         public int RecycleCoin { get; }
+ 
++        /// <summary>
++        /// 续册开关
++        /// </summary>
++        public int PrestigeOpen { get; }
++
++        /// <summary>
++        /// 续册轮数上限
++        /// </summary>
++        public int PrestigeMaxRounds { get; }
++
++        /// <summary>
++        /// 续轮整本奖
++        /// </summary>
++        public IReadOnlyList<int> PrestigeBookRewards { get; }
++
+         public CCardGallaryBookCfg(TFW.Google.Protobuf.CodedInputStream reader)
+         {
+             Id = 0;
+@@ -227,6 +242,12 @@ namespace GameCommon.Cfg
+ 
+             RecycleCoin = 0;
+ 
++            PrestigeOpen = 0;
++
++            PrestigeMaxRounds = 0;
++
++            using var __tmpPrestigeBookRewards = ListPool<int>.Get(out var tmpPrestigeBookRewards);
++
+             uint tag;
+             while ((tag = reader.ReadTag()) != 0)
+             {
+@@ -337,6 +358,29 @@ namespace GameCommon.Cfg
+                             RecycleCoin = reader.ReadInt32();
+                         }
+                         break;
++                    case 128:
++                        {
++                            PrestigeOpen = reader.ReadInt32();
++                        }
++                        break;
++                    case 136:
++                        {
++                            PrestigeMaxRounds = reader.ReadInt32();
++                        }
++                        break;
++                    case 146:
++                        {
++                            if (reader.ReadMessageStart())
++                            {
++                                while (!reader.ReachedLimit)
++                                {
++                                    var o = reader.ReadInt32();
++                                    tmpPrestigeBookRewards.Add(o);
++                                }
++                                reader.ReadMessageEnd();
++                            }
++                        }
++                        break;
+                     default:
+                         {
+                             reader.SkipLastField();
+@@ -350,6 +394,8 @@ namespace GameCommon.Cfg
+ 
+             OpenTime = tmpOpenTime.ToArray();
+ 
++            PrestigeBookRewards = tmpPrestigeBookRewards.ToArray();
++
+         }
+ 
+     }
+
+--- client/Assets/Scripts/CSShared/Common/Cfg/CfgProtos/CardGallaryGroup.cs
++++ client/Assets/Scripts/CSShared/Common/Cfg/CfgProtos/CardGallaryGroup.cs
+@@ -156,6 +156,11 @@ namespace GameCommon.Cfg
+         /// </summary>
+         public int RewardsFollow { get; }
+ 
++        /// <summary>
++        /// 第3轮起页奖
++        /// </summary>
++        public IReadOnlyList<int> RewardsFollowExtra { get; }
++
+         public CCardGallaryGroupCfg(TFW.Google.Protobuf.CodedInputStream reader)
+         {
+             Id = 0;
+@@ -182,6 +187,8 @@ namespace GameCommon.Cfg
+ 
+             RewardsFollow = 0;
+ 
++            using var __tmpRewardsFollowExtra = ListPool<int>.Get(out var tmpRewardsFollowExtra);
++
+             uint tag;
+             while ((tag = reader.ReadTag()) != 0)
+             {
+@@ -243,6 +250,19 @@ namespace GameCommon.Cfg
+                             RewardsFollow = reader.ReadInt32();
+                         }
+                         break;
++                    case 90:
++                        {
++                            if (reader.ReadMessageStart())
++                            {
++                                while (!reader.ReachedLimit)
++                                {
++                                    var o = reader.ReadInt32();
++                                    tmpRewardsFollowExtra.Add(o);
++                                }
++                                reader.ReadMessageEnd();
++                            }
++                        }
++                        break;
+                     default:
+                         {
+                             reader.SkipLastField();
+@@ -252,6 +272,8 @@ namespace GameCommon.Cfg
+             }
+             CardID = tmpCardID.ToArray();
+ 
++            RewardsFollowExtra = tmpRewardsFollowExtra.ToArray();
++
+         }
+ 
+     }
+
+--- client/Assets/Scripts/CSShared/Game/CfgExtension/CCardGallaryBookPrestigeCfgEx.cs
++++ client/Assets/Scripts/CSShared/Game/CfgExtension/CCardGallaryBookPrestigeCfgEx.cs
+@@ -0,0 +1,31 @@
++using GameCommon;
++
++namespace GameCommon.Cfg
++{
++    public partial class CCardGallaryBookCfg
++    {
++        /// <summary>开关默认关闭；总共3轮（11-20用户定），奖励仍待用户定。</summary>
++        public bool CanUsePrestige => PrestigeOpen == 1 && PrestigeMaxRounds > 1
++            && PrestigeMaxRounds <= CardBookPrestigeProtocol.MaxRound && Id > 0
++            && Id <= CardBookPrestigeProtocol.MaxBookId;
++
++        /// <summary>Persisted round decides rewards even if the switch is later disabled; missing rewards fail closed.</summary>
++        public int GetRoundBookReward(int round)
++        {
++            if (round <= 1) return Rewards;
++            var index = round - 2;
++            return PrestigeBookRewards != null && index < PrestigeBookRewards.Count ? PrestigeBookRewards[index] : 0;
++        }
++
++        /// <summary>Read live config rather than retaining a second cache across hot reloads.</summary>
++        public static int GetRoundGroupReward(int groupId, int round)
++        {
++            var group = CCardGallaryGroup.I(groupId);
++            if (group == null) return 0;
++            if (round <= 1) return group.RewardsFirst;
++            if (round == 2) return group.RewardsFollow;
++            var index = round - 3;
++            return group.RewardsFollowExtra != null && index < group.RewardsFollowExtra.Count ? group.RewardsFollowExtra[index] : 0;
++        }
++    }
++}
+
+--- client/Assets/Scripts/CSShared/Game/DataModel/ShopCardGalleryData.cs
++++ client/Assets/Scripts/CSShared/Game/DataModel/ShopCardGalleryData.cs
+@@ -24,6 +24,22 @@ namespace DataModel
+         /// </summary>
+         public Dictionary<int, cspb.CardBook> cardBooks = new();
+ 
++        /// <summary>Current round per book; absent old saves are round 1. Only explicit Prestige changes it.</summary>
++        [BsonSerializationTargets(SerializationTargets.DB)]
++        public Dictionary<int, int> bookRounds = new();
++
++        /// <summary>Highest claimed round per book; never cleared by starting a new round.</summary>
++        [BsonSerializationTargets(SerializationTargets.DB)]
++        public Dictionary<int, int> completedBookRounds = new();
++
++        /// <summary>Persist the existing book/activity deadline so offline players also clear round records at festival end.</summary>
++        [BsonSerializationTargets(SerializationTargets.DB)]
++        public Dictionary<int, long> bookRoundDeadlines = new();
++
++        /// <summary>Server-authoritative enabled book -> round limit; DLC-local config cannot turn this switch on.</summary>
++        [BsonIgnore]
++        public Dictionary<int, int> prestigeRoundLimits = new();
++
+         /// <summary>
+         /// 节日卡册（鉴赏家手册）已领首得奖励 FirstGotRewards 的卡 cardCfgID；持久化并随整包 bson 下行。
+         /// 不走 proto 新字段，便于热更上线；领奖增量靠 GetCardFirstRewardAck.placeholder 回传卡号。
+
+--- client/Assets/Scripts/CSShared/Game/CardBookPrestigeProtocol.cs
++++ client/Assets/Scripts/CSShared/Game/CardBookPrestigeProtocol.cs
+@@ -0,0 +1,70 @@
++using System;
++
++namespace GameCommon
++{
++    /// <summary>
++    /// Hotfix-only extension of existing card-book messages; positive legacy payloads are unchanged.
++    /// Negative book reward requests encode book ID and expected round, so delayed retries cannot skip a round.
++    /// Negative reward counters encode round/claimed state; no protobuf or MESSAGE_VERSION changes.
++    /// </summary>
++    public static class CardBookPrestigeProtocol
++    {
++        public const int BookIdBits = 21;
++        public const int MaxBookId = (1 << BookIdBits) - 1;
++        public const int MaxRound = (1 << (31 - BookIdBits)) - 1;
++
++        public static int EncodeQuery(int bookId)
++        {
++            if (bookId <= 0 || bookId > MaxBookId) throw new ArgumentOutOfRangeException(nameof(bookId));
++            return -bookId;
++        }
++
++        public static bool TryDecodeQuery(int value, out int bookId)
++        {
++            bookId = value < 0 && value >= -MaxBookId ? -value : 0;
++            return bookId > 0;
++        }
++
++        public static int EncodeRequest(int bookId, int expectedRound)
++        {
++            if (bookId <= 0 || bookId > MaxBookId || expectedRound < 1 || expectedRound > MaxRound)
++            {
++                throw new ArgumentOutOfRangeException(nameof(bookId));
++            }
++            return -((expectedRound << BookIdBits) | bookId);
++        }
++
++        public static bool TryDecodeRequest(int value, out int bookId, out int expectedRound)
++        {
++            bookId = 0;
++            expectedRound = 0;
++            if (value >= 0 || value == int.MinValue) return false;
++            var payload = -value;
++            bookId = payload & MaxBookId;
++            expectedRound = payload >> BookIdBits;
++            return bookId > 0 && expectedRound >= 1 && expectedRound <= MaxRound;
++        }
++
++        private const int StateLimitShift = 11; // 10 round bits + one claimed bit; server round limit occupies the upper bits.
++        private const long MaxStatePayload = ((long)MaxRound << StateLimitShift) | (MaxRound * 2L + 1);
++
++        public static long EncodeState(int round, bool claimed, int serverLimit = 0) =>
++            -(((long)serverLimit << StateLimitShift) | (round * 2L + (claimed ? 1 : 0)));
++
++        public static bool TryDecodeState(long value, out int round, out bool claimed)
++            => TryDecodeState(value, out round, out claimed, out _);
++
++        public static bool TryDecodeState(long value, out int round, out bool claimed, out int serverLimit)
++        {
++            round = 0;
++            claimed = false;
++            serverLimit = 0;
++            if (value >= -1 || value < -MaxStatePayload) return false;
++            var payload = -value;
++            round = (int)((payload >> 1) & MaxRound);
++            claimed = (payload & 1) != 0;
++            serverLimit = (int)(payload >> StateLimitShift);
++            return round >= 1;
++        }
++    }
++}
+
+--- client/Assets/Scripts/CSShared/Game/CardBookPrestigeState.cs
++++ client/Assets/Scripts/CSShared/Game/CardBookPrestigeState.cs
+@@ -0,0 +1,55 @@
++using System;
++using System.Collections.Generic;
++using DataModel;
++
++namespace GameCommon
++{
++    /// <summary>Book-local state transition after the server has validated live config, rewards, and expiry.</summary>
++    public static class CardBookPrestigeState
++    {
++        public static bool TryStartRound(ShopCardGalleryData data, int bookId, int expectedRound,
++            IReadOnlyCollection<int> cards, IReadOnlyCollection<int> groups, int maxRounds = CardBookPrestigeProtocol.MaxRound)
++        {
++            var current = data.bookRounds != null && data.bookRounds.TryGetValue(bookId, out var stored) ? stored : 1;
++            if (maxRounds <= 1 || maxRounds > CardBookPrestigeProtocol.MaxRound || expectedRound < 1
++                || expectedRound >= maxRounds || expectedRound != current
++                || !data.cardBooks.TryGetValue(bookId, out var book) || !book.canReward)
++                return false;
++            var consumedCards = new HashSet<int>();
++            foreach (var cardId in cards)
++                if (!consumedCards.Add(cardId) || !data.allCards.TryGetValue(cardId, out var card) || card.Num < 1)
++                    return false;
++            if (consumedCards.Count == 0) return false;
++
++            // No storage/endow calls, no global clears: first/BP rewards, wishes, coins and other books stay intact.
++            // 11-20 user decision: consume one completed set, carry all surplus into the next round.
++            foreach (var cardId in consumedCards) data.allCards[cardId].Num -= 1;
++            foreach (var groupId in groups)
++                if (data.categoryRewards.TryGetValue(groupId, out var counter)) counter.Counter = 0;
++            data.bookRounds ??= new Dictionary<int, int>();
++            data.completedBookRounds ??= new Dictionary<int, int>();
++            data.completedBookRounds[bookId] = Math.Max(expectedRound,
++                data.completedBookRounds.TryGetValue(bookId, out var complete) ? complete : 0);
++            data.bookRounds[bookId] = expectedRound + 1;
++            book.canReward = false;
++            return true;
++        }
++
++        /// <summary>Return an expired later round to the original first-round claim guards, preserving claimed honors.</summary>
++        public static bool TryExpireRound(ShopCardGalleryData data, int bookId, IReadOnlyCollection<int> groups)
++        {
++            if (data.bookRounds == null || !data.bookRounds.TryGetValue(bookId, out var round) || round <= 1) return false;
++            // Starting any later round required the first book/page rewards to have already been claimed.
++            // Preserve that fact after removing round records, or a partial round 2 could claim the first reward again.
++            if (data.cardBooks.TryGetValue(bookId, out var book)) book.canReward = true;
++            foreach (var groupId in groups)
++            {
++                if (data.categoryRewards.TryGetValue(groupId, out var counter) && counter.Counter < 1) counter.Counter = 1;
++            }
++            data.bookRounds.Remove(bookId);
++            data.completedBookRounds?.Remove(bookId);
++            data.bookRoundDeadlines?.Remove(bookId);
++            return true;
++        }
++    }
++}
+
+--- client/Assets/Scripts/CardBook/CardMgr.cs
++++ client/Assets/Scripts/CardBook/CardMgr.cs
+@@ -1105,6 +1105,45 @@ namespace CardBook
+             });
+         }
+ 
++        public int GetBookRound(int bookId) => GetGalleryMeta()?.GetBookRound(bookId) ?? 1;
++
++        public int GetBookPrestigeLimit(int bookId) => GetGalleryMeta()?.GetBookPrestigeLimit(bookId) ?? 0;
++
++        public int GetGroupRoundReward(int groupId)
++        {
++            var bookId = CCardGallaryBookCfg.GetBookIdByGroupId(groupId);
++            return CCardGallaryBookCfg.GetRoundGroupReward(groupId, GetBookRound(bookId));
++        }
++
++        public int GetRoundBookReward(int bookId) => CCardGallaryBook.I(bookId)?.GetRoundBookReward(GetBookRound(bookId)) ?? 0;
++
++        public bool CanOfferBookPrestige(int bookId)
++        {
++            var cfg = CCardGallaryBook.I(bookId);
++            var limit = GetBookPrestigeLimit(bookId);
++            if (cfg == null || limit <= 1 || GetBookRound(bookId) >= limit
++                || !GetCardBookActive(bookId) || GetBookReceivedReward(bookId)
++                || cfg.GetRoundBookReward(GetBookRound(bookId) + 1) <= 0 || cfg.GroupID == null) return false;
++            var meta = GetGalleryMeta();
++            if (meta == null) return false;
++            var bpOwned = G.Player.GetMeta<Play.PrivilegeMeta>().CheckPrivilege(120); // existing black-gold certificate
++            foreach (var groupId in cfg.GroupID)
++            {
++                var group = CCardGallaryGroup.I(groupId);
++                if (group?.CardID == null || (GetGroupRoundReward(groupId) > 0 && IsGroupFirstReward(groupId))) return false;
++                if (group.RewardsFirst > 0 && CCardGallaryBookCfg.GetRoundGroupReward(groupId, GetBookRound(bookId) + 1) <= 0) return false;
++                foreach (var cardId in group.CardID)
++                {
++                    var card = CCardGallary.I(cardId);
++                    if (card == null || (card.FirstGotRewards > 0 && !meta.IsItemRewardGot(cardId, false))
++                        || (bpOwned && card.BpFirstGotRewards > 0 && !meta.IsItemRewardGot(cardId, true))) return false;
++                }
++            }
++            return true;
++        }
++
++        public void SendStartBookPrestige(int bookId, int expectedRound) => GetGalleryMeta()?.StartBookPrestige(bookId, expectedRound);
++
+         // [X2→X3 屏蔽] GetCardGallaryBookValue(CExpression) — 等 X3 CExpression 结构就绪后回来恢复
+         // 详见: <X3>/AIDocs/card-book/12-shielded-features.md
+         // /// <summary>获取卡牌图鉴在表达式中的值(用于判断是否激活)</summary>
+
+--- client/Assets/Scripts/Entity/Player/ShopCardGalleryMeta.Msg.cs
++++ client/Assets/Scripts/Entity/Player/ShopCardGalleryMeta.Msg.cs
+@@ -110,7 +110,31 @@ namespace Logic
+         [MsgHandler]
+         private void OnCardBookRewardCounterNtf(CardBookRewardCounterNtf ntf)
+         {
+-            // 留空：X3 client 状态已通过 OnGetCardBookRewardAck 更新（canReward=false），本 ntf 是 server 多发的 counter，业务不需要再处理
++            // Legacy positive counter remains ignored; only the opt-in Prestige extension carries round state.
++            if (!CardBookPrestigeProtocol.TryDecodeState(ntf.RewardCounter, out var round, out var claimed, out var limit)) return;
++            Data.bookRounds ??= new();
++            Data.completedBookRounds ??= new();
++            Data.prestigeRoundLimits ??= new();
++            if (limit > 1) Data.prestigeRoundLimits[ntf.bookCfgID] = limit;
++            else Data.prestigeRoundLimits.Remove(ntf.bookCfgID);
++            if (round > 1)
++            {
++                Data.bookRounds[ntf.bookCfgID] = round;
++                Data.completedBookRounds[ntf.bookCfgID] = claimed ? round : round - 1;
++            }
++            else
++            {
++                Data.bookRounds.Remove(ntf.bookCfgID);
++                Data.completedBookRounds.Remove(ntf.bookCfgID);
++            }
++            if (!Data.cardBooks.TryGetValue(ntf.bookCfgID, out var book))
++            {
++                book = new cspb.CardBook { CardBookCfgID = ntf.bookCfgID };
++                Data.cardBooks[ntf.bookCfgID] = book;
++            }
++            book.canReward = !claimed;
++            EventMgr.I.FireEvent(TEventType.CardChange);
++            EventMgr.I.FireEvent(TEventType.CardBookChange);
+         }
+ 
+         /// <summary>
+@@ -125,6 +149,8 @@ namespace Logic
+         [MsgHandler]
+         private void OnGetCardBookRewardAck(GetCardBookRewardAck ack)
+         {
++            // Queries/start-round actions return their authoritative state via Ntf, not a legacy claim callback.
++            if (ack.bookCfgID < 0) return;
+             if (ack.errCode == ErrCodeCommon.ErrCodeSuccess)
+             {
+                 if (Data.cardBooks.TryGetValue(ack.bookCfgID, out var book))
+
+--- client/Assets/Scripts/Entity/Player/ShopCardGalleryMeta.cs
++++ client/Assets/Scripts/Entity/Player/ShopCardGalleryMeta.cs
+@@ -44,6 +44,28 @@ namespace Logic
+         /// <summary>卡册数据：bookCfgID → cspb.CardBook proto（= 服务端 Mgr.CardBooks）</summary>
+         public IReadOnlyDictionary<int, cspb.CardBook> CardBooks => Data.cardBooks;
+ 
++        /// <summary>New DLC explicitly asks for round state after the legacy login snapshot; no new BSON fields reach old DLC.</summary>
++        private void RequestPrestigeStates()
++        {
++            if (Data.unlockBooks == null) return;
++            foreach (var bookId in Data.unlockBooks.Keys)
++            {
++                if (bookId > 0 && bookId <= CardBookPrestigeProtocol.MaxBookId)
++                    Player.SendGameMsg(new GetCardBookRewardReq { bookCfgID = CardBookPrestigeProtocol.EncodeQuery(bookId) });
++            }
++        }
++
++        public int GetBookRound(int bookId) => Data.bookRounds != null && Data.bookRounds.TryGetValue(bookId, out var round) ? round : 1;
++
++        public int GetBookPrestigeLimit(int bookId) => Data.prestigeRoundLimits != null
++            && Data.prestigeRoundLimits.TryGetValue(bookId, out var limit) ? limit : 0;
++
++        /// <summary>Explicit hotfix action; no optimistic reset, server validates the expected round and all rewards.</summary>
++        public void StartBookPrestige(int bookId, int expectedRound)
++        {
++            G.Player.SendGameMsg(new GetCardBookRewardReq { bookCfgID = CardBookPrestigeProtocol.EncodeRequest(bookId, expectedRound) });
++        }
++
+         /// <summary>心愿/捐赠数据（= 服务端 Mgr.DonateWish；整合 X2 风格 m_CurWishCard / m_CurWishCardBeDonated 等多字段为单 CardWish proto）</summary>
+         public CardWish DonateWish => Data.donateWish;
+ 
+@@ -116,6 +138,7 @@ namespace Logic
+             // X2 `X2_Runtime_ModuleInit.cs:513` 同方法块两个 Mgr 是一起 Init 的；X3 这里漏接导致 LCardOptionalMgr 永不订阅
+             // ShopOnlineLimitedTimeItemsNtf / UseLimitedTimeItemAck 事件 + m_Items 永远空 → UICardBookEntrance 限时入口永不显示。
+             CardBook.LCardOptionalMgr.Init();
++            RequestPrestigeStates();
+         }
+ 
+         /// <summary>
+
+--- client/Assets/Scripts/UI/CardBook/UICardBook.cs
++++ client/Assets/Scripts/UI/CardBook/UICardBook.cs
+@@ -147,7 +147,7 @@ namespace UI
+             // X2→X3: m_GroupCfg.RewardsFirst 从 IReadOnlyList<TypIDVal> 改为 single int gid（D-007 解决，2026-05-19 git 450c7ea3）
+             // 走 EndowHelper.GetPreviewEndowItems(gid) 解析为 EndowItemData 列表
+             // null guard（X-006 模式 P2）：gid=0 / endow group 未配时返回 null（EndowHelper.Client.cs:157）→ 给 empty 列表让 UI 优雅退化 + Warn 暴露
+-            var rewardsGid = m_GroupCfg.RewardsFirst;
++            var rewardsGid = CardMgr.Instance.GetGroupRoundReward(m_GroupCfgID);
+             var previewItems = EndowHelper.GetPreviewEndowItems(rewardsGid);
+             if (previewItems == null || previewItems.Count == 0)
+             {
+
+--- client/Assets/Scripts/UI/CardBook/UICardBookFestival.cs
++++ client/Assets/Scripts/UI/CardBook/UICardBookFestival.cs
+@@ -41,6 +41,12 @@ namespace UI
+         bool IDataHolder.IsInputDataRequired => false;
+         public UICardBookFestivalData Data { get; set; }
+         private FestivalAlbumNavigation mFestivalNav;
++        private TFWText mPrestigeClaimLabel;
++        private string mOriginalClaimText;
++        private int mOriginalClaimFontSize;
++        private RectTransform mRewardRowRoot;
++        private Vector2 mOriginalRewardRowPosition;
++        private GameObject mRewardPlus;
+ 
+         // 界面文案走 LocalLanguage 的 Text_FestivalAlbum_* key（配置仓同名 key，16 语种）
+         private const string TxtOpenPack = "Text_FestivalAlbum_OpenPack";
+@@ -57,12 +63,18 @@ namespace UI
+         {
+             OnAutoLoad();
+             OnAutoAddListener();
++            mRewardRowRoot = UIHelper.GetChild(GameObject, "Content/ContTop/GrandShowcase/award").transform as RectTransform;
++            mOriginalRewardRowPosition = mRewardRowRoot.anchoredPosition;
++            mRewardPlus = UIHelper.GetChild(GameObject, "Content/ContTop/GrandShowcase/Plus");
+             mFestivalNav = new FestivalAlbumNavigation(UIHelper.GetChild(GameObject, "Content/BottomUI"), () => WndMgr.Hide(GetType()));
+         }
+ 
+         protected override void OnShown()
+         {
+             OnAutoShow();
++            mPrestigeClaimLabel = m_BtnClaim.GetComponentInChildren<TFWText>(true);
++            mOriginalClaimText = mPrestigeClaimLabel != null ? mPrestigeClaimLabel.text : null;
++            mOriginalClaimFontSize = mPrestigeClaimLabel != null ? mPrestigeClaimLabel.fontSize : 0;
+             CardMgr.Instance.GetCardBookRewardAckCallBack -= RefreshReward;
+             CardMgr.Instance.OnCardChange -= Refresh;
+             CardMgr.Instance.GetCardBookRewardAckCallBack += RefreshReward;
+@@ -90,6 +102,7 @@ namespace UI
+         protected override void OnHidden()
+         {
+             base.OnHidden();
++            RestorePrestigeClaimLabel();
+             var model = UIHelper.GetComponent<ModelDisplayConfig>(GameObject, "Content/ContTop/GrandShowcase/DecorationModel");
+             if (model != null)
+             {
+@@ -182,7 +195,7 @@ namespace UI
+             var bookCfg = CCardGallaryBook.I(m_CurBookId);
+             var rewards = bookCfg == null
+                 ? new List<EndowItemData>()
+-                : EndowHelper.GetPreviewEndowItems(bookCfg.Rewards)?.ToList() ?? new List<EndowItemData>();
++                : EndowHelper.GetPreviewEndowItems(CardMgr.Instance.GetRoundBookReward(m_CurBookId))?.ToList() ?? new List<EndowItemData>();
+             if (bookCfg == null)
+             {
+                 D.I?.Error($"[UICardBookFestival] RefreshReward: CCardGallaryBook.I({m_CurBookId}) cfg 缺失");
+@@ -192,11 +205,14 @@ namespace UI
+                 D.I?.Error($"[UICardBookFestival] RefreshReward: bookCfgID={m_CurBookId} Rewards gid={bookCfg.Rewards} 解析为空");
+             }
+ 
+-            // 大展示位放装饰物（获得家具类道具，右侧显示 3D 模型）；没有家具就退回第一件。其余（如铭牌）进左侧奖励格显示图标
++            // 只有家具使用大展示位；资源留在 ItemUnitView，保留时长、数量和道具提示。
+             var spotlightIndex = rewards.FindIndex(r => UIHelper.GetItemCfgByID(r.itemID)?.UseEffect == ItemUseEffect.EffectTypeFurniture);
+-            if (spotlightIndex < 0 && rewards.Count > 0) spotlightIndex = 0;
+             var spotlight = spotlightIndex >= 0 ? rewards[spotlightIndex] : null;
+             if (spotlight != null) rewards.RemoveAt(spotlightIndex);
++            mRewardRowRoot.anchoredPosition = spotlight != null
++                ? mOriginalRewardRowPosition
++                : new Vector2(0, mOriginalRewardRowPosition.y);
++            mRewardPlus.TrySetActive(spotlight != null && rewards.Count > 0);
+             UIHelper.CreateAndRefreshChildren(m_GoRewardContent.transform, rewards.Count, (index, trans) =>
+             {
+                 var itemView = trans.GetComponent<ItemUnitView>();
+@@ -213,10 +229,26 @@ namespace UI
+ 
+             bool notReceived = CardMgr.Instance.GetBookReceivedReward(m_CurBookId);
+             bool allComplete = groupTotalCount > 0 && groupTotalCount == completeCount;
+-            m_GoAwardCompleteState.TrySetActive(allComplete && !notReceived);
+-            m_GoClaimLayout.SetActive(allComplete && notReceived);
++            var prestige = CardMgr.Instance.CanOfferBookPrestige(m_CurBookId);
++            m_GoAwardCompleteState.TrySetActive(allComplete && !notReceived && !prestige);
++            m_GoClaimLayout.SetActive(allComplete && (notReceived || prestige));
++            var claimLabel = mPrestigeClaimLabel;
++            if (claimLabel != null && bookCfg != null && CardMgr.Instance.GetBookPrestigeLimit(m_CurBookId) > 1)
++            {
++                claimLabel.text = LocalizationMgr.Get(prestige ? "TXT_CardBook_Prestige_Start" : "TXT_CardBook_Prestige_Claim");
++                UIHelper.FitTextSingleLine(claimLabel, 32, 18);
++            }
++            else RestorePrestigeClaimLabel();
+             m_GrandFill.transform.parent.gameObject.SetActive(!allComplete && notReceived);
+-            m_SliderText.gameObject.SetActive(!allComplete && notReceived);
++            // The native grand-reward heading stays visible after claiming; claimed state has its own label.
++            m_SliderText.gameObject.SetActive(true);
++        }
++
++        private void RestorePrestigeClaimLabel()
++        {
++            if (mPrestigeClaimLabel == null || mOriginalClaimText == null) return;
++            mPrestigeClaimLabel.text = mOriginalClaimText;
++            mPrestigeClaimLabel.fontSize = mOriginalClaimFontSize;
+         }
+ 
+         private void RefreshSpotlight(EndowItemData spotlight)
+@@ -325,6 +357,11 @@ namespace UI
+             }
+ 
+             m_TitleText.text = LocalizationMgr.Get(bookCfg.LcName);
++            if (CardMgr.Instance.GetBookPrestigeLimit(m_CurBookId) > 1 || CardMgr.Instance.GetBookRound(m_CurBookId) > 1)
++            {
++                m_TitleText.text += " · " + LocalizationMgr.Format("TXT_CardBook_Prestige_Round", CardMgr.Instance.GetBookRound(m_CurBookId));
++                UIHelper.FitTextSingleLine(m_TitleText, 36, 18);
++            }
+             // 标题行单独占位，不再显示册徽（DisplayKey）；DisplayKey2 = 奖励区底板
+             UIHelper.SetImageWithDisplayKey(m_ThemeBG, bookCfg.DisplayKey2);
+             UIHelper.SetImageWithDisplayKey(m_CardBookBigThemeCover, bookCfg.DisplayKey3);
+@@ -433,6 +470,14 @@ namespace UI
+ 
+         private void OnBtnClaimTrigger(GameObject go, PointerEventData data)
+         {
++            if (CardMgr.Instance.CanOfferBookPrestige(m_CurBookId))
++            {
++                var bookId = m_CurBookId;
++                var round = CardMgr.Instance.GetBookRound(bookId);
++                UIHelper.ShowMsgBoxOptions("", LocalizationMgr.Get("TXT_CardBook_Prestige_Confirm"),
++                    () => CardMgr.Instance.SendStartBookPrestige(bookId, round));
++                return;
++            }
+             CardMgr.Instance.SendGetCardBookRewardReq(m_CurBookId);
+             TgsHelper.Instance.TraceUserClick("UI_FestivalAlbum.ClaimReward");
+         }
+
+--- client/Assets/Scripts/UI/CardBook/UICardBookHandbook.cs
++++ client/Assets/Scripts/UI/CardBook/UICardBookHandbook.cs
+@@ -724,7 +724,8 @@ namespace UI
+                 return;
+             }
+             var cfg = CCardGallaryGroup.I(CurGroup);
+-            if (cfg == null || cfg.RewardsFirst <= 0)
++            var rewardId = CardMgr.Instance.GetGroupRoundReward(CurGroup);
++            if (cfg == null || rewardId <= 0)
+             {
+                 UIFloatTips.Show(LocalizationMgr.Get(TxtNothing));
+                 return;
+@@ -732,7 +733,7 @@ namespace UI
+             WndMgr.Show<UIBubbleTip>(new BubbleTipData
+             {
+                 title = LocalizationMgr.Get(TxtGroupReward),
+-                rewardID = cfg.RewardsFirst,
++                rewardID = rewardId,
+                 darkStyle = true,
+                 arrowDir = ArrowDir.Auto,
+                 rectTransform = go.transform as RectTransform
+
+--- server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.Msg.cs
++++ server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.Msg.cs
+@@ -104,6 +104,26 @@ namespace Play
+             using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+             using var _flushNtf = Defer.DeferCall(FlushChangeNtfs);
+ 
++            // A negative request is an explicit Prestige action with an expected round, never an ordinary claim retry.
++            if (req.bookCfgID < 0)
++            {
++                if (CardBookPrestigeProtocol.TryDecodeQuery(req.bookCfgID, out var queryBookId))
++                {
++                    if (CCardGallaryBook.I(queryBookId) == null)
++                    {
++                        ack.errCode = ErrCode.ErrCodeCardBookCfgNotFound;
++                        return;
++                    }
++                    SendPrestigeBookState(queryBookId);
++                    ack.errCode = ErrCodeCommon.ErrCodeSuccess;
++                    return;
++                }
++                ack.errCode = CardBookPrestigeProtocol.TryDecodeRequest(req.bookCfgID, out var bookId, out var round)
++                    ? TryStartBookPrestige(bookId, round)
++                    : ErrCodeCommon.ErrCodeParamError;
++                return;
++            }
++
+             ack.errCode = CanGetCardBookReward(req.bookCfgID);
+ 
+             if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+@@ -193,6 +213,12 @@ namespace Play
+                 return ErrCode.ErrCodeCardCategoryCfgNotFound;
+             }
+ 
++            var round = GetRoundForGroup(categoryID);
++            var rewardId = CCardGallaryBookCfg.GetRoundGroupReward(categoryID, round);
++            if (round > 1 && (!IsPrestigePeriodOpen(GetPrestigeBookForGroup(categoryID))
++                || rewardId <= 0 || !CReward.Instance.RewardInfos.ContainsKey(rewardId)))
++                return ErrCodeCommon.ErrCodeParamError;
++
+             if (GetCategoryRewardCount(categoryID) > 0)
+             {
+                 return ErrCode.ErrCodeCardCategoryRewardGot;
+@@ -224,6 +250,12 @@ namespace Play
+                 return ErrCode.ErrCodeCardBookCfgNotFound;
+             }
+ 
++            var round = GetBookRound(bookCfgID);
++            var rewardId = bookCfg.GetRoundBookReward(round);
++            if (round > 1 && (!IsPrestigePeriodOpen(bookCfgID)
++                || rewardId <= 0 || !CReward.Instance.RewardInfos.ContainsKey(rewardId)))
++                return ErrCodeCommon.ErrCodeParamError;
++
+             if (IsBookRewarded(bookCfgID))
+             {
+                 return ErrCode.ErrCodeCardBookRewardGot;
+@@ -334,6 +366,12 @@ namespace Play
+         /// </summary>
+         private void DoGetCardCategoryReward(int categoryID)
+         {
++            if (GetRoundForGroup(categoryID) > 1)
++            {
++                DoGetPrestigeCategoryReward(categoryID);
++                return;
++            }
++
+             // AddCategoryRewardCount 内部已标脏，由 [MsgHandler] 收尾 FlushChangeNtfs 下发 CardCategoryRewardCounterNtf。
+             AddCategoryRewardCount(categoryID);
+ 
+@@ -352,6 +390,12 @@ namespace Play
+         /// </summary>
+         private void DoGetCardBookReward(int bookCfgID)
+         {
++            if (GetBookRound(bookCfgID) > 1)
++            {
++                DoGetPrestigeBookReward(bookCfgID);
++                return;
++            }
++
+             // SetBookRewarded 内部已标脏，由 [MsgHandler] 收尾 FlushChangeNtfs 下发 CardBookRewardCounterNtf。
+             SetBookRewarded(bookCfgID);
+ 
+
+--- server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.Notify.cs
++++ server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.Notify.cs
+@@ -175,7 +175,11 @@ namespace Play
+                 SendMsgToClient(new CardBookRewardCounterNtf
+                 {
+                     bookCfgID = bookCfgID,
+-                    RewardCounter = 1,
++                    // Positive legacy payload stays byte-compatible; only an explicitly started later round uses the extension.
++                    RewardCounter = GetBookRound(bookCfgID) > 1 || Data.prestigeRoundLimits.ContainsKey(bookCfgID)
++                        ? GameCommon.CardBookPrestigeProtocol.EncodeState(GetBookRound(bookCfgID), IsBookRewarded(bookCfgID),
++                            Data.prestigeRoundLimits.TryGetValue(bookCfgID, out var limit) ? limit : 0)
++                        : 1,
+                 });
+             }
+         }
+
+--- server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.Prestige.cs
++++ server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.Prestige.cs
+@@ -0,0 +1,126 @@
++using System.Collections.Generic;
++using cspb;
++using GameCommon;
++using GameCommon.Cfg;
++using GameCommon.Const;
++using GameCommon.GM;
++
++namespace Play
++{
++    public sealed partial class ShopCardGalleryMeta
++    {
++        public int GetBookRound(int bookId) => Data.bookRounds.TryGetValue(bookId, out var round) ? round : 1;
++
++        private int GetPrestigeBookForGroup(int groupId) =>
++            CardGallaryIndex.Instance.Category2Book.TryGetValue(groupId, out var bookId) ? bookId : 0;
++
++        private int GetRoundForGroup(int groupId) => GetBookRound(GetPrestigeBookForGroup(groupId));
++
++        /// <summary>Explicit opt-in only. No reward or storage operation occurs during reset.</summary>
++        private ErrorCode TryStartBookPrestige(int bookId, int expectedRound)
++        {
++            var book = CCardGallaryBook.I(bookId);
++            var round = GetBookRound(bookId);
++            if (book == null || !book.CanUsePrestige || round != expectedRound || round >= book.PrestigeMaxRounds
++                || Data.cardGallaryFuncOpen != 1 || !IsBookRewarded(bookId))
++                return ErrCodeCommon.ErrCodeParamError;
++
++            // Visibility is recalculated; a stale login deadline must not allow an expired festival to restart.
++            var visible = GetModule<CardBookUnlockService>()?.GetVisibleBooksForPlayer(GetMeta<BasicMeta>().CreateTime);
++            if (visible == null || !visible.TryGetValue(bookId, out var end) || (end > 0 && end <= GameTime.Time))
++                return ErrCodeCommon.ErrCodeParamError;
++
++            var next = round + 1;
++            var reward = book.GetRoundBookReward(next);
++            if (reward <= 0 || !CReward.Instance.RewardInfos.ContainsKey(reward) || book.GroupID == null || book.GroupID.Count == 0)
++                return ErrCodeCommon.ErrCodeParamError;
++
++            var cards = new HashSet<int>();
++            var groups = new HashSet<int>();
++            foreach (var groupId in book.GroupID)
++            {
++                var group = CCardGallaryGroup.I(groupId);
++                if (group?.CardID == null || group.CardID.Count == 0) return ErrCodeCommon.ErrCodeParamError;
++                if (CCardGallaryBookCfg.GetRoundGroupReward(groupId, round) > 0 && GetCategoryRewardCount(groupId) == 0)
++                    return ErrCode.ErrCodeCardBookNotCollectFull;
++                var nextPageReward = CCardGallaryBookCfg.GetRoundGroupReward(groupId, next);
++                if ((group.RewardsFirst > 0 && nextPageReward <= 0)
++                    || (nextPageReward > 0 && !CReward.Instance.RewardInfos.ContainsKey(nextPageReward)))
++                    return ErrCodeCommon.ErrCodeParamError;
++                groups.Add(groupId);
++                foreach (var cardId in group.CardID)
++                {
++                    if (CCardGallary.I(cardId) == null || GetCardNum(cardId) <= 0) return ErrCode.ErrCodeCardBookNotCollectFull;
++                    // Do not discard first rewards or already-purchased, unclaimed BP rewards.
++                    var cardCfg = CCardGallary.I(cardId);
++                    if (cardCfg.FirstGotRewards > 0 && !Data.itemRewardGot.Contains(cardId))
++                        return ErrCode.ErrCodeCardBookNotCollectFull;
++                    if (cardCfg.BpFirstGotRewards > 0 && GetMeta<PrivilegeMeta>().CheckPrivilege(BpPrivilegeID)
++                        && !Data.bpItemRewardGot.Contains(cardId)) return ErrCode.ErrCodeCardBookNotCollectFull;
++                    cards.Add(cardId);
++                }
++            }
++
++            // Shared cards/groups make book-local clearing unsafe. Reject the configuration before touching any state.
++            foreach (var entry in CCardGallaryBook.Instance.Configs)
++            {
++                if (entry.Key == bookId || entry.Value.GroupID == null) continue;
++                foreach (var otherGroupId in entry.Value.GroupID)
++                {
++                    if (groups.Contains(otherGroupId)) return ErrCodeCommon.ErrCodeParamError;
++                    var otherGroup = CCardGallaryGroup.I(otherGroupId);
++                    if (otherGroup?.CardID == null) continue;
++                    foreach (var cardId in otherGroup.CardID)
++                        if (cards.Contains(cardId)) return ErrCodeCommon.ErrCodeParamError;
++                }
++            }
++
++            if (!CardBookPrestigeState.TryStartRound(Data, bookId, expectedRound, cards, groups, book.PrestigeMaxRounds))
++                return ErrCodeCommon.ErrCodeParamError;
++            if (end > 0)
++            {
++                Data.bookRoundDeadlines[bookId] = end;
++                SchedulePrestigePeriod(bookId, end);
++            }
++            // Transmit every new count, including zero and surplus carried into the next round.
++            foreach (var cardId in cards) MarkCardDirty(cardId);
++            foreach (var groupId in groups) MarkCategoryRewardDirty(groupId);
++            MarkBookRewardDirty(bookId);
++            Logger.InfoFormat("CardBookPrestige bookCfgID:{0} round:{1}", bookId, next);
++            return ErrCodeCommon.ErrCodeSuccess;
++        }
++
++        private void DoGetPrestigeCategoryReward(int categoryId)
++        {
++            var reward = CCardGallaryBookCfg.GetRoundGroupReward(categoryId, GetRoundForGroup(categoryId));
++            if (reward <= 0 || !CReward.Instance.RewardInfos.ContainsKey(reward)) return;
++            AddCategoryRewardCount(categoryId);
++            GetMeta<StorageMeta>().EndowReward(reward, true, SysOpReason.ITEM_OP_CARD_GALLARY_CATEGORY_REWARD);
++        }
++
++        private void DoGetPrestigeBookReward(int bookId)
++        {
++            var reward = CCardGallaryBook.I(bookId)?.GetRoundBookReward(GetBookRound(bookId)) ?? 0;
++            if (reward <= 0 || !CReward.Instance.RewardInfos.ContainsKey(reward)) return;
++            SetBookRewarded(bookId);
++            Data.completedBookRounds[bookId] = GetBookRound(bookId);
++            GetMeta<StorageMeta>().EndowReward(reward, true, SysOpReason.ITEM_OP_CARD_GALLARY_BOOK_REWARD);
++        }
++
++        [GMHandler("[集卡_续册] bookID expectedRound（遵守配置/开放/领奖校验，不绕开关）", GMAuthorityType.GM_NORMAL)]
++        private ValueTuple<ErrorCode, string> GMCardBookPrestige(int bookId, int expectedRound)
++        {
++            var result = TryStartBookPrestige(bookId, expectedRound);
++            FlushChangeNtfs();
++            return (result, $"book:{bookId} round:{GetBookRound(bookId)}");
++        }
++
++        [GMHandler("[集卡_续册状态] bookID（只读）", GMAuthorityType.GM_NORMAL)]
++        private ValueTuple<ErrorCode, string> GMCardBookPrestigeInfo(int bookId)
++        {
++            var limit = Data.prestigeRoundLimits.TryGetValue(bookId, out var value) ? value : 0;
++            var deadline = Data.bookRoundDeadlines.TryGetValue(bookId, out var time) ? time : 0;
++            return (ErrCodeCommon.ErrCodeSuccess, $"book:{bookId} round:{GetBookRound(bookId)} limit:{limit} claimed:{IsBookRewarded(bookId)} deadline:{deadline}");
++        }
++    }
++}
+
+--- server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.PrestigePeriod.cs
++++ server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.PrestigePeriod.cs
+@@ -0,0 +1,110 @@
++using System.Collections.Generic;
++using cspb;
++using GameCommon;
++using GameCommon.Cfg;
++using GameCommon.Pool;
++using HEngine;
++
++namespace Play
++{
++    public sealed partial class ShopCardGalleryMeta
++    {
++        private ExpireQueue<int> mPrestigePeriods;
++
++        public override void OnReconnected()
++        {
++            base.OnReconnected();
++            InitPrestigePeriods();
++            RefreshPrestigeAvailability(true);
++        }
++
++        private bool IsPrestigePeriodOpen(int bookId)
++        {
++            var visible = GetModule<CardBookUnlockService>()?.GetVisibleBooksForPlayer(GetMeta<BasicMeta>().CreateTime);
++            return visible != null && visible.TryGetValue(bookId, out var end) && (end < 0 || end > GameTime.Time);
++        }
++
++        private void RefreshPrestigeAvailability(bool notify)
++        {
++            Data.prestigeRoundLimits.Clear();
++            var visible = GetModule<CardBookUnlockService>()?.GetVisibleBooksForPlayer(GetMeta<BasicMeta>().CreateTime);
++            foreach (var pair in CCardGallaryBook.Instance.Configs)
++            {
++                if (Data.cardGallaryFuncOpen == 1 && pair.Value.CanUsePrestige && visible != null
++                    && visible.TryGetValue(pair.Key, out var end) && (end < 0 || end > GameTime.Time))
++                    Data.prestigeRoundLimits[pair.Key] = pair.Value.PrestigeMaxRounds;
++                if (notify) SendPrestigeBookState(pair.Key);
++            }
++        }
++
++        private void SendPrestigeBookState(int bookId)
++        {
++            if (!Player.CanSendMsgToClient()) return;
++            SendMsgToClient(new CardBookRewardCounterNtf
++            {
++                bookCfgID = bookId,
++                RewardCounter = CardBookPrestigeProtocol.EncodeState(GetBookRound(bookId), IsBookRewarded(bookId),
++                    Data.prestigeRoundLimits.TryGetValue(bookId, out var limit) ? limit : 0),
++            });
++        }
++
++        private void InitPrestigePeriods()
++        {
++            mPrestigePeriods?.Clear();
++            var visible = GetModule<CardBookUnlockService>()?.GetVisibleBooksForPlayer(GetMeta<BasicMeta>().CreateTime);
++            foreach (var bookId in new List<int>(Data.bookRounds.Keys))
++            {
++                var end = visible != null && visible.TryGetValue(bookId, out var live) ? live
++                    : Data.bookRoundDeadlines.TryGetValue(bookId, out var saved) ? saved : 0;
++                if (end < 0) Data.bookRoundDeadlines.Remove(bookId);
++                if (end <= 0) continue;
++                Data.bookRoundDeadlines[bookId] = end;
++                if (end <= GameTime.Time) ExpirePrestigePeriod(bookId);
++                else SchedulePrestigePeriod(bookId, end);
++            }
++        }
++
++        private void SchedulePrestigePeriod(int bookId, long end)
++        {
++            if (mPrestigePeriods == null)
++            {
++                var callback = HandlerManager.Instance.CreateEntityCallback<int>(Player, ExpirePrestigePeriod);
++                mPrestigePeriods = new ExpireQueue<int>(callback, Timer, 4);
++            }
++            mPrestigePeriods.Put(end, bookId, false);
++            mPrestigePeriods.RebuildTimer();
++        }
++
++        private void ExpirePrestigePeriod(int bookId)
++        {
++            var visible = GetModule<CardBookUnlockService>()?.GetVisibleBooksForPlayer(GetMeta<BasicMeta>().CreateTime);
++            if (visible != null && visible.TryGetValue(bookId, out var permanent) && permanent < 0)
++            {
++                Data.bookRoundDeadlines.Remove(bookId);
++                return;
++            }
++            if (visible != null && visible.TryGetValue(bookId, out var end) && end > GameTime.Time)
++            {
++                Data.bookRoundDeadlines[bookId] = end;
++                SchedulePrestigePeriod(bookId, end);
++                return;
++            }
++            var cfg = CCardGallaryBook.I(bookId);
++            var groups = cfg?.GroupID == null ? new List<int>() : new List<int>(cfg.GroupID);
++            if (!CardBookPrestigeState.TryExpireRound(Data, bookId, groups)) return;
++            Data.prestigeRoundLimits.Remove(bookId);
++            foreach (var groupId in groups) MarkCategoryRewardDirty(groupId);
++            MarkBookRewardDirty(bookId);
++            FlushChangeNtfs();
++            SendPrestigeBookState(bookId);
++            Logger.InfoFormat("CardBookPrestigeExpired bookCfgID:{0}", bookId);
++        }
++
++        private void DestroyPrestigePeriods()
++        {
++            mPrestigePeriods?.Clear();
++            mPrestigePeriods?.Destroy();
++            mPrestigePeriods = null;
++        }
++    }
++}
+
+--- server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.cs
++++ server/GameServer.Hotfix/PlayerMeta/ShopCardGallery/ShopCardGalleryMeta.cs
+@@ -24,6 +24,10 @@ namespace Play
+             Data.allCards ??= new();
+             Data.categoryRewards ??= new();
+             Data.cardBooks ??= new();
++            Data.bookRounds ??= new();
++            Data.completedBookRounds ??= new();
++            Data.bookRoundDeadlines ??= new();
++            Data.prestigeRoundLimits ??= new();
+             Data.donateWish ??= new();
+             Data.unlockBooks ??= new();
+             Data.limitTimeItems ??= new();
+@@ -32,6 +36,8 @@ namespace Play
+ 
+             RefreshUnlockBooksForClient();
+             InitLimitTimeItemExpireQueue();
++            InitPrestigePeriods();
++            RefreshPrestigeAvailability(false);
+         }
+ 
+         public override void OnPostInit(bool isNew)
+@@ -48,6 +54,7 @@ namespace Play
+         {
+             Event.UnregisterEvent(this);
+             DestroyLimitTimeItemExpireQueue();
++            DestroyPrestigePeriods();
+             base.OnDestroy();
+         }
+ 
+@@ -138,6 +145,8 @@ namespace Play
+             }
+ 
+             SendMsgToClient(ntf);
++            InitPrestigePeriods();
++            RefreshPrestigeAvailability(true);
+         }
+ 
+         public void OnReload(ReloadContext reloadContext)
+@@ -160,6 +169,13 @@ namespace Play
+             {
+                 Data.cardGallaryFuncOpen = CConstCfg.Instance.CardGallaryFuncOpen;
+             }
++
++            if (reloadedTables.Contains(CCardGallaryBook.FileName) || reloadedTables.Contains(CCardGallaryGroup.FileName)
++                || reloadedTables.Contains(CConstCfg.FileName))
++            {
++                InitPrestigePeriods();
++                RefreshPrestigeAvailability(true);
++            }
+         }
+ 
+         #endregion
+
+--- server/Tests/GameServer/CardBookPrestigeTest.cs
++++ server/Tests/GameServer/CardBookPrestigeTest.cs
+@@ -0,0 +1,295 @@
++using cspb;
++using DataModel;
++using GameCommon;
++using MongoDB.Bson;
++using MongoDB.Bson.Serialization;
++using Xunit;
++using System;
++using System.Collections.Generic;
++using System.IO;
++using Bson;
++using GameCommon.Cfg;
++using TFW.Google.Protobuf;
++
++namespace Test
++{
++    public class CardBookPrestigeTest
++    {
++        [Theory]
++        [InlineData(1081002, 1)]
++        [InlineData(1081002, 2)]
++        [InlineData(CardBookPrestigeProtocol.MaxBookId, CardBookPrestigeProtocol.MaxRound)]
++        public void ExplicitRequestPreservesExpectedRound(int id, int round)
++        {
++            var wire = CardBookPrestigeProtocol.EncodeRequest(id, round);
++            Assert.True(wire < 0);
++            Assert.True(CardBookPrestigeProtocol.TryDecodeRequest(wire, out var decodedId, out var decodedRound));
++            Assert.Equal(id, decodedId);
++            Assert.Equal(round, decodedRound);
++        }
++
++        [Theory]
++        [InlineData(1081002)]
++        [InlineData(0)]
++        [InlineData(-1)]
++        [InlineData(int.MinValue)]
++        public void OrdinaryOrMalformedRequestCannotStartPrestige(int wire) =>
++            Assert.False(CardBookPrestigeProtocol.TryDecodeRequest(wire, out _, out _));
++
++        [Theory]
++        [InlineData(2, true)]
++        [InlineData(2, false)]
++        [InlineData(1023, true)]
++        public void StatePreservesRoundAndClaim(int round, bool claimed)
++        {
++            Assert.True(CardBookPrestigeProtocol.TryDecodeState(CardBookPrestigeProtocol.EncodeState(round, claimed), out var actual, out var got));
++            Assert.Equal(round, actual);
++            Assert.Equal(claimed, got);
++            Assert.False(CardBookPrestigeProtocol.TryDecodeState(1, out _, out _));
++            Assert.False(CardBookPrestigeProtocol.TryDecodeState(long.MinValue, out _, out _));
++        }
++
++        private static ShopCardGalleryData OldSave()
++        {
++            var data = new ShopCardGalleryData { bookRounds = null, completedBookRounds = null };
++            data.allCards[11] = new Card { CardCfgID = 11, Num = 5 };
++            data.allCards[21] = new Card { CardCfgID = 21, Num = 9 };
++            data.categoryRewards[1] = new CategoryReward { CategoryID = 1, Counter = 1 };
++            data.categoryRewards[2] = new CategoryReward { CategoryID = 2, Counter = 1 };
++            data.cardBooks[100] = new CardBook { CardBookCfgID = 100, canReward = true };
++            data.cardBooks[200] = new CardBook { CardBookCfgID = 200, canReward = true };
++            data.itemRewardGot.Add(11);
++            data.bpItemRewardGot.Add(11);
++            data.donateWish.todayHonorCoinGain = 55;
++            return data;
++        }
++
++        [Fact]
++        public void OldSaveStartsAtOneAndResetsOnlySelectedBook()
++        {
++            var data = OldSave();
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }));
++            Assert.Equal(2, data.bookRounds[100]);
++            Assert.Equal(1, data.completedBookRounds[100]);
++            Assert.Equal(4, data.allCards[11].Num);
++            Assert.Equal(0, data.categoryRewards[1].Counter);
++            Assert.False(data.cardBooks[100].canReward);
++            Assert.Equal(9, data.allCards[21].Num);
++            Assert.Equal(1, data.categoryRewards[2].Counter);
++            Assert.True(data.cardBooks[200].canReward);
++            Assert.Contains(11, data.itemRewardGot);
++            Assert.Contains(11, data.bpItemRewardGot);
++            Assert.Equal(55, data.donateWish.todayHonorCoinGain);
++        }
++
++        [Fact]
++        public void DuplicateAndDelayedRequestCannotSkipRound()
++        {
++            var data = OldSave();
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }));
++            data.cardBooks[100].canReward = true; // round 2 has subsequently finished
++            data.allCards[11].Num = 2;
++            Assert.False(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }));
++            Assert.Equal(2, data.bookRounds[100]);
++            Assert.Equal(2, data.allCards[11].Num);
++        }
++
++        [Fact]
++        public void InvalidInputDoesNotPartiallyClear()
++        {
++            var data = OldSave();
++            Assert.False(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11, 999 }, new[] { 1 }));
++            Assert.Equal(5, data.allCards[11].Num);
++            Assert.True(data.cardBooks[100].canReward);
++            Assert.Null(data.bookRounds);
++        }
++
++        [Theory]
++        [InlineData(1, 0)]
++        [InlineData(5, 4)]
++        public void OnlyOneCompleteSetIsConsumed(int before, int after)
++        {
++            var data = OldSave();
++            data.allCards[11].Num = before;
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }));
++            Assert.Equal(after, data.allCards[11].Num);
++            Assert.False(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }));
++            Assert.Equal(after, data.allCards[11].Num);
++        }
++
++        [Theory]
++        [InlineData(0)]
++        [InlineData(-1)]
++        public void UnownedCardRejectsWholeTransition(int count)
++        {
++            var data = OldSave();
++            data.allCards[12] = new Card { CardCfgID = 12, Num = count };
++            Assert.False(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11, 12 }, new[] { 1 }));
++            Assert.Equal(5, data.allCards[11].Num);
++            Assert.True(data.cardBooks[100].canReward);
++            Assert.Null(data.bookRounds);
++        }
++
++        [Fact]
++        public void DuplicateIdsCannotConsumeTwice()
++        {
++            var data = OldSave();
++            Assert.False(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11, 11 }, new[] { 1 }));
++            Assert.Equal(5, data.allCards[11].Num);
++            Assert.Null(data.bookRounds);
++        }
++
++        [Fact]
++        public void CarriedCardsCanCompleteBothLaterRoundsWithoutExtraCards()
++        {
++            var data = OldSave();
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }, 3));
++            Assert.Equal(4, data.allCards[11].Num);
++            data.cardBooks[100].canReward = true;
++            data.categoryRewards[1].Counter = 1;
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 2, new[] { 11 }, new[] { 1 }, 3));
++            Assert.Equal(3, data.allCards[11].Num);
++            data.cardBooks[100].canReward = true;
++            Assert.False(CardBookPrestigeState.TryStartRound(data, 100, 3, new[] { 11 }, new[] { 1 }, 3));
++            Assert.Equal(3, data.allCards[11].Num);
++            Assert.Contains(11, data.itemRewardGot);
++            Assert.Contains(11, data.bpItemRewardGot);
++            Assert.Equal(55, data.donateWish.todayHonorCoinGain);
++        }
++
++        [Fact]
++        public void RoundAndHonorRecordsSurviveBsonRoundTrip()
++        {
++            var data = OldSave();
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }));
++            var restored = BsonSerializer.Deserialize<ShopCardGalleryData>(data.ToBson());
++            Assert.Equal(2, restored.bookRounds[100]);
++            Assert.Equal(1, restored.completedBookRounds[100]);
++            Assert.Contains(11, restored.itemRewardGot);
++            Assert.Contains(11, restored.bpItemRewardGot);
++        }
++
++        [Fact]
++        public void ReadOnlyQueryAndExplicitStartAreDisjoint()
++        {
++            var query = CardBookPrestigeProtocol.EncodeQuery(1081002);
++            Assert.True(CardBookPrestigeProtocol.TryDecodeQuery(query, out var id));
++            Assert.Equal(1081002, id);
++            Assert.False(CardBookPrestigeProtocol.TryDecodeRequest(query, out _, out _));
++            Assert.False(CardBookPrestigeProtocol.TryDecodeQuery(CardBookPrestigeProtocol.EncodeRequest(1081002, 1), out _));
++            Assert.False(CardBookPrestigeProtocol.TryDecodeQuery(1081002, out _));
++            Assert.False(CardBookPrestigeProtocol.TryDecodeQuery(int.MinValue, out _));
++        }
++
++        [Theory]
++        [InlineData(1, false, 0)]
++        [InlineData(1, true, 3)]
++        [InlineData(2, false, 3)]
++        [InlineData(3, true, 3)]
++        public void ServerLimitTravelsWithRoundState(int round, bool claimed, int limit)
++        {
++            var wire = CardBookPrestigeProtocol.EncodeState(round, claimed, limit);
++            Assert.True(CardBookPrestigeProtocol.TryDecodeState(wire, out var actualRound, out var actualClaimed, out var actualLimit));
++            Assert.Equal(round, actualRound);
++            Assert.Equal(claimed, actualClaimed);
++            Assert.Equal(limit, actualLimit);
++        }
++
++        [Fact]
++        public void ThreeRoundsCannotBecomeFour()
++        {
++            var data = OldSave();
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }, 3));
++            data.cardBooks[100].canReward = true;
++            data.categoryRewards[1].Counter = 1;
++            data.allCards[11].Num = 4;
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 2, new[] { 11 }, new[] { 1 }, 3));
++            Assert.Equal(3, data.bookRounds[100]);
++            data.cardBooks[100].canReward = true;
++            data.allCards[11].Num = 8;
++            Assert.False(CardBookPrestigeState.TryStartRound(data, 100, 3, new[] { 11 }, new[] { 1 }, 3));
++            Assert.Equal(3, data.bookRounds[100]);
++            Assert.Equal(8, data.allCards[11].Num);
++        }
++
++        [Fact]
++        public void EndClearsRoundRecordsWithoutReopeningFirstRewards()
++        {
++            var data = OldSave();
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }, 3));
++            data.bookRoundDeadlines[100] = 123;
++            Assert.True(CardBookPrestigeState.TryExpireRound(data, 100, new[] { 1 }));
++            Assert.False(data.bookRounds.ContainsKey(100));
++            Assert.False(data.completedBookRounds.ContainsKey(100));
++            Assert.False(data.bookRoundDeadlines.ContainsKey(100));
++            Assert.True(data.cardBooks[100].canReward);
++            Assert.Equal(1, data.categoryRewards[1].Counter);
++            Assert.Contains(11, data.itemRewardGot);
++            Assert.Contains(11, data.bpItemRewardGot);
++            Assert.Equal(9, data.allCards[21].Num);
++            Assert.False(CardBookPrestigeState.TryExpireRound(data, 100, new[] { 1 }));
++        }
++
++        [Fact]
++        public void EndDoesNotChangeFirstRoundPlayers()
++        {
++            var data = OldSave();
++            Assert.False(CardBookPrestigeState.TryExpireRound(data, 100, new[] { 1 }));
++            Assert.Equal(5, data.allCards[11].Num);
++            Assert.True(data.cardBooks[100].canReward);
++        }
++
++        [Fact]
++        public void LegacyLoginSnapshotHasNoNewFields()
++        {
++            var data = OldSave();
++            Assert.True(CardBookPrestigeState.TryStartRound(data, 100, 1, new[] { 11 }, new[] { 1 }, 3));
++            data.bookRoundDeadlines[100] = 123;
++            data.prestigeRoundLimits[100] = 3;
++            var db = data.ToDBBsonDocument();
++            var client = data.ToClientBsonDocument();
++            Assert.True(db.Contains("bookRounds"));
++            Assert.True(db.Contains("completedBookRounds"));
++            Assert.True(db.Contains("bookRoundDeadlines"));
++            Assert.False(db.Contains("prestigeRoundLimits"));
++            Assert.False(client.Contains("bookRounds"));
++            Assert.False(client.Contains("completedBookRounds"));
++            Assert.False(client.Contains("bookRoundDeadlines"));
++            Assert.False(client.Contains("prestigeRoundLimits"));
++            var legacy = BsonSerializer.Deserialize<LegacyCardGallerySnapshot>(client);
++            Assert.Contains(11, legacy.itemRewardGot);
++            Assert.Contains(11, legacy.bpItemRewardGot);
++            Assert.Equal(9, legacy.allCards[21].Num);
++        }
++
++        [Fact]
++        public void ExportedConfigDefaultsToThreeButOff()
++        {
++            var root = new DirectoryInfo(AppContext.BaseDirectory);
++            while (root != null && !Directory.Exists(Path.Combine(root.FullName, "gdconfig", "tsv"))) root = root.Parent;
++            Assert.NotNull(root);
++            var path = Path.Combine(root.FullName, "client", "Assets", "Res", "Config", "ProtoGen", "CardGallaryBook.bytes");
++            var config = new CCardGallaryBook(new CodedInputStream(File.ReadAllBytes(path)));
++            Assert.All(config.Configs.Values, book =>
++            {
++                Assert.Equal(3, book.PrestigeMaxRounds);
++                Assert.Equal(0, book.PrestigeOpen);
++                Assert.False(book.CanUsePrestige);
++            });
++        }
++
++        [BsonModel]
++        public sealed class LegacyCardGallerySnapshot
++        {
++            public Dictionary<int, Card> allCards = new();
++            public Dictionary<int, CategoryReward> categoryRewards = new();
++            public Dictionary<int, CardBook> cardBooks = new();
++            public HashSet<int> itemRewardGot = new();
++            public HashSet<int> bpItemRewardGot = new();
++            public CardWish donateWish = new();
++            public Dictionary<int, long> unlockBooks = new();
++            public Dictionary<long, LimitedTimeItem> limitTimeItems = new();
++            public int cardGallaryFuncOpen;
++        }
++    }
++}

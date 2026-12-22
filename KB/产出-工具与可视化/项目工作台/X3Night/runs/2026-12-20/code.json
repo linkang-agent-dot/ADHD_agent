@@ -1,0 +1,58 @@
+{
+  "day": "2026-12-20",
+  "sha": "01847caa1080cea8c77b46f907061eefda51e29a",
+  "status": "partial",
+  "summary": "代码审查 C01~C08 全部为未核，整轮 partial，未发现可直接判不通过的项。主因一：review-diffs.json 共 200 个文件条目，合并提交 d255342184 的清单停在 .agents 目录第 158 个文件，疑似到上限被截断；gaps 有 8 项，diff-parts 只补到 6 项，run.py 与「敏感路径略过」无补充。eab4279b 重导了 ActvOnline、HeroClubInteract、HeroSkin、Item、ItemObtain、Pack、Reward 及 17 个语言包，对应 tsv 差异不在差异文件里，本轮无 GitLab 或命令行工具可补查。主因二：assets-check 未跑 Unity 收集器，184 条白名单外静态引用候选未排除，按需多段视频目录新增 11 个、仍命中 475 个，分包未证实，缺构建依据不能确认拦包。主因三：无编译和单测运行证据，12-18、12-19 两轮验包均 blocked。可见范围内已读完 9 个业务提交：链式礼包改结束时间保留档位（影响星辉礼堡 106902，ChainPackID=720）、钓鱼节日版 21219101 写死兜底、赛米拉纪念卡 1091 改射手攻击 220002、赛米拉 101711 三张互动图进按需清单，接线与 DF 配置对得上的部分已逐项列出。",
+  "checks": [
+    {
+      "item": "C01",
+      "verdict": "未核",
+      "basis": "review-diffs.json:72（a70674a0 改 NativeUiOnDemand.txt，+764~766 行）；assets-check/结论.md:5,7；静态引用候选.csv:2-185；预制体直引.csv:2-1630；目录标记.csv:2；未解析.csv:2-18；scan.json:14-16,5391-5392",
+      "actual": "本轮新增按需 3 张图：img_heroclub_samira_101711_interact_drink_locked_firstframe、_frame_bg、_whisper_locked_firstframe。在静态引用候选.csv 和预制体直引.csv 中搜 101711 与 samira，无一命中这 3 张图，预检范围内未见预制体直引。不能判通过的原因：白名单外静态候选 184 条未排除，其中 100 条来自 Assets/Res/Config/EffectDurationConfig.asset，指向 Effect/P2CityEffect、Effect/Prefabs/KVK、Effect/Prefabs/Scene/KvkAbyssFx、Effect/Prefabs/Ship 等按需预制体。预制体直引共 1629 行，其中 928 行为来源按需且基线外；来源非按需且基线外的有第 257 行 UI/Prefab/Abyss、第 673 行 ActvEvoLab 引 ActvGuildRegatta 图、第 854-855 与 929-937 行 Guide/StoryImg、第 1025-1118 行 Role/RoleListPrefab，只取了前 20 条，总数未统计。另有 1 个标记 guid 6ef4478cad5d4cfe9f07e1ee6d15fcd2 缺目录，17 个二进制资源未解析。BundleMarkConfig、MarkedFolder、Context、MainPromotionGate 和保留清单原文不在本轮目录，未读；收集器未跑，存续主包豁免与构建条件未核实，不能确认拦包。"
+    },
+    {
+      "item": "C02",
+      "verdict": "未核",
+      "basis": "assets-check/结论.md:14-506；视频目录.csv:149,340,341,598,662,670,671；视频直引.csv:1（仅表头）；scan.json:2-10,5436-5437；前次对照.json:3-15；目录标记.csv:78-98；DF/MemorialCard__MemorialCard.tsv:180",
+      "actual": "SeparateOnDemandVideoFolders 登记 7 个目录：DownloadVideo 下的 AbyssVideo、SirenDungeonVideo、TradeHarborVideo、TradeHarborVideo/Lv2，以及 MonsterMonopoly、VideoRes、VideoRes/XmasCannon；unmatched 为空。静态直引视频为 0。按需多段但未命中逐段或特殊规则的目录，上轮仍命中 475 个，本轮新增 11 个：Hero/Club/1015/101590、Club/1038/103890、Moment/1015、Moment/1038、SeaVow/1015 的 after、full、simple，SeaVow/1038 的 after、full、simple，Skin/1015。与本轮改动相关的目录：Video/Memory 40 段，合计 21.07MiB，最大 1.36MiB，纪念卡 1091 的 samira_xmas_fishing_face2_dynamic.mp4 在此；VideoRes/FishingGame 13 段，27.56MiB，最大 4.91MiB；Hero/Interact/1017/101711 2 段，8.81MiB，最大 4.59MiB；Hero/Club/1017/101711 9 段，9.43MiB，最大 1.38MiB；以上均标「多段可能合包」。VideoRes/XmasCannon 9 段 11.97MiB 为逐段拆分，Video/XmasCannon 16 段 24.38MiB 驻包。全表最大的是 Goddess 40 段 137.96MiB、Interact/1021/102103 6 段 86.71MiB（单段最大 16.98MiB）。大小取自 Git LFS 声明，不是实包；无构建产物，分包未证实。大富翁 341a51d910f 的对照差异不在本轮材料中，未比。"
+    },
+    {
+      "item": "C03",
+      "verdict": "未核",
+      "basis": "review-diffs.json:9,16,23,30,37,100,107,114,121,128 与 gaps 段 1405-1414；diff-parts 6 个文件首行路径",
+      "actual": "可见的 9 个业务提交没有视频播放、VideoClip、decoder.clip 或异步加载的代码改动，只有服务端活动与礼包逻辑、钓鱼兜底、按需清单和配置。合并提交 d255342184 的文件清单在第 158 条 agy_plugin.py 处停止，client、server 部分是否含播放相关改动看不到，按规则不能据截断片段判通过。弱网首播、连点、跳过、切后台、下载失败回退均无实机证据。"
+    },
+    {
+      "item": "C04",
+      "verdict": "未核",
+      "basis": "snapshot.json:5-47；review-diffs.json:54-65,75-93,131-293,299-1403,1405-1414；changes.json:3-9；DF/MemorialCard__MemorialCardLevel.tsv:861-866；DF/MemorialCard__MemorialCard.tsv:180",
+      "actual": "已核部分一：同字段多改。9b4f1327 把注释写成「链式礼包照删、重建回第 1 档」，01847caa 又改为保留档位并同步改了注释与实现，末态一致。已核部分二：配置与导表同包。9a09df68 把 1137001~1137006 的 PropType 由 220001 改为 220002，DF 实值六行均为 220002、射手攻击；f4708c0f 重导 MemorialCardLevel.bytes，md5 由 17b38e09 变为 204c325a。MemorialCard.tsv 第 180 行只改了备注列，MemorialCard.bytes md5 未变，备注列是否导出未核。未核部分：d255342184 合并 dev 的清单被截到 200 条上限，只见 .agents 下 158 个文件；eab4279b 重导的 8 张表和 17 个语言包，其 tsv 差异不在 review-diffs 和 changes.json 中，changes.json 只有 2 个纪念卡文件。代合、撤回、旧分支遗漏以及 DF 与 dev、master 的有意差异无法判断；本轮无法访问 GitLab 补查。"
+    },
+    {
+      "item": "C05",
+      "verdict": "未核",
+      "basis": "review-diffs.json:16（ActivityMeta.cs @@2051、2072、3231、3811、3988、4479）、37（GiftMeta.Activity.cs @@242、255）、100、107、23、30；DF/ActvOnline__ActvOnline.tsv:952,1070；DF/Pack__Pack.tsv:7298-7312,7340,7342；DF/Reward__Reward.tsv:30-35,44123-44126",
+      "actual": "已读接线：HandleServerActivityInfo 在 keepPlayerAssets 为真时把 mKeepChainGiftActivityId 置为实例 ID，finally 清零；AddNewActivityIds 把 keepPurchased 传给 CreateChainGift；RealRemoveActivity 在 keepPlayerAssets 时不删链式礼包；重建失败由 ReleaseKeptActivityAssets 先删链式礼包再走同配置实例守卫。CreateChainGift 仅在旧礼包 ChainCfgID 等于新 chainPackID 时沿用并只改 endTime。受影响活动：星辉礼堡 106902（ActvType 69，ChainPackID 列为 720）；典藏返场 106903 无 ChainPackID，只走转盘快照回填加补推。钓鱼兜底涉及的礼包 4903136~4903145 和奖励组 82062359、82062360、82062361 在 DF 存在，三组均含纪念卡道具 180118。未核点：只有差异片段，无完整文件。沿用分支不推 NewGiftInfoNtf，8e72a5cb 的补推只发活动数据，在线玩家链式礼包的结束时间要到重登才更新，延期后客户端是否按旧时间隐藏入口未验。改结束时间后配置 ChainPackID 变化或缩期时旧礼包的归属未验。并发重试幂等、重复领取、背包满、断线重连、跨日与结束补发，在差异中无对应改动，也无测试证据。历史同类：X3NEW-2730 链式礼包标记僵死致永久不可达，本次保留路径是否触及该标记未核。"
+    },
+    {
+      "item": "C06",
+      "verdict": "未核",
+      "basis": "review-diffs.json:9,114,121（ActivityFishingGameCondition.cs、UiFishingAtlas.cs:606-609）与 gaps 段 1405-1414",
+      "actual": "可见范围内客户端只有两处改动：给 ResolveMilestoneReward 加 #if _CLIENTLOGIC_ 包裹，以及 UiFishingAtlas 第 609 行一条注释；没有页面销毁、监听解绑、索引边界、遮罩或奖励弹窗顺序的改动。合并提交清单被截断，其余客户端改动不可见；无实机证据，不能判通过。"
+    },
+    {
+      "item": "C07",
+      "verdict": "未核",
+      "basis": "review-diffs.json:30（FishingFestivalFallback.cs 1-20）、23（Bindings.cs @@30、@@61）、51（FishingFestivalFallbackTests.cs）；DF/Pack__Pack.tsv:7298-7342；DF/Reward__Reward.tsv:31,35,44125-44126；config-index.json:3-10",
+      "actual": "服务端按单一活动配置 ID 写死兜底：CfgId 为 21219101；礼包 4903136~4903145 对应等级 1,2,3,4,5,6,7,8,8,8；里程碑奖励 82062341 换 82062359、82062344 换 82062360、82062211 换 82062361。只在旧主程序取不到新列时生效，注释称停服发版当天随 FishingCfgCompat 删除并写入上线清单。DF 中 10 个礼包行备注为「26圣诞节日版钓鱼-复制自 4903063~4903070、4903123、4903124」，三个新奖励组存在。ActvFishingGameCfg 表不在 DF 的 8 张表内，写死值与 21219101 行是否逐项一致只能靠新增单测，本轮无运行结果；上线清单不在材料中，删除计划未核。旧活动 ID、旧资源残留、红点与解锁无对应改动可查，合并部分被截断。"
+    },
+    {
+      "item": "C08",
+      "verdict": "未核",
+      "basis": "history.json:3-33；review-diffs.json:44,51,58,65,72,135；snapshot.json:9-46；history-rules/precheck-list.md:194；history-rules/must-check.md:99",
+      "actual": "实际合入：快照列出 10 个提交，头部为 01847caa。导表产物：MemorialCardLevel.bytes 与 AllTableDataMd5 已随 f4708c0f 更新，eab4279b 更新了 ActvOnline.bytes（246414 变 247998 字节）等。无证据项：新增的 ChainGiftKeepOnEndTimeChangeTest 9 个用例和 FishingFestivalFallbackTests 3 个用例没有运行结果。FishingFestivalFallback 是 internal，测试工程能否访问未见声明。_CLIENTLOGIC_ 宏在客户端热更程序集是否定义、服务端共享编译是否还有调用方，无编译日志。3 张图进按需清单需重打资源包才生效，无构建记录。链式礼包与钓鱼兜底属服务端热更 DLL，赛米拉图属客户端资源依赖，两者是否同批发布未核。12-18 与 12-19 两轮验包均 blocked（agy 未交付有效 JSON），12-17 为空，无可沿用的真机回归。"
+    }
+  ],
+  "ended": "2026-12-20T00:08:47",
+  "attempt": 1
+}

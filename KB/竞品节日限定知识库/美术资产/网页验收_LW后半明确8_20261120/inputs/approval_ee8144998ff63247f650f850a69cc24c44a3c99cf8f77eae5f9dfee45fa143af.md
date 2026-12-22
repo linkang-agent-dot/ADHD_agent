@@ -1,0 +1,1 @@
+[LEADER_DISPATCH] leader linkang-25：接库一批（leader 已验）：交付暂存\A主城_20261119\LW_后半_01a1f316\manifest.json——48 配置/48 外观；7 款按 manifest 用中段 6s 节选封面（标节选），全长进详情；16184/16189 标「主体偏小·待重取景」。增量 key 验收，48 key 较多可分 2~3 次上传，每次过 online check-copy+GUI。

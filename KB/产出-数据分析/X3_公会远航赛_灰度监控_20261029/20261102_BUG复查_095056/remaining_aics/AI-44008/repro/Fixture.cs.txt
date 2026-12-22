@@ -1,0 +1,183 @@
+using GameCommon.Task;
+using GameCommon.Const;
+using GameCommon.Cfg;
+using GameCommon.Pool;
+using GameEvent;
+using DataModel;
+using Play;
+using cspb;
+using TFW;
+using System.Text.Json;
+public sealed class MsgHandlerAttribute:Attribute{}
+public static class GameTime { public static long Time=100; public static bool InSameDay(long x)=>false; }
+public static class ErrCodeCommon {public const int ErrCodeSuccess=0,ErrCodeParamError=1;}
+public static class ErrCode {public const int ErrCodeMemoryStateError=2,ErrCodeResNotEnough=3,ErrCodeActivityGuildRegattaTaskNotFound=4,ErrCodeActivityGuildRegattaNoPermission=5,ErrCodeActivityGuildRegattaHasTask=6,ErrCodeActivityGuildRegattaNoChance=7,ErrCodeActivityGuildRegattaBuildingFull=8,ErrCodeActivityGuildRegattaResearchFull=9;}
+namespace TFW {
+ public sealed class ProbeLogger {public List<string> Errors=new();public void ErrorFormat(string s,params object[] a)=>Errors.Add(string.Format(s,a));public void ErrorFormatWithoutStackTrace(string s,params object[] a)=>Errors.Add(string.Format(s,a));public void Warning(string s)=>Errors.Add(s);public void Warn(string s)=>Errors.Add(s);public void Debug(string s){}public void InfoFormat(string s,params object[] a){}public void Log(string s){} }
+ public static class D {public static ProbeLogger I=new();}
+}
+namespace GameCommon.Pool {
+ public sealed class Lease:IDisposable {public void Dispose(){}}
+ public static class ListPool<T>{public static Lease Get(out List<T> x){x=new();return new();}}
+ public static class HashSetPool<T>{public static Lease Get(out HashSet<T> x){x=new();return new();}}
+ public static class DictionaryPool<K,V> where K:notnull {public static Lease Get(out Dictionary<K,V> x){x=new();return new();}}
+}
+namespace GameEvent {
+ // Deterministic in-memory event/storage boundary, no copied task business rules.
+ public class EventContainer<K> where K:notnull {
+  Dictionary<K,Dictionary<object,Delegate>> all=new();
+  public void AddEvent(K k,Delegate d,object l){if(!all.ContainsKey(k))all[k]=new();all[k][l]=d;}
+  public void RemoveEvent(K k,object l){if(all.TryGetValue(k,out var ds))ds.Remove(l);}
+  public void RemoveEvent(object l){foreach(var d in all.Values)d.Remove(l);}
+  public Dictionary<object,Delegate> BeginQueryingEvent(K k)=>all.TryGetValue(k,out var x)?new(x):null;
+  public void EndQueryingEvent(K k){} public void Clear()=>all.Clear();
+ }
+ public static class TEventType {public const int OnActivityTaskListUpdate=1;}
+}
+namespace DataModel {
+ public sealed class EventData {
+  Dictionary<string,long> values=new();
+  static string Key(params int[] k)=>string.Join("/",k);
+  public long GetValue(int a,long d)=>values.GetValueOrDefault(Key(a),d);
+  public long GetValue(int a,int b,long d)=>values.GetValueOrDefault(Key(a,b),d);
+  public long GetValue(int a,int b,int c,long d)=>values.GetValueOrDefault(Key(a,b,c),d);
+  public void AddValue(int a,long v)=>SetValue(a,GetValue(a,0L)+v);
+  public void AddValue(int a,int b,long v)=>SetValue(a,b,GetValue(a,b,0L)+v);
+  public void AddValue(int a,int b,int c,long v)=>SetValue(a,b,c,GetValue(a,b,c,0L)+v);
+  public void SetValue(int a,long v)=>values[Key(a)]=v;
+  public void SetValue(int a,int b,long v)=>values[Key(a,b)]=v;
+  public void SetValue(int a,int b,int c,long v)=>values[Key(a,b,c)]=v;
+  public void RemoveKey(int a){foreach(var k in values.Keys.Where(x=>x==Key(a)||x.StartsWith(Key(a)+"/")).ToList())values.Remove(k);}
+ }
+}
+namespace GameCommon.Task {
+ public partial class CommonTaskType {
+  public const int PlayerTotalLoginDay=90001,PlayerDailyLogin=90002,BattleDefaultRallyMonsterTotalCount=90003,BattleDefaultAllRallyMonsterTotalCount=90004,KVKPlayerAttackEchoMonsterGroupLevel=90005,KVKAttackEchoMonsterLevel=90006;
+ }
+}
+namespace GameCommon.Const {
+ public static class TaskType {__DATE_TYPE__}
+ public static class EventTaskType {__DATE_KEY__}
+ public static class ResID {public const int MEMORY_DATE_ITEM=1022,MEMORY_CHIP=1020;}
+ public static class SysOpReason {public const string DATE_MEMORY_DATE="date_memory_date";}
+ public static class ActivityConst {public const int TRIGGER_TYPE_GUILD_REGATTA=93;}
+ public enum AlliancePermissionEnum {UnionAuthorityActivityManage}
+}
+namespace GameCommon.Cfg {
+ public sealed class CActvGuildRegattaTaskCfg:ITaskCfg {
+  public int ID{get;set;}public int TaskType{get;set;}public int PreTrace{get;set;}public int Count{get;set;}public bool NoProgressCap=>false;public int Parameter1{get;set;}public int Parameter2{get;set;}public int FullLvlIgnore{get;set;}
+ }
+ public static class CActvGuildRegattaTask {
+  public const string FileName="ActvGuildRegattaTask";public static Dictionary<int,CActvGuildRegattaTaskCfg> Data=new();public static CActvGuildRegattaTaskCfg I(int id)=>Data.GetValueOrDefault(id);
+ }
+ public sealed class TaskTypeCfg {public int ParamCount=1;}
+ public sealed class CTaskType {
+  public static CTaskType Instance=new(); public HashSet<int> NeedRefreshInitProgressTypes=new();public static TaskTypeCfg I(int n)=>new();
+ }
+ public sealed class CActvGuildRegattaCfg{}public sealed class CActvGuildRegattaLeagueCfg{}
+ public static class GuildRegattaUtils {public static int GetMaxTimes(CActvGuildRegattaCfg m,CActvGuildRegattaLeagueCfg l,int b,int p)=>17+b;}
+ public sealed class CDateEvent {public int Reward=1;public static CDateEvent I(int n)=>new();}
+}
+namespace cspb {
+ public enum GuildRegattaTaskType{GuildRegattaTaskPersonal=1,GuildRegattaTaskUnion=2}
+ public enum GuildRegattaTaskOp{GuildRegattaTaskAccept=0,GuildRegattaTaskRefresh=1,GuildRegattaTaskGiveUp=2}
+ public sealed class GuildRegattaTask {public int cfgId,questId;public long playerId,startTime,activeTime;}
+ public sealed class GuildRegattaCurTask {public GuildRegattaTaskType type;public int slot,questId,cfgId;public long progress;public bool completed;}
+ public sealed class GuildRegattaPlayerData {public GuildRegattaCurTask curTask;public List<GuildRegattaTask> personalTasks=new();public GuildRegattaUnionData unionData=new();public int usedTimes,buyTimes,passLevel;public long initUnionId=1;}
+ public sealed class GuildRegattaUnionData {public List<GuildRegattaTask> tasks=new();}
+ public sealed class GuildRegattaTaskOpReq {public long activityId=1;public GuildRegattaTaskType type=GuildRegattaTaskType.GuildRegattaTaskUnion;public int slot,questId;public GuildRegattaTaskOp op;}
+ public sealed class GuildRegattaUnionTaskOpReq {public long activityId,playerId;public int slot,questId;public GuildRegattaTaskOp op;}
+ public sealed class GuildRegattaUnionTaskOpAck {public int errCode,questId,cfgId;}
+ public sealed class GuildRegattaUnionTaskDoneNtf {public long activityId,playerId;public int slot,questId;}
+ public sealed class UpdateTaskProgressNtf {public int parameter1,parameter2,taskType;public long score;public bool isSet;}
+ public sealed class EndowItemData {public long itemID,num;}
+ public enum DateMemoryState{Unclaimed,Claimed}
+ public sealed class ActivityItem {public GuildRegattaPlayerData guildRegattaData=new();}
+}
+namespace Play {
+ public sealed class ResMeta {public long Count=1000;public long GetRes(int id)=>Count;public bool TryUseRes(int id,int n,string reason){Count-=n;return true;}}
+ public sealed class StorageMeta {public void HandleEndowItemDatas(List<EndowItemData> x,bool v,string r,bool needShowTip){}}
+ public static class EndowHelper {public static List<EndowItemData> EndowReward(List<int> ids)=>new();}
+ public static class ItemUtils {public static int GetItemCfgID(long n)=>(int)n;}
+ public sealed class TriggerMeta:IEventTriggerDataProvider {
+  public TaskDataHandler Handler{get;}=new(new EventData());public long LastDayUpdateUtcTs=>0;public int GetRefreshTaskInitProgressOffset(int x,int a,int b)=>0;
+  __TRIGGER__
+ }
+ public sealed class BuildingMeta {public bool IsAllBuildingFullForGuildRegatta()=>false;}
+ public sealed class TechMeta {public bool IsAllResearchFullForGuildRegatta()=>false;}
+ public sealed class PlayerBoundary {public long ID=2599280;}
+ public sealed class UnionMeta {
+  public long UnionID=1;public int Done,Coun;public GuildRegattaUnionTaskOpAck Ack=new(){cfgId=9312571,questId=6};
+  public bool CheckHavePermission(AlliancePermissionEnum e)=>true;
+  public ValueTask<T> CallUnionMethodAsync<T>(long id,GuildRegattaUnionTaskOpReq r){Coun++;return new((T)(object)Ack);}
+  public void SendUnionMethod(long id,GuildRegattaUnionTaskDoneNtf n)=>Done++;
+ }
+ public sealed class ActivityEventBoundary {public Action<long,List<int>> Changed;public void FireEvent(int e,long id,List<int> cfgs)=>Changed?.Invoke(id,cfgs);}
+ public sealed class ActivityMeta {
+  public ActivityItem Item=new();public PlayerBoundary Player=new();public UnionMeta Union=new();public int ClientUpdates;public ActivityEventBoundary Event=new();
+  public ActivityItem GetActivityData(long id)=>Item;
+  public int CheckActivityIsValid(long id,int t)=>0;
+  T GetMeta<T>() where T:new()=>typeof(T)==typeof(UnionMeta)?(T)(object)Union:new();
+  (CActvGuildRegattaCfg,CActvGuildRegattaLeagueCfg) GetGuildRegattaCfgs(long id,GuildRegattaPlayerData d)=>(new(),new());
+  void UpdateClientActivityData(long id)=>ClientUpdates++;
+  public ValueTask<int> Accept()=>GuildRegattaUnionTaskOpAsync(new(){slot=15,questId=6,op=GuildRegattaTaskOp.GuildRegattaTaskAccept},Item.guildRegattaData);
+  public void Refresh()=>RefreshGuildRegattaTaskListen(1,Item.guildRegattaData);
+  __ACTIVITY__
+ }
+ public sealed class DateActivityData {public int dailyFreeUsedCount;}
+ public sealed class DateMemoryData {public Dictionary<int,DateActivityData> activities=new(){{711,new()}};}
+ public sealed class DateMemoryMeta {
+  public DateMemoryData Data=new();public PlayerBoundary Player=new();public ResMeta Res=new();public TriggerMeta Trigger;public int FreeLeft;
+  public DateMemoryMeta(TriggerMeta t)=>Trigger=t;
+  T GetMeta<T>() where T:new()=>typeof(T)==typeof(TriggerMeta)?(T)(object)Trigger:typeof(T)==typeof(ResMeta)?(T)(object)Res:new();
+  int GetCurrentMemory(int a)=>1019;int GetFreeDateLeftTimes(int a)=>FreeLeft;DateMemoryState GetMemoryState(int m)=>DateMemoryState.Unclaimed;
+  void AddMemoryScore(int m,int s,int a){}void AddMemoryOverflowReward(int m,int s,string r,out int a,out int b){a=b=0;}
+  __TRYDATE__
+ }
+ public static class BIUserEvent {public static List<(int Times,int Consume)> Draws=new();public static void DateDrawCard(PlayerBoundary p,int a,int t,int c)=>Draws.Add((t,c));}
+}
+public sealed class ActivityGuildRegattaCondition:ITaskDataProvider {
+ public ActivityMeta Master;public IEventTriggerDataProvider EventTriggerDataProvider;
+ private readonly Dictionary<long,TaskManager> mTaskManagers=new();
+ public void Update(long id,List<int> ids)=>OnActivityTaskListUpdate(id,ids);
+ public void Destroy(){foreach(var x in mTaskManagers.Values)x.Destroy();mTaskManagers.Clear();}
+ public void Reload()=>mTaskManagers[1].OnReload(new HashSet<string>{CActvGuildRegattaTask.FileName},true);
+ __CONDITION__
+}
+public sealed class UIActvGuildRegattaBoard {
+ public int mSelSlot=15;public GuildRegattaTaskType mSelType=GuildRegattaTaskType.GuildRegattaTaskUnion;
+ __UI__
+ public long Progress(GuildRegattaPlayerData data){var task=GetTask(data,mSelType,mSelSlot);__UI_PROGRESS__ return progress;}
+}
+public static class Scenario {
+ static List<object> Results=new();
+ static void Check(string n,bool pass,object observed){Results.Add(new{name=n,pass,observed});if(!pass)throw new Exception(n+" failed: "+JsonSerializer.Serialize(observed));}
+ static (ActivityMeta A,TriggerMeta T,DateMemoryMeta D,ActivityGuildRegattaCondition C) Setup(){
+  var a=new ActivityMeta();var t=new TriggerMeta();var c=new ActivityGuildRegattaCondition(){Master=a,EventTriggerDataProvider=t};a.Event.Changed=c.Update;
+  for(int i=0;i<16;i++)a.Item.guildRegattaData.unionData.tasks.Add(new(){cfgId=9312571,questId=6});
+  return(a,t,new(t),c);
+ }
+ static void Draw(DateMemoryMeta d,int times){var err=d.TryDate(1019,711,times,out _,out _,out _);if(err!=0)throw new Exception("TryDate error "+err);}
+ static void Fourteen(DateMemoryMeta d){Draw(d,10);for(int i=0;i<4;i++)Draw(d,1);}
+ static void LoadConfig(string root){
+  var lines=System.IO.File.ReadAllLines(System.IO.Path.Combine(root,"source","ActvGuildRegatta__ActvGuildRegattaTask.tsv"));var header=lines[5].Split('\t');
+  int Col(string n)=>Array.IndexOf(header,n);int Num(string[] row,string n)=>int.TryParse(row[Col(n)],out var v)?v:0;
+  foreach(var s in lines.Skip(6)){var r=s.Split('\t');if(!int.TryParse(r[0],out var id))continue;CActvGuildRegattaTask.Data[id]=new(){ID=id,TaskType=Num(r,"TaskType"),Count=Num(r,"Count"),PreTrace=Num(r,"PreTrace"),Parameter1=Num(r,"Parameter1"),Parameter2=Num(r,"Parameter2"),FullLvlIgnore=Num(r,"FullLvlIgnore")};}
+ }
+ public static async Task<string> Run(string root){
+  LoadConfig(root);var cfg=CActvGuildRegattaTask.I(9312571);Check("actual_config",cfg.TaskType==800&&cfg.Count==15&&cfg.PreTrace==1,new{cfg.ID,cfg.TaskType,cfg.Count,cfg.PreTrace});
+  var x=Setup();Check("accept_success",await x.A.Accept()==0,new{x.A.Item.guildRegattaData.curTask.cfgId,x.A.Item.guildRegattaData.usedTimes});
+  Fourteen(x.D);var cur=x.A.Item.guildRegattaData.curTask;Check("ten_plus_four",cur.progress==14&&!cur.completed,new{cur.progress,cur.completed});
+  var ui=new UIActvGuildRegattaBoard();Check("matched_ui",ui.Progress(x.A.Item.guildRegattaData)==14,ui.Progress(x.A.Item.guildRegattaData));
+  ui.mSelSlot=14;Check("different_slot_ui",ui.Progress(x.A.Item.guildRegattaData)==0,new{serverProgress=cur.progress,uiProgress=ui.Progress(x.A.Item.guildRegattaData)});
+  ui.mSelSlot=15;x.A.Item.guildRegattaData.unionData.tasks[15].questId=7;Check("different_quest_ui",ui.Progress(x.A.Item.guildRegattaData)==0,new{serverProgress=cur.progress,uiProgress=ui.Progress(x.A.Item.guildRegattaData)});x.A.Item.guildRegattaData.unionData.tasks[15].questId=6;
+  x.C.Reload();x.A.Refresh();Check("reload_and_refresh_preserve14",cur.progress==14&&!cur.completed,new{cur.progress,cur.completed});
+  x.C.Destroy();var rebuilt=new ActivityGuildRegattaCondition(){Master=x.A,EventTriggerDataProvider=x.T};x.A.Event.Changed=rebuilt.Update;x.A.Refresh();Check("rebuild_preserve14",cur.progress==14&&!cur.completed,new{cur.progress,cur.completed});Draw(x.D,1);Check("rebuild_next_one_completes15",cur.progress==15&&cur.completed&&x.A.Union.Done==1,new{cur.progress,cur.completed,doneNotifications=x.A.Union.Done});rebuilt.Destroy();
+  var y=Setup();for(int i=0;i<3;i++){y.D.FreeLeft=1;Draw(y.D,1);}y.D.FreeLeft=0;await y.A.Accept();Check("afresh_does_not_retrace3",y.A.Item.guildRegattaData.curTask.progress==0,y.A.Item.guildRegattaData.curTask.progress);Fourteen(y.D);Check("afresh_post_accept14",y.A.Item.guildRegattaData.curTask.progress==14,y.A.Item.guildRegattaData.curTask.progress);y.C.Destroy();
+  var z=Setup();z.A.Union.Ack.errCode=4;var reject=await z.A.Accept();Fourteen(z.D);Check("failed_union_accept_shows0",reject==4&&z.A.Item.guildRegattaData.curTask==null&&new UIActvGuildRegattaBoard().Progress(z.A.Item.guildRegattaData)==0,new{acceptError=reject,hasCurrent=z.A.Item.guildRegattaData.curTask!=null,uiProgress=new UIActvGuildRegattaBoard().Progress(z.A.Item.guildRegattaData)});z.C.Destroy();
+  var w=Setup();w.A.Item.guildRegattaData.curTask=new(){type=GuildRegattaTaskType.GuildRegattaTaskPersonal,cfgId=9315001,slot=0,questId=1};w.A.Refresh();var old=w.A.Item.guildRegattaData.curTask;var busy=await w.A.Accept();Fourteen(w.D);Check("existing_task_rejects_accept",busy==6&&ReferenceEquals(old,w.A.Item.guildRegattaData.curTask)&&old.progress==0,new{acceptError=busy,old.cfgId,old.progress,unionCalls=w.A.Union.Coun});w.C.Destroy();
+  var q=Setup();await q.A.Accept();q.C.Destroy();var q2=new ActivityGuildRegattaCondition(){Master=q.A,EventTriggerDataProvider=q.T};q.A.Event.Changed=q2.Update;q.A.Refresh();Fourteen(q.D);Check("rebuild_zero_then14",q.A.Item.guildRegattaData.curTask.progress==14,q.A.Item.guildRegattaData.curTask.progress);q2.Destroy();
+  Check("no_swallowed_event_exceptions",D.I.Errors.Count==0,D.I.Errors);
+  return JsonSerializer.Serialize(new{source_ref="b5630381ff322b0de5f61095bae9b30e3ef39206",scope="actual methods, isolated deterministic boundaries; not live production reproduction",passed=Results.Count,results=Results},new JsonSerializerOptions{WriteIndented=true});
+ }
+}

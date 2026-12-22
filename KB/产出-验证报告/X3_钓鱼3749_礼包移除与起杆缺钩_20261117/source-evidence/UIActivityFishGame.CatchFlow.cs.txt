@@ -1,0 +1,140 @@
+using System;
+using System.Threading;
+using cspb;
+using Cysharp.Threading.Tasks;
+using Game.Config;
+using GameCommon;
+using Render;
+using TFW;
+using UnityEngine;
+
+namespace UI
+{
+    public partial class UIActivityFishGame
+    {
+        private bool mHookEntryActive;
+        private bool mCatchPoseHeld;
+        private bool mReturningFromCatch;
+
+        private async UniTaskVoid PresentCatchAsync(FishingGameReward reward, bool manual, CancellationToken token)
+        {
+            try
+            {
+                var idlePresented = true;
+                mCatchPoseHeld = false;
+                if (manual && CurrentFarm == INDIGO_FARM_ID && reward.catches.Count > 0)
+                {
+                    var sequence = ++mVideoSequence;
+                    var started = false;
+                    var ended = false;
+                    var deadline = Time.realtimeSinceStartup + 10;
+                    PlayFishingVideoClip(DisplayKeyConfig.DK_FishingGame_AminaCatchHold20261113Video, false,
+                        _ => ended = true, .15f, () => started = true, true);
+                    while (!ended && (!started || RVideoPlayer.GetEmbedVideoTime(mVideoRoot) < 26d / 24d)
+                        && Time.realtimeSinceStartup < deadline)
+                    {
+                        await UniTask.Yield(PlayerLoopTiming.Update, token);
+                    }
+                    token.ThrowIfCancellationRequested();
+                    if (sequence != mVideoSequence)
+                    {
+                        return;
+                    }
+                    if (!started)
+                    {
+                        D.I?.Warn("Fishing V7d did not present a frame; showing the acknowledged fish without retrying the reward.");
+                    }
+                    // ACK data is already committed. This presentation never requests
+                    // the catch again, and the measured movie marker starts the real fish.
+                    var flight = FishingGameCatchPresentation.PlayFlightAsync(mWebFrame, reward, token, mSceneBasket);
+                    while (!ended && Time.realtimeSinceStartup < deadline)
+                    {
+                        await UniTask.Yield(PlayerLoopTiming.Update, token);
+                    }
+                    token.ThrowIfCancellationRequested();
+                    if (sequence != mVideoSequence)
+                    {
+                        return;
+                    }
+                    // Hold the actual catch-finish pose behind the harvest window.
+                    // The old V7d ended with four baked idle-dissolve frames; the
+                    // hold clip omits them. Return motion starts only on close.
+                    mCatchPoseHeld = true;
+                    await flight;
+                }
+                else
+                {
+                    // Highest-rod skip is one server request followed by this result;
+                    // it must not secretly play a second manual catch sequence.
+                    PlayFishingVideo(false);
+                }
+                token.ThrowIfCancellationRequested();
+                var idleDeadline = Time.realtimeSinceStartup + 3;
+                while (!idlePresented && Time.realtimeSinceStartup < idleDeadline)
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update, token);
+                }
+                if (!mCatchPoseHeld) PlaySurfIdleLater(SURF_CATCH_BACK_TO_IDLE);
+                if (!RVideoPlayer.PauseEmbedVideo(mVideoRoot))
+                {
+                    D.I?.Warn("Fishing result opened before the scene decoder could freeze; runtime review is required.");
+                }
+                WndMgr.Get<UIActvMainPanel>()?.SetFishingHarvestChromeVisible(false);
+                ShowResult(reward);
+            }
+            catch (OperationCanceledException)
+            {
+                WndMgr.Get<UIActvMainPanel>()?.SetFishingHarvestChromeVisible(true);
+            }
+            catch (Exception)
+            {
+                WndMgr.Get<UIActvMainPanel>()?.SetFishingHarvestChromeVisible(true);
+                throw;
+            }
+        }
+
+        private void FinishResultFlow()
+        {
+            WndMgr.Get<UIActvMainPanel>()?.SetFishingHarvestChromeVisible(true);
+            if (!IsActive)
+            {
+                return;
+            }
+            if (mReturningFromCatch) return;
+            if (mCatchPoseHeld && CurrentFarm == INDIGO_FARM_ID && mLifetime != null)
+            {
+                ReturnFromCatchAsync(mLifetime.Token).Forget();
+                return;
+            }
+            mResultFlowActive = false;
+            PlayFishingVideo(false);
+            RVideoPlayer.ResumeEmbedVideo(mVideoRoot);
+            RefreshMain();
+        }
+
+        private async UniTaskVoid ReturnFromCatchAsync(CancellationToken token)
+        {
+            mReturningFromCatch = true;
+            try
+            {
+                var sequence = ++mVideoSequence;
+                var ended = false;
+                var deadline = Time.realtimeSinceStartup + 8;
+                PlayFishingVideoClip(DisplayKeyConfig.DK_FishingGame_AminaReturnIdle20261113Video,
+                    false, _ => ended = true, crossFade: 0, forcePlay: true);
+                RVideoPlayer.ResumeEmbedVideo(mVideoRoot);
+                while (!ended && Time.realtimeSinceStartup < deadline)
+                    await UniTask.Yield(PlayerLoopTiming.Update, token);
+                token.ThrowIfCancellationRequested();
+                if (sequence != mVideoSequence || !IsActive) return;
+                mCatchPoseHeld = false;
+                mResultFlowActive = false;
+                PlayFishingVideo(false);
+                PlaySurfIdleLater(SURF_CATCH_BACK_TO_IDLE);
+                RefreshMain();
+            }
+            catch (OperationCanceledException) { }
+            finally { mReturningFromCatch = false; }
+        }
+    }
+}

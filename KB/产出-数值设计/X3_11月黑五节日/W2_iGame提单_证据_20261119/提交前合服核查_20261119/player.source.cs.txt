@@ -1,0 +1,770 @@
+using System.Security.Cryptography;
+using cspb;
+using DataModel;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.GM;
+using HEngine;
+using TFW.Google.Protobuf;
+
+namespace Play
+{
+    /// <summary>
+    /// 服务器累充团购（ActvType 505，P2 活动 21129579 迁移）：按玩家出生服累计全服积分解锁折扣档，跨服组首个达成最高档的服获得首达增益。
+    /// 订单结算与联盟团购共用同一事务、同一回执表和玩家团购锁 Player.UnionRechargeBargainGate，同一笔订单在一次事务里给两个活动分别排队计分。
+    /// </summary>
+    public sealed partial class ActivityMeta
+    {
+        public static bool IsServerRechargeBargainPack(int packId)
+        {
+            return packId > 0 && CActvServerRechargeBargainTier.Instance.Configs.Values.Any(x => x.PackId == packId);
+        }
+
+        public static bool IsServerRechargeBargainPayment(int packId)
+        {
+            return IsServerRechargeBargainPack(packId) || (packId > 0 && CActvServerRechargeBargainScore.Instance.Configs.Values.Any(x => x.PackId == packId));
+        }
+
+        /// <summary>联盟团购或服务器团购任一会接管的礼包；可靠投递、钓鱼组合事务据此判断。</summary>
+        public static bool IsRechargeBargainPayment(int packId)
+        {
+            return IsUnionRechargeBargainPayment(packId) || IsServerRechargeBargainPayment(packId);
+        }
+
+        /// <summary>任一团购需要接管本次支付时返回 true；两个活动共用一次结算事务。</summary>
+        public bool ShouldHandleRechargeBargainPayment(int packId, string orderId = null)
+        {
+            return ShouldHandleUnionRechargeBargainPayment(packId, orderId) || ShouldHandleServerRechargeBargainPayment(packId);
+        }
+
+        /// <summary>团购礼包始终接管；白名单礼包只在某个实例的计分期内接管，同单恢复由联盟侧按回执判断。</summary>
+        private bool ShouldHandleServerRechargeBargainPayment(int packId)
+        {
+            if (IsServerRechargeBargainPack(packId))
+            {
+                return true;
+            }
+            if (!IsServerRechargeBargainPayment(packId))
+            {
+                return false;
+            }
+            var now = GameTime.Time;
+            foreach (var activityId in GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN))
+            {
+                var activity = GetActivityData(activityId);
+                var main = CActvServerRechargeBargain.I(CActvOnline.I(activity?.cfgID ?? 0)?.ContentID ?? 0);
+                if (main is { Enabled: true } && now >= activity.startTime && now < activity.endTime - main.PurchaseDurationMs)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void EnsureServerRechargeBargainBindings(ActivityItem activity)
+        {
+            if (CActvOnline.I(activity.cfgID)?.ActvType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN)
+            {
+                return;
+            }
+            Data.serverRechargeBargainInstances ??= new();
+            Data.unionRechargeBargainPayments ??= new();
+            if (!Data.serverRechargeBargainInstances.TryGetValue(activity.activityId, out var instance))
+            {
+                instance = new ServerRechargeBargainInstanceData
+                {
+                    startTime = activity.startTime, endTime = activity.endTime, cfgId = activity.cfgID,
+                    // 合服后同一服承载多个出生服，各自计分、各自解锁，首次进入本期即固定。
+                    sourceServerId = GetMeta<BasicMeta>().OriginServerID, originalCenterNodeId = GetModule<ActivityMgr>().CurrentCenterNodeId,
+                    originalCenterServerId = Config.CommonCfg.centerServerID, giftIds = new(), scoreOutbox = new(), buffs = new()
+                };
+                Data.serverRechargeBargainInstances.Add(activity.activityId, instance);
+            }
+            instance.giftIds ??= new();
+            instance.scoreOutbox ??= new();
+            instance.buffs ??= new();
+            if (instance.originalCenterNodeId == 0 && instance.originalCenterServerId == Config.CommonCfg.centerServerID)
+            {
+                instance.originalCenterNodeId = GetModule<ActivityMgr>().CurrentCenterNodeId;
+            }
+            activity.serverRechargeBargainData ??= new ActivityServerRechargeBargainData();
+            var main = CActvServerRechargeBargain.I(CActvOnline.I(activity.cfgID)?.ContentID ?? 0);
+            var view = activity.serverRechargeBargainData;
+            view.sourceServerId = instance.sourceServerId;
+            view.purchaseStartAtMs = activity.endTime - (main?.PurchaseDurationMs ?? GameTime.ONE_DAY);
+            view.purchaseState = instance.purchasedTierId > 0 ? "Consumed" : instance.reservedTierId > 0 ? "Reserved" : "Available";
+            view.purchasedTierId = instance.purchasedTierId;
+            view.reservedTierId = instance.reservedTierId;
+            view.purchaseVersion = instance.purchaseVersion;
+            view.snapshotSeq = instance.snapshotSeq;
+            view.serverNowMs = GameTime.Time;
+            view.configReady = ValidateServerRechargeBargainConfig(activity);
+            // 现金与金砖都可预占下单：现金订单把预占凭证随订单带到平台，到账时按凭证校验结算（ValidateServerRechargeBargainPaidAuthorization）。
+            // 字段保留给旧客户端判读，恒为 false。
+            view.authorizationBlocked = false;
+        }
+
+        public int CheckServerRechargeBargainPurchase(long giftId, int packId, BuyGiftExtraInfo extra)
+        {
+            if (!IsServerRechargeBargainPack(packId))
+            {
+                return ErrCodeCommon.ErrCodeSuccess;
+            }
+            var authorization = extra?.serverRechargeBargainExtraInfo;
+            if (authorization == null || Data.serverRechargeBargainInstances == null ||
+                !Data.serverRechargeBargainInstances.TryGetValue(authorization.activityId, out var instance))
+            {
+                return ErrCodeCommon.ErrCodeParamError;
+            }
+            var activity = GetActivityData(authorization.activityId);
+            var tier = CActvServerRechargeBargainTier.I(authorization.tierId);
+            if (activity == null || tier == null || tier.PackId != packId || instance.reservedGiftId != giftId ||
+                instance.reservedTierId != authorization.tierId || instance.purchaseToken != authorization.purchaseToken ||
+                string.IsNullOrEmpty(instance.purchaseToken) || instance.purchasedTierId > 0)
+            {
+                return ErrCode.ErrCodeGiftBuyLimit;
+            }
+            var main = CActvServerRechargeBargain.I(CActvOnline.I(activity.cfgID)?.ContentID ?? 0);
+            if (main == null || GameTime.Time < instance.endTime - main.PurchaseDurationMs || GameTime.Time >= instance.endTime ||
+                activity.serverRechargeBargainData?.centerReady != true ||
+                !ValidateServerRechargeBargainConfig(activity) || GetHighestServerRechargeBargainTier(activity) != tier.ID)
+            {
+                return ErrCode.ActvServerRechargeBargainUnavailable;
+            }
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        [MsgHandler]
+        private async Task OnActvServerRechargeBargainDetailReq(ActvServerRechargeBargainDetailReq req)
+        {
+            var ack = new ActvServerRechargeBargainDetailAck { activityId = req.activityId, reqId = req.reqId };
+            await Player.UnionRechargeBargainGate.WaitAsync();
+            try
+            {
+                var activity = GetActivityData(req.activityId);
+                if (activity == null || CActvOnline.I(activity.cfgID)?.ActvType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN || string.IsNullOrEmpty(req.reqId))
+                {
+                    ack.errCode = ErrCodeCommon.ErrCodeParamError;
+                    return;
+                }
+                EnsureServerRechargeBargainBindings(activity);
+                await FlushServerRechargeBargainOutboxAsync();
+                ack.errCode = await RefreshServerRechargeBargainStateAsync(activity);
+                await SaveUnionRechargeBargainUntilDurableAsync();
+                activity.serverRechargeBargainData.registrationReqId = req.reqId;
+                activity.serverRechargeBargainData.snapshotSeq = ++Data.serverRechargeBargainInstances[req.activityId].snapshotSeq;
+                ack.registrationSnapshotSeq = activity.serverRechargeBargainData.snapshotSeq;
+                await SaveUnionRechargeBargainUntilDurableAsync();
+                // 即使客户端丢过开放通知，也先恢复实例登记，再推本次精确关联的详情快照。
+                var opened = new UpdateActivityStateNtf();
+                opened.openActivities.Add(activity);
+                SendMsgToClient(opened);
+                UpdateClientActivityData(req.activityId);
+                activity.serverRechargeBargainData.registrationReqId = "";
+            }
+            catch (Exception error)
+            {
+                Logger.ErrorFormat("ServerRechargeBargain detail failed player={0} activity={1} error={2}", Player.ID, req.activityId, error);
+                ack.errCode = ErrCodeCommon.ErrCodeTraceback;
+            }
+            finally
+            {
+                Player.UnionRechargeBargainGate.Release();
+                SendMsgToClient(ack);
+            }
+        }
+
+        [MsgHandler]
+        private async Task OnActvServerRechargeBargainPreparePurchaseReq(ActvServerRechargeBargainPreparePurchaseReq req)
+        {
+            var ack = new ActvServerRechargeBargainPreparePurchaseAck { activityId = req.activityId, tierId = req.tierId, reqId = req.reqId };
+            await Player.UnionRechargeBargainGate.WaitAsync();
+            try
+            {
+                var activity = GetActivityData(req.activityId);
+                if (activity == null || string.IsNullOrEmpty(req.reqId) || CActvOnline.I(activity.cfgID)?.ActvType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN)
+                {
+                    ack.errCode = ErrCodeCommon.ErrCodeParamError;
+                    return;
+                }
+                EnsureServerRechargeBargainBindings(activity);
+                var instance = Data.serverRechargeBargainInstances[req.activityId];
+                ack.errCode = await RefreshServerRechargeBargainStateAsync(activity);
+                if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+                {
+                    return;
+                }
+                var tier = CActvServerRechargeBargainTier.I(req.tierId);
+                var view = activity.serverRechargeBargainData;
+                if (tier == null || !view.configReady || view.authorizationBlocked ||
+                    GameTime.Time < view.purchaseStartAtMs || GameTime.Time >= activity.endTime || GetHighestServerRechargeBargainTier(activity) != req.tierId)
+                {
+                    ack.errCode = ErrCode.ActvServerRechargeBargainUnavailable;
+                    return;
+                }
+                if (instance.purchasedTierId > 0 ||
+                    (instance.prepareReqId == req.reqId && instance.reservedTierId > 0 && instance.reservedTierId != req.tierId) ||
+                    (instance.prepareReqId != req.reqId && instance.purchaseVersion != req.expectedVersion))
+                {
+                    ack.errCode = ErrCode.ErrCodeGiftBuyLimit;
+                    return;
+                }
+                // 同一档已有凭证就沿用：现金订单可能已带着旧凭证在平台付款中，换凭证会让它到账时校验失败、钱扣了货发不出。
+                // 购买期积分不再变化，档位冻结，所以只有换档（极少）才需要重新准备。
+                if (instance.reservedTierId == tier.ID && !string.IsNullOrEmpty(instance.purchaseToken) && GetMeta<GiftMeta>().HasGift(instance.reservedGiftId))
+                {
+                    instance.prepareReqId = req.reqId;
+                }
+                else if (instance.reservedTierId == 0 || instance.prepareReqId != req.reqId)
+                {
+                    if (!instance.giftIds.TryGetValue(tier.ID, out var giftId))
+                    {
+                        instance.giftIds[tier.ID] = giftId = IdGenerater.Instance.GenerateId();
+                    }
+                    if (!GetMeta<GiftMeta>().HasGift(giftId))
+                    {
+                        GetMeta<GiftMeta>().CreateGift(giftId, tier.PackId, view.purchaseStartAtMs, activity.endTime, activity.endTime,
+                            SysOpReason.ACTIVITY_GIFT, activityId: activity.activityId);
+                    }
+                    instance.reservedGiftId = giftId;
+                    instance.reservedTierId = tier.ID;
+                    instance.prepareReqId = req.reqId;
+                    instance.purchaseToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                    instance.purchaseVersion++;
+                }
+                EnsureServerRechargeBargainBindings(activity);
+                await SaveUnionRechargeBargainUntilDurableAsync();
+                ack.purchaseToken = instance.purchaseToken;
+                ack.giftId = instance.reservedGiftId;
+                ack.packId = tier.PackId;
+                ack.priceId = CPack.I(tier.PackId)?.Price ?? "";
+                ack.authorizationEndsAtMs = activity.endTime;
+                UpdateClientActivityData(activity.activityId);
+            }
+            catch (Exception error)
+            {
+                Logger.ErrorFormat("ServerRechargeBargain prepare failed player={0} activity={1} error={2}", Player.ID, req.activityId, error);
+                ack.errCode = ErrCodeCommon.ErrCodeTraceback;
+            }
+            finally
+            {
+                Player.UnionRechargeBargainGate.Release();
+                SendMsgToClient(ack);
+            }
+        }
+
+        /// <summary>
+        /// 结构校验而非写死数值：首档门槛为 0；门槛严格递增、价格严格递减；各档价格与 PackPrice 一致且奖励内容相同。
+        /// 档位数与具体门槛由配置表决定，数值调整不需要改代码。
+        /// </summary>
+        private bool ValidateServerRechargeBargainConfig(ActivityItem activity)
+        {
+            var main = CActvServerRechargeBargain.I(CActvOnline.I(activity.cfgID)?.ContentID ?? 0);
+            if (main == null || !main.Enabled || main.PurchaseDurationMs <= 0)
+            {
+                return false;
+            }
+            var rows = CActvServerRechargeBargainTier.Instance.Configs.Values.Where(x => x.GroupId == main.TierGroupId).OrderBy(x => x.Order).ToList();
+            if (rows.Count < 2 || rows[0].RequiredScore != 0)
+            {
+                return false;
+            }
+            var rewardId = 0;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var pack = CPack.I(rows[i].PackId);
+                var price = CPackPrice.I(pack?.Price ?? "");
+                if (pack == null || price?.Dollar != rows[i].PriceCents || pack.Content <= 0 || (rewardId > 0 && rewardId != pack.Content))
+                {
+                    return false;
+                }
+                if (i > 0 && (rows[i].RequiredScore <= rows[i - 1].RequiredScore || rows[i].PriceCents >= rows[i - 1].PriceCents))
+                {
+                    return false;
+                }
+                rewardId = pack.Content;
+            }
+            return true;
+        }
+
+        private int GetHighestServerRechargeBargainTier(ActivityItem activity)
+        {
+            var main = CActvServerRechargeBargain.I(CActvOnline.I(activity.cfgID)?.ContentID ?? 0);
+            var score = activity.serverRechargeBargainData?.serverScore ?? 0;
+            var best = 0;
+            var bestOrder = int.MinValue;
+            foreach (var tier in CActvServerRechargeBargainTier.Instance.Configs.Values)
+            {
+                if (tier.GroupId == main?.TierGroupId && tier.RequiredScore <= score && tier.Order > bestOrder)
+                {
+                    bestOrder = tier.Order;
+                    best = tier.ID;
+                }
+            }
+            return best;
+        }
+
+        private async Task<int> RefreshServerRechargeBargainStateAsync(ActivityItem activity, bool advanceSnapshot = true)
+        {
+            var instance = Data.serverRechargeBargainInstances[activity.activityId];
+            var centerNode = ResolveServerRechargeBargainCenter(instance);
+            if (centerNode == 0)
+            {
+                return ErrCodeCommon.ErrCodeTraceback;
+            }
+            var ack = await GetModule<MessageSender>().CallCenterEntityMsgAsync<PullServerRechargeBargainStateAck>(
+                centerNode, activity.activityId, new PullServerRechargeBargainStateReq
+                {
+                    activityId = activity.activityId, playerId = Player.ID, sourceServerId = instance.sourceServerId
+                }, Player.ID);
+            var view = activity.serverRechargeBargainData;
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess || ack.state == null)
+            {
+                view.centerReady = false;
+                return ack.errCode == 0 ? ErrCodeCommon.ErrCodeTraceback : ack.errCode;
+            }
+            var state = ack.state;
+            view.centerReady = true;
+            view.playerScore = state.playerScore;
+            view.serverScore = state.serverScore;
+            view.serverFinishAtMs = state.serverFinishAtMs;
+            view.firstServerId = state.firstServerId;
+            view.groupVersion = state.groupVersion;
+            view.serverRanks.Clear();
+            view.serverRanks.AddRange(state.serverRanks);
+            view.personalRanks.Clear();
+            view.personalRanks.AddRange(state.personalRanks);
+            view.selfServerRank = state.selfServerRank;
+            view.selfPlayerRank = state.selfPlayerRank;
+            view.highestTierId = view.configReady ? GetHighestServerRechargeBargainTier(activity) : 0;
+            view.serverNowMs = GameTime.Time;
+            if (advanceSnapshot)
+            {
+                view.snapshotSeq = ++instance.snapshotSeq;
+            }
+            instance.serverFinishAtMs = state.serverFinishAtMs;
+            instance.firstServerId = state.firstServerId;
+            EnsureServerRechargeBargainBuffs(activity, instance);
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+        /// <summary>
+        /// 增益按玩家逐个发（AddPlayerBuff），不用全服增益：合服后的一个服里有多个出生服，只有本出生服达标的玩家才该拿到。
+        /// 绝对到期 = 出生服达成时刻 + 时长；离线玩家上线后由恢复定时器补发。
+        /// </summary>
+        private void EnsureServerRechargeBargainBuffs(ActivityItem activity, ServerRechargeBargainInstanceData instance)
+        {
+            if (instance.serverFinishAtMs <= 0 || instance.sourceServerId <= 0)
+            {
+                return;
+            }
+            var main = CActvServerRechargeBargain.I(CActvOnline.I(instance.cfgId)?.ContentID ?? 0);
+            if (main == null)
+            {
+                return;
+            }
+            var first = instance.firstServerId == instance.sourceServerId;
+            var groupId = first ? main.FirstBuffGroupId : main.NormalBuffGroupId;
+            var view = activity.serverRechargeBargainData;
+            view.buffKind = first ? "First" : "Normal";
+            view.buffStates.Clear();
+            foreach (var effect in CActvServerRechargeBargainBuff.Instance.Configs.Values)
+            {
+                if (effect.GroupId != groupId)
+                {
+                    continue;
+                }
+                if (!instance.buffs.TryGetValue(effect.ID, out var receipt))
+                {
+                    instance.buffs.Add(effect.ID, receipt = new UnionRechargeBargainBuffReceipt
+                    {
+                        buffId = IdGenerater.Instance.GenerateId(), startAtMs = instance.serverFinishAtMs,
+                        expiresAtMs = checked(instance.serverFinishAtMs + effect.DurationMs), templateId = effect.BuffTemplateId, value = effect.Value
+                    });
+                }
+                // 时长配置延长时沿用首次达标时间和同一增益ID，不重置起点，也不缩短已发放期限。
+                receipt.expiresAtMs = Math.Max(receipt.expiresAtMs, checked(receipt.startAtMs + effect.DurationMs));
+                if (GameTime.Time < receipt.expiresAtMs)
+                {
+                    var buff = GetMeta<BuffMeta>().GetBuff(receipt.buffId);
+                    if (buff == null || buff.endTime != receipt.expiresAtMs)
+                    {
+                        var result = GetMeta<BuffMeta>().AddPlayerBuff(BuffSourceType.Activity, instance.cfgId, receipt.startAtMs, receipt.expiresAtMs,
+                            new Dictionary<int, int> { [receipt.templateId] = receipt.value }, receipt.buffId);
+                        receipt.applied = result.Item1 == ErrCodeCommon.ErrCodeSuccess;
+                    }
+                    else
+                    {
+                        receipt.applied = true;
+                    }
+                }
+                view.buffStates.Add(new ActivityServerRechargeBargainBuffState
+                {
+                    effectId = effect.ID, expiresAtMs = receipt.expiresAtMs,
+                    state = GameTime.Time >= receipt.expiresAtMs ? "Expired" : receipt.applied ? "Applied" : "Pending"
+                });
+            }
+        }
+
+        private async Task FlushServerRechargeBargainOutboxAsync()
+        {
+            if (Data.serverRechargeBargainInstances == null)
+            {
+                return;
+            }
+            foreach (var pair in Data.serverRechargeBargainInstances)
+            {
+                var instance = pair.Value;
+                var centerNode = ResolveServerRechargeBargainCenter(instance);
+                if (instance.scoreOutbox == null || centerNode == 0)
+                {
+                    continue;
+                }
+                foreach (var entry in instance.scoreOutbox.ToList())
+                {
+                    var ack = await GetModule<MessageSender>().CallCenterEntityMsgAsync<ReportServerRechargeBargainScoreAck>(
+                        centerNode, pair.Key, (ReportServerRechargeBargainScoreReq)ProtoUtility.BytesToMsg(entry.Value), Player.ID);
+                    if (ack.errCode == ErrCodeCommon.ErrCodeSuccess && ack.settlementKey == entry.Key)
+                    {
+                        instance.scoreOutbox.Remove(entry.Key);
+                    }
+                }
+            }
+        }
+
+        private long ResolveServerRechargeBargainCenter(ServerRechargeBargainInstanceData instance)
+        {
+            var liveNode = GetModule<ActivityMgr>().GetCenterNodeId(instance.originalCenterServerId);
+            if (liveNode > 0)
+            {
+                instance.originalCenterNodeId = liveNode;
+            }
+            return liveNode;
+        }
+
+        /// <summary>在共享结算事务内调用（已持有玩家团购锁、处于 journal 内）：为每个处于计分期的服务器团购实例排队上报。</summary>
+        private void QueueServerRechargeBargainScores(int packId, int quantity, string source, string key, long admittedAtMs)
+        {
+            foreach (var activityId in GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN))
+            {
+                var activity = GetActivityData(activityId);
+                if (activity == null)
+                {
+                    continue;
+                }
+                EnsureServerRechargeBargainBindings(activity);
+                var main = CActvServerRechargeBargain.I(CActvOnline.I(activity.cfgID)?.ContentID ?? 0);
+                if (main == null || admittedAtMs < activity.startTime || admittedAtMs >= activity.endTime - main.PurchaseDurationMs)
+                {
+                    continue;
+                }
+                foreach (var row in CActvServerRechargeBargainScore.Instance.Configs.Values)
+                {
+                    var allowed = source == "GM" ? Config.EnvName != Config.EnvDefine.GOLD : source == "Cash" ? row.AllowCash : source == "WebGift" ? row.AllowWebGift : row.AllowGoldBrick;
+                    if (row.GroupId != main.ScoreGroupId || row.PackId != packId || row.ScorePerUnit <= 0 || !allowed)
+                    {
+                        continue;
+                    }
+                    var instance = Data.serverRechargeBargainInstances[activityId];
+                    instance.scoreOutbox.TryAdd(key, ProtoUtility.MsgToBytes(new ReportServerRechargeBargainScoreReq
+                    {
+                        activityId = activityId, playerId = Player.ID, sourceServerId = instance.sourceServerId, hostServerId = Config.ServerID,
+                        settlementKey = key, packId = packId, quantity = quantity, score = checked(row.ScorePerUnit * quantity),
+                        occurredAtMs = admittedAtMs, scoreAdmittedAtMs = admittedAtMs, settlementSource = source, configRevision = main.ID.ToString()
+                    }));
+                    break;
+                }
+            }
+        }
+
+        private void ValidateServerRechargeBargainPaidAuthorization(int packId, long giftId, BuyGiftExtraInfo extra, string key, bool paidRecovery = false)
+        {
+            if (!IsServerRechargeBargainPack(packId))
+            {
+                return;
+            }
+            var auth = extra?.serverRechargeBargainExtraInfo;
+            if (auth == null || Data.serverRechargeBargainInstances == null ||
+                !Data.serverRechargeBargainInstances.TryGetValue(auth.activityId, out var instance) || instance.purchaseToken != auth.purchaseToken ||
+                string.IsNullOrEmpty(auth.purchaseToken) || instance.reservedTierId != auth.tierId || instance.reservedGiftId != giftId ||
+                CActvServerRechargeBargainTier.I(auth.tierId)?.PackId != packId || (instance.purchasedTierId > 0 && !paidRecovery))
+            {
+                throw new InvalidOperationException($"ServerRechargeBargain paid authorization invalid player={Player.ID} order={key} pack={packId}; retain reliable delivery for recovery");
+            }
+        }
+
+        /// <summary>团购礼包发货成功后核销本期额度；与发货、计分同一 journal 提交。</summary>
+        private void MarkServerRechargeBargainPurchased(int packId, BuyGiftExtraInfo extra, string key)
+        {
+            if (!IsServerRechargeBargainPack(packId))
+            {
+                return;
+            }
+            var auth = extra.serverRechargeBargainExtraInfo;
+            var instance = Data.serverRechargeBargainInstances[auth.activityId];
+            instance.purchasedTierId = auth.tierId;
+            instance.settledOrderKey = key;
+            instance.purchaseVersion++;
+            var activity = GetActivityData(auth.activityId);
+            if (activity != null)
+            {
+                EnsureServerRechargeBargainBindings(activity);
+                activity.serverRechargeBargainData.playerVersion++;
+                UpdateClientActivityData(activity.activityId);
+            }
+        }
+
+        /// <summary>订单重放时推进快照序号，让客户端用当前实例覆盖本地预测。</summary>
+        private void AdvanceServerRechargeBargainSnapshots()
+        {
+            foreach (var activityId in GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN))
+            {
+                var activity = GetActivityData(activityId);
+                if (activity == null)
+                {
+                    continue;
+                }
+                EnsureServerRechargeBargainBindings(activity);
+                activity.serverRechargeBargainData.snapshotSeq = ++Data.serverRechargeBargainInstances[activityId].snapshotSeq;
+            }
+        }
+
+        private void ScheduleServerRechargeBargainRefresh()
+        {
+            if (mServerRechargeBargainTimerId != 0)
+            {
+                Timer.DelTimer(mServerRechargeBargainTimerId);
+            }
+            var hasActivePeriod = Data.serverRechargeBargainInstances?.Values.Any(instance => GameTime.Time < instance.endTime) == true;
+            var hasPending = Data.serverRechargeBargainInstances?.Values.Any(instance => instance.scoreOutbox?.Count > 0 ||
+                instance.buffs?.Values.Any(buff => !buff.applied && GameTime.Time < buff.expiresAtMs) == true) == true;
+            var delay = hasActivePeriod || hasPending ? 15000 : GameTime.ONE_HOUR;
+            mServerRechargeBargainTimerId = Timer.AddTimer(delay, OnServerRechargeBargainTimer);
+        }
+
+        private void OnServerRechargeBargainTimer(float unused)
+        {
+            mServerRechargeBargainTimerId = 0;
+            _ = RecoverServerRechargeBargainAsync();
+        }
+
+        private async Task RecoverServerRechargeBargainAsync()
+        {
+            await Player.UnionRechargeBargainGate.WaitAsync();
+            try
+            {
+                var before = new Dictionary<long, (string View, string Instance)>();
+                if (Data.serverRechargeBargainInstances != null)
+                {
+                    foreach (var pair in Data.serverRechargeBargainInstances)
+                    {
+                        before[pair.Key] = (GetServerRechargeBargainViewStamp(GetActivityData(pair.Key)?.serverRechargeBargainData),
+                            GetServerRechargeBargainInstanceStamp(pair.Value));
+                    }
+                }
+                foreach (var activityId in GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN))
+                {
+                    var activity = GetActivityData(activityId);
+                    if (activity != null)
+                    {
+                        EnsureServerRechargeBargainBindings(activity);
+                    }
+                }
+                await FlushServerRechargeBargainOutboxAsync();
+                var dirty = false;
+                var changedActivities = new List<long>();
+                if (Data.serverRechargeBargainInstances != null)
+                {
+                    foreach (var pair in Data.serverRechargeBargainInstances)
+                    {
+                        var activity = GetActivityData(pair.Key);
+                        var instance = pair.Value;
+                        // 已移除的历史实例只恢复原绝对到期增益，不重新开放入口，不生成无用客户端版本。
+                        var snapshot = activity ?? new ActivityItem
+                        {
+                            activityId = pair.Key, cfgID = instance.cfgId, startTime = instance.startTime, endTime = instance.endTime,
+                            serverRechargeBargainData = new ActivityServerRechargeBargainData()
+                        };
+                        await RefreshServerRechargeBargainStateAsync(snapshot, advanceSnapshot: false);
+                        var isNew = !before.TryGetValue(pair.Key, out var previous);
+                        var viewChanged = activity != null && (isNew || previous.View != GetServerRechargeBargainViewStamp(activity.serverRechargeBargainData));
+                        var instanceChanged = isNew || previous.Instance != GetServerRechargeBargainInstanceStamp(instance);
+                        dirty |= viewChanged || instanceChanged;
+                        if (viewChanged)
+                        {
+                            activity.serverRechargeBargainData.snapshotSeq = ++instance.snapshotSeq;
+                            changedActivities.Add(pair.Key);
+                        }
+                    }
+                }
+                if (dirty)
+                {
+                    await SaveUnionRechargeBargainUntilDurableAsync();
+                    foreach (var activityId in changedActivities)
+                    {
+                        UpdateClientActivityData(activityId);
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                Logger.ErrorFormat("ServerRechargeBargain recovery failed player={0} error={1}", Player.ID, error);
+            }
+            finally
+            {
+                Player.UnionRechargeBargainGate.Release();
+                if (!Player.IsDestroyed && Data.serverRechargeBargainInstances?.Count > 0)
+                {
+                    ScheduleServerRechargeBargainRefresh();
+                }
+            }
+        }
+
+        private static string GetServerRechargeBargainViewStamp(ActivityServerRechargeBargainData view)
+        {
+            if (view == null)
+            {
+                return null;
+            }
+            // 只比较业务字段；排除 serverNow/snapshotSeq 等传输字段。精确比较而非32位散列，避免漏掉需要落盘的变化。
+            return JsonUtility.Serialize(new object[]
+            {
+                view.sourceServerId, view.playerScore, view.serverScore, view.serverFinishAtMs, view.firstServerId, view.highestTierId,
+                view.groupVersion, view.purchaseVersion, view.purchaseState, view.reservedTierId, view.purchasedTierId,
+                view.purchaseStartAtMs, view.configReady, view.centerReady, view.authorizationBlocked, view.buffKind,
+                view.buffStates, view.serverRanks, view.personalRanks, view.selfServerRank, view.selfPlayerRank
+            });
+        }
+
+        private string GetServerRechargeBargainInstanceStamp(ServerRechargeBargainInstanceData instance)
+        {
+            var buffs = new List<object>();
+            if (instance.buffs != null)
+            {
+                foreach (var pair in instance.buffs)
+                {
+                    var buff = pair.Value;
+                    buffs.Add(new object[]
+                    {
+                        pair.Key, buff.buffId, buff.expiresAtMs, buff.applied,
+                        // 已交付标记为true但实际Buff丢失时，重建后的真实状态也必须落盘。
+                        GetMeta<BuffMeta>().GetBuff(buff.buffId)?.endTime ?? 0
+                    });
+                }
+            }
+            return JsonUtility.Serialize(new object[]
+            {
+                instance.sourceServerId, instance.originalCenterNodeId, instance.serverFinishAtMs, instance.firstServerId,
+                instance.scoreOutbox?.Count ?? 0, buffs
+            });
+        }
+
+        [GMHandler("[服务器团购]查看本期出生服/积分/购买/投递状态", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMServerRechargeBargainShow()
+        {
+            var lines = new List<string>();
+            foreach (var id in GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN))
+            {
+                var activity = GetActivityData(id);
+                EnsureServerRechargeBargainBindings(activity);
+                var instance = Data.serverRechargeBargainInstances[id];
+                var view = activity.serverRechargeBargainData;
+                lines.Add($"{id}: originServer={instance.sourceServerId} personal={view.playerScore} serverScore={view.serverScore} first={view.firstServerId} " +
+                    $"purchase={view.purchaseState}/{view.highestTierId} outbox={instance.scoreOutbox.Count} center={instance.originalCenterNodeId}");
+            }
+            return (ErrCodeCommon.ErrCodeSuccess, string.Join("\n", lines));
+        }
+
+        [GMHandler("[服务器团购]重试持久化投递与增益恢复", GMAuthorityType.GM_NORMAL)]
+        private async Task<ValueTuple<ErrorCode, string>> GMServerRechargeBargainRecover()
+        {
+            await RecoverServerRechargeBargainAsync();
+            return GMServerRechargeBargainShow();
+        }
+
+        [GMHandler("[服务器团购测试]白名单真实投递计分 packId quantity testKey；同key重放不重复加分", GMAuthorityType.GM_NORMAL)]
+        private async Task<ValueTuple<ErrorCode, string>> GMServerRechargeBargainScore(int packId, int quantity, string testKey)
+        {
+            if (Config.EnvName == Config.EnvDefine.GOLD || quantity <= 0 || string.IsNullOrEmpty(testKey) || !IsServerRechargeBargainPayment(packId))
+            {
+                return (ErrCodeCommon.ErrCodeParamError, "non-gold only; valid whitelist pack, positive quantity and testKey required");
+            }
+            await Player.UnionRechargeBargainGate.WaitAsync();
+            try
+            {
+                Data.unionRechargeBargainPayments ??= new();
+                var key = $"GM:server:{testKey}";
+                var hash = $"GM:{packId}:{quantity}";
+                if (Data.unionRechargeBargainPayments.TryGetValue(key, out var receipt))
+                {
+                    if (receipt.payloadHash != hash)
+                    {
+                        return (ErrCodeCommon.ErrCodeParamError, "testKey payload mismatch");
+                    }
+                }
+                else
+                {
+                    receipt = new UnionRechargeBargainPaymentReceipt { packId = packId, admittedAtMs = GameTime.Time, payloadHash = hash, applied = true };
+                    Data.unionRechargeBargainPayments.Add(key, receipt);
+                }
+                QueueServerRechargeBargainScores(packId, quantity, "GM", key, receipt.admittedAtMs);
+                await SaveUnionRechargeBargainUntilDurableAsync();
+                await FlushServerRechargeBargainOutboxAsync();
+                foreach (var id in GetActivityIdsByType(ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN))
+                {
+                    await RefreshServerRechargeBargainStateAsync(GetActivityData(id));
+                    UpdateClientActivityData(id);
+                }
+                await SaveUnionRechargeBargainUntilDurableAsync();
+                return GMServerRechargeBargainShow();
+            }
+            finally
+            {
+                Player.UnionRechargeBargainGate.Release();
+            }
+        }
+
+        [GMHandler("[服务器团购测试]仅调整指定活动实例剩余分钟，不改全局时间", GMAuthorityType.GM_NORMAL)]
+        private async Task<ValueTuple<ErrorCode, string>> GMServerRechargeBargainSetWindow(long activityId, int remainingMinutes)
+        {
+            if (Config.EnvName == Config.EnvDefine.GOLD || remainingMinutes <= 0 || GetActivityData(activityId) is not { } activity ||
+                CActvOnline.I(activity.cfgID)?.ActvType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN)
+            {
+                return (ErrCodeCommon.ErrCodeParamError, "non-gold activity instance required");
+            }
+            var result = await GetModule<MessageSender>().CallCenterEntityGmCmdAsync(activityId,
+                $"GMDoServerRechargeBargainSetWindow {remainingMinutes}", "GMDoServerRechargeBargainSetWindow", Player.ID);
+            if (result.Item1 != ErrCodeCommon.ErrCodeSuccess || !long.TryParse(result.Item2, out var endAtMs))
+            {
+                return result;
+            }
+            await Player.UnionRechargeBargainGate.WaitAsync();
+            try
+            {
+                EnsureServerRechargeBargainBindings(activity);
+                var instance = Data.serverRechargeBargainInstances[activityId];
+                instance.endTime = activity.endTime = endAtMs;
+                activity.actvEndShowTime = endAtMs + GameTime.ONE_DAY;
+                var serverActivity = GetModule<ActivityMgr>().GetServerActivity(activityId);
+                if (serverActivity != null)
+                {
+                    serverActivity.Data.endTime = endAtMs;
+                    serverActivity.Data.actvEndShowTime = activity.actvEndShowTime;
+                    await GetModule<EntityModule>().SaveEntityAsync(activityId, full: true, mode: EntityModule.SaveEntityMode.AT_LEAST_ONCE);
+                }
+                EnsureServerRechargeBargainBindings(activity);
+                await RefreshServerRechargeBargainStateAsync(activity);
+                await SaveUnionRechargeBargainUntilDurableAsync();
+                UpdateClientActivityData(activityId);
+                return (ErrCodeCommon.ErrCodeSuccess, $"activity={activityId} endAtMs={endAtMs} purchaseStartAtMs={activity.serverRechargeBargainData.purchaseStartAtMs}");
+            }
+            finally
+            {
+                Player.UnionRechargeBargainGate.Release();
+            }
+        }
+
+        private long mServerRechargeBargainTimerId;
+    }
+}

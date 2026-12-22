@@ -1,0 +1,47 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+var root = Directory.GetCurrentDirectory();
+var before = File.ReadAllText(Path.Combine(root, "baseline", "ActivityMarbleCondition.cs"));
+var after = File.ReadAllText(@"C:\x3p-wt-aics-consolidated-20261102\client\Assets\Scripts\CSSharedHotfix\Game\Activity\ActivityTriggerConditions\ActivityMarbleCondition.cs");
+var options = new CSharpParseOptions(LanguageVersion.CSharp9, preprocessorSymbols: new[] { "_SERVERLOGIC_" });
+var beforeTree = CSharpSyntaxTree.ParseText(before, options);
+var afterTree = CSharpSyntaxTree.ParseText(after, options);
+var equivalent = string.Join("", beforeTree.GetRoot().DescendantTokens().Select(t => t.Text)) ==
+    string.Join("", afterTree.GetRoot().DescendantTokens().Select(t => t.Text));
+const string stub = @"
+using System;
+using System.Collections.Generic;
+namespace cspb {
+ public class ActivityItem { public ActivityMarbleData marbleData; }
+ public class ActivityMarbleData { public long giftId; }
+ public class ServerActivityBaseInfo {}
+}
+namespace GameCommon.Cfg { public class Dummy {} }
+namespace GameCommon.Const { public static class ActivityConst { public const int TRIGGER_TYPE_MARBLE=86; } }
+namespace Play { public class GiftMeta { public void RemoveGift(long id) {} } }
+namespace GameCommon.Activity {
+ public class ActivityTriggerConditionAttribute:Attribute { public ActivityTriggerConditionAttribute(int type) {} }
+ public abstract class ActivityTriggerConditionBase {
+  protected T GetMeta<T>() where T:new() => new();
+  public virtual void OnAddActivity(cspb.ActivityItem item,cspb.ServerActivityBaseInfo info=null,long relationActivityId=0) {}
+  public virtual void OnRemoveActivity(cspb.ActivityItem item) {}
+  public abstract IReadOnlyList<int> GetReward(long a,int b);
+  public abstract bool CheckAllSubActivityFinished(long a);
+  public abstract int GetTotalSubActivityCount(int a);
+ }
+}";
+var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p));
+var compilation = CSharpCompilation.Create("MarbleServerGuard", new[] { afterTree, CSharpSyntaxTree.ParseText(stub, options) }, refs,
+    new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+using var ms = new MemoryStream();
+var emit = compilation.Emit(ms);
+var errors = emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).ToArray();
+var result = new { serverPreprocessedCodeUnchanged = equivalent, isolatedServerConditionCompilePassed = emit.Success, errors,
+    fullGameServerBuild = false, infrastructure = "Controlled base/entity/gift plumbing; actual entire ActivityMarbleCondition source" };
+var json = JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
+File.WriteAllText(Path.Combine(root, "server_guard_results.json"), json);
+Console.WriteLine(json);
+Environment.ExitCode = equivalent && emit.Success ? 0 : 1;

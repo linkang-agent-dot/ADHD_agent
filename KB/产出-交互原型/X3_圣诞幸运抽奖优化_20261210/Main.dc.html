@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>圣诞幸运抽奖 桌面端</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Noto Sans SC',system-ui,sans-serif;color:#1b1b1b}
+a{color:#c8102e}a:hover{color:#9c0c24}
+button{font-family:inherit;cursor:pointer}
+.pool{background:radial-gradient(circle,rgba(255,255,255,.55) 1px,transparent 1.6px) 0 0/46px 46px,radial-gradient(circle,rgba(255,255,255,.3) 1px,transparent 1.6px) 23px 17px/46px 46px,linear-gradient(160deg,#145238,#0b2e20);border-radius:20px}
+.card{position:relative;background:#fff;border-radius:14px;border:2px solid #d6d6d6;transition:transform .25s,box-shadow .25s}
+.in{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:100%}
+.tile{width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#f1f1f1}
+.t-purple{border-color:#a98be0}.t-purple .tile{background:#efe8fb}
+.t-blue{border-color:#86b4e4}.t-blue .tile{background:#e4effb}
+.t-gray .tile{background:#f1f1f1}
+.q{font-weight:900;font-size:19px;line-height:1.1}.nm{font-size:13px;color:#555}
+.claimed{filter:grayscale(1);opacity:.42}
+.got{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:3px;background:#1b1b1b;color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px 2px 6px}
+.hit{box-shadow:0 0 0 4px #ffd34d,0 0 28px 8px rgba(255,211,77,.65);transform:scale(1.04);z-index:2}
+.jack{position:relative;border-radius:16px;border:2px solid #e0a526;background:linear-gradient(120deg,#fffaf0,#ffe9bd);transition:transform .25s,box-shadow .25s}
+.pri{width:100%;background:#c8102e;color:#fff;border:0;border-radius:14px;height:60px;font-size:21px;font-weight:900;display:flex;align-items:center;justify-content:center;gap:10px}
+.pri:hover{background:#ad0d27}
+.sec{width:100%;background:#fff;color:#c8102e;border:2px solid #c8102e;border-radius:14px;height:50px;font-size:17px;font-weight:700}
+.ghost{background:none;border:0;color:#777;font-size:13px;text-decoration:underline;padding:6px}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 36px 44px; background: #f4f2ee; display: flex; flex-direction: column; gap: 22px">
+  <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <h1 style="margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900">圣诞幸运抽奖</h1>
+        <button aria-label="活动说明" style="width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid #999; background: #fff; color: #666; font-weight: 700; font-size: 15px">?</button>
+      </div>
+      <p style="margin: 0; font-size: 16px; color: #555">每次消耗 1 张幸运券 · <b style="color: #c8102e">抽中不放回</b>，越往后抽，大奖越近</p>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px; padding: 10px 16px; border: 1px solid #e3ded5">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+      <span style="font-size: 14px; color: #666">距结束</span>
+      <span style="font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums">2天 23:59:58</span>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 28px; flex: 1; min-height: 0">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 10px">
+      <div class="pool" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <div class="{{jackCls}}" style="height: 118px">
+          <div class="{{jackIn}}" style="display: flex; align-items: center; gap: 20px; height: 100%; padding: 0 24px">
+            <div style="width: 80px; height: 80px; border-radius: 18px; background: #fff; border: 2px solid #f0cf86; display: flex; align-items: center; justify-content: center">
+              <svg width="50" height="50" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 21.5 12 12 21.5 2.5 12Z" fill="#a8661c"></path><path d="M12 2.5 21.5 12H2.5Z" fill="#d6973c"></path></svg>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 2px; flex: 1">
+              <span style="align-self: flex-start; background: #c8102e; color: #fff; font-size: 13px; font-weight: 700; border-radius: 6px; padding: 1px 8px">本期大奖</span>
+              <span style="font-size: 34px; font-weight: 900; line-height: 1.15">×1,500</span>
+              <span style="font-size: 15px; color: #6b5420">金砖</span>
+            </div>
+            <sc-if value="{{jackLeft}}" hint-placeholder-val="{{true}}">
+              <div style="text-align: right; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 14px; color: #6b5420">下一抽获得大奖概率</span>
+                <span style="font-size: 40px; font-weight: 900; color: #c8102e; line-height: 1">{{probText}}</span>
+              </div>
+            </sc-if>
+          </div>
+          <sc-if value="{{jackGot}}" hint-placeholder-val="{{false}}"><span class="got">✓ 已获得</span></sc-if>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+          <sc-for list="{{grid}}" as="p" hint-placeholder-count="9">
+            <div class="{{p.cls}}" style="height: 112px">
+              <div class="{{p.inCls}}">
+                <div class="tile">
+                  <sc-if value="{{p.isBrick}}" hint-placeholder-val="{{true}}"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 21.5 12 12 21.5 2.5 12Z" fill="#a8661c"></path><path d="M12 2.5 21.5 12H2.5Z" fill="#d6973c"></path></svg></sc-if>
+                  <sc-if value="{{p.isGem}}" hint-placeholder-val="{{false}}"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 19 12 12 22 5 12Z" fill="#2b74b8"></path><path d="M12 2 19 12H5Z" fill="#5aa4e6"></path></svg></sc-if>
+                  <sc-if value="{{p.isStar}}" hint-placeholder-val="{{false}}"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z" fill="#7b55c9"></path></svg></sc-if>
+                  <sc-if value="{{p.isVip}}" hint-placeholder-val="{{false}}"><span style="font-weight: 900; font-size: 14px; color: #4a5a8a">VIP</span></sc-if>
+                </div>
+                <div class="q">{{p.qText}}</div>
+                <div class="nm">{{p.n}}</div>
+              </div>
+              <sc-if value="{{p.claimed}}" hint-placeholder-val="{{false}}"><span class="got">✓ 已获得</span></sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #777">
+        <span>奖品按价值排序 · 描边颜色：金 大奖 / 紫 稀有 / 蓝 优良 / 灰 普通</span>
+        <a href="#">概率公示</a>
+      </div>
+    </div>
+
+    <div style="width: 360px; flex: none; background: #fff; border-radius: 20px; border: 1px solid #e3ded5; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 14px; color: #666">可用幸运券</span>
+          <div style="display: flex; align-items: center; gap: 10px">
+            <svg width="34" height="24" viewBox="0 0 22 16" aria-hidden="true"><path d="M1 3a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z" fill="#c8102e"></path><path d="M11 4.5l1.1 2.2 2.4.3-1.8 1.7.5 2.4L11 10l-2.2 1.1.5-2.4-1.8-1.7 2.4-.3z" fill="#fff"></path></svg>
+            <span style="font-size: 40px; font-weight: 900; line-height: 1">{{tickets}}</span>
+            <span style="font-size: 16px; color: #555">张</span>
+          </div>
+        </div>
+        <a href="#" style="font-size: 14px; font-weight: 700; margin-top: 2px">如何获得 ›</a>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; font-size: 14px">
+          <span style="color: #555">奖池剩余</span>
+          <span><b style="font-size: 16px">{{left}}</b><span style="color: #888"> / 10 件</span></span>
+        </div>
+        <div style="height: 10px; border-radius: 99px; background: #eee; overflow: hidden">
+          <div style="height: 100%; border-radius: 99px; background: linear-gradient(90deg,#e0a526,#c8102e); width: {{usedPct}}"></div>
+        </div>
+        <span style="font-size: 13px; color: #888">本期幸运券上限 10 张（已获得 {{earned}} 张），集满即可抽空奖池</span>
+      </div>
+
+      <div style="min-height: 64px; border-radius: 12px; background: #fbf6ea; padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; gap: 2px">
+        <sc-if value="{{hasLast}}" hint-placeholder-val="{{false}}">
+          <span style="font-size: 13px; color: #8a6d2a">本次获得</span>
+          <span style="font-size: 16px; font-weight: 700">{{lastText}}</span>
+        </sc-if>
+        <sc-if value="{{noLast}}" hint-placeholder-val="{{true}}">
+          <span style="font-size: 14px; color: #8a6d2a">{{hintText}}</span>
+        </sc-if>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 10px; margin-top: auto">
+        <sc-if value="{{showDraw}}" hint-placeholder-val="{{true}}">
+          <button class="pri" onClick="{{drawOne}}">抽奖
+            <span style="display: inline-flex; align-items: center; gap: 4px; font-size: 16px; font-weight: 700; background: rgba(255,255,255,.18); border-radius: 8px; padding: 2px 8px"><svg width="20" height="15" viewBox="0 0 22 16" aria-hidden="true"><path d="M1 3a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z" fill="#fff"></path><path d="M11 4.5l1.1 2.2 2.4.3-1.8 1.7.5 2.4L11 10l-2.2 1.1.5-2.4-1.8-1.7 2.4-.3z" fill="#c8102e"></path></svg>×1</span>
+          </button>
+          <sc-if value="{{showMulti}}" hint-placeholder-val="{{true}}">
+            <button class="sec" onClick="{{drawMulti}}">一键抽 {{multiN}} 次</button>
+          </sc-if>
+        </sc-if>
+        <sc-if value="{{showGet}}" hint-placeholder-val="{{false}}">
+          <button class="pri" onClick="{{getTicket}}">获取幸运券 ›</button>
+          <span style="font-size: 13px; color: #888; text-align: center">券已用完，跳转获取页（演示：点击 +1 张）</span>
+        </sc-if>
+        <sc-if value="{{cleared}}" hint-placeholder-val="{{false}}">
+          <div style="height: 60px; border-radius: 14px; background: #eef5f0; color: #145238; font-size: 18px; font-weight: 900; display: flex; align-items: center; justify-content: center">本期奖池已集齐 ✓</div>
+        </sc-if>
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: #555; min-height: 44px"><input type="checkbox" checked="{{skip}}" onChange="{{toggleSkip}}" style="width: 18px; height: 18px">跳过动画</label>
+          <button class="ghost" onClick="{{reset}}">重置演示</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+const PRIZES = [
+  { id: 'j', n: '金砖', q: 1500, ic: 'brick', t: 'gold' },
+  { id: 'a', n: '钻石', q: 2000, ic: 'gem', t: 'purple' },
+  { id: 'b', n: '万能传奇信物', q: 3, ic: 'star', t: 'purple' },
+  { id: 'c', n: '金砖', q: 300, ic: 'brick', t: 'purple' },
+  { id: 'd', n: '钻石', q: 600, ic: 'gem', t: 'blue' },
+  { id: 'e', n: '万能传奇信物', q: 1, ic: 'star', t: 'blue' },
+  { id: 'f', n: '100 VIP点数', q: 2, ic: 'vip', t: 'blue' },
+  { id: 'g', n: '金砖', q: 60, ic: 'brick', t: 'gray' },
+  { id: 'h', n: '金砖', q: 30, ic: 'brick', t: 'gray' },
+  { id: 'i', n: '金砖', q: 10, ic: 'brick', t: 'gray' }
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.init(); }
+  init() { return { drawn: ['a'], tickets: 3, earned: 3, last: [], skip: false }; }
+  draw(n) {
+    const s = this.state;
+    const pool = PRIZES.filter((x) => !s.drawn.includes(x.id));
+    const k = Math.min(n, s.tickets, pool.length);
+    if (k < 1) return;
+    const got = [];
+    for (let i = 0; i < k; i++) got.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id);
+    this.setState({ drawn: s.drawn.concat(got), tickets: s.tickets - k, last: got });
+  }
+  renderVals() {
+    const s = this.state;
+    const rem = PRIZES.filter((x) => !s.drawn.includes(x.id));
+    const jackLeft = !s.drawn.includes('j');
+    const fmt = (p) => '×' + p.q.toLocaleString('en-US');
+    const mk = (p) => ({
+      ...p, qText: fmt(p),
+      isBrick: p.ic === 'brick', isGem: p.ic === 'gem', isStar: p.ic === 'star', isVip: p.ic === 'vip',
+      claimed: s.drawn.includes(p.id),
+      cls: 'card t-' + p.t + (s.last.includes(p.id) ? ' hit' : ''),
+      inCls: s.drawn.includes(p.id) ? 'in claimed' : 'in'
+    });
+    const multiN = Math.min(s.tickets, rem.length);
+    const lastItems = PRIZES.filter((x) => s.last.includes(x.id));
+    const lastText = s.last.includes('j') ? '恭喜抽中大奖 ×1,500 金砖！' : lastItems.map((x) => fmt(x) + ' ' + x.n).join('、');
+    return {
+      grid: PRIZES.slice(1).map(mk),
+      jackLeft, jackGot: !jackLeft,
+      jackCls: 'jack' + (s.last.includes('j') ? ' hit' : ''),
+      jackIn: jackLeft ? '' : 'claimed',
+      probText: rem.length ? '1/' + rem.length : '',
+      tickets: s.tickets, earned: s.earned, left: rem.length,
+      usedPct: (100 - rem.length * 10) + '%',
+      cleared: rem.length === 0,
+      showDraw: s.tickets > 0 && rem.length > 0,
+      showGet: s.tickets === 0 && rem.length > 0,
+      multiN, showMulti: multiN > 1,
+      hasLast: s.last.length > 0, noLast: s.last.length === 0, lastText,
+      hintText: jackLeft ? '大奖还在池中，每抽走一件，下一抽中大奖的概率就更高' : '大奖已获得，继续抽空奖池拿全部奖励',
+      skip: s.skip,
+      drawOne: () => this.draw(1),
+      drawMulti: () => this.draw(99),
+      getTicket: () => { if (s.earned < 10) this.setState({ tickets: s.tickets + 1, earned: s.earned + 1, last: [] }); },
+      toggleSkip: (e) => this.setState({ skip: e.target.checked }),
+      reset: () => this.setState(this.init())
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -14,3 +14,7 @@
 - 再犯 2026-08-27：批量脚本五个样本均在Hide布尔单参处抛ContainsGenericParameters异常
 
 - 再犯 2026-08-27：WndMgr.GetByTypeName后读取IsActive仍在UI.WndMgr类型查找并报MissingMemberException
+
+- 再犯 2026-08-28：尝试用eval执行WndMgr.Get(typeof(UIItemReceive))，解析器报无法解析typeof
+
+- 再犯 2026-08-31：尝试通过 eval 调 GameObject.SendMessage 并内联 new PointerEventData 时，表达式解析器报无法解析字面量 new。

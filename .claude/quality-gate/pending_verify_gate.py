@@ -56,6 +56,9 @@ def block(reason):
 
 def main():
     inp = read_input()
+    # 无人值守的后台 claude（x3_bug_dingtalk_loop.py 起的排查/修复）不拦：拦了它会多回一轮自检，把 REPORT 块顶掉
+    if os.environ.get("X3_HEADLESS_LOOP") == "1":
+        return
     home = os.path.expanduser("~")
     pend_dir = os.path.join(home, ".claude", ".pending_verify")
 

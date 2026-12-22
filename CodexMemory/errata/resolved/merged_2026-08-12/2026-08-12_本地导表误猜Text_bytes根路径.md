@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯 2026-08-18：从temp_dev\ProtoGen\i18n按*.bytes复制到客户端时共复制17份，额外带入了客户端原本不存在的optional.bytes。
+
+- 再犯 2026-11-09：误读已禁用旧gdconfig路径、导表ProtoGen层级遗漏、bytes和str后缀比较、漏五字目录拼写、i18n返回tuple误当显式引用串

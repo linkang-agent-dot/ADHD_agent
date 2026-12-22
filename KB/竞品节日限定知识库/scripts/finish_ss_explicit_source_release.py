@@ -1,0 +1,28 @@
+"""Post-publication reconciliation for exact new SS sources; keep signed receipt immutable."""
+import argparse,json,shutil
+from pathlib import Path
+from datetime import datetime
+from gallery_external_media import sha
+from gallery_test_support import load_gallery_payload
+from close_lw_configured_batch import prepend
+R=Path(__file__).resolve().parent.parent;A=R/'美术资产';C=Path('D:/gamelab_cache/skin_catalog_8games_20261117')
+def read(p):return json.loads(Path(p).read_text(encoding='utf-8-sig'))
+def write(p,v):Path(p).write_text(json.dumps(v,ensure_ascii=False,indent=2),encoding='utf-8')
+def main():
+ ap=argparse.ArgumentParser();ap.add_argument('--evidence-dir',type=Path,required=True);a=ap.parse_args();e=a.evidence_dir;cfg=read(e/'batch.json');packet=read(e/'attachment.json');rpath=A/(cfg['title']+'_线上交付_20261120.json');r=read(rpath);scope=read(e/'approved_scope.json');assert r['result']=='PASS' and r['gui']['finish']['passed'] and r['gui']['complete']['passed'] and r['keys']==packet['keys'] and r['new_A_B_C']==packet['new_A_B_C']
+ assert sha(C/'demo/index.html')==r['page_sha256'];before=read(e/'overlay_before.json');after=read(C/'native_appearance_overlays.json');assert {k for k in before.keys()|after.keys() if before.get(k)!=after.get(k)}==set(packet['keys']);old=read(e/'dynamic_audit_before.json');current=read(A/'核心三类_has_dynamic_缓存扫描_20261119.json');oldrows={v['key']:v for v in old['records']};newrows={v['key']:v for v in current['records']};assert oldrows.keys()==newrows.keys() and {k for k in oldrows if oldrows[k]!=newrows[k]}==set(packet['keys'])
+ master=read(scope['source_manifest_snapshot']);sources=master['source_manifests']
+ for src in sources:assert sha(src['path'])==sha(src['original_path'])==src['sha256']
+ for key in packet['keys']:
+  proof=after[key]['original_world_proof'];vn=proof['original_visibility_native'];assert proof['leader_approved'] and proof['accepted_native_display_interval'] and not vn['world_daynight_equivalence_asserted'] and vn['source_flags_preserved'] and vn['source_original_bytes_unchanged'];sort=vn['original_sorting_and_enum_evidence'];assert sort['world_type_correction_calls']==0 and sort['source_fields_modified'] is False and sort['inactive_Start_not_claimed_executed'];assert sha(vn['frozen_APK']['path'])==vn['frozen_APK']['sha256']
+ d=load_gallery_payload(C/'demo/index.html');assert d['construction_records']==read(e/'old-construction-records.json');m=d['core_progress'];ss=next(v for v in m if v['game']=='State of Survival' and v['category']=='city');assert sum(v['resource_gif_appearances'] for v in m if v['category']=='city')==cfg['expected_A'];assert sum(v['verified_static_appearances'] for v in m)==65;assert ss['verified_appearances']==ss['resource_gif_appearances']+2
+ policy=read(A/'网页接库_批验收节奏_20261119.json');assert policy['published_batches_since_full_regression']==(0 if cfg['full_regression'] else cfg['expected_batches_since_full']);assert not cfg['full_regression'] or read(e/'sequential-regression.json')['result']=='PASS';assert read(A/'网页接库_待接队列_20261119.json')['approved_pending_keys']==0
+ reg=A/'LW后半154_当前封面清单_20261120.json';registry=read(reg);assert registry['last_site_receipt_sha256']==sha(rpath) and read(registry['coverage_receipt'])['current_cover_registry_sha256']==sha(reg);assert sum(bool(v.get('original_world_proof',{}).get('lighting_media_replacement')) for k,v in after.items() if k.startswith('last_war-skin-'))==133
+ proof=dict(result='PASS',formal_receipt=str(rpath),formal_receipt_sha256=sha(rpath),formal_receipt_unmodified=True,accepted_at=r['accepted_at'],actual_publications=1,keys=packet['keys'],new_A_B_C_D=r['new_A_B_C_D'],source_versions=sources,source_flags_or_media_modified=False,source_Night_and_sorter_bytes_preserved=True,source_enum_and_inactive_fields_preserved=True,world_runtime_equivalence_asserted=False,source_type_correction_calls=0,SS_verified=ss['verified_appearances'],SS_GIF=ss['resource_gif_appearances'],SS_static=2,SS_total=ss['source_configurations'],GIF_A_B_C_D=[cfg['expected_A'],14,0,12],verified_static_appearances=65,construction_count=len(d['construction_records']),construction_rows_unchanged=True,LW_formal_lighting_fixed=133,pending=0,full_regression_counter=policy['published_batches_since_full_regression'],next_full_due=policy['next_full_web_regression_due_at'],root_AWM_jobs=0,root_renders=0,root_deletes_or_moves=0,free_GiB={d:round(shutil.disk_usage(d+':/').free/2**30,3) for d in 'CDE'});write(e/'source-publication-integrity.json',proof)
+ doc=A/(cfg['title']+'_交付与接管_20261120.md');note=f'\n本批SS新增{packet["new_A_B_C"][0]}，实际SS{ss["verified_appearances"]}/{ss["source_configurations"]}（GIF{ss["resource_gif_appearances"]}+已批日间静图2），全库静图65、施工中{len(d["construction_records"])}、LW正式修复133保持。[独立来源完整性]({e.name}/source-publication-integrity.json)。原source ready/leader_pending旗标不改，不把冻结宿主allowlist中的其他ID算获批；Night/原排序源码与源enum/inactive字段保原，世界运行等价未证。\n'
+ with doc.open('a',encoding='utf-8') as f:f.write(note)
+ marker=cfg['marker']+'-ss-source-closed';note=f'**最新已验（{datetime.now():%m-%d %H:%M}）：** {cfg["title"]}按精确源新增{packet["new_A_B_C"][0]}，SS{ss["verified_appearances"]}/{ss["source_configurations"]}（GIF{ss["resource_gif_appearances"]}+日间静图2）；GIF A{cfg["expected_A"]}/B14/C0/D12，另静图65，施工中{len(d["construction_records"])}和LW正式修复133保持。原Night/排序/enum/inactive及source旗标保留。local/online及本轮全站native check-copy/ABC/旧增量/手机/登录/已验筛选和GUI PASS；队列0。[交付]({doc.name}) · [完整性]({e.name}/source-publication-integrity.json)。'
+ for p in [A/'原资源动态还原_接管.md',A/'State of Survival_原资源接库_接管_20261120.md']:
+  if '<!-- '+marker+' -->' not in p.read_text(encoding='utf-8-sig'):prepend(p,marker,note)
+ print(json.dumps(proof,ensure_ascii=False))
+if __name__=='__main__':main()

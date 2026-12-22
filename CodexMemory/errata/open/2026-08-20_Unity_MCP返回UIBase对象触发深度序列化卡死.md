@@ -7,3 +7,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-21：GetByTypeName(UIHeroInfo) 直接返回整对象时请求超时，后续 ping 和字段请求也被单线程队列堵住
+
+- 再犯 2026-08-31：从 UI.WndMgr.GetByTypeName 链到 UIPlayerSkin.OnSkinItemClicked 时，HTTP 响应体为空，client.py JSONDecodeError。

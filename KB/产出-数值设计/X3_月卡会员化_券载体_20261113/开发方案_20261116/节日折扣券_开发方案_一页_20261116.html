@@ -1,0 +1,75 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>节日折扣券开发方案</title><style>
+:root{--bg:#f6f1e7;--fg:#2b2117;--mute:#6f6253;--card:#fffaf0;--line:#e3d6bf;--acc:#b5651d;--ok:#2e7d32;--bad:#c62828}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1712;--fg:#efe6d6;--mute:#b3a58f;--card:#262019;--line:#3b3127;--acc:#e0a050;--ok:#7bc67e;--bad:#ff7b7b}}
+:root[data-theme="dark"]{--bg:#1b1712;--fg:#efe6d6;--mute:#b3a58f;--card:#262019;--line:#3b3127;--acc:#e0a050;--ok:#7bc67e;--bad:#ff7b7b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 "PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 40px}h1{font-size:22px;margin:0 0 4px}.one{font-size:16px;font-weight:700;color:var(--acc);margin:0 0 12px}
+h2{font-size:16px;margin:18px 0 8px}.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:600}
+ul,ol{margin:4px 0;padding-left:20px}.ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}.small{color:var(--mute);font-size:12px;margin-top:14px}
+</style></head><body><main>
+<h1>节日折扣券 · 开发方案（一页）</h1>
+<p class="one">推荐 A「折扣入口」：服务端零代码，只改配置 + 客户端 DLC。黑五第三周能赶，但很紧；圣诞稳上。</p>
+
+<h2>1. 实现路线：推荐 A</h2>
+<div class="box"><table>
+<tr><th></th><th>A 折扣入口（推荐）</th><th>B 真双 SKU（SS 做法）</th></tr>
+<tr><td>怎么做</td><td>原礼包配 <code>Pack.Allowance → PackAllowance</code>（券 + 折后价位）。下单买的就是原礼包，带上 <code>useDiscount</code>，按折后价结算，扣 1 张券。专区只是原礼包的另一个入口。</td><td>新建折扣版 Pack，加一张「折扣版 → 原包」映射表；服务端在下单校验、计数、发货、三个下游钩子处把折扣版翻译成原包。</td></tr>
+<tr><td>互斥（连锁 / 存钱罐 / 许愿池）</td><td class="ok">天然成立：同一个包、同一份进度和限购</td><td>要自己写：存钱罐每日一次、许愿池加许愿、连锁子档都要翻译</td></tr>
+<tr><td>服务端</td><td class="ok">0 代码。下单校验券、折后价校验、发货扣券、超限补发扣券都已经有（df e0d171c3534：<code>GiftMeta.CheckCanUseDiscount / GetExpectedPackPrice / HandleGiftReward</code>）</td><td>4~5 人天；有新表和新协议，<b>要部署重启</b></td></tr>
+<tr><td>上线方式</td><td>配置热加载 + 客户端 DLC</td><td>部署重启 + DLC</td></tr>
+<tr><td>黑五第三周</td><td class="ok">能赶（紧）</td><td class="bad">赶不上</td></tr>
+</table>
+<p style="margin:8px 0 0">SS 用双 SKU，是因为它的折扣礼包是专门新做的，不碰现有玩法礼包，不存在互斥问题。我们的券要用在连锁、存钱罐、许愿池这些现役礼包上，A 才是对应的做法。玩家看到的界面两条路完全一样。</p></div>
+
+<h2>2. 拆分清单</h2>
+<div class="box"><table>
+<tr><th>端</th><th>做什么</th><th>复用件</th></tr>
+<tr><td>配置</td><td>
+<ul><li>券道具 1 个，所有档位共用一张券。</li>
+<li>PackAllowance 5 行，一档一行：4.99→3.99、9.99→7.99、19.99→14.99、49.99→<b>117</b>、99.99→<b>118</b>；Tag 填「20%/25% OFF」，显示在现役 ROI 角标位上。</li>
+<li>当期可用券的礼包填 Pack.Allowance。</li>
+<li>每个低谷窗口一个领券活动（ActvType 5 任务模板），配 2 个任务：当天登录、窗口内累充满 $5。活动的 ItemRecycle 填这张券，窗口结束统一回收，这就是「仅当轮有效」。</li>
+<li>Text 16 语言。</li></ul></td><td>省省卡 PackAllowance 101 / 券 1277；多倍券领券活动 103740（任务模板 + RuleTips + 累计登录 / 累计充值任务）</td></tr>
+<tr><td>客户端</td><td>
+<ul><li><b>「使用折扣券」复选框</b>：替换 UIBtnPurchase 的 AllowanceTip 行，默认勾上，不勾就按原价。</li>
+<li><b>持券不勾二次确认</b>弹窗。</li>
+<li><b>礼包专区</b>页：列出当期原礼包，按钮直接下单原礼包，连锁取当前档。</li>
+<li><b>领券页</b>：顶部显示持券数和本轮剩余时间。</li>
+<li>券图标 DK。</li>
+<li>逐个核自己拼购买请求、不走 UIBtnPurchase 的界面（UIMultiTierPack / UIChoiceGiftPack / 一键全购等），确认当期礼包都能带上券。</li></ul></td><td>UIBtnPurchase 自带划线价、折后价和 Allowance 节点（现成）；多倍券专区 UIActvGiftCouponShop 的卡片和列表骨架；羊皮纸弹窗</td></tr>
+<tr><td>服务端</td><td>不改代码。只做 GM 自测：造券、查券（<code>GiftMeta.SavingCard.Gm</code> 已能打印 allowance、价格、持券数）。</td><td>—</td></tr>
+<tr><td>不复用</td><td colspan="2">多倍券 3740 的 GiftCouponPack 交易框架：券包 ID 写死、只支持活动窗口型礼包、不支持连锁 / 存钱罐 / 许愿池，只借它的界面皮。</td></tr>
+</table></div>
+
+<h2>3. 工期（按三层）</h2>
+<div class="box"><table>
+<tr><th>层</th><th>内容</th><th>人天</th></tr>
+<tr><td>算法</td><td>扣券、校验折后价、按实付计积分：全部现成</td><td>0</td></tr>
+<tr><td>状态</td><td>复选框选择（按礼包记，会话内有效）、券的有效期（配置回收）、专区里连锁的当前档 / 已买状态</td><td>客户端 1.5</td></tr>
+<tr><td>接线</td><td>专区页、领券页顶栏、确认弹窗、各礼包界面核对、DK、配置与 i18n</td><td>客户端 3~3.5 + 配置 1.5</td></tr>
+<tr><td>验收</td><td>本地服 + 共享 Unity 实机（领券、专区、复选框、二次确认、连锁 / 存钱罐互斥、本地支付回放）</td><td>1.5~2</td></tr>
+<tr><td colspan="2"><b>合计</b></td><td><b>约 7~8 人天，单人串行</b></td></tr>
+</table>
+<p style="margin:8px 0 0"><b>黑五第三周（11-30 开，DLC 截止 11-26）</b>：11-17~21 离线开发 → 11-22~24 实机 → 11-25 合入 → 11-26 DLC。<b>能赶但没有余量</b>。建议今晚定稿就开工，W3 只上三块（罗盘连锁、存钱罐、老虎机币连锁），专区来不及就先只做原界面复选框，专区放圣诞。<b>圣诞（12-08）</b>全量，稳。</p></div>
+
+<h2>4. 风险</h2>
+<div class="box"><ul>
+<li><b>A 的前提「不勾 = 原价、不扣券」：<span class="ok">已核，服务端支持</span></b>（df e0d171c3534）。原来记的「持券自动用在第一笔、没有不用券的选项」<b>只是客户端行为</b>：<code>UIBtnPurchase.cs:309-316</code> 持券时自动把 <code>ExtraInfo.useDiscount</code> 置成 true，服务端并不强制。不勾时的执行路径：
+<ol><li>协议：<code>gift.proto:160 BuyGiftExtraInfo.useDiscount = 8</code>，是客户端逐单传的布尔值。</li>
+<li>下单校验：<code>GiftMeta.cs:1781</code> 只在 <code>useDiscount == true</code> 时才查券；为 false 时跳过。</li>
+<li>价格：<code>GiftMeta.cs:2159</code> 拿 realPackPrice 和 <code>GetExpectedPackPrice</code>（<code>:2294-2304</code>）比对，为 false 时期望价 = <code>cfg.Price</code>（原价）；传折后价会被拒（ErrCodeGiftPriceIsNotMatched）。</li>
+<li>发货：<code>GiftMeta.cs:2955</code> 扣券包在 <code>if (useDiscount == true)</code> 里；超限补发 <code>:3130-3144</code> 同样处理。为 false 时不扣券。</li>
+<li>支付回调：<code>DeliveryModule.cs:253</code> 只在 true 时豁免价格绑定；为 false 时按原价绑定。</li></ol>
+服务端没有任何地方会因为玩家持券就自动改成用券（grep useDiscount 全部是读取）。⇒ 客户端加复选框，不勾时传 false + 原价即可，<b>服务端不用改</b>。剩下要做的是把客户端「持券自动勾上」改成读复选框状态，已含在客户端工期里；实机验收时再核一遍「持券不勾 → 原价、券数不变」。</li>
+<li><b>每日充值口径</b>：「每日豪礼」901 按单笔 ≥ $4.99 判定，$4.99 折到 $3.99 后<b>不算每日充值</b>。节日累充、窗口累充都按实付算，会少算。要么接受，要么 $4.99 档不折。<b>要用户拍板。</b></li>
+<li><b>iOS 价位</b>：117/118 的 iOS 世界版还在审核，审过前 iOS 买不了 $34.99 / $74.99。W3 如果审核没过，$49.99、$99.99 两档在 iOS 上要先关掉用券（客户端按平台隐藏复选框），或者 W3 高档不配 Allowance。</li>
+<li><b>窗口末尾在途订单</b>：服务端发货时券已被回收 → 发货失败、转人工（已付款却没到账）。缓解：客户端在窗口最后 10 分钟不再默认勾选，并提示「券即将过期」；运营备好人工补发口径。</li>
+<li><b>并发</b>：同一张券同时下两单，客户端预占（<code>clientGiftId2ItemID</code>），服务端发货时再查一次券，缺券拒发、转人工。不会一张券用两次，但有转人工的可能。</li>
+<li><b>退款</b>：现有退款不退券，礼包内容照常回收。券本来就是免费发的，可以接受。</li>
+<li><b>礼包已有 Allowance</b>：一个礼包只能挂一种券。开工先核当期礼包没有被省省卡等别的券占用。</li>
+<li><b>网页 / 金砖支付</b>：按 PackPrice.Dollar 折算（应为 3675 / 7875），要在 beta 真实下单验证。</li>
+</ul></div>
+<p class="small">口径：效果图 v3.1 + 案子 README「用户已定」。代码依据 origin/dev_festival e0d171c3534（11-16）；路线对比沿用 d1_两个礼包路线_重估_20261113.md。用户点头后在 df worktree 开发，不碰主仓；实机排在共享 Unity 队列。</p>
+</main></body></html>

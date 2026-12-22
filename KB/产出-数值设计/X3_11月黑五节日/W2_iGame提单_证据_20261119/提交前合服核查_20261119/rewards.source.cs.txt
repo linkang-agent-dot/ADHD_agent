@@ -1,0 +1,278 @@
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.GM;
+using HEngine;
+using Newtonsoft.Json;
+using Play;
+using Utils;
+
+namespace Center
+{
+    /// <summary>
+    /// 期末发奖，照 P2 服务器累充：只有服务器榜发奖，按名次发给该出生服全部有积分的玩家；个人积分只用于认定贡献者，个人榜不发奖。
+    /// 结算时一次性冻结名次与全部邮件（含收件人），之后只按发件箱逐封投递，重启不重排、不重建 reqId。
+    /// </summary>
+    public sealed partial class CrossServerActivityServerRechargeBargainMeta
+    {
+        // 平台单封邮件收件人上限之内分批，避免一个出生服贡献者过多导致整封失败。
+        private const int RANK_MAIL_RECEIVER_BATCH = 100;
+
+        private long mRankRewardTimer;
+        private bool mRankRewardRunning;
+        private bool mRankRewardDestroyed;
+
+        public override void OnPostInit(bool isNew)
+        {
+            base.OnPostInit(isNew);
+            if (Master.ActivityType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN)
+            {
+                return;
+            }
+            Data.finalServerRanks ??= new();
+            Data.rankRewardMailOutbox ??= new();
+            ScheduleRankRewards();
+        }
+
+        public override void OnStart()
+        {
+            base.OnStart();
+            ScheduleRankRewards();
+        }
+
+        public override void OnActivityTimeEnd()
+        {
+            base.OnActivityTimeEnd();
+            if (Master.ActivityType == ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN)
+            {
+                _ = ProcessRankRewardsAsync();
+            }
+        }
+
+        public override void OnDestroy()
+        {
+            mRankRewardDestroyed = true;
+            if (mRankRewardTimer != 0)
+            {
+                Timer.DelTimer(mRankRewardTimer);
+                mRankRewardTimer = 0;
+            }
+            base.OnDestroy();
+        }
+
+        private void ScheduleRankRewards()
+        {
+            if (mRankRewardDestroyed || Master.ActivityType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN || Data.rankRewardsCompleted)
+            {
+                return;
+            }
+            if (mRankRewardTimer != 0)
+            {
+                Timer.DelTimer(mRankRewardTimer);
+            }
+            var delay = Master.EndTime > GameTime.Time ? Master.EndTime - GameTime.Time : GameTime.ONE_MINS;
+            mRankRewardTimer = Timer.AddTimer(delay, OnRankRewardTimer);
+        }
+
+        private void OnRankRewardTimer(float elapsed)
+        {
+            mRankRewardTimer = 0;
+            _ = ProcessRankRewardsAsync();
+        }
+
+        private async Task<bool> SaveRankRewardsAsync()
+        {
+            var saved = await GetModule<EntityModule>().SaveEntityAsync(Master.ID, full: true, mode: EntityModule.SaveEntityMode.AT_LEAST_ONCE);
+            if (!saved.Item1)
+            {
+                Logger.InfoFormat("ServerRechargeBargain rank reward save deferred activity={0} result={1}", Master.ID, saved.Item2);
+            }
+            return saved.Item1;
+        }
+
+        private bool PrepareRankRewards()
+        {
+            var cfg = CActvServerRechargeBargain.I(Master.ContentId);
+            if (cfg == null)
+            {
+                Logger.ErrorFormat("ServerRechargeBargain rank reward config missing activity={0} content={1}", Master.ID, Master.ContentId);
+                return false;
+            }
+            var activityName = CActvOnline.I(Master.CfgId)?.ActvName ?? "";
+            var mails = new Dictionary<string, string>();
+            if (!BuildServerRankMails(cfg, activityName, mails, out var serverRanks))
+            {
+                return false;
+            }
+            return ServerRechargeBargainLedger.FreezeRankRewards(Data, GameTime.Time, serverRanks, mails);
+        }
+
+        private bool BuildServerRankMails(CActvServerRechargeBargainCfg cfg, string activityName, Dictionary<string, string> mails,
+            out List<ServerRechargeBargainRankRewardData> ranks)
+        {
+            ranks = new List<ServerRechargeBargainRankRewardData>();
+            if (!TryGetRankMailConfig(cfg.ServerRankId, out var rankCfg, out var maxRewardRank))
+            {
+                return false;
+            }
+            foreach (var (pair, index) in ServerRechargeBargainLedger.OrderServerScores(Data).Take(maxRewardRank).Select((x, i) => (x, i)))
+            {
+                var rank = new ServerRechargeBargainRankRewardData
+                {
+                    id = pair.Key, score = pair.Value, rank = index + 1, rewardId = RankUtils.GetRankRewardIDByRank(cfg.ServerRankId, index + 1)
+                };
+                if (rank.rewardId <= 0)
+                {
+                    Logger.ErrorFormat("ServerRechargeBargain server rank reward slot unavailable activity={0} rank={1}", Master.ID, rank.rank);
+                    return false;
+                }
+                var contributors = ServerRechargeBargainLedger.GetServerContributors(Data, pair.Key);
+                rank.receiverCount = contributors.Count;
+                // 服务器榜条目 id 是服号，邮件排名控件会按玩家解析，所以不附榜单，只在正文写积分与名次。
+                for (var offset = 0; offset < contributors.Count; offset += RANK_MAIL_RECEIVER_BATCH)
+                {
+                    var receivers = contributors.Skip(offset).Take(RANK_MAIL_RECEIVER_BATCH)
+                        .Select(x => new MailAddrInfo { id = x, type = (int)MailAddrType.Player }).ToList();
+                    var detail = new MailExtraDetailInfo { rewardId = rank.rewardId };
+                    detail.titleArgs.Add(activityName);
+                    detail.contentArgs.AddRange([activityName, rank.score.ToString(), rank.rank.ToString()]);
+                    AddFrozenMail(mails, receivers, rankCfg.MailID, detail, "actv_server_recharge_bargain_server_rank");
+                }
+                ranks.Add(rank);
+            }
+            return true;
+        }
+
+        private bool TryGetRankMailConfig(int rankId, out CRankCfgCfg rankCfg, out int maxRewardRank)
+        {
+            rankCfg = CRankCfg.I(rankId);
+            maxRewardRank = 0;
+            if (rankCfg is not { NeedSendMailReward: true, MailID: > 0 } || CMailTemplate.I(rankCfg.MailID) == null)
+            {
+                Logger.ErrorFormat("ServerRechargeBargain rank reward config unavailable activity={0} rank={1}", Master.ID, rankId);
+                return false;
+            }
+            var rewardSlots = CRankRewardSlotCfg.Instance.RankTypeRewardIds.GetValueOrDefault(rankId)?.Vals;
+            foreach (var slotId in rewardSlots ?? [])
+            {
+                maxRewardRank = Math.Max(maxRewardRank, CRankRewardSlotCfg.I(slotId)?.RankSlotEnd ?? 0);
+            }
+            if (maxRewardRank <= 0)
+            {
+                Logger.ErrorFormat("ServerRechargeBargain rank reward slots missing activity={0} rank={1}", Master.ID, rankId);
+                return false;
+            }
+            return true;
+        }
+
+        private void AddFrozenMail(Dictionary<string, string> mails, List<MailAddrInfo> receivers, int mailId, MailExtraDetailInfo detail, string reason)
+        {
+            // 这里展开并冻结附件与文本；重启重试只投递发件箱，不得再读 Reward 表重造邮件。
+            var payload = MailFactory.CreateNewMailByTemplate(receivers, mailId, reason, detail, uniqueID: Master.ID);
+            if (payload?.mail is not { attr.Length: > 0 })
+            {
+                throw new InvalidOperationException($"ServerRechargeBargain rank reward has no attachments: {detail.rewardId}");
+            }
+            mails.Add(payload.reqId, JsonConvert.SerializeObject(payload));
+        }
+
+        private async Task ProcessRankRewardsAsync()
+        {
+            if (mRankRewardDestroyed || mRankRewardRunning || Master.ActivityType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN ||
+                Data.rankRewardsCompleted || GameTime.Time < Master.EndTime)
+            {
+                return;
+            }
+            mRankRewardRunning = true;
+            await Gate.WaitAsync();
+            try
+            {
+                if (mRankRewardDestroyed || Data.rankRewardsCompleted)
+                {
+                    return;
+                }
+                if (Data.rankRewardPreparedAtMs == 0 && !PrepareRankRewards())
+                {
+                    return;
+                }
+                // 先把冻结快照与发件箱落盘，再对外投递；否则重启会生成新的 reqId 导致重复发奖。
+                if (!await SaveRankRewardsAsync())
+                {
+                    return;
+                }
+                foreach (var entry in Data.rankRewardMailOutbox.ToArray())
+                {
+                    if (mRankRewardDestroyed)
+                    {
+                        return;
+                    }
+                    var ack = await GetModule<TgsMgr>().NewSendMailAsync(entry.Key, entry.Value);
+                    if (ack == null || ack.errorCode != 0)
+                    {
+                        Logger.ErrorFormat("ServerRechargeBargain rank mail deferred activity={0} reqId={1} error={2}", Master.ID, entry.Key, ack?.errorCode);
+                        continue;
+                    }
+                    Data.rankRewardMailOutbox.Remove(entry.Key);
+                    if (!await SaveRankRewardsAsync())
+                    {
+                        return;
+                    }
+                }
+                if (Data.rankRewardMailOutbox.Count == 0)
+                {
+                    Data.rankRewardsCompleted = true;
+                    if (!await SaveRankRewardsAsync())
+                    {
+                        Data.rankRewardsCompleted = false;
+                        return;
+                    }
+                    Logger.InfoFormat("ServerRechargeBargain rank rewards complete activity={0} servers={1}", Master.ID, Data.finalServerRanks.Count);
+                }
+            }
+            catch (Exception error)
+            {
+                Logger.ErrorFormat("ServerRechargeBargain rank rewards deferred activity={0} error={1}", Master.ID, error);
+            }
+            finally
+            {
+                Gate.Release();
+                mRankRewardRunning = false;
+                ScheduleRankRewards();
+            }
+        }
+
+        [GMHandler("[服务器团购测试]重试本实例已结束榜单发奖；不重复创建邮件", GMAuthorityType.GM_NORMAL)]
+        private async Task<ValueTuple<ErrorCode, string>> GMDoServerRechargeBargainRankRewards()
+        {
+            if (Config.EnvName == Config.EnvDefine.GOLD || Master.ActivityType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN || GameTime.Time < Master.EndTime)
+            {
+                return (ErrCodeCommon.ErrCodeParamError, "non-gold ended server recharge bargain instance required");
+            }
+            await ProcessRankRewardsAsync();
+            return GMShowServerRechargeBargainRankRewards();
+        }
+
+        [GMHandler("[服务器团购测试]查看本实例服务器积分、最终榜与邮件outbox", GMAuthorityType.GM_NORMAL)]
+        private ValueTuple<ErrorCode, string> GMShowServerRechargeBargainRankRewards()
+        {
+            if (Config.EnvName == Config.EnvDefine.GOLD || Master.ActivityType != ActivityConst.TRIGGER_TYPE_SERVER_RECHARGE_BARGAIN)
+            {
+                return (ErrCodeCommon.ErrCodeParamError, "non-gold server recharge bargain instance required");
+            }
+            return (ErrCodeCommon.ErrCodeSuccess, JsonConvert.SerializeObject(new
+            {
+                activityId = Master.ID.ToString(),
+                Data.firstServerId,
+                Data.rankRewardPreparedAtMs,
+                Data.rankRewardsCompleted,
+                serverScores = ServerRechargeBargainLedger.OrderServerScores(Data).Select(x => new
+                {
+                    serverId = x.Key, score = x.Value, finishAtMs = Data.serverFinishTimes.GetValueOrDefault(x.Key)
+                }),
+                mailRequestIds = Data.rankRewardMailOutbox.Keys,
+                serverRanks = Data.finalServerRanks.Select(x => new { serverId = x.id, x.rank, x.score, x.rewardId, x.receiverCount })
+            }));
+        }
+    }
+}

@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人物调参台</title>
+<style>
+:root { --bg:#f3efe8; --panel:#fffdf9; --ink:#2b2622; --sub:#7a7068; --line:#e3dbd0; --acc:#b0532c; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.45 "Microsoft YaHei", system-ui, sans-serif; display:flex; height:100vh; overflow:hidden; }
+#view { flex:1; position:relative; min-width:0; }
+#view canvas { display:block; }
+#hud { position:absolute; left:12px; top:10px; background:rgba(255,253,249,.85); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font-size:12px; }
+#bar { position:absolute; left:12px; right:12px; bottom:12px; display:flex; gap:8px; align-items:center; background:rgba(255,253,249,.9); border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+#bar input[type=range] { flex:1; }
+#panel { width:340px; background:var(--panel); border-left:1px solid var(--line); overflow-y:auto; padding:10px 14px 40px; }
+h3 { margin:14px 0 6px; font-size:13px; color:var(--acc); border-bottom:1px solid var(--line); padding-bottom:3px; }
+.row { display:grid; grid-template-columns:86px 1fr 46px; gap:6px; align-items:center; margin:3px 0; }
+.row input[type=range] { width:100%; }
+.row .v { text-align:right; color:var(--sub); font-variant-numeric:tabular-nums; cursor:pointer; }
+select, button { font:inherit; }
+select { width:100%; padding:3px; }
+button { padding:4px 10px; border:1px solid var(--line); background:#fff; border-radius:4px; cursor:pointer; }
+button.pri { background:var(--acc); color:#fff; border-color:var(--acc); }
+.btns { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+.hint { color:var(--sub); font-size:12px; }
+label.ck { display:flex; gap:6px; align-items:center; margin:3px 0; }
+#msg { margin-top:8px; color:var(--acc); word-break:break-all; font-size:12px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="view">
+  <div id="reflabel" style="display:none;position:absolute;left:50%;top:10px;border-left:2px solid #b0532c;height:calc(100% - 70px);padding-left:8px;font-size:12px;color:#b0532c;pointer-events:none">参考</div>
+  <div id="hud">拖拽转镜头 · 滚轮缩放 · 右侧滑块实时生效（双击数值归零）</div>
+  <div id="bar">
+    <button id="play">暂停</button>
+    <input id="scrub" type="range" min="0" max="1000" value="0">
+    <span id="tlabel" class="hint">0.00s</span>
+    <select id="speed" style="width:auto"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select>
+  </div>
+</div>
+<div id="panel">
+  <h3>默认姿态（点一下直接看）</h3>
+  <div class="btns" id="presets"></div>
+  <div class="btns"><input id="pname" placeholder="预设名" style="flex:1;padding:3px"><button id="psave">把当前存为预设</button></div>
+  <h3>模型 / 动作</h3>
+  <select id="file"></select>
+  <label class="ck"><input type="checkbox" id="ghost"> 旁边放一个原版对照（不受滑块影响）</label>
+  <label class="ck"><input type="checkbox" id="inplace" checked> 原地播放（锁住前进位移）</label>
+  <div class="hint" style="margin-top:6px">参考动作（放在旁边，等高缩放，不受滑块影响）</div>
+  <select id="ref"><option value="">（不放参考）</option></select>
+  <h3>镜头</h3>
+  <div class="btns">
+    <button data-cam="home">家园镜头</button><button data-cam="front">正面平视</button>
+    <button data-cam="side">侧面</button><button data-cam="back">背面</button><button data-cam="hand">手和裙摆特写</button>
+  </div>
+  <h3>摆动幅度（100% = 原动作）</h3>
+  <div id="amp"></div>
+  <h3>手臂姿势（度，正=外展/前伸/弯曲）</h3>
+  <label class="ck"><input type="checkbox" id="link" checked> 左右联动</label>
+  <div id="arm"></div>
+  <h3>保存</h3>
+  <div class="btns">
+    <button class="pri" id="export">导出 GLB（烘进动作）</button>
+    <button id="shot">存截图</button>
+    <button id="reset">全部归零</button>
+  </div>
+  <div class="hint">导出到 素材目录\调参台导出\，同时存一份参数 JSON。</div>
+  <div id="msg"></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true });
+renderer.setPixelRatio(devicePixelRatio); renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; view.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd9cbb5);
+const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+const ctl = new OrbitControls(cam, renderer.domElement); ctl.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a8a78, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 4, 3); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left:-2, right:2, top:2, bottom:-2 }); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color:0xcdb79a }));
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+const grid = new THREE.GridHelper(20, 40, 0xb39d80, 0xbfa98c); grid.position.y = 0.001; scene.add(grid);
+function resize(){ const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); cam.aspect = w/h; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// ---------- 参数 ----------
+const AMP = [ ['arms','手臂摆幅',100,0,150], ['legs','腿/步幅',100,50,130], ['torso','胸腰扭动',100,0,150],
+              ['hips','胯部扭动',100,0,150], ['head','头部晃动',100,0,150], ['bounce','上下颠',100,0,150] ];
+const ARM = [ ['shrug','耸肩/沉肩',-20,20], ['abduct','上臂外展',-30,45], ['flex','上臂前伸',-40,40],
+              ['twist','上臂内外旋',-45,45], ['elbow','手肘弯曲',-20,60], ['wristOut','手腕外翻',-40,40], ['wristFlex','手腕上翘',-40,40] ];
+const P = { amp:{}, L:{}, R:{} };
+function mkRow(parent, label, min, max, val, onInput){
+  const r = document.createElement('div'); r.className = 'row';
+  r.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="1" value="${val}"><span class="v">${val}</span>`;
+  const s = r.children[1], v = r.children[2];
+  s.oninput = () => { v.textContent = s.value; onInput(+s.value); };
+  v.ondblclick = () => { const d = s.dataset.def; s.value = d; s.oninput(); };
+  s.dataset.def = val; parent.appendChild(r); onInput(val); return s;
+}
+const sliders = {};
+for (const [k, lab, def, mn, mx] of AMP) sliders['amp.'+k] = mkRow($('amp'), lab, mn, mx, def, v => P.amp[k] = v/100);
+for (const [k, lab, mn, mx] of ARM) for (const side of ['L','R']) {
+  sliders[side+'.'+k] = mkRow($('arm'), (side==='L'?'左 ':'右 ')+lab, mn, mx, 0, v => {
+    P[side][k] = v;
+    if ($('link').checked) { const o = side==='L'?'R':'L'; const s = sliders[o+'.'+k]; if (s && +s.value !== v) { s.value = v; s.nextElementSibling.textContent = v; P[o][k] = v; } }
+  });
+}
+$('reset').onclick = () => { for (const s of Object.values(sliders)) { s.value = s.dataset.def; s.oninput(); } };
+
+// ---------- 骨骼分组 ----------
+const GROUP = { Shoulder:'arms', Arm:'arms', ForeArm:'arms', Hand:'arms', UpLeg:'legs', Leg:'legs', Foot:'legs', ToeBase:'legs',
+                Spine:'torso', Spine1:'torso', Spine2:'torso', Neck:'head', Head:'head', Hips:'hips' };
+const key = n => n.replace(/^mixamorig[:_]?/, '');
+function sideKey(n){ const k = key(n); const m = k.match(/^(Left|Right)(.+)$/); return m ? [m[1][0], m[2]] : [null, k]; }
+
+// ---------- 实例 ----------
+const loader = new GLTFLoader();
+let main = null, ghost = null, ref = null, playing = true, speed = 1, t = 0, tRef = 0;
+async function loadInst(url){
+  const g = await loader.loadAsync(url);
+  const root = g.scene; root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  scene.add(root);
+  const clip = [...g.animations].sort((x, y) => y.tracks.length - x.tracks.length)[0];  // 多段动作取轨道最多的
+  // 自己按时间采样动作（不用 AnimationMixer：暂停时它不回写骨骼，叠加的偏移会越转越多）
+  const SM = clip.tracks.map(tr => { const i = tr.name.lastIndexOf('.'); const node = root.getObjectByName(tr.name.slice(0, i));
+    return node ? { node, prop: tr.name.slice(i + 1), it: tr.createInterpolant() } : null; }).filter(Boolean);
+  const mixer = { setTime(t){ for (const s of SM) { const v = s.it.evaluate(t); const o = s.node[s.prop]; if (o && o.fromArray) o.fromArray(v); } } };
+  const bones = {}; root.traverse(o => { if (o.isBone) bones[key(o.name)] = o; });
+  // 锁原地用的节点 = 最上层带位移轨的骨骼（Mixamo=Hips，3ds Max Biped=Bip001）
+  const posNodes = SM.filter(s => s.prop === 'position' && s.node.isBone).map(s => s.node);
+  const depth = o => { let d = 0; while (o.parent) { d++; o = o.parent; } return d; };
+  const lockNode = bones.Hips || posNodes.sort((a, b) => depth(a) - depth(b))[0] || null;
+  const inst = { root, clip, mixer, bones, gltf:g, mean:{}, hipsMean:new THREE.Vector3(), lockNode };
+  // 动作平均姿势 = 摆幅缩放的中心
+  const N = 60, acc = {}; const hp = new THREE.Vector3();
+  for (let i = 0; i < N; i++) {
+    mixer.setTime(clip.duration * i / N);
+    for (const [k, b] of Object.entries(bones)) {
+      const q = b.quaternion; const a = acc[k] || (acc[k] = new THREE.Vector4());
+      const s = (a.x*q.x + a.y*q.y + a.z*q.z + a.w*q.w) < 0 ? -1 : 1;
+      a.x += s*q.x; a.y += s*q.y; a.z += s*q.z; a.w += s*q.w;
+    }
+    if (lockNode) hp.add(lockNode.position);
+  }
+  for (const [k, a] of Object.entries(acc)) inst.mean[k] = new THREE.Quaternion(a.x, a.y, a.z, a.w).normalize();
+  inst.hipsMean.copy(hp.multiplyScalar(1/N));
+  // 角色坐标轴：左 = 左胯-右胯，上 = 世界Y，前 = 左×上
+  mixer.setTime(0); root.updateMatrixWorld(true);
+  const lp = new THREE.Vector3(), rp = new THREE.Vector3();
+  const findB = re => Object.entries(bones).find(([k]) => re.test(k))?.[1];
+  const LT = bones.LeftUpLeg || findB(/L_?Thigh$/), RT = bones.RightUpLeg || findB(/R_?Thigh$/);
+  inst.up = new THREE.Vector3(0,1,0);
+  if (LT && RT) { LT.getWorldPosition(lp); RT.getWorldPosition(rp); inst.left = lp.sub(rp).setY(0).normalize(); }
+  else inst.left = new THREE.Vector3(1,0,0);
+  inst.fwd = new THREE.Vector3().crossVectors(inst.left, inst.up).normalize();
+  inst.feet = Object.entries(bones).filter(([k]) => /(Foot|Toe0?|ToeBase)$/.test(k)).map(([, b]) => b);
+  const box = new THREE.Box3().setFromObject(root); inst.h = box.max.y - box.min.y; inst.center = box.getCenter(new THREE.Vector3());
+  return inst;
+}
+function disposeInst(i){ if (!i) return; scene.remove(i.root); i.root.traverse(o => { o.geometry?.dispose?.(); }); }
+
+const _pq = new THREE.Quaternion(), _r = new THREE.Quaternion(), _q = new THREE.Quaternion();
+function worldRot(b, axis, deg){
+  if (!deg) return;
+  b.parent.getWorldQuaternion(_pq);
+  _r.setFromAxisAngle(axis, THREE.MathUtils.degToRad(deg));
+  _q.copy(_pq).invert().multiply(_r).multiply(_pq);
+  b.quaternion.premultiply(_q); b.updateMatrixWorld(true);
+}
+const _a = new THREE.Vector3(), _c = new THREE.Vector3();
+function alongBone(b, child, deg){ // 绕骨骼长轴（本骨→子骨，世界方向）旋转 = 内外旋
+  if (!deg || !child) return; b.getWorldPosition(_a); child.getWorldPosition(_c);
+  worldRot(b, _c.sub(_a).normalize(), deg);
+}
+function bodyAxes(inst){
+  const B = inst.bones, ch = B.Spine2 || B.Spine1, hp = B.Hips, ls = B.LeftShoulder, rs = B.RightShoulder;
+  if (!ch || !hp || !ls || !rs) return { fwd: inst.fwd, left: inst.left, up: inst.up };
+  const p = o => o.getWorldPosition(new THREE.Vector3());
+  const up = p(ch).sub(p(hp)).normalize();  // 躯干线（胯→胸），不用脖子：歪头会被误判成高低肩
+  const left = p(ls).sub(p(rs)); left.addScaledVector(up, -left.dot(up)).normalize();
+  return { up, left, fwd: new THREE.Vector3().crossVectors(left, up).normalize() };
+}
+function pose(inst, time, tweak){
+  inst.mixer.setTime(time);
+  const B = inst.bones;
+  if (tweak) {
+    for (const [k, b] of Object.entries(B)) {
+      const g = GROUP[sideKey(k)[1]]; if (!g) continue;
+      const a = P.amp[g]; if (a === 1) continue;
+      _q.slerpQuaternions(inst.mean[k], b.quaternion, a); b.quaternion.copy(_q);
+    }
+    if (B.Hips) B.Hips.position.y = inst.hipsMean.y + (B.Hips.position.y - inst.hipsMean.y) * P.amp.bounce;
+  }
+  const LN = inst.lockNode;
+  if ($('inplace').checked && LN) { LN.position.x = inst.hipsMean.x; LN.position.z = inst.hipsMean.z; }
+  inst.root.updateMatrixWorld(true);
+  if (inst.snap && inst.feet.length) {  // 参考动作：脚底贴地（现役 NPC 动作套骨骼时根高度对不上）
+    let mn = Infinity; for (const f of inst.feet) { f.getWorldPosition(_a); mn = Math.min(mn, _a.y); }
+    inst.root.position.y -= mn - 0.02 * inst.h; inst.root.updateMatrixWorld(true);
+  }
+  if (!tweak) return;
+  // 手臂调整用「胸口坐标系」（躺/坐/弯腰时也对）：上=胯→胸，左=右锁骨根→左锁骨根，前=左×上
+  const BA = bodyAxes(inst);
+  for (const s of ['L','R']) {
+    const S = s==='L' ? 'Left' : 'Right', sg = s==='L' ? 1 : -1, p = P[s];
+    const sh = B[S+'Shoulder'], arm = B[S+'Arm'], fa = B[S+'ForeArm'], hd = B[S+'Hand'];
+    if (sh) worldRot(sh, BA.fwd, sg*p.shrug);
+    if (arm) { worldRot(arm, BA.fwd, sg*p.abduct); worldRot(arm, BA.left, -p.flex); alongBone(arm, fa, sg*p.twist); }
+    if (fa) worldRot(fa, BA.left, -p.elbow);
+    if (hd) { worldRot(hd, BA.fwd, sg*p.wristOut); worldRot(hd, BA.left, -p.wristFlex); }
+  }
+}
+
+// ---------- 镜头 ----------
+function setCam(kind){
+  if (!main) return;
+  // 按当前姿势的骨骼范围取景（躺姿/坐姿也能框住）
+  const bb = new THREE.Box3(); for (const bn of Object.values(main.bones)) bb.expandByPoint(bn.getWorldPosition(new THREE.Vector3()));
+  bb.expandByScalar(main.h * 0.12); bb.max.y += main.h * 0.12;  // 骨骼不含发髻/鞋跟/裙摆，补边
+  const sz = bb.getSize(new THREE.Vector3());
+  const c = bb.getCenter(new THREE.Vector3()), h = Math.max(sz.y + main.h * 0.15, Math.max(sz.x, sz.z) * 0.8, main.h * 0.5); let pitch = 5, yaw = 0, fit = 1.25;
+  if (kind === 'home') { pitch = 48; yaw = -45; fit = 1.6; }
+  if (kind === 'side') yaw = 90; if (kind === 'back') yaw = 180;
+  if (kind === 'hand') { pitch = 8; yaw = 60; fit = 0.55; c.y = main.h * 0.47; }
+  const d = h * fit / (2 * Math.tan(THREE.MathUtils.degToRad(15)));
+  const p = THREE.MathUtils.degToRad(pitch), y = THREE.MathUtils.degToRad(yaw);
+  const dir = main.fwd.clone().multiplyScalar(Math.cos(p)*Math.cos(y))
+    .add(main.left.clone().multiplyScalar(-Math.cos(p)*Math.sin(y))).add(new THREE.Vector3(0, Math.sin(p), 0));
+  cam.position.copy(c).addScaledVector(dir, d); ctl.target.copy(c); ctl.update();
+}
+let lastCam = 'home';
+document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { lastCam = b.dataset.cam; setCam(lastCam); });
+
+// ---------- 加载 ----------
+const msg = s => $('msg').textContent = s;
+async function load(path){
+  msg('加载中… ' + path);
+  disposeInst(main); disposeInst(ghost); main = ghost = null;
+  const url = '/' + path.split('/').map(encodeURIComponent).join('/');
+  main = await loadInst(url);
+  if ($('ghost').checked) { ghost = await loadInst(url); ghost.root.position.addScaledVector(main.left, -main.h * 0.55); }
+  t = 0; await loadRef(); setCam('home'); msg('');
+}
+const urlOf = path => '/' + path.split('/').map(encodeURIComponent).join('/');
+async function loadRef(){
+  disposeInst(ref); ref = null; const path = $('ref').value; if (!path || !main) return;
+  ref = await loadInst(urlOf(path));
+  ref.snap = true; const k = main.h / ref.h; ref.root.scale.setScalar(k);
+  // 朝向对齐主角色，摆在主角色右手边
+  const qa = new THREE.Quaternion().setFromUnitVectors(ref.left, main.left); ref.root.quaternion.premultiply(qa);
+  // 不挪位置：分屏渲染，右半屏单独画参考，镜头相对各自角色一致
+  tRef = 0;
+}
+const list = await (await fetch('/api/list')).json();
+for (const f of list) { const o = document.createElement('option'); o.value = o.textContent = f.path; $('file').appendChild(o); }
+for (const f of list) { const o = document.createElement('option'); o.value = o.textContent = f.path; $('ref').appendChild(o); }
+$('ref').onchange = async () => { await loadRef(); setCam(lastCam); };
+window.__lab = { get main(){ return main; }, P, THREE, sliders, pose, bodyAxes };
+// ---------- 预设 ----------
+const PRESET_URL = '/' + encodeURIComponent('调参台导出') + '/_presets.json';
+let presets = [];
+try { presets = await (await fetch(PRESET_URL)).json(); } catch (e) { presets = []; }
+async function applyPreset(pr){
+  $('link').checked = pr.link !== false;
+  $('reset').onclick();
+  $('ref').value = pr.ref || ''; $('file').value = pr.file; await load(pr.file);
+  for (const [k, v] of Object.entries(pr.params || {})) { const s = sliders[k]; if (s) { s.value = v; s.nextElementSibling.textContent = v; s.oninput(); } }
+  $('link').checked = pr.link !== false;
+  document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('pri', b.textContent === pr.name));
+  msg(pr.note || '');
+}
+function drawPresets(){
+  $('presets').innerHTML = '';
+  for (const pr of presets) { const b = document.createElement('button'); b.textContent = pr.name; b.title = pr.note || ''; b.onclick = () => applyPreset(pr); $('presets').appendChild(b); }
+}
+drawPresets();
+$('psave').onclick = async () => {
+  const name = $('pname').value.trim(); if (!name) { msg('先填预设名'); return; }
+  const params = {}; for (const [k, s] of Object.entries(sliders)) if (+s.value !== +s.dataset.def) params[k] = +s.value;
+  const pr = { name, file: $('file').value, ref: $('ref').value, link: $('link').checked, params };
+  presets = presets.filter(p => p.name !== name).concat([pr]); drawPresets();
+  await save('_presets.json', new Blob([JSON.stringify(presets, null, 2)])); msg('已存预设：' + name);
+};
+window.__lab.applyPreset = applyPreset; window.__lab.presets = () => presets;
+if (presets.length) await applyPreset(presets[0]);
+else { const def = list.find(f => /kr_v3_walk\.glb$/.test(f.path)) || list[0]; if (def) { $('file').value = def.path; await load(def.path); } }
+$('file').onchange = () => load($('file').value);
+$('ghost').onchange = () => load($('file').value);
+
+// ---------- 播放 ----------
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '暂停' : '播放'; };
+$('speed').onchange = e => speed = +e.target.value;
+$('scrub').oninput = e => { if (main) { t = main.clip.duration * e.target.value / 1000; playing = false; $('play').textContent = '播放'; } };
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (main) {
+    if (playing) t = (t + dt * speed) % main.clip.duration;
+    pose(main, t, true); if (ghost) pose(ghost, t, false);
+    if (ref) { if (playing) tRef = (tRef + dt * speed) % ref.clip.duration; else tRef = t / main.clip.duration * ref.clip.duration; pose(ref, tRef, false); }
+    if (playing) $('scrub').value = Math.round(t / main.clip.duration * 1000);
+    $('tlabel').textContent = t.toFixed(2) + 's';
+  }
+  ctl.update();
+  if (ref && main) {
+    const w = view.clientWidth, h = view.clientHeight, hw = Math.floor(w / 2);
+    cam.aspect = hw / h; cam.updateProjectionMatrix(); renderer.setScissorTest(true);
+    ref.root.visible = false; main.root.visible = true; if (ghost) ghost.root.visible = true;
+    renderer.setViewport(0, 0, hw, h); renderer.setScissor(0, 0, hw, h); renderer.render(scene, cam);
+    ref.root.visible = true; main.root.visible = false; if (ghost) ghost.root.visible = false;
+    renderer.setViewport(hw, 0, w - hw, h); renderer.setScissor(hw, 0, w - hw, h); renderer.render(scene, cam);
+    main.root.visible = true; if (ghost) ghost.root.visible = true; renderer.setScissorTest(false);
+    $('reflabel').style.display = 'block';
+  } else { cam.aspect = view.clientWidth / view.clientHeight; cam.updateProjectionMatrix(); renderer.setViewport(0, 0, view.clientWidth, view.clientHeight); renderer.render(scene, cam); $('reflabel').style.display = 'none'; }
+});
+
+// ---------- 导出 ----------
+function stamp(){ const d = new Date(), z = n => String(n).padStart(2,'0'); return `${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
+const base = () => $('file').value.split('/').pop().replace(/\.glb$/i, '');
+async function save(name, body){ const r = await fetch('/api/save?name=' + encodeURIComponent(name), { method:'POST', body }); return (await r.json()).saved; }
+$('shot').onclick = async () => { const b = await new Promise(r => renderer.domElement.toBlob(r, 'image/png')); msg('已存 ' + await save(`${base()}_截图_${stamp()}.png`, b)); };
+$('export').onclick = async () => {
+  if (!main) return; msg('烘焙中…');
+  const fps = 30, D = main.clip.duration, n = Math.max(2, Math.round(D * fps) + 1), times = [], tr = {};
+  const bones = Object.values(main.bones);
+  for (let i = 0; i < n; i++) {
+    const tt = Math.min(D, i / fps); times.push(tt); pose(main, tt, true);
+    for (const b of bones) {
+      (tr[b.name + '.q'] ||= []).push(...b.quaternion.toArray());
+      if (b === main.bones.Hips) (tr[b.name + '.p'] ||= []).push(...b.position.toArray());
+    }
+  }
+  const tracks = [];
+  for (const b of bones) {
+    tracks.push(new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times, tr[b.name + '.q']));
+    if (tr[b.name + '.p']) tracks.push(new THREE.VectorKeyframeTrack(b.name + '.position', times, tr[b.name + '.p']));
+  }
+  const clip = new THREE.AnimationClip('motion', D, tracks);
+  const glb = await new GLTFExporter().parseAsync(main.root, { binary:true, animations:[clip] });
+  const tag = stamp();
+  const p1 = await save(`${base()}_调_${tag}.glb`, new Blob([glb]));
+  await save(`${base()}_调_${tag}.json`, new Blob([JSON.stringify({ src:$('file').value, inplace:$('inplace').checked, ...P }, null, 2)]));
+  msg('已导出 ' + p1);
+};
+</script>
+</body>
+</html>

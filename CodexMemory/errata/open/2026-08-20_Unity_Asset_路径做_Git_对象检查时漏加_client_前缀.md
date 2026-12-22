@@ -7,3 +7,7 @@
 - 状态：已修正
 
 - 再犯 2026-08-26：直接查询client/Assets/Res/UI/DisplayKey/Path_Activity.asset时报路径不存在
+
+- 再犯 2026-08-28：远端dev_festival配置含纪念卡91，但临时配置worktree导表在MemorialCardLevel校验报DK_img_memorial_card_91_face2未录入Display_Memory.asset
+
+- 再犯 2026-08-28：在隔离 worktree 中直接搜索 client/Assets/P2/Editor/DisplayKey，路径不存在导致 rg IO error

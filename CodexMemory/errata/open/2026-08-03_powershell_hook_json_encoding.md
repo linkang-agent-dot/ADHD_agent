@@ -14,3 +14,17 @@
 - 再犯 2026-08-26：检查凌霜卡图alpha时使用 python - <<'PY'，PowerShell解析失败
 
 - 再犯 2026-08-26：用于读取 PNG 尺寸与通道极值的 python -c 在 PowerShell 中因字典引号和反斜杠转义导致 SyntaxError
+
+- 再犯 2026-08-28：媒体worker已在09:52终止，但主对话此前已final；SubagentStop只保存handoff，直到用户再次发消息才由UserPromptSubmit注入，用户被迫催进度。
+
+- 再犯 2026-08-31：复杂CSharp表达式经过PowerShell和Python参数层后被拆成多条脚本并编译失败；首次记录命令也因嵌套引号再次解析失败
+
+- 再犯 2026-08-31：rag_search.py 返回的中文标题和说明在 PowerShell 输出中乱码，但 SQL 主体仍可辨认。
+
+- 再犯 2026-10-30：包含多段Python与Markdown文本的复合exec命令被宿主策略拒绝，命令未启动，无文件或API改动。
+
+- 再犯 2026-11-06：RuleTips规则为反斜杠n串，脚本用更多反斜杠切分导致4段断言失败，未写配置
+
+- 再犯 2026-11-12：只读审计解析器补充测试python-c中嵌入CSV引号产生unterminated string
+
+- 再犯 2026-11-20：内联Python读取原ARM64文本时嵌入转义双引号，PS剥离后报unterminated string literal

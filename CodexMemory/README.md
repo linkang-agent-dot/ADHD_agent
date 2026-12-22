@@ -13,3 +13,6 @@
 
 ## Claude memory 的定位
 Claude memory 是上游变化源，不是 Codex 的写入目标。每次会话开始检查增量；相关内容提炼后写成 Codex 版本，不盲目复制原文。
+
+## 周蒸馏（LESSONS 规则卡 + lint 闸门）
+唯一入口：`scripts\README_distill.md`（真源路径 / 四步流程 / 同日二次进场分支 / 五条硬口径 / 当前待批闸门补丁）。

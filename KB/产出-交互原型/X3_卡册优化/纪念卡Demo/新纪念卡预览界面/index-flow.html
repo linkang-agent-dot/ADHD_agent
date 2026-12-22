@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>纪念卡预览｜逐级流程版</title>
+<!--
+  活动内「本期大奖」纪念卡预览页 · 逐级流程版
+  - 入口：活动棋盘 HUD 的 BtnMemCardPreview（本期大奖陈列台）
+  - 与现役 UIMemorialCardPreview 的差别：满级摘要保留为固定区，下方增加可横向滑动的逐级流程
+  - 通用系统：全部文案与数值来自下方 CARD_CONFIG，换卡/换节日只改这一个对象；
+    levels 长度决定节点数（T1 普通卡 4 级 / T2 高级卡 6 级同一套模板）
+-->
+<style>
+:root{--gold:#e6b95f;--gold2:#fff0a8;--blue:#b7eff8}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080606;color:#f8e8c7;font-family:"Noto Serif SC","Source Han Serif SC",serif}
+body{display:grid;place-items:center;background:radial-gradient(circle at 50% 18%,#38231d 0,transparent 38%),linear-gradient(#080606,#0f0909)}
+button{font:inherit;cursor:pointer}
+.viewport{position:relative;width:1080px;height:1920px;flex:none}
+.screen{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden;border:1px solid #72502f;background:linear-gradient(155deg,#261815 0,#100a0a 48%,#1d100e 100%);box-shadow:0 30px 100px #000;border-radius:3px;transform-origin:0 0}
+.screen:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(120deg,transparent 0 42%,#f3c96b0a 42.2% 42.5%,transparent 42.8%),radial-gradient(circle at 18% 32%,#9d723620,transparent 25%)}
+
+/* 顶栏 */
+.top{position:absolute;z-index:6;left:4.8%;right:4.8%;top:2.3%;height:5.5%;display:flex;align-items:center;border-bottom:1px solid #8d673d}
+.back,.help{width:52px;height:52px;border:1px solid #8b6339;border-radius:50%;background:#1b100f;color:var(--gold);font-size:22px}
+.title{flex:1;text-align:center}
+.title small{display:block;color:#aa8b65;font-size:15px;letter-spacing:.35em}
+.title h1{margin:3px 0 0;font-size:31px;letter-spacing:.12em;color:var(--gold2);font-weight:700}
+
+/* 满级终态固定区 */
+.summary{position:absolute;z-index:3;left:5.5%;right:5.5%;top:9.4%;height:28.6%;display:grid;grid-template-columns:330px 1fr;gap:34px;padding:26px 30px;border:1px solid #8a633b;background:linear-gradient(140deg,#2b1a14f2,#110b0bf2);box-shadow:0 18px 50px #0008}
+.summary:after{content:"";position:absolute;inset:8px;border:1px solid #6b4a2b55;pointer-events:none}
+.sum-card{position:relative;display:grid;place-items:center}
+.sum-card .halo{position:absolute;width:420px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#efc66b30 0 24%,transparent 68%);filter:blur(4px);animation:breathe 3s ease-in-out infinite}
+.card-frame{position:relative;width:296px;aspect-ratio:2/3;padding:8px;background:linear-gradient(145deg,#fff0a8,#8a501a 25%,#f4cf76 47%,#6d3b13 70%,#ffe594);clip-path:polygon(6% 0,94% 0,100% 4%,100% 96%,94% 100%,6% 100%,0 96%,0 4%);box-shadow:0 14px 40px #000}
+.card-frame video{display:block;width:100%;height:100%;object-fit:cover;background:#17100e}
+.play-state{position:absolute;right:-14px;top:-14px;width:48px;height:48px;border:1px solid #e1b85f;border-radius:50%;background:#1a0f0de6;color:#ffe798;display:grid;place-items:center;font-size:17px}
+.sum-info{display:flex;flex-direction:column;justify-content:center}
+.sum-tag{align-self:flex-start;padding:5px 16px;border:1px solid #d1a34c;color:#ffe6a0;font-size:19px;letter-spacing:.16em}
+.sum-info h2{margin:14px 0 6px;font-size:40px;letter-spacing:.06em;color:#ffe8a5}
+.sum-info .quote{margin:0 0 18px;color:#cbb392;font-size:20px;line-height:1.55}
+.sum-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sum-cell{padding:12px 16px;border:1px solid #5b3e2c;background:#1a100fcc}
+.sum-cell span{display:block;color:#9e8164;font-size:17px}
+.sum-cell b{display:block;margin-top:4px;color:#fff0b2;font-size:28px}
+.sum-cell b.blue{color:var(--blue)}
+
+/* 逐级流程区 */
+.flow{position:absolute;z-index:2;left:0;right:0;top:39.2%;bottom:13.2%}
+.flow-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 5.5% 14px}
+.flow-head h3{margin:0;font-size:27px;letter-spacing:.14em;color:#e2bd77}
+.flow-head .hint{color:#9e8164;font-size:19px;letter-spacing:.06em}
+.flow-viewport{height:calc(100% - 50px);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-ms-overflow-style:none}
+.flow-viewport::-webkit-scrollbar{display:none}
+.flow-strip{display:flex;align-items:stretch;height:100%;padding:24px 5.5% 10px;width:max-content}
+.arrow{align-self:center;flex:none;width:86px;text-align:center;color:#8a6234;font-size:34px;letter-spacing:-.08em;transition:color .2s}
+.arrow.hot{color:#e6b95f}
+
+.node{position:relative;flex:none;width:676px;scroll-snap-align:center;display:grid;grid-template-rows:auto auto auto auto;align-content:space-between;gap:16px;padding:22px 26px 20px;border:1px solid #5b3e2c;background:linear-gradient(160deg,#20130f,#150d0c)}
+.node.done{border-color:#8a633b;background:linear-gradient(160deg,#2a1a13,#160e0c)}
+.node.cur{border-color:#e6b95f;box-shadow:0 0 0 1px #e6b95f55,0 16px 44px #0009}
+.node.cur:before{content:"下一级目标";position:absolute;z-index:2;left:24px;top:-15px;padding:2px 14px;background:#e6b95f;color:#20130f;font-size:17px;letter-spacing:.14em}
+.node.tail{border-color:#f0cd7a;background:linear-gradient(160deg,#3a2415,#1a0f0c 60%,#2a1a10)}
+.node.tail:after{content:"";position:absolute;inset:7px;border:1px solid #f0cd7a44;pointer-events:none}
+.node-top{display:flex;align-items:center;justify-content:space-between}
+.node-top .lv{font-size:34px;color:#ffe8a5;letter-spacing:.06em}
+.node.tail .node-top .lv{color:#ffd98a}
+.node-top .state{padding:3px 12px;border:1px solid #5b3e2c;color:#9e8164;font-size:17px}
+.node.done .node-top .state{border-color:#7f9a6a;color:#bcd3a4}
+.node.cur .node-top .state{border-color:#e6b95f;color:#ffe6a0}
+.node.tail .node-top .state{border-color:#f0cd7a;color:#ffe6a0}
+
+.node-body{display:grid;grid-template-columns:288px 1fr;gap:24px;align-items:center}
+.slot{position:relative;width:288px;aspect-ratio:2/3;padding:5px;background:linear-gradient(145deg,#c8a05c,#6d4a24 40%,#e3c07a 62%,#5d3a18);clip-path:polygon(7% 0,93% 0,100% 5%,100% 95%,93% 100%,7% 100%,0 95%,0 5%)}
+.slot>div,.slot>img{width:100%;height:100%;object-fit:cover;display:block;background:#17100e}
+.slot .ph{display:grid;place-items:center;gap:12px;align-content:center;background:repeating-linear-gradient(135deg,#1d120f 0 12px,#241713 12px 24px);color:#8a6a48;text-align:center;font-size:21px;line-height:1.5}
+.slot .ph .glyph{font-size:62px;color:#b08a4e}
+.slot.locked:after{content:"";position:absolute;inset:5px;background:#0a0606a8}
+.slot .motion-tag{position:absolute;z-index:2;left:14px;top:14px;padding:3px 12px;border:1px solid #e1b85f99;background:#150d0ccc;color:#ffe798;font-size:17px;letter-spacing:.08em}
+.slot .lockmark{position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);width:76px;height:76px;border:1px solid #e0bd7d88;border-radius:50%;background:#140c0bcc;color:#e0bd7d;display:grid;place-items:center;font-size:34px}
+.node-unlock .kind{display:inline-block;margin-bottom:10px;padding:2px 10px;border:1px solid #5b3e2c;color:#9e8164;font-size:16px;letter-spacing:.1em}
+.node-unlock h4{margin:0 0 8px;font-size:29px;color:#ffe8a5;letter-spacing:.04em;line-height:1.25}
+.node.tail .node-unlock h4{color:#ffd98a}
+.node-unlock p{margin:0;color:#c3a887;font-size:19px;line-height:1.6}
+.node-unlock .lockhint{display:block;margin-top:12px;color:#9e8164;font-size:18px}
+
+.node-stat{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{padding:11px 14px;border:1px solid #4d3626;background:#1a100fcc}
+.stat span{display:block;color:#9e8164;font-size:16px}
+.stat b{display:block;margin-top:3px;color:#fff0b2;font-size:27px;line-height:1.15}
+.stat b.blue{color:var(--blue)}
+.stat i{display:block;margin-top:2px;font-style:normal;color:#8ab37a;font-size:17px}
+.node-cost{display:flex;align-items:center;justify-content:space-between;padding-top:12px;border-top:1px solid #4d3626;color:#a88b66;font-size:19px}
+.node-cost b{color:#ffe6a0;font-size:23px}
+
+/* 底部进度轨道 */
+.rail{position:absolute;z-index:5;left:0;right:0;bottom:0;height:13.2%;padding:0 5.5%;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(#0f0a09aa,#0f0a09)}
+.rail-row{display:flex;align-items:center;gap:22px}
+.rail-icon{width:60px;height:60px;flex:none;border:1px solid #8b6339;border-radius:50%;background:#1b100f;color:var(--gold);display:grid;place-items:center;font-size:26px}
+.rail-track{position:relative;flex:1;height:64px}
+.rail-line{position:absolute;left:0;right:0;top:15px;height:3px;background:repeating-linear-gradient(90deg,#6b4a2b 0 14px,transparent 14px 24px)}
+.rail-fill{position:absolute;left:0;top:15px;height:3px;background:linear-gradient(90deg,#b98a45,#ffe08a);box-shadow:0 0 10px #e6b95f88}
+.stop{position:absolute;top:0;transform:translateX(-50%);width:110px;height:64px;padding:0;border:0;background:none;color:#9e8164;display:grid;justify-items:center;align-content:start;gap:0}
+.stop .dot{width:16px;height:16px;margin-top:8px;border:1px solid #8a6234;border-radius:50%;background:#1b100f}
+.stop.on .dot{background:#ffd98a;border-color:#ffe8a5;box-shadow:0 0 12px #e6b95f}
+.stop small{margin-top:9px;font-size:16px;letter-spacing:.06em;white-space:nowrap}
+.stop.on small{color:#ffe6a0}
+.stop em{margin-top:3px;font-style:normal;font-size:15px;color:#7d6449}
+.rail-handle{position:absolute;top:8px;width:30px;height:30px;margin-left:-15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff2bd,#e0a23c);box-shadow:0 0 16px #e6b95faa,0 3px 8px #000;cursor:grab;touch-action:none}
+.rail-handle:active{cursor:grabbing}
+.rail-foot{display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding-left:82px;color:#9e8164;font-size:18px}
+.rail-foot b{color:#ffe6a0}
+@keyframes breathe{50%{transform:scale(1.06);opacity:.72}}
+</style>
+</head>
+<body>
+<!-- 资源池：所有位图在这里声明真实路径，配置只填 key；单文件内嵌工具只认静态 src -->
+<div id="assetPool" hidden aria-hidden="true">
+ <img id="art_face1" src="assets/flow/art_face1.jpg" alt="">
+ <img id="art_face2" src="assets/flow/art_face2.jpg" alt="">
+ <img id="art_memory1" src="assets/flow/art_memory1.jpg" alt="">
+ <img id="art_memory2" src="assets/flow/art_memory2.jpg" alt="">
+</div>
+<div class="viewport"><main class="screen" data-unity-name="MemorialCardPreviewRoot" data-unity-component="RectTransform">
+
+ <header class="top" data-unity-name="TopBar" data-unity-component="RectTransform">
+  <button class="back" aria-label="返回" data-unity-name="BtnBack" data-unity-component="Button">‹</button>
+  <div class="title"><small id="txtSeries" data-unity-name="TxtCardSeries" data-unity-component="TFWText">周年限定纪念卡</small><h1 id="txtName" data-unity-name="TxtCardName" data-unity-component="TFWText">周年私誓</h1></div>
+  <button class="help" aria-label="规则" data-unity-name="BtnHelp" data-unity-component="Button">?</button>
+ </header>
+
+ <section class="summary" data-unity-name="MaxLevelSummary" data-unity-component="RectTransform">
+  <div class="sum-card" data-unity-name="DynamicCardPreview" data-unity-component="RawImage">
+   <div class="halo" data-unity-name="Halo" data-unity-component="TFWImage"></div>
+   <div class="card-frame" data-unity-name="CardFrame" data-unity-component="TFWImage"><video id="cardVideo" src="assets/card_lv6_dynamic.mp4" poster="assets/card_lv6_poster.png" autoplay muted loop playsinline></video><span class="play-state" data-unity-name="TxtPlay" data-unity-component="TFWText">▶</span></div>
+  </div>
+  <div class="sum-info" data-unity-name="MaxLevelInfo" data-unity-component="VerticalLayoutGroup">
+   <span class="sum-tag" id="txtMaxTag" data-unity-name="TxtMaxLevelTag" data-unity-component="TFWText">LV.6 最终形态</span>
+   <h2 id="txtMaxTitle" data-unity-name="TxtMaxLevelTitle" data-unity-component="TFWText">动态终态 · 满级</h2>
+   <p class="quote" id="txtQuote" data-unity-name="TxtCardQuote" data-unity-component="TFWText">“庆典散场以后，我们想把下一年、再下一年，都留给你。”</p>
+   <div class="sum-grid" data-unity-name="MaxLevelBenefits" data-unity-component="GridLayoutGroup">
+    <div class="sum-cell" data-unity-name="BenefitAttribute" data-unity-component="LayoutElement"><span data-unity-name="TxtAttributeLabel" data-unity-component="TFWText">满级属性</span><b id="sumAttr" data-unity-name="TxtAttributeValue" data-unity-component="TFWText">猎人攻击 +45%</b></div>
+    <div class="sum-cell" data-unity-name="BenefitPower" data-unity-component="LayoutElement"><span data-unity-name="TxtPowerLabel" data-unity-component="TFWText">满级战力</span><b class="blue" id="sumPower" data-unity-name="TxtPowerValue" data-unity-component="TFWText">+18,000</b></div>
+    <div class="sum-cell" data-unity-name="BenefitCost" data-unity-component="LayoutElement"><span data-unity-name="TxtCostLabel" data-unity-component="TFWText">满级累计需卡</span><b id="sumCost" data-unity-name="TxtCostValue" data-unity-component="TFWText">62 张</b></div>
+    <div class="sum-cell" data-unity-name="BenefitContent" data-unity-component="LayoutElement"><span data-unity-name="TxtContentLabel" data-unity-component="TFWText">解锁内容</span><b id="sumContent" data-unity-name="TxtContentValue" data-unity-component="TFWText">双卡面 + 双回忆</b></div>
+   </div>
+  </div>
+ </section>
+
+ <section class="flow" data-unity-name="LevelFlow" data-unity-component="RectTransform">
+  <div class="flow-head"><h3 data-unity-name="TxtFlowTitle" data-unity-component="TFWText">逐级解锁流程</h3><span class="hint" data-unity-name="TxtFlowHint" data-unity-component="TFWText">左右滑动查看每一级 ›</span></div>
+  <div class="flow-viewport" id="flowViewport" data-unity-name="LevelFlowScrollRect" data-unity-component="ScrollRect">
+   <div class="flow-strip" id="flowStrip" data-unity-name="LevelFlowContent" data-unity-component="HorizontalLayoutGroup"></div>
+  </div>
+ </section>
+
+ <footer class="rail" data-unity-name="LevelProgressRail" data-unity-component="RectTransform">
+  <div class="rail-row">
+   <span class="rail-icon" data-unity-name="ImgRailIcon" data-unity-component="TFWImage">◎</span>
+   <div class="rail-track" id="railTrack" data-unity-name="RailTrack" data-unity-component="Slider">
+    <div class="rail-line" data-unity-name="RailLine" data-unity-component="TFWImage"></div>
+    <div class="rail-fill" id="railFill" data-unity-name="RailFill" data-unity-component="TFWImage"></div>
+    <div class="rail-handle" id="railHandle" data-unity-name="RailHandle" data-unity-component="TFWImage"></div>
+   </div>
+  </div>
+  <div class="rail-foot"><span id="railCurrent" data-unity-name="TxtRailCurrent" data-unity-component="TFWText"></span><span id="railTotal" data-unity-name="TxtRailTotal" data-unity-component="TFWText"></span></div>
+ </footer>
+
+</main></div>
+<script>
+/* ==========================================================================
+   通用配置：换一张纪念卡 / 换一个节日，只改这个对象
+   levels 的长度 = 等级数（T1 普通卡 4 级、T2 高级卡 6 级都走同一套模板）
+   type: face=卡面 / memory=回忆 / dynamic=动态卡面   art: 有图填路径，没图留空走占位板
+   ========================================================================== */
+const CARD_CONFIG={
+  series:"周年限定纪念卡",
+  name:"周年私誓",
+  quote:"“庆典散场以后，我们想把下一年、再下一年，都留给你。”",
+  attrName:"猎人攻击",
+  currentLevel:2,          // 玩家当前等级；0=尚未获得
+  ownedCards:5,            // 当前持有卡数
+  maxSummary:"双卡面 + 双回忆",
+  levels:[
+    {need:1, attr:"+7.5%",  power:3000,  type:"face",    title:"获取卡面",        desc:"集齐首张即点亮第一卡面，进入卡册常驻收藏。", artKey:"art_face1"},
+    {need:3, attr:"+15%",   power:6000,  type:"memory",  title:"专属回忆 ①",      desc:"解锁第一段逐句剧情，完成后收录，可反复回看。", artKey:"art_memory1"},
+    {need:6, attr:"+22.5%", power:9000,  type:"face",    title:"第二卡面",        desc:"解锁同角色第二卡面，详情页可与第一卡面自由互切。", artKey:"art_face2"},
+    {need:12,attr:"+30%",   power:12000, type:"memory",  title:"专属回忆 ②",      desc:"第二卡面对应的后续剧情，收束整条关系叙事。", artKey:"art_memory2"},
+    {need:20,attr:"+37.5%", power:15000, type:"dynamic", title:"动态卡面 ①",      desc:"第一卡面转为动态：镜头与卡框静止，仅角色轻动。", artKey:"art_face1"},
+    {need:20,attr:"+45%",   power:18000, type:"dynamic", title:"动态卡面 ② · 终态",desc:"第二卡面转为动态，属性与战力同时拉满，纪念卡完成。", artKey:"art_face2"}
+  ]
+};
+const KIND={face:{label:"卡面",glyph:"▣"},memory:{label:"回忆",glyph:"✦"},dynamic:{label:"动态",glyph:"▶"}};
+
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const fmt=n=>n.toLocaleString("en-US");
+
+/* ---------- 渲染 ---------- */
+const C=CARD_CONFIG, L=C.levels, MAX=L.length;
+const cum=L.map((_,i)=>L.slice(0,i+1).reduce((s,x)=>s+x.need,0));
+const TOTAL=cum[MAX-1];
+
+$('#txtSeries').textContent=C.series;
+$('#txtName').textContent=C.name;
+$('#txtQuote').textContent=C.quote;
+$('#txtMaxTag').textContent=`LV.${MAX} 最终形态`;
+$('#txtMaxTitle').textContent=`${L[MAX-1].title.replace(/ ·.*$/,"")} · 满级`;
+$('#sumAttr').textContent=`${C.attrName} ${L[MAX-1].attr}`;
+$('#sumPower').textContent=`+${fmt(L[MAX-1].power)}`;
+$('#sumCost').textContent=`${TOTAL} 张`;
+$('#sumContent').textContent=C.maxSummary;
+
+const strip=$('#flowStrip'), track=$('#railTrack');
+L.forEach((lv,i)=>{
+  const level=i+1, done=level<=C.currentLevel, cur=level===C.currentLevel+1, locked=!done&&!cur, tail=level===MAX;
+  const k=KIND[lv.type], prevAttr=i?parseFloat(L[i-1].attr):0, dAttr=(parseFloat(lv.attr)-prevAttr).toFixed(1).replace(/\.0$/,"");
+  const dPower=lv.power-(i?L[i-1].power:0);
+  // 图片先占位挂 data-from，渲染完再从资源池取 src（模板串里不要直接拼 src 属性，单文件内嵌工具会把它当成真实路径）
+  const art=lv.artKey?`<img data-from="${lv.artKey}" alt="">`:`<div class="ph"><span class="glyph">${k.glyph}</span>${lv.phText||lv.title}</div>`;
+  if(i) strip.insertAdjacentHTML('beforeend',`<div class="arrow" aria-hidden="true">›››</div>`);
+  strip.insertAdjacentHTML('beforeend',`
+   <article class="node${done?' done':''}${cur?' cur':''}${tail?' tail':''}" data-level="${level}" data-unity-name="LevelNodeItem${level}" data-unity-component="RectTransform">
+    <div class="node-top" data-unity-name="NodeHead" data-unity-component="RectTransform">
+     <span class="lv" data-unity-name="TxtNodeLevel" data-unity-component="TFWText">LV.${level}</span>
+     <span class="state" data-unity-name="TxtNodeState" data-unity-component="TFWText">${done?'已达成':tail?'最终形态':cur?'下一级':'未解锁'}</span>
+    </div>
+    <div class="node-body" data-unity-name="NodeBody" data-unity-component="RectTransform">
+     <div class="slot${done?'':' locked'}${lv.type==='dynamic'?' motion':''}" data-unity-name="NodeArt" data-unity-component="TFWImage">${art}${lv.type==='dynamic'?'<span class="motion-tag" data-unity-name="TagMotion" data-unity-component="TFWText">▶ 动态</span>':''}${done?'':'<span class="lockmark">🔒</span>'}</div>
+     <div class="node-unlock" data-unity-name="NodeUnlock" data-unity-component="VerticalLayoutGroup">
+      <span class="kind" data-unity-name="TxtNodeKind" data-unity-component="TFWText">${tail?k.label+' · 满级':k.label}</span>
+      <h4 data-unity-name="TxtNodeTitle" data-unity-component="TFWText">${lv.title}</h4>
+      <p data-unity-name="TxtNodeDesc" data-unity-component="TFWText">${lv.desc}</p>
+      ${locked?`<span class="lockhint" data-unity-name="TxtNodeLockHint" data-unity-component="TFWText">升至 LV.${level} 解锁</span>`:''}
+     </div>
+    </div>
+    <div class="node-stat" data-unity-name="NodeStats" data-unity-component="GridLayoutGroup">
+     <div class="stat" data-unity-name="StatAttribute" data-unity-component="LayoutElement"><span>${C.attrName}</span><b>${lv.attr}</b><i>本级 +${dAttr}%</i></div>
+     <div class="stat" data-unity-name="StatPower" data-unity-component="LayoutElement"><span>战力</span><b class="blue">+${fmt(lv.power)}</b><i>本级 +${fmt(dPower)}</i></div>
+    </div>
+    <div class="node-cost" data-unity-name="NodeCost" data-unity-component="HorizontalLayoutGroup">
+     <span data-unity-name="TxtNodeNeed" data-unity-component="TFWText">本级需 <b>×${lv.need}</b> 张</span>
+     <span data-unity-name="TxtNodeCumulative" data-unity-component="TFWText">累计 <b>${cum[i]}</b> / ${TOTAL}</span>
+    </div>
+   </article>`);
+  track.insertAdjacentHTML('beforeend',
+   `<button class="stop" data-goto="${level}" style="left:${MAX>1?i/(MAX-1)*100:0}%" data-unity-name="RailStop${level}" data-unity-component="Button"><span class="dot"></span><small>LV.${level}</small><em>${cum[i]}张</em></button>`);
+});
+$$('[data-from]').forEach(el=>{el.src=document.getElementById(el.dataset.from).src});
+track.appendChild($('#railHandle'));
+
+const need=C.currentLevel<MAX?cum[C.currentLevel]-C.ownedCards:0;
+$('#railCurrent').innerHTML=C.currentLevel>=MAX
+  ?`已满级　累计投入 <b>${TOTAL}</b> 张`
+  :`当前 <b>LV.${C.currentLevel}</b>　持有 <b>${C.ownedCards}</b> 张　距下一级还需 <b>${Math.max(need,0)}</b> 张`;
+$('#railTotal').innerHTML=`满级 <b>LV.${MAX}</b>　共需 <b>${TOTAL}</b> 张`;
+
+/* ---------- 交互：横向滑动 · 轨道拖拽 · 节点吸附 ---------- */
+const viewport=$('.viewport'),screenEl=$('.screen');
+function fitX3Canvas(){const s=Math.min(innerWidth/1080,innerHeight/1920,1);viewport.style.width=`${1080*s}px`;viewport.style.height=`${1920*s}px`;screenEl.style.transform=`scale(${s})`}
+addEventListener('resize',fitX3Canvas);fitX3Canvas();
+
+const vp=$('#flowViewport'),handle=$('#railHandle'),fill=$('#railFill');
+const nodes=$$('.node'),stops=$$('.stop'),arrows=$$('.arrow');
+const maxScroll=()=>Math.max(1,vp.scrollWidth-vp.clientWidth);
+function paint(){
+  const p=vp.scrollLeft/maxScroll();
+  handle.style.left=`${p*100}%`;fill.style.width=`${p*100}%`;
+  const mid=vp.scrollLeft+vp.clientWidth/2;
+  let hit=0,best=1e9;
+  nodes.forEach((n,i)=>{const d=Math.abs(n.offsetLeft+n.offsetWidth/2-mid);if(d<best){best=d;hit=i}});
+  stops.forEach((s,i)=>s.classList.toggle('on',i<=hit));
+  arrows.forEach((a,i)=>a.classList.toggle('hot',i<hit));
+}
+const goTo=level=>{const n=nodes[level-1];vp.scrollTo({left:n.offsetLeft-(vp.clientWidth-n.offsetWidth)/2,behavior:'smooth'})};
+vp.addEventListener('scroll',paint,{passive:true});
+stops.forEach(s=>s.addEventListener('click',()=>goTo(+s.dataset.goto)));
+
+let dragging=false;
+const seek=e=>{const r=track.getBoundingClientRect();const p=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));vp.scrollLeft=p*maxScroll();paint()};
+handle.addEventListener('pointerdown',e=>{dragging=true;handle.setPointerCapture(e.pointerId)});
+handle.addEventListener('pointermove',e=>{if(dragging)seek(e)});
+handle.addEventListener('pointerup',e=>{dragging=false;handle.releasePointerCapture(e.pointerId)});
+track.addEventListener('pointerdown',e=>{if(!e.target.closest('.rail-handle'))seek(e)});
+vp.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){vp.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')goTo(Math.min(MAX,curIndex()+2));if(e.key==='ArrowLeft')goTo(Math.max(1,curIndex()))});
+function curIndex(){const mid=vp.scrollLeft+vp.clientWidth/2;let hit=0,best=1e9;nodes.forEach((n,i)=>{const d=Math.abs(n.offsetLeft+n.offsetWidth/2-mid);if(d<best){best=d;hit=i}});return hit}
+
+// 打开时停在「当前等级的下一级」，玩家一眼看到接下来能拿什么
+requestAnimationFrame(()=>{goTo(Math.min(MAX,C.currentLevel+1));paint()});
+</script>
+</body></html>

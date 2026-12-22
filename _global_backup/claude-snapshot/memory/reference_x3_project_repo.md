@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: reference
   originSessionId: 8c95a774-9d05-4760-9550-0dc41ff62e68
-  modified: 2026-07-29T13:28:28.135Z
+  modified: 2026-09-23T02:11:14.675Z
 ---
 
 ## 🔴🔴 推不上去时的正解＝sparse worktree cherry-pick（2026-07-28 实测，别再在主工作区折腾）
@@ -102,10 +102,10 @@ DK 注册冲突多是「两边各加了新 key」（本案：远端加 linfeng �
 | Remote | `git@git.tap4fun.com:x3/x3-project.git` (HTTPS: `https://git.tap4fun.com/x3/x3-project.git`) |
 | **本地仓库根** | `C:\x3-project\` |
 | GitLab 项目 ID | `2859` |
-| 默认分支 | `dev`（活跃分支跟 [[reference_x3_gdconfig_repo]] 对齐，如 `dev-summer-love-song`） |
+| 默认分支 | `dev`（活跃分支跟 [[reference_x3_gdconfig_truth]] 对齐，如 `dev-summer-love-song`） |
 | 仓库大小 | 5.66 GB 代码 + 58 GB LFS（资源），66k+ commits |
 
-> 跟 [[reference_x3_gdconfig_repo]] `C:\x3\gdconfig\` 是**两个独立仓**：gdconfig 装配置 xlsx，x3-project 装代码+资源。
+> 跟 [[reference_x3_gdconfig_truth]] `C:\x3\gdconfig\` 是**两个独立仓**：gdconfig 装配置 xlsx，x3-project 装代码+资源。
 > 但 x3-project 里**内嵌了一份 gdconfig**（`C:\x3-project\gdconfig\`，服务端读配置的来源）：pull/merge 时仓库 hook 会自动把它 fast-forward 到同名分支最新（输出 `[gdconfig] fast-forwarded ...; left superproject pointer unstaged`）。所以 pull 完 x3-project，服务端代码+配置都到位，**本地服重启才生效**；改配置仍只推 `C:\x3\gdconfig\`，内嵌这份别手动改。
 > - ⚠️**子模块脏时 hook 跳过自动 ff**（2026-06-22 实测）：内嵌 gdconfig 若在某 feature 分支上有未提交改动，pull 主仓时 hook 输出 `[gdconfig] skip auto pull: submodule has uncommitted changes on '<branch>'`，**不会更新子模块**。但这对**本地服部署无影响**——本地服 config 读的是 `client/Assets/Res/Config/ProtoGen/*.bytes`（client 在主仓工作树内，随主仓 pull 一起更新），不读这个内嵌子模块。所以「把某分支部署到本地服」= stash 工作区 WIP → `git pull --ff-only origin <branch>`（带上 client ProtoGen）→ 重编 GameServer.Hotfix+MapServer.Hotfix → stop_gs → 重启，子模块脏不脏无所谓。
 > - 🔴**判 X3 配置新不新：看 client ProtoGen `.bytes` 的 robot commit 时间，绝不看 x3-project 记录的 gdconfig 子模块指针**（2026-06-23 实测，差点误判）：x3-project 各分支记录的子模块 SHA（如 `feature/x3-deepsea-art` 和 `origin/dev_festival` 都停在 `dd2941d8`=2026-05-27）是**无人维护的陈旧指针**，与实际部署的配置毫无关系。真实配置 = `client/Assets/Res/Config/ProtoGen/*.bytes`，由 jolt/robot 导表后**独立回写**（commit 尾 `-robot-NNNNN`），跟子模块指针解耦。判新鲜度：`git log -1 --format="%ci %s" <branch> -- client/Assets/Res/Config/ProtoGen/` 看 robot 写入时间；比两分支配置差异 `git diff --stat <A> <B> -- .../ProtoGen/`（差异只在 `i18n/*.bytes`+`AllTableDataMd5.txt`、无 gameplay 表 = 配置表实质一致，只差翻译）。**别拿子模块指针 `dd2941d8` 的日期当"配置停在5/27"——会把今天的配置误判成一个月前的**。
@@ -115,6 +115,7 @@ DK 注册冲突多是「两边各加了新 key」（本案：远端加 linfeng �
 >   2. **内嵌 gdconfig 脏会拦主仓 commit**：commit 时 hook 报 `[gdconfig] uncommitted gdconfig content changes block x3-project commit; commit/stash/revert inside gdconfig first`。解法=先进 `C:\x3-project\gdconfig` 把改动 commit/stash（若是本功能的 i18n 就在 gdconfig 对应 feature 分支提交）。
 >   3. **区分真改 vs CRLF 噪音 + proto 三件套**：mass 改动里很多 `.proto`/`CfgProtos` 是**纯 CRLF 换行噪音**（`git diff <file>` 只有 CRLF 警告、无内容行=噪音可丢）；真功能改动（如 proto 加字段）`git diff` 有 `+/-` 内容行。**改 proto 字段要连带一套提交**：`Config/Proto/X.proto`(源) + `Scripts/.../CfgProtos/X.cs`(生成C#) + `Config/ProtoGen/X.bytes`(编译产物)，三个都带上才一致。
 >   4. **merge 冲突多在导表产物+版本文件(2026-07-01 合 dev_festival 实证)**：合分支时冲突文件常是 `client/Assets/Res/Config/ProtoGen/*.bytes`(二进制导表产物)+`ProtoGen/AllTableDataMd5.txt`(校验清单)+`CSShared/Common/Version/VersionControl.cs`(`TABLE_DATA_VERSION`)+`.mcp.json`——**都不是业务代码**。解法：①版本号取**高的**②`.bytes`/`md5`二进制没法手合→**取一侧(手册分支取 ours 保本功能配置)完成合并,push 后 jolt 导表会从 tsv 重新生成 ProtoGen 反映两边完整配置**(导表是这些文件的权威,手合的值只是占位)③`.mcp.json`取内容全的那侧。⚠️完成 merge 提交时**仍会被内嵌 gdconfig 钩子拦**(见上条)——嵌入 gdconfig 常有未跟踪的 `data/*.xlsx`(tsv→xlsx 自动生成残留),`git -C gdconfig clean -fd data/`(dry-run 确认只删生成 xlsx)清掉才能提交 merge。
+>   4a. **只有 prefab/代码绑定缺失、翻译 key 已在目标分支时，冲突 MR 不要重带旧 ProtoGen**：先在最新目标分支的 `i18n/*.bytes` 或 gdconfig Text 真源确认 key 已存在，再从最新目标分支新建分支，只重做 prefab/代码的一行绑定；旧 MR 中的 16 语 `.bytes`、`AllTableDataMd5.txt`、`TABLE_DATA_VERSION` 都是过期生成物，带入只会制造二进制冲突。（2026-08-14 MR !1301 → !1313 实证）
 >   5. **切分支**：无关新任务从**干净基座**建（`git switch -c <new> --no-track origin/dev_festival`，`--no-track` 防误推 dev_festival）；别从功能分支建（会带功能改动污染）。主仓切分支后内嵌 gdconfig 不自动跟随（hook 提示 staying），按需 `git -C gdconfig switch <base>` 手动对齐。
 
 > **本机 ffmpeg 在这**：`client/Tools/VideoTools/ffmpeg/ffmpeg.exe`（+ffprobe/ffplay；系统 PATH 没有 ffmpeg，处理视频用它）。配套官方压缩工具 `compress_video.py`（crf28/slower/yuv420p 移动端策略）+ 视频提交合规 hook。
@@ -183,6 +184,8 @@ curl -H "PRIVATE-TOKEN: $GITLAB_TAP4FUN_TOKEN" "https://git.tap4fun.com/api/v4/p
 curl -H "PRIVATE-TOKEN: $GITLAB_TAP4FUN_TOKEN" "https://git.tap4fun.com/api/v4/projects/2859/repository/files/server%2FGameServer.Hotfix%2FPlayerMeta%2FActivity%2FActivityMeta.cs/raw?ref=dev"
 ```
 
+☠ **单条 MR 的 REST GET 会卡死报 500**（2026-09-23 !2699：合并状态检查卡住，GET/列表全 500；关闭一次后立刻恢复，露出 `has_conflicts=True`）⇒ **「合并出问题」的 MR 先用 JSON body 发 `state_event=close`→`reopen`**，重开后仍冲突就基于最新 dev 用底层命令重做提交（read-tree+hash-object+commit-tree，不切主仓）再用 `gitlab_mr.py create` 开新 MR（例：!2727）。500 期间要看状态改走 GraphQL `POST /api/graphql`：`{ project(fullPath:"x3/x3-project"){ mergeRequest(iid:"2699"){ state sourceBranch targetBranch mergeStatus updatedAt notes(last:8){nodes{body system createdAt}} } } }`（12.10 无 `conflicts`/`author` 字段）。判「是否被关过」看 notes 里有没有 system 的 closed/reopened 记录。PowerShell `Invoke-RestMethod -Body @{}` 发 PUT 会报「参数缺失」，要用 python 发 `application/json` 的 UTF-8 body。
+
 `x3/` 组下只有 2 个项目：`x3/gdconfig` + `x3/x3-project`，没有别的服务端仓。
 
 ## 已收录的代码侧规律
@@ -207,7 +210,7 @@ x3-project 仓 `git commit` 时 pre-commit hook 强制 message 格式：
 - **LFS 雷**：合并时报 `Encountered N files that should have been pointers, but weren't`（ProtoGen .bytes 被 robot 以原始字节提交、但 .gitattributes 标 LFS）。
 - **`git merge --abort` 清不干净**：abort 后工作区残留「被自动合并的 tracked .asset 改动 + 未跟踪的新 png」（pre-merge 明明只有 `M gdconfig`）。**清理只能按显式路径** `git checkout -- <文件>` + `rm <具体未跟踪文件>`；**绝对别在 client/ 跑 `git clean`**——会连 AVProVideo/Domain/WeatherSystem 等**合法的未跟踪 Unity 目录**一起删。
 - ✅**正解=让合并发生在远端**（喊大哥/走 MR 在 origin 上把 A 合进 B），本地只做**干净切换**：`git fetch` → 确认 `git rev-list --count origin/B..A == 0`（A 已全进 B）→ `git checkout B && git merge --ff-only origin/B`。ff-only 无冲突、无 LFS 涂抹噩梦。切换后 `M gdconfig` 指针残留是 hook 的正常产物（无害）。
-- ⚠️切分支后**本地服(3080)还跑着旧分支的编译** → 客户端配置+服务端代码都变了 → 要 3080 跟上得重编 Hotfix+重启（见 [[workflow_x3_local_server_gm_telnet]] 重启预检：config mtime > dll 必重编）。
+- ⚠️切分支后**本地服(3080)还跑着旧分支的编译** → 客户端配置+服务端代码都变了 → 要 3080 跟上得重编 Hotfix+重启（见 [[reference_x3_local_server_truth]] 重启预检：config mtime > dll 必重编）。
 
 
 ## ★主工作区脏时推送客户端改动：用 `commit-tree` 底层构造，别动工作区（2026-07-28 定型）
@@ -266,3 +269,104 @@ find .git/lfs -name "<oid前10位>*"     # 命中且字节数 == 本地文件 = 
 **交接纪律：对方从你工作区批量提交后，你要逐文件核对远端，别默认他推全了。**
 
 🪤**自伤**：sparse worktree 里 cherry-pick 后我又 `git reset --hard`，把已经带进来的文件丢了、只提交了一个新增文件。**worktree 里 reset --hard 会连 cherry-pick 成果一起清掉**——要么先 push 再 reset，要么别 reset。
+
+## X3 视频资源的 AssetBundle 路径边界（2026-08-19 实证）
+
+`AssetBundleCollect.CollectVideos` 会枚举全部 `VideoClip`，但 `Context.MarkedFolder` 只以 `Assets/Res` 建树；视频放到 `Assets/Resources` 会让 `Tools.GroupFilesBySource` 的 `MarkedFolder.Find(directory)` 返回 `null`，iOS/AB 构建在访问 `.Source` 时直接 NRE。新增 DK 视频统一放 `client/Assets/Res/Video/<分类>/` 并同步 `Path_Video.asset`；迁移必须连 `.meta` 一起 `git mv` 保持 GUID。定稿实证：x3-project MR !1389。
+
+## 客户端业务 MR 与 Jenkins 配置产物冲突（2026-08-21 实证）
+
+配置仓 MR 合入 `dev` 后，Jenkins 会把 `*.bytes`、`AllTableDataMd5.txt`、`VersionControl.cs` 等生成产物直接更新到 x3-project `dev`。若业务 MR 之前也带过一版生成产物，后续合并常只在这些文件冲突。处理口径：先确认业务代码可独立干净重放；冲突的生成文件采用最新 `dev`，不覆盖后续配置/i18n/版本号；合并后以 `git diff origin/dev...HEAD` 只剩预期业务文件、`git merge-tree --write-tree origin/dev HEAD` exit 0、GitLab 显示可自动合并为验收。实证：x3-project MR !1524。
+
+## ✅ 稀疏 worktree 里离线编服务端（验代码改动最快的编译门·2026-08-27 实测）
+想只验「服务端 + CSShared 共享代码」改动能不能编译，不必全量 checkout（dev 一次 4106 文件 + LFS）：
+1. `git worktree add --no-checkout -b <分支> <路径> origin/dev` → `git sparse-checkout init --cone` → `set server client/Assets/Scripts client/Assets/TFWCore/Script client/Assets/TFWConfig client/Packages scripts`
+   （**`client/Packages` 必带**：IRequest/IResponse 在 `com.tfw.protobuf`；**`scripts` 必带**：pre-commit 钩子要 `scripts/check_video_assets.py`，缺了提交被静默拦）
+2. **必须补软链**：server 项目靠 `server/MakeLink.py` 把 client 共享代码链进来。**Windows 跑 MakeLink.py 直接 WinError 1314（无符号链接权限）**——改用 junction 免管理员：
+   `New-Item -ItemType Junction -Path <server/xxx> -Target <client/yyy>`（按 MakeLink.py 的 link_config 逐条建，20 条里 2 条目标不存在可跳）。
+   ☠ **判据指纹：`dotnet build` 报 ~295/296 个 CS0246（IRequest/IEntity/MsgHandler/GameTime 全找不到）= 软链没建，不是代码错**（同 [[reference_x3_local_server_truth]] 的 295 错先例）。
+3. `dotnet build server/GameServer.Hotfix/GameServer.Hotfix.csproj -v q` → 0 error 即过；**它同时编 CSShared/CSSharedHotfix**，所以共享代码（如 ActivityUtils）也被覆盖，只有**纯客户端 Assets/Scripts 文件**编不到。
+
+## ⚠️ commit-msg 钩子强制格式（`fix(...)` 会被拒·2026-08-27）
+x3-project 的 commit-msg 钩子只认 **`X3NEW-<描述>`** 或 **`X3-<jira数字id><描述>`** 开头；写 conventional commit（`fix(X3NEW-3198): xxx`）**直接被拒**且只打印格式说明、不提示原因。正确写法 = `X3NEW-3198 养成手册豪华档...`（带单号当描述前缀即可）。
+另：中文 commit message 用 `-F 文件` 传（`python` 写 UTF-8 + LF），别用 heredoc 经 shell。
+
+## ✅ 纯客户端 .cs 可以离线编译验证（2026-09-15 订正 —— 旧结论「只能走 Unity」已作废）
+**别手搓，用现成工具**：`python KB\方法论\tools\x3_client_csc_check.py GameMainLogic --filter <你改的文件名>`
+（原理=把 csproj 的 `ProjectReference` 换成 `Library/ScriptAssemblies/<同名>.dll`，绕开 Firebase / TFW.Common / URP 那些与你无关的坏点；
+UI 代码在 **GameMainLogic**，`Assembly-CSharp` 只有 2 个文件，别找错程序集）。
+- ☠ **2026-09-15 修掉它两个假绿灯**（此前版本报的「编译通过」不可信，用它验过的案子建议重跑）：
+  ① HintPath 相对路径没转绝对 → 349 个引用有 100 个加载不到，吐 100 条 `error CS0006`；
+  ② 错误过滤用 `": error "` 子串，而这类错误行首无文件名前缀 → 一条都匹配不到，打印 `errors=0`。叠起来 = 一片红报全绿。
+- ☠ **新建的 .cs 会漏编**：csproj 的 Compile 是 Unity 生成的显式清单，新文件不在里面 → 没参与编译却报 0 错误。
+  工具已加自动兜底，打印 `autoadd=N` 说明哪些是补进来的；看到 0 错误先确认新文件在 autoadd 或 csproj 里。
+- ⚠️ `Library/ScriptAssemblies` 的 dll 可能比源码旧 → 一批与你无关的 `CS0117`（如 `HudTypes 不包含 XXX`）。
+  **判据 = 用 `--filter` 看出错文件是不是你改的那些**；`others: N` 是基线噪音，不用管。
+- 要**完全不吃过期 dll** 的干净结论，另一条路：复制 csproj 做同样的引用替换后 `dotnet build -t:Compile`
+  （走完整依赖链，那批 CS0117 不会出现）。两条路互为印证、结论一致才算稳。
+- 仍走 Unity 的场景：**运行时**验证（域重载 / Play / prefab 引用）用 `DebugUtils/scripts/client.py recompile`
+  （见 [[reference_x3_unity_mcp]]）；⚠️ 主工程有在途改动或正在 Play 时别跑——会打断 Play、把别人 WIP 一起编进去。
+- ⚠️ 单编接不住**命名空间二义**（CS0104，如 `TFW.EventTriggerType` vs `UnityEngine.EventSystems.EventTriggerType`：
+  两个 namespace 都 using 的文件里写裸 `EventTriggerType` 就撞）。写的时候直接用全限定名或 using 别名规避。
+## 🔴 热更边界铁律：改 CSShared = 必须整服重启；只有 *.Hotfix 程序集才能热更（2026-08-27 实机踩出来）
+server 靠 `MakeLink.py` 把 `client/Assets/Scripts/CSShared/*` 链进 **GameServer.csproj（核心程序集）**，
+把 `CSSharedHotfix/*` 链进 **GameServer.Hotfix.csproj**。`!gm ReloadGameServer` 走
+`TryLoadHotfixAssembly` **只换 Hotfix 程序集 DLL**，核心程序集不动。
+⇒ **写线上要热修的逻辑，helper/常量一律放 Hotfix 里，别顺手放 `CSShared/Common/Utils/ActivityUtils.cs`**
+（X3NEW-3198 初版就犯了：两个 giftId 编号方法放 ActivityUtils，整条修复退化成"必须发版重启"）。
+**自查命令**：`dotnet build server/GameServer.Hotfix -p:BuildProjectReferences=false` —— 能 0 error
+就说明新代码不依赖任何核心程序集的新成员＝真可热更；报 CS0117「XXX 未包含 YYY 的定义」＝你把东西放核心里了。
+⚠️ 反过来：**客户端也要用的**共享逻辑只能放 CSShared（客户端不认 Hotfix 程序集），这时就得承认它不可热更。
+
+## 本地服 Hotfix 热载的真实路径（2026-08-27 实测）
+- 加载点 = `<服务端cwd>/Hotfix/Debug/GameServer.Hotfix.dll`，实测 cwd = `server/Resource`，
+  所以真身是 **`server/Resource/Hotfix/Debug/`**（不是 `GameServer/bin/Debug/net8.0/Hotfix/Debug`，那个是死路径，我拷错过一次）。
+- `dotnet build server/GameServer.Hotfix` **有 post-build 自动拷进上面那个目录**，不用手拷。
+- ⚠️ 服务端运行中直接 `dotnet build`（不加 `-p:BuildProjectReferences=false`）会因为依赖工程要往
+  `GameServer/bin` 拷 DLL 而被文件锁挡：MSB3021/MSB3027「文件被 GameServer(pid) 锁定」——**这不是编译错误**，
+  加 `-p:BuildProjectReferences=false` 只编 Hotfix 即可绕过（前提=核心程序集没改，见上条自查）。
+- 判「热载到的是不是我的代码」别只看 `reload[N] success`：**直接在 DLL 二进制里 grep 新方法名**
+  （`grep -a EnsureActivityGiftPurchased GameServer.Hotfix.dll`），方法名在元数据里是明文。
+  我第一次就是靠这招发现 reload 成功但载的是 3 天前的旧 DLL。
+
+## MR 上的 AI 代码审查机器人 `pf-robot`
+
+2026-09-22 实测（MR !2607 报误 → !2628 复验绿）。
+
+**触发条件 = MR 创建**。近 25 个 MR 的采样里，24 次机器人报告都是该 MR 的**第一条评论**，
+另 1 次靠 `reopened` 触发。**已 merged 的 MR 无法 reopen**（API 接受 `state_event=reopen`
+但 `state` 仍是 `merged`，静默不生效）⇒ 想重跑检测只能**另建一个带 diff 的新 MR**。
+评论里没有任何 `/review` 之类的指令入口。模型 `onehub/gpt-5.6-terra`，出结论约 40s。
+
+☠ **它的审查基准是「仅 diff」**——报告尾部会明写
+`审查基准：📄 仅 diff（仓库体积超限，未拉取完整代码）`。
+所以它**读不到改动行附近以外的注释和 prefab 实况**，典型误报形态是
+「你只注册了 A 回调，没接 B/C，功能不可用」——而 B/C 可能根本是**有意不做**的设计决定。
+**处理顺序**：先拉全文 + 解析 prefab 自己核一遍，分清「实现缺陷」还是「规格没跟上实现」；
+本次核下来是后者（进度轨被重新定性成只读，prefab 里 `RailHandle`/`Slider`/`EventTrigger` 全为 0），
+⇒ 修的是文档，不是代码。**顺手把设计决定写进被报的那几行旁边**，下次它看 diff 就读得到。
+
+关联 [[reference_x3_unity_bridge_direct]] 第 9 条（prefab 落地文档必须能反向校验）。
+
+
+## 工程仓自带 skill 目录（2026-09-23 盘点，基线 origin/dev_festival@63a4575e51d；全表见 KB `C:\ADHD_agent\KB\方法论\X3工程仓_skill与AIDocs盘点_20260923.md`）
+- 8 个目录：`.claude/skills`(57，**主目录**) · `.codex/skills`(26，10 个和 .claude 相同、14 个旧分叉；**`local-config-crud/scripts/config_repo.py` 真脚本在这里**) · `.agents/skills`(3 个旧副本) · `client/.claude/skills`(6，**要在 client/ 目录起会话才加载**) · `client/.codex`/`client/.cursor`(profiler-analyzer) · `gdconfig/.claude`/`.codex`(config-analyzer)。去重后 66 个。
+- ☠ **2026-09-18 起 gdconfig 已并入主仓成为普通目录**（非 submodule，提交 3aedf9101df）；配置跟代码分支走，改完作为主仓普通文件提交后走 MR；老仓 x3/gdconfig 的 dev 已冻结。
+- 对策划最有用（**在 C:\x3-project 起 cc 才可见**）：
+  - `query-config-table` / `local-config-crud`：`python .codex/skills/local-config-crud/scripts/config_repo.py schema|query|search|add-row|update-row`（写操作默认 dry-run，加 --apply 才写），附 6 人维护的 KNOWLEDGE.md 字段陷阱库
+  - `x3-config-edit`：附 `config_mapping.md`（核心被引用表清单，改表前可当引用检查单）
+  - `displaykey`：`scripts/displaykey_gate.py --pre-save/--pre-commit/--pre-build/--feature-done`，比我们的 x3_dk_audit 全
+  - `x3-numeric-dashboard`：数值方案出 5 类读者评审 HTML（接在我们 x3-numerical-design 之后用）
+  - `online-bi-dashboard`：线上 BI 分析 HTML，ground-truth→渲染→审计三段脚本
+  - `config-analyzer`（gdconfig/.claude）：按表生成字段文档 + validator 自动校验 tsv
+  - `x3-characters`（英雄/NPC ID 串法）· `x3-siren`（海妖转盘/破冰/成就礼包锚点）· `x3-ab-test`
+- 已装在家目录的同名 skill（igame-* / datain-skill / html-deployer / x3-media / x3-translation-automatic）**和仓内版已分叉**，以家目录版为准，不再比对同步。
+
+## 找程序交接/说明文档（10-23 OAP 累充实证）
+程序常把 `X3NEW-xxxx-*-handoff.md` 提交到仓根、几天后又删掉。找法：`git -C C:\x3-project log --all --grep=<单号> --format='%h %ad %an %s'` → 找 `docs(...)` / 「handoff 文档入库」那笔 → `git show <sha>:<文件名>`。commit message 里常写「以第 N 节与代码为准」，读那一节。读完存一份进对应案子 KB 目录（别只留在 git 历史里）。
+
+## 在 worktree 里编译/跑服务端单测（2026-10-26 实证）
+- sparse 拉 `/server/` + MakeLink.py 里 link_config 的全部 `../client/...` 目标目录；本机没有建符号链接权限（WinError 1314），改用 `cmd /c mklink /J <link> <target>` 按 link_config 逐条建 junction（不需要管理员），之后 `dotnet build server/GameServer.Hotfix/GameServer.Hotfix.csproj`、`dotnet test server/Tests/Tests.csproj --filter ...` 都能跑。
+- 纯算法放 Hotfix 侧单独文件，在 `server/Tests/Tests.csproj` 用 `<Compile Include=... Link=...>` 编进测试（现成范式：SocialVisitorPolicy / DebtRecyclePolicy）。
+- `ReasonCompositionGuardStructureTest.LiteralReasonCallSites_StayWithinKnownWhitelist` 在 master 上本来就红（GMAddHospitalSoldier / union_first_join_reward），别当成自己改坏的。
+- 判能否热更：改动只落在 `*.Hotfix` 程序集、不动 client 共享 DataModel（持久化字段）/ proto / 表结构 ⇒ 热更即可（例：!4392 DebtRecycle 封顶模式）。

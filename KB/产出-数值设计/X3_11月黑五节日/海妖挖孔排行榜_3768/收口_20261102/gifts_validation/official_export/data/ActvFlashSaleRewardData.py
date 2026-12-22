@@ -1,0 +1,5 @@
+
+tableData = {
+	'ContentIndexIds': {},
+	'ContentIndexWeighs': {},
+}

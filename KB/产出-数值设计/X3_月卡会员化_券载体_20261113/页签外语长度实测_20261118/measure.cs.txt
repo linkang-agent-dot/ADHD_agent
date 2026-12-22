@@ -1,0 +1,69 @@
+// 活动中心底部页签 TabItem 逐语种离屏渲染+量折行。SPEC 行：id|lang|text ；首行 outDir
+string SPEC = @"__SPEC__";
+var lines = SPEC.Split((char)182);
+string outDir = lines[0];
+int W=1080, H=1920;
+var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+var rt = new UnityEngine.RenderTexture(W,H,24,UnityEngine.RenderTextureFormat.ARGB32);
+var fld = typeof(TFW.Localization.LocalizationMgr).GetField("sCurLanguage", System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+string origLang = (string)fld.GetValue(null);
+var sb = new System.Text.StringBuilder();
+sb.Append("origLang="+origLang+"\n");
+try {
+  var camGo = new UnityEngine.GameObject("cam"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(camGo, scene);
+  var cam = camGo.AddComponent<UnityEngine.Camera>(); cam.scene=scene; cam.orthographic=true; cam.clearFlags=UnityEngine.CameraClearFlags.SolidColor;
+  cam.backgroundColor=new UnityEngine.Color(0.17f,0.15f,0.22f,1); cam.targetTexture=rt; cam.cullingMask=~0; cam.nearClipPlane=0.1f; cam.farClipPlane=100f;
+  var cvGo = new UnityEngine.GameObject("cv", typeof(UnityEngine.RectTransform)); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(cvGo, scene);
+  cvGo.layer=5;
+  var cv = cvGo.AddComponent<UnityEngine.Canvas>(); cv.renderMode=UnityEngine.RenderMode.ScreenSpaceCamera; cv.worldCamera=cam; cv.planeDistance=10;
+  cvGo.AddComponent<UnityEngine.UI.CanvasScaler>();
+  var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/Res/UI/Prefab/Activity/UIActvMainPanel.prefab");
+  var src = prefab.transform.Find("Panel/TitleList/View/TabItem");
+  if (src==null) throw new System.Exception("TabItem absent");
+  var srt = (UnityEngine.RectTransform)src;
+  sb.Append("prefab TabItem size="+srt.rect.width+"x"+srt.rect.height+" anchorMin="+srt.anchorMin+" anchorMax="+srt.anchorMax+" sizeDelta="+srt.sizeDelta+"\n");
+  var inst = (UnityEngine.GameObject)UnityEngine.Object.Instantiate(src.gameObject, cvGo.transform, false);
+  inst.SetActive(true);
+  var irt = (UnityEngine.RectTransform)inst.transform;
+  float tw = srt.rect.width>1?srt.rect.width:srt.sizeDelta.x, th = srt.rect.height>1?srt.rect.height:srt.sizeDelta.y;
+  irt.anchorMin=irt.anchorMax=new UnityEngine.Vector2(0.5f,0.5f); irt.pivot=new UnityEngine.Vector2(0.5f,0.5f); irt.localScale=UnityEngine.Vector3.one; irt.anchoredPosition=UnityEngine.Vector2.zero; irt.sizeDelta=new UnityEngine.Vector2(tw,th);
+  var on = inst.transform.Find("On"); var off = inst.transform.Find("Off");
+  var tOn = on.Find("Text").GetComponent<TFW.UI.TFWText>(); var tOff = off.Find("Text").GetComponent<TFW.UI.TFWText>();
+  foreach (var tt in new[]{tOn,tOff}) { var r=tt.rectTransform; sb.Append(tt.transform.parent.name+"/Text rect="+r.rect.width+"x"+r.rect.height+" font="+(tt.font?tt.font.name:"null")+" size="+tt.fontSize+" best="+tt.resizeTextForBestFit+" min="+tt.resizeTextMinSize+" max="+tt.resizeTextMaxSize+" hOv="+tt.horizontalOverflow+" vOv="+tt.verticalOverflow+" lineSp="+tt.lineSpacing+" align="+tt.alignment+"\n"); }
+  for (int i=1;i<lines.Length;i++) {
+    var l=lines[i]; if (l.Trim()=="") continue;
+    var p=l.Split(new[]{'|'},3); string id=p[0], lang=p[1], txt=p[2];
+    fld.SetValue(null, lang);
+    foreach (var state in new[]{"on","off"}) {
+      on.gameObject.SetActive(state=="on"); off.gameObject.SetActive(state=="off");
+      var t = state=="on"?tOn:tOff;
+      t.text = txt;
+      for (int k=0;k<3;k++){ UnityEngine.Canvas.ForceUpdateCanvases(); t.Rebuild(UnityEngine.UI.CanvasUpdate.PreRender); }
+      cam.Render();
+      var g = t.cachedTextGenerator;
+      var parts = new System.Collections.Generic.List<string>();
+      var gl = g.lines; string shown = t.text;
+      for (int li=0; li<gl.Count; li++){ int s=gl[li].startCharIdx; int e= li+1<gl.Count? gl[li+1].startCharIdx : shown.Length; if (s>shown.Length) s=shown.Length; if(e>shown.Length)e=shown.Length; parts.Add(shown.Substring(s, System.Math.Max(0,e-s)).Trim()); }
+      float hsum=0; foreach(var x in gl) hsum+=x.height;
+      var settings = t.GetGenerationSettings(UnityEngine.Vector2.zero); settings.resizeTextForBestFit=false; settings.scaleFactor=1;
+      float pref1 = t.cachedTextGeneratorForLayout.GetPreferredWidth(txt, settings);
+      sb.Append(id+"|"+lang+"|"+state+"|lines="+g.lineCount+"|usedSize="+g.fontSizeUsedForBestFit+"|chars="+g.characterCountVisible+"/"+txt.Length+"|hsum="+hsum.ToString("F0")+"|rect="+t.rectTransform.rect.width.ToString("F0")+"x"+t.rectTransform.rect.height.ToString("F0")+"|pref@"+t.fontSize+"="+pref1.ToString("F0")+"|split="+string.Join(" / ",parts)+"\n");
+      // crop TabItem
+      var wc=new UnityEngine.Vector3[4]; irt.GetWorldCorners(wc);
+      var a0=cam.WorldToScreenPoint(wc[0]); var a2=cam.WorldToScreenPoint(wc[2]);
+      int pad=6; int x0=UnityEngine.Mathf.Clamp((int)a0.x-pad,0,W), y0=UnityEngine.Mathf.Clamp((int)a0.y-pad,0,H), x1=UnityEngine.Mathf.Clamp((int)UnityEngine.Mathf.Ceil(a2.x)+pad,0,W), y1=UnityEngine.Mathf.Clamp((int)UnityEngine.Mathf.Ceil(a2.y)+pad,0,H);
+      var prev=UnityEngine.RenderTexture.active; UnityEngine.RenderTexture.active=rt;
+      var tex=new UnityEngine.Texture2D(x1-x0,y1-y0,UnityEngine.TextureFormat.RGBA32,false);
+      tex.ReadPixels(new UnityEngine.Rect(x0,y0,x1-x0,y1-y0),0,0); tex.Apply();
+      UnityEngine.RenderTexture.active=prev;
+      System.IO.File.WriteAllBytes(outDir+"/"+id+"_"+lang+"_"+state+".png", UnityEngine.ImageConversion.EncodeToPNG(tex));
+      UnityEngine.Object.DestroyImmediate(tex);
+    }
+  }
+} finally {
+  fld.SetValue(null, origLang);
+  UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+  rt.Release(); UnityEngine.Object.DestroyImmediate(rt);
+}
+sb.Append("restoredLang="+(string)fld.GetValue(null));
+return sb.ToString();

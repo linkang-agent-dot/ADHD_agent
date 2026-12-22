@@ -1,0 +1,1 @@
+只回复 DRAFT_RELEASE_OK，不做其他操作。

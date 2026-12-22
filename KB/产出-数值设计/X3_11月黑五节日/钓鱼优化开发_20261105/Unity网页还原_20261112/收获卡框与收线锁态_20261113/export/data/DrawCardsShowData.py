@@ -1,0 +1,26 @@
+
+tableData = {
+	'CfgCount': 20,
+	'Configs': {
+		100:{'ID': 100, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_100', 'Pfb': 'DK_UIHeroSpine1'},
+		200:{'ID': 200, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_200', 'Pfb': 'DK_UIHeroSpine2'},
+		300:{'ID': 300, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_300', 'Pfb': 'DK_UIHeroSpine3'},
+		400:{'ID': 400, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_400', 'Pfb': 'DK_UIHeroSpine4'},
+		500:{'ID': 500, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_500', 'Pfb': 'DK_UIHeroSpine5'},
+		600:{'ID': 600, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_600', 'Pfb': 'DK_UIHeroSpine6'},
+		700:{'ID': 700, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_700', 'Pfb': 'DK_UIHeroSpine7'},
+		800:{'ID': 800, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_800', 'Pfb': 'DK_UIHeroSpine8'},
+		900:{'ID': 900, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_900', 'Pfb': 'DK_UIHeroSpine9'},
+		1000:{'ID': 1000, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1000', 'Pfb': 'DK_UIHeroSpine10'},
+		1100:{'ID': 1100, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1100', 'Pfb': 'DK_UIHeroSpine11'},
+		1200:{'ID': 1200, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1200', 'Pfb': 'DK_UIHeroSpine12'},
+		1300:{'ID': 1300, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1300', 'Pfb': 'DK_UIHeroSpine13'},
+		1400:{'ID': 1400, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1400', 'Pfb': 'DK_UIHeroSpine14'},
+		1500:{'ID': 1500, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1500', 'Pfb': 'DK_UIHeroSpine15'},
+		1600:{'ID': 1600, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1600', 'Pfb': 'DK_UIHeroSpine16'},
+		1700:{'ID': 1700, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1700', 'Pfb': 'DK_UIHeroSpine17'},
+		1800:{'ID': 1800, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1800', 'Pfb': 'DK_UIHeroSpine18'},
+		1900:{'ID': 1900, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_1900', 'Pfb': 'DK_UIHeroSpine19'},
+		2000:{'ID': 2000, 'Bg': 'DK_img_chouka_bg_11', 'Desc': 'TXT_DrawCardsShow_Desc_2000', 'Pfb': 'DK_UIHeroSpine20'},
+	},
+}

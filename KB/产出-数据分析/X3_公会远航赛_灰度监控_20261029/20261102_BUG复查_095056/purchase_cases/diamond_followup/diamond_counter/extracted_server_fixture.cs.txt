@@ -1,0 +1,498 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using GameCommon.Activity;
+using GameCommon.Task;
+using GameCommon.Const;
+using GameCommon.Cfg;
+using System.Globalization;
+using ErrorCode=System.Int32;
+public sealed class MsgHandlerAttribute:Attribute{}
+public enum GuildRegattaTaskType{GuildRegattaTaskPersonal=1,GuildRegattaTaskUnion=2}
+public enum GuildRegattaTaskOp{GuildRegattaTaskAccept=0,GuildRegattaTaskRefresh=1,GuildRegattaTaskGiveUp=2}
+public enum TileState{Off,Doing,Done,Taken,Cooldown,Available}
+public static class ErrCodeCommon{public const int ErrCodeSuccess=0,ErrCodeParamError=1;}
+public static class ErrCode{public const int ErrCodeStorageInvalidItemNum=201,ErrCodeItemCfgIDNotExisted=202,ErrCodeStorageNotEnough=203,ErrCodeResIDInvalid=204,ErrCodeResValueInvalid=205,ErrCodeResNotEnough=206;public const int ErrCodeActivityGuildRegattaHasTask=1017266,ErrCodeActivityGuildRegattaNoChance=1017268,ErrCodeActivityGuildRegattaBuildingFull=1017272,ErrCodeActivityGuildRegattaResearchFull=1017273,ErrCodeActivityGuildRegattaTaskNotFound=1017274,ErrCodeActivityGuildRegattaTaskNotActive=1017275,ErrCodeActivityGuildRegattaRefreshCooling=1017282,ErrCodeActivityGuildRegattaNoRefresh=1017267,ErrCodeActivityGuildRegattaNoPermission=1017278,ErrCodeActivityGuildRegattaBusy=1017284,ErrCodeActivityGuildRegattaTaskNotCompleted=1017277,ErrCodeActivityCfgNotFound=20,ErrCodeActivityGuildRegattaBuyMax=1017270;}
+public static class GameTime{public static long Time=100000,UtcTodayStartTimestamp=1; public static bool InSameDay(long t)=>true;}
+public static class TEventType{public const int OnActivityTaskListUpdate=1,OnRefreshGuildRegattaUI=2;}
+public static class SysOpReason{public const string ITEM_OP_ACTIVITY_GUILD_REGATTA="guild_regatta",ItemOPGMAddItem="gm_add_item",ItemOPGMReduceItem="gm_reduce_item",HERO_HURT_BY_GM="hero_hurt_by_gm"; 
+        public static bool isGmReason(string reason)
+        {
+            return reason == ItemOPGMAddItem || reason == ItemOPGMReduceItem || reason == HERO_HURT_BY_GM;
+        }
+ }
+public static class ResID{public const int GEM=1002,VIP_EXP=1005;}
+public static class AlliancePermissionEnum{public const int UnionAuthorityActivityManage=33;}
+public class GuildRegattaTask{public int cfgId,questId;public long activeTime,startTime,playerId;public HashSet<long> abandon=new();}
+public class GuildRegattaCurTask{public GuildRegattaTaskType type;public int slot,questId,cfgId;public long progress;public bool completed;}
+public class GuildRegattaDailyCount{public long dayTime;public int count;}
+public class UnionData{public List<GuildRegattaTask> tasks=new();public int lifetimeCaptains,league=1;}
+public class GuildRegattaPlayerData{public GuildRegattaCurTask curTask;public List<GuildRegattaTask> personalTasks=new();public UnionData unionData=new();public int usedTimes,buyTimes,passLevel,completedTasks;public long initUnionId=50,score;public GuildRegattaDailyCount personalRefresh;}
+public class CActvGuildRegattaCfg{public List<int> BuyChancePrices=new(){100,200,300,500,800,1200};public int VoyageExtraChance=3,ShipGroup,IceBreakPool=9315;}
+public class CActvGuildRegattaLeagueCfg{public int UseTimes=15,PersonalRefreshCD=1;}
+public class CActvGuildRegattaTaskCfg:ITaskCfg{public int ID {get;set;} public int Count {get;set;} public int TaskType {get;set;} public int Parameter1 {get;set;} public int Parameter2 {get;set;} public int PreTrace {get;set;}=1; public bool NoProgressCap=>false; public int Score=60,ContentClass=1,Pool=9315,Quality=1,FullLvlIgnore;}
+public static class CActvGuildRegattaTask{public const string FileName="ActvGuildRegattaTask";public static Dictionary<int,CActvGuildRegattaTaskCfg> Cfg=new(){[9315001]=new(){ID=9315001,Count=250,TaskType=441},[9315002]=new(){ID=9315002,Count=800},[9312571]=new(){ID=9312571,Count=15,Pool=9312}};public static CActvGuildRegattaTaskCfg I(int id)=>Cfg.GetValueOrDefault(id);}
+public static class GuildRegattaUtils{
+        /// <summary>本期参赛次数上限 = 段位表 + 买的次数 + 通行证加成。</summary>
+        public static int GetMaxTimes(CActvGuildRegattaCfg mainCfg, CActvGuildRegattaLeagueCfg leagueCfg, int buyTimes, int passLevel)
+        {
+            var max = (leagueCfg?.UseTimes ?? 0) + buyTimes;
+
+            if (passLevel > 0)
+            {
+                max += mainCfg?.VoyageExtraChance ?? 0;
+            }
+
+            return max;
+        }
+ public static (int stage,int refreshBonus) GetShip(int a,int b)=>(1,0);public static int GetPersonalRefreshLimit(CActvGuildRegattaCfg a,CActvGuildRegattaLeagueCfg b,int c,int d)=>100;}
+public sealed class Defer:IDisposable{readonly Action a;Defer(Action action){a=action;}public static IDisposable DeferCall(Action a)=>new Defer(a);public void Dispose()=>a();}
+public class Ack{public long activityId;public int errCode;}
+public class GuildRegattaTaskOpAck:Ack{public GuildRegattaTaskType type;public int slot;public GuildRegattaTaskOp op;}
+public class GuildRegattaTaskOpReq{public long activityId=1;public GuildRegattaTaskType type;public int slot,questId;public GuildRegattaTaskOp op;}
+public class GuildRegattaBuyChanceReq{public long activityId=1;}
+public class GuildRegattaBuyChanceAck:Ack{public int buyTimes;}
+public class GuildRegattaTaskRewardReq{public long activityId=1;public GuildRegattaTaskType type;public int slot,questId;}
+public class GuildRegattaTaskRewardAck:Ack{public long addScore;}
+public class GuildRegattaUnionTaskOpAck:Ack{public int questId,cfgId;}
+public class GuildRegattaUnionTaskOpReq{public long activityId,playerId;public int slot,questId;public GuildRegattaTaskOp op;}
+public class GuildRegattaUnionTaskDoneNtf{public long activityId,playerId;public int slot,questId;}
+public class GuildRegattaUnionAddScoreReq{public long activityId,playerId,baseScore;public int contentClass,slot,questId;public bool firstTask;}
+public class GuildRegattaUnionAddScoreAck:Ack{public long finalScore=60;}
+public class BuildingMeta{public bool IsAllBuildingFullForGuildRegatta()=>false;}
+public class TechMeta{public bool IsAllResearchFullForGuildRegatta()=>false;}
+
+public class Member{public string name="test";}
+public class UnionMeta{public long UnionID=50;public bool CheckHavePermission(int x)=>true;public Member GetMember(long id)=>new();public void SendUnionMethod(long id,object msg){}public ValueTask<T> CallUnionMethodAsync<T>(long id,object req){object ack=req is GuildRegattaUnionAddScoreReq?new GuildRegattaUnionAddScoreAck():new GuildRegattaUnionTaskOpAck{questId=((GuildRegattaUnionTaskOpReq)req).questId,cfgId=9312571};return new((T)ack);}}
+public class ActivityItem{public GuildRegattaPlayerData guildRegattaData;public int cfgID=109401;public long startTime=0,endTime=999999;}
+public class RootData{public List<int> guildRegattaDoneIceBreak=new();}
+public class PlayerObj{public long ID=1;public T GetMeta<T>()=>Scenario.Server.GetMeta<T>();}
+public static class G{public static PlayerObj Player=new();}
+public static class BIUserActivity{public static int Events;public static void GuildRegattaTask(params object[] args)=>Events++;}
+public class EventBus{public ActivityGuildRegattaCondition Condition;public void FireEvent(int ev,long id,List<int> tasks)=>Condition?.Refresh(id,tasks);}
+public class ServerProbe{
+ public GuildRegattaPlayerData Value;public Ack LastAck;public int Syncs;public readonly StorageMeta Store=new(); public readonly ResMeta Resources=new(); public readonly TriggerMeta Triggers=new();public readonly CActvGuildRegattaCfg Main=new();public readonly CActvGuildRegattaLeagueCfg League=new();public PlayerObj Player=new();public RootData Data=new();public EventBus Event=new();private HashSet<long> mGuildRegattaBusy=new();
+ public ServerProbe(GuildRegattaPlayerData d){Value=d; Store.Server=this;Resources.Server=this; Event.Condition=new(this,Triggers);}
+ public T GetMeta<T>(){object x=typeof(T)==typeof(StorageMeta)?Store:typeof(T)==typeof(ResMeta)?Resources:typeof(T)==typeof(TriggerMeta)?Triggers:typeof(T)==typeof(ActivityMeta)?new ActivityMeta():typeof(T)==typeof(BuildingMeta)?new BuildingMeta():typeof(T)==typeof(TechMeta)?new TechMeta():new UnionMeta();return (T)x;}
+ public int CheckActivityIsValid(long id,int kind)=>0; private int CheckGuildRegattaOp(long a,out GuildRegattaPlayerData d){d=Value;return 0;}
+ private (CActvGuildRegattaCfg,CActvGuildRegattaLeagueCfg) GetGuildRegattaCfgs(long a,GuildRegattaPlayerData d)=>(Main,League);
+ public ActivityItem GetActivityData(long a)=>new(){guildRegattaData=Value};
+ private long GetGuildRegattaGroupId(GuildRegattaPlayerData d)=>1;
+ private void SendMsgToClient(Ack a)=>LastAck=a;
+ private void UpdateClientActivityData(long a)=>Syncs++;
+ private void SyncGuildRegattaPersonalRank(long a,GuildRegattaPlayerData d,CActvGuildRegattaCfg c){}
+ private int PickGuildRegattaPersonalTask(CActvGuildRegattaCfg c,CActvGuildRegattaLeagueCfg l,GuildRegattaPlayerData d,int replacedCfgId=0)=>9315002;
+ public int Op(GuildRegattaTaskOpReq req){OnGuildRegattaTaskOpReq(req).GetAwaiter().GetResult();return LastAck.errCode;}
+ public int Buy(){OnGuildRegattaBuyChanceReq(new());return LastAck.errCode;}
+ public int Reward(GuildRegattaTaskRewardReq req){OnGuildRegattaTaskRewardReq(req).GetAwaiter().GetResult();return LastAck.errCode;}
+ 
+        /// <summary>接任务前：同时只能 1 个、次数够、满级忽略（P2 ctl:726-746, 781-791）。</summary>
+        private ErrorCode CheckGuildRegattaCanAccept(long activityId, GuildRegattaPlayerData data, int taskCfgId)
+        {
+            if (data.curTask != null)
+            {
+                return ErrCode.ErrCodeActivityGuildRegattaHasTask;
+            }
+            var (main, league) = GetGuildRegattaCfgs(activityId, data);
+
+            if (data.usedTimes >= GuildRegattaUtils.GetMaxTimes(main, league, data.buyTimes, data.passLevel))
+            {
+                return ErrCode.ErrCodeActivityGuildRegattaNoChance;
+            }
+
+            switch (CActvGuildRegattaTask.I(taskCfgId)?.FullLvlIgnore ?? 0)
+            {
+                case 1 when GetMeta<BuildingMeta>().IsAllBuildingFullForGuildRegatta():
+                    return ErrCode.ErrCodeActivityGuildRegattaBuildingFull;
+                case 2 when GetMeta<TechMeta>().IsAllResearchFullForGuildRegatta():
+                    return ErrCode.ErrCodeActivityGuildRegattaResearchFull;
+            }
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+
+        private void RefreshGuildRegattaTaskListen(long activityId, GuildRegattaPlayerData data)
+        {
+            var ids = new List<int>();
+
+            if (data.curTask is { completed: false } cur && cur.cfgId > 0)
+            {
+                ids.Add(cur.cfgId);
+            }
+            Event.FireEvent(TEventType.OnActivityTaskListUpdate, activityId, ids);
+        }
+
+
+        private void ClearGuildRegattaCurTask(long activityId, GuildRegattaPlayerData data)
+        {
+            data.curTask = null;
+            RefreshGuildRegattaTaskListen(activityId, data);
+        }
+
+
+        /// <summary>任务进度回调（条件 ITaskDataProvider → 这里）。完成的联盟任务通知联盟标「待领奖」。</summary>
+        public void GuildRegattaSetTaskProgress(long activityId, int taskCfgId, long progress, bool isCompleted)
+        {
+            var data = GetActivityData(activityId)?.guildRegattaData;
+            var cur = data?.curTask;
+
+            if (cur == null || cur.cfgId != taskCfgId || cur.completed)
+            {
+                return;
+            }
+            cur.progress = progress;
+
+            if (isCompleted)
+            {
+                cur.completed = true;
+                RefreshGuildRegattaTaskListen(activityId, data);
+
+                if (cur.type == GuildRegattaTaskType.GuildRegattaTaskUnion)
+                {
+                    var unionMeta = GetMeta<UnionMeta>();
+                    unionMeta.SendUnionMethod(unionMeta.UnionID, new GuildRegattaUnionTaskDoneNtf()
+                    {
+                        activityId = activityId,
+                        playerId = Player.ID,
+                        slot = cur.slot,
+                        questId = cur.questId,
+                    });
+                }
+            }
+            UpdateClientActivityData(activityId);
+        }
+
+
+        [MsgHandler]
+        private async ValueTask OnGuildRegattaTaskOpReq(GuildRegattaTaskOpReq req)
+        {
+            var ack = new GuildRegattaTaskOpAck() { activityId = req.activityId, type = req.type, slot = req.slot, op = req.op };
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+            ack.errCode = CheckGuildRegattaOp(req.activityId, out var data);
+
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+
+            if (!mGuildRegattaBusy.Add(req.activityId))
+            {
+                ack.errCode = ErrCode.ErrCodeActivityGuildRegattaBusy;
+                return;
+            }
+
+            try
+            {
+                ack.errCode = req.type switch
+                {
+                    GuildRegattaTaskType.GuildRegattaTaskPersonal => GuildRegattaPersonalTaskOp(req, data),
+                    GuildRegattaTaskType.GuildRegattaTaskUnion => await GuildRegattaUnionTaskOpAsync(req, data),
+                    _ => ErrCodeCommon.ErrCodeParamError,
+                };
+            }
+            finally
+            {
+                mGuildRegattaBusy.Remove(req.activityId);
+            }
+
+            if (ack.errCode == ErrCodeCommon.ErrCodeSuccess)
+            {
+                UpdateClientActivityData(req.activityId);
+            }
+        }
+
+
+        private ErrorCode GuildRegattaPersonalTaskOp(GuildRegattaTaskOpReq req, GuildRegattaPlayerData data)
+        {
+            if (req.slot < 0 || req.slot >= data.personalTasks.Count || data.personalTasks[req.slot].questId != req.questId)
+            {
+                return ErrCode.ErrCodeActivityGuildRegattaTaskNotFound;
+            }
+            var task = data.personalTasks[req.slot];
+            var now = GameTime.Time;
+            var isCur = data.curTask is { type: GuildRegattaTaskType.GuildRegattaTaskPersonal } cur && cur.slot == req.slot && cur.questId == task.questId;
+
+            switch (req.op)
+            {
+                case GuildRegattaTaskOp.GuildRegattaTaskAccept:
+                    {
+                        if (task.activeTime > now)
+                        {
+                            return ErrCode.ErrCodeActivityGuildRegattaTaskNotActive;
+                        }
+                        var err = CheckGuildRegattaCanAccept(req.activityId, data, task.cfgId);
+
+                        if (err != ErrCodeCommon.ErrCodeSuccess)
+                        {
+                            return err;
+                        }
+                        data.usedTimes++;
+                        task.startTime = now;
+                        data.curTask = new GuildRegattaCurTask()
+                        {
+                            type = GuildRegattaTaskType.GuildRegattaTaskPersonal,
+                            slot = req.slot,
+                            questId = task.questId,
+                            cfgId = task.cfgId,
+                        };
+                        RefreshGuildRegattaTaskListen(req.activityId, data);
+                        return ErrCodeCommon.ErrCodeSuccess;
+                    }
+
+                case GuildRegattaTaskOp.GuildRegattaTaskRefresh:
+                    {
+                        if (isCur)
+                        {
+                            return ErrCode.ErrCodeActivityGuildRegattaHasTask;
+                        }
+
+                        if (task.activeTime > now)
+                        {
+                            return ErrCode.ErrCodeActivityGuildRegattaRefreshCooling;
+                        }
+                        var (main, league) = GetGuildRegattaCfgs(req.activityId, data);
+                        var shipBonus = GuildRegattaUtils.GetShip(main?.ShipGroup ?? 0, data.unionData?.lifetimeCaptains ?? 0).refreshBonus;
+                        var limit = GuildRegattaUtils.GetPersonalRefreshLimit(main, league, shipBonus, data.passLevel);
+                        var today = GameTime.UtcTodayStartTimestamp;
+                        data.personalRefresh ??= new GuildRegattaDailyCount();
+                        var used = GuildRegattaAlgorithm.DailyCount(data.personalRefresh.dayTime, data.personalRefresh.count, today);
+
+                        if (league == null || used >= limit)
+                        {
+                            return ErrCode.ErrCodeActivityGuildRegattaNoRefresh;
+                        }
+                        data.personalRefresh.dayTime = today;
+                        data.personalRefresh.count = used + 1;
+                        var replaced = task.cfgId;
+                        task.cfgId = 0;
+                        task.cfgId = PickGuildRegattaPersonalTask(main, league, data, replaced);
+                        task.questId++;
+                        task.activeTime = now + league.PersonalRefreshCD * 1000L;
+                        task.startTime = 0;
+                        return ErrCodeCommon.ErrCodeSuccess;
+                    }
+
+                case GuildRegattaTaskOp.GuildRegattaTaskGiveUp:
+                    if (!isCur)
+                    {
+                        return ErrCode.ErrCodeActivityGuildRegattaTaskNotFound;
+                    }
+                    // 个人任务放弃：次数不退，槽里任务保留可再接（P2 个人槽无放弃名单）
+                    task.startTime = 0;
+                    ClearGuildRegattaCurTask(req.activityId, data);
+                    return ErrCodeCommon.ErrCodeSuccess;
+            }
+            return ErrCodeCommon.ErrCodeParamError;
+        }
+
+
+        private async ValueTask<ErrorCode> GuildRegattaUnionTaskOpAsync(GuildRegattaTaskOpReq req, GuildRegattaPlayerData data)
+        {
+            var unionTasks = data.unionData.tasks;
+
+            if (req.slot < 0 || req.slot >= unionTasks.Count)
+            {
+                return ErrCode.ErrCodeActivityGuildRegattaTaskNotFound;
+            }
+
+            switch (req.op)
+            {
+                case GuildRegattaTaskOp.GuildRegattaTaskAccept:
+                    {
+                        var err = CheckGuildRegattaCanAccept(req.activityId, data, unionTasks[req.slot].cfgId);
+
+                        if (err != ErrCodeCommon.ErrCodeSuccess)
+                        {
+                            return err;
+                        }
+                        break;
+                    }
+
+                case GuildRegattaTaskOp.GuildRegattaTaskRefresh:
+                    if (!GetMeta<UnionMeta>().CheckHavePermission(AlliancePermissionEnum.UnionAuthorityActivityManage))
+                    {
+                        return ErrCode.ErrCodeActivityGuildRegattaNoPermission;
+                    }
+                    break;
+
+                case GuildRegattaTaskOp.GuildRegattaTaskGiveUp:
+                    if (data.curTask is not { type: GuildRegattaTaskType.GuildRegattaTaskUnion } giveUpCur || giveUpCur.slot != req.slot)
+                    {
+                        return ErrCode.ErrCodeActivityGuildRegattaTaskNotFound;
+                    }
+                    break;
+            }
+            var unionMeta = GetMeta<UnionMeta>();
+            var ack = await unionMeta.CallUnionMethodAsync<GuildRegattaUnionTaskOpAck>(data.initUnionId, new GuildRegattaUnionTaskOpReq()
+            {
+                activityId = req.activityId,
+                playerId = Player.ID,
+                slot = req.slot,
+                questId = req.questId,
+                op = req.op,
+            });
+
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return ack.errCode;
+            }
+
+            switch (req.op)
+            {
+                case GuildRegattaTaskOp.GuildRegattaTaskAccept:
+                    // 在途标记保证等待期间没有别的接任务请求插进来
+                    data.usedTimes++;
+                    data.curTask = new GuildRegattaCurTask()
+                    {
+                        type = GuildRegattaTaskType.GuildRegattaTaskUnion,
+                        slot = req.slot,
+                        questId = ack.questId,
+                        cfgId = ack.cfgId,
+                    };
+                    RefreshGuildRegattaTaskListen(req.activityId, data);
+                    break;
+
+                case GuildRegattaTaskOp.GuildRegattaTaskGiveUp:
+                    ClearGuildRegattaCurTask(req.activityId, data);
+                    break;
+            }
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+
+
+        /// <summary>领任务奖：联盟算最终分 → 个人、联盟同额双记 → 补槽（08 §7.1）。</summary>
+        [MsgHandler]
+        private async ValueTask OnGuildRegattaTaskRewardReq(GuildRegattaTaskRewardReq req)
+        {
+            var ack = new GuildRegattaTaskRewardAck() { activityId = req.activityId };
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+            ack.errCode = CheckGuildRegattaOp(req.activityId, out var data);
+
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+            var cur = data.curTask;
+
+            if (cur == null || cur.type != req.type || cur.slot != req.slot || cur.questId != req.questId)
+            {
+                ack.errCode = ErrCode.ErrCodeActivityGuildRegattaTaskNotFound;
+                return;
+            }
+
+            if (!cur.completed)
+            {
+                ack.errCode = ErrCode.ErrCodeActivityGuildRegattaTaskNotCompleted;
+                return;
+            }
+            var taskCfg = CActvGuildRegattaTask.I(cur.cfgId);
+            var (main, league) = GetGuildRegattaCfgs(req.activityId, data);
+
+            if (taskCfg == null || main == null || league == null)
+            {
+                ack.errCode = ErrCode.ErrCodeActivityCfgNotFound;
+                return;
+            }
+            if (!mGuildRegattaBusy.Add(req.activityId))
+            {
+                ack.errCode = ErrCode.ErrCodeActivityGuildRegattaBusy;
+                return;
+            }
+            var unionMeta = GetMeta<UnionMeta>();
+            GuildRegattaUnionAddScoreAck scoreAck;
+
+            try
+            {
+                scoreAck = await unionMeta.CallUnionMethodAsync<GuildRegattaUnionAddScoreAck>(data.initUnionId, new GuildRegattaUnionAddScoreReq()
+                {
+                    activityId = req.activityId,
+                    playerId = Player.ID,
+                    baseScore = taskCfg.Score,
+                    contentClass = taskCfg.ContentClass,
+                    slot = cur.type == GuildRegattaTaskType.GuildRegattaTaskUnion ? cur.slot : -1,
+                    questId = cur.questId,
+                    firstTask = data.completedTasks == 0,
+                });
+            }
+            finally
+            {
+                mGuildRegattaBusy.Remove(req.activityId);
+            }
+            ack.errCode = scoreAck.errCode;
+
+            if (ack.errCode == ErrCode.ErrCodeActivityGuildRegattaTaskNotFound && cur.type == GuildRegattaTaskType.GuildRegattaTaskUnion && data.curTask == cur)
+            {
+                // 联盟那边这一条已经不是你的了（超时被收回 / 被刷新、踢人通知还没到）：本地清掉，别卡住整期
+                ClearGuildRegattaCurTask(req.activityId, data);
+                UpdateClientActivityData(req.activityId);
+                return;
+            }
+
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess || data.curTask != cur)
+            {
+                return;
+            }
+
+            // 个人分 = 联盟算出来的同一个数（同额双记）
+            ack.addScore = scoreAck.finalScore;
+            data.score += scoreAck.finalScore;
+            data.completedTasks++;
+            SyncGuildRegattaPersonalRank(req.activityId, data, main);
+            var item = GetActivityData(req.activityId);
+            BIUserActivity.GuildRegattaTask(Player, req.activityId, item.cfgID, item.startTime, item.endTime, data.initUnionId,
+                GetGuildRegattaGroupId(data), data.unionData?.league ?? 0, (int)cur.type, cur.slot, taskCfg.ID, taskCfg.ContentClass,
+                taskCfg.Score, scoreAck.finalScore, data.score);
+
+            if (main.IceBreakPool > 0 && taskCfg.Pool == main.IceBreakPool && !Data.guildRegattaDoneIceBreak.Contains(taskCfg.ID))
+            {
+                Data.guildRegattaDoneIceBreak.Add(taskCfg.ID);
+            }
+
+            if (cur.type == GuildRegattaTaskType.GuildRegattaTaskPersonal && cur.slot < data.personalTasks.Count)
+            {
+                // 个人槽马上补一条（无冷却，08 §6.2.5）
+                var task = data.personalTasks[cur.slot];
+                task.cfgId = 0;
+                task.cfgId = PickGuildRegattaPersonalTask(main, league, data);
+                task.questId++;
+                task.activeTime = GameTime.Time;
+                task.startTime = 0;
+            }
+            ClearGuildRegattaCurTask(req.activityId, data);
+            UpdateClientActivityData(req.activityId);
+        }
+
+
+        /// <summary>钻石买参赛次数，越买越贵，到上限不能再买（08 §9.2）。只加次数，不碰积分。</summary>
+        [MsgHandler]
+        private void OnGuildRegattaBuyChanceReq(GuildRegattaBuyChanceReq req)
+        {
+            var ack = new GuildRegattaBuyChanceAck() { activityId = req.activityId };
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+            ack.errCode = CheckGuildRegattaOp(req.activityId, out var data);
+
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+            var (main, _) = GetGuildRegattaCfgs(req.activityId, data);
+            var price = GuildRegattaAlgorithm.NextBuyPrice(main?.BuyChancePrices, data.buyTimes);
+
+            if (price < 0)
+            {
+                ack.errCode = ErrCode.ErrCodeActivityGuildRegattaBuyMax;
+                return;
+            }
+            ack.errCode = GetMeta<StorageMeta>().ReduceItem(ResID.GEM, price, SysOpReason.ITEM_OP_ACTIVITY_GUILD_REGATTA);
+
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return;
+            }
+            data.buyTimes++;
+            ack.buyTimes = data.buyTimes;
+            UpdateClientActivityData(req.activityId);
+        }
+
+}

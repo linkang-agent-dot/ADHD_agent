@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>W4 检查覆盖报告</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1b1f24;--muted:#6b7280;--line:#e3e6ea;
+ --accent:#8b5cf6;--accent-soft:#f3efff;--chip:#eef1f5;
+ --block:#dc2626;--warn:#d97706;--ok:#059669;--skip:#94a3b8;--out:#a1a1aa}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+ --bg:#15171c;--panel:#1d2026;--ink:#e8eaed;--muted:#9aa3af;--line:#2b2f37;
+ --accent:#a78bfa;--accent-soft:#2a2340;--chip:#262a32;
+ --block:#f87171;--warn:#fbbf24;--ok:#34d399;--skip:#64748b;--out:#71717a}}
+:root[data-theme="dark"]{--bg:#15171c;--panel:#1d2026;--ink:#e8eaed;--muted:#9aa3af;--line:#2b2f37;
+ --accent:#a78bfa;--accent-soft:#2a2340;--chip:#262a32;
+ --block:#f87171;--warn:#fbbf24;--ok:#34d399;--skip:#64748b;--out:#71717a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+ font:15px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1060px;margin:0 auto;padding:26px 16px 70px}
+h1{font-size:23px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13.5px;margin:0}
+.meta{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--chip);border-radius:99px;padding:3px 10px;font-size:12px;color:var(--muted)}
+.chip b{color:var(--ink)}
+.scopebox{margin:18px 0;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);
+ border-radius:0 12px 12px 0;padding:13px 16px}
+.scopebox h3{margin:0 0 5px;font-size:14px}
+.scopebox p{margin:0;font-size:13px;color:var(--muted)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+.k{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;text-align:center}
+.k .n{font-size:22px;font-weight:700;line-height:1.15}
+.k .l{font-size:11.5px;color:var(--muted);margin-top:2px}
+.k.b .n{color:var(--block)} .k.w .n{color:var(--warn)} .k.o .n{color:var(--ok)}
+.k.s .n{color:var(--skip)} .k.g .n{color:var(--out)}
+.bar2{display:flex;gap:6px;margin:16px 0 4px;flex-wrap:wrap}
+.bar2 button{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;
+ padding:5px 11px;font-size:13px;cursor:pointer;font-family:inherit}
+.bar2 button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.act{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:12px 0;overflow:hidden}
+.act.has-b{border-left:4px solid var(--block)}
+.act.has-w{border-left:4px solid var(--warn)}
+.act.clean{border-left:4px solid var(--ok)}
+.act.off{border-left:4px solid var(--skip);opacity:.7}
+.ah{padding:12px 15px;display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;
+ background:var(--accent-soft);border-bottom:1px solid var(--line)}
+.ah .aid{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:15px}
+.ah .an{font-size:14.5px;font-weight:600}
+.ah .at{font-size:11.5px;color:var(--muted)}
+.ah .tag{margin-left:auto;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:5px}
+.tag.b{background:color-mix(in srgb,var(--block) 16%,transparent);color:var(--block)}
+.tag.w{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.tag.o{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tag.s{background:color-mix(in srgb,var(--skip) 20%,transparent);color:var(--skip)}
+.row{display:flex;gap:10px;padding:8px 15px;border-bottom:1px solid var(--line);align-items:flex-start;font-size:13.5px}
+.row:last-child{border-bottom:none}
+.v{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;flex:none;margin-top:2px}
+.v.b{background:color-mix(in srgb,var(--block) 16%,transparent);color:var(--block)}
+.v.w{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.v.o{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.v.s{background:color-mix(in srgb,var(--skip) 20%,transparent);color:var(--skip)}
+.row .k2{flex:none;width:118px;color:var(--muted);font-size:12.5px}
+.row .t{flex:1;min-width:0}
+code{font-family:ui-monospace,Consolas,monospace;background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12.5px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:18px 0;overflow:hidden}
+section>h2{margin:0;padding:12px 16px;font-size:15px;background:var(--accent-soft);border-bottom:1px solid var(--line)}
+.inner{padding:14px 16px}
+.blockbox,.warnbox,.okbox{padding:10px 14px;margin:10px 0;background:var(--bg);border-radius:0 8px 8px 0;font-size:13.5px}
+.blockbox{border-left:3px solid var(--block)}
+.warnbox{border-left:3px solid var(--warn)}
+.okbox{border-left:3px solid var(--ok)}
+.outlist{font-size:13px;color:var(--muted)}
+.outlist li{margin:4px 0}
+ul,ol{margin:6px 0 0;padding-left:20px} li{margin:5px 0;font-size:13.5px}
+.note{font-size:12.5px;color:var(--muted)}
+footer{margin-top:22px;color:var(--muted);font-size:12.5px;line-height:1.8}
+@media print{.bar2{display:none}.act{break-inside:avoid}}
+@media (max-width:640px){.wrap{padding:18px 13px 50px}h1{font-size:19px}.row{flex-wrap:wrap}.row .k2{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>周年庆 W4 · 检查覆盖报告</h1>
+<p class="sub">只看<strong>本次任务范围内</strong>的活动 —— 同组另有 41 个是前几周配好的，它们身上的历史状态不是本次的责任。</p>
+<div class="meta">
+  <span class="chip">2026-09-22</span>
+  <span class="chip">真源 <b>origin/dev_festival</b></span>
+  <span class="chip">机检 <b>36 项</b></span>
+  <span class="chip">范围口径 <b>W4 提单清单</b></span>
+</div>
+
+<div class="scopebox">
+  <h3>范围怎么定的</h3>
+  <p>取 <code>_W4上线提单清单_20260921.md</code> 的 15 个活动作范围（<code>--scope</code>）。
+  也可以用 <code>--scope-from-diff origin/dev</code> 从 git diff 自动推「这次改了什么」。<br>
+  ⚠️ <b>跨活动冲突类检查仍在全组 56 个活动上算</b>（c33 一致性 / RuleTips 共用 / ItemRecycle 撞车 / Priority 重复）——
+  冲突的另一半可能在范围外，只算范围内会漏。范围只改「报什么」，不改「算什么」。</p>
+</div>
+
+<div class="kpi">
+  <div class="k b"><div class="n">1</div><div class="l">范围内阻断</div></div>
+  <div class="k w"><div class="n">2</div><div class="l">范围内待确认活动</div></div>
+  <div class="k o"><div class="n">14</div><div class="l">机检通过项</div></div>
+  <div class="k s"><div class="n">0</div><div class="l">真机已跑</div></div>
+  <div class="k g"><div class="n">9</div><div class="l">被判范围外</div></div>
+</div>
+
+<section>
+  <h2>🔴 本次唯一阻断 —— 挖孔线漏配绑定行</h2>
+  <div class="inner">
+    <div class="blockbox">
+      <b><code>101040</code> 海底探秘累充 · <code>102270</code> 海底探秘通行证</b><br>
+      两者备注都写着 <code>(绑定108501)</code>，但 <code>ActvGroupSchedule</code> 里<b>没有它们的行</b>。<br>
+      <b>且 <code>TimeController=0</code></b> ⇒ 既不随宿主开、也不自动开，<b>只剩单独提单一条路，漏提就彻底开不出来</b>。
+    </div>
+    <p><b>为什么判成漏配而不是"设计上就该单独提"</b> —— 横比同构配置：</p>
+    <ul>
+      <li>周年罗盘累充 <code>100604</code>/<code>100621</code>/<code>100622</code>/<code>100623</code>
+        绑在各期大富翁宿主上，<b>四条全都有绑定行</b></li>
+      <li>挖孔自己的 <code>103906</code> 每日豪礼<b>也有绑定行</b>（10751）</li>
+      <li>只有这两条备注声明了绑定却没配 ⇒ <b>是漏配</b></li>
+    </ul>
+    <p class="note">⇒ 真修法＝补两条 <code>ActvGroupSchedule</code> 行随 <code>108501</code> 开。
+    提单清单里"必须单独提单"只是绕过去的 workaround，而 <code>108501</code> 是跨服活动，
+    靠单独提单开窗口更容易跟宿主对不齐。</p>
+    <p class="note">✅ 已加成机检项 <code>BIND-01</code>：全表扫「备注声明绑定 vs 绑定表实际」，当前全表命中正好这两条，零误报。</p>
+  </div>
+</section>
+
+<div class="bar2">
+  <button class="on" onclick="f('all',this)">范围内全部</button>
+  <button onclick="f('b',this)">只看阻断</button>
+  <button onclick="f('w',this)">只看待确认</button>
+  <button onclick="f('main',this)">主批</button>
+  <button onclick="f('voy',this)">大富翁批</button>
+  <button onclick="f('dig',this)">挖孔线</button>
+</div>
+<div id="acts"></div>
+
+<section>
+  <h2>被判「本次范围外」的 9 条（既有状态，不是本次引入）</h2>
+  <div class="inner">
+    <ul class="outlist">
+      <li><code>PACK-07</code> 缺 <code>TXT_Pack_Name_*</code> —— 命中的包全属前几周批次</li>
+      <li><code>AO-01 IsOn≠1</code> —— 命中 <code>106105</code> 装饰阶梯（W3 的东西）</li>
+      <li><code>EX-02</code> 贵的排前面 —— 命中 <code>1346/1347/1348</code>（W1~W3 集市）</li>
+      <li><code>RC-01</code> 累充白名单空 —— 命中 <code>10071706</code> 周年酒馆（W1 上的）</li>
+      <li><code>PACK-04</code> 名字源文残留 · <code>PACK-06</code> 永久售卖窗 · <code>PRICE-02</code> 等</li>
+    </ul>
+    <div class="warnbox"><b>范围外 ≠ 可以不管</b>，只是<b>不是这次任务的责任</b>。
+    它们该进「节日整体收口」那一轮，别混在本次评审里稀释注意力。</div>
+  </div>
+</section>
+
+<section>
+  <h2>这次没做的</h2>
+  <div class="inner">
+    <ul>
+      <li><b>真机走查 0 项。</b>清单已生成，「前置/步骤/预期」仍是 <code>&lt;待填&gt;</code>。
+        挖孔 <code>108501</code> 是新 ActvType=85，属「新玩法」应出 P0+P1 全量。</li>
+      <li><b>语义查没派独立 agent</b>（该派 <code>task-checker type=festival-review</code>），本次我既查又下结论。</li>
+      <li><b>BP 三轨逐 ItemID 对表未做</b> —— <code>102261</code>/<code>102270</code> 两条通行证。</li>
+    </ul>
+    <div class="warnbox"><b>机检自身的覆盖漏洞</b>：<code>106107</code> 史诗皮肤直购位的 <code>GroupId</code> <b>是空的</b>，
+    靠绑定行随 <code>102809</code> 开 —— 按组号圈范围<b>根本没圈到它</b>（同类 <code>106108</code>）。
+    <span class="note">待修：把 <code>ActvGroupSchedule</code> 里绑到本组宿主的子活动一并纳入，哪怕 GroupId 为空。</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>本次两处自我纠错</h2>
+  <div class="inner">
+    <ol>
+      <li><b>累充白名单「漏 3 个高价档」</b> —— 拿 <code>[:60]</code> 截断的串做差集。实查 161 包，五档全在。</li>
+      <li><b>「W3 缺庆典钥匙」</b> —— <code>head -40</code> 把 W3 第 13 行切掉了。实际四期结构整齐。</li>
+    </ol>
+    <div class="warnbox">同一类错两轮内复发，形状都是「把截断的输出当全量，再做存在性判断」。
+      <b>脚本跑的 36 项一个都没犯</b>（差集是代码算的）—— 修法是把手查推进脚本，不是提醒自己小心。</div>
+  </div>
+</section>
+
+<footer>
+  重跑：<code>precheck.py --repo C:\x3-project\gdconfig --group 147,148,167 --ref origin/dev_festival
+  --scope &lt;本次活动ID&gt; --prev-id 102803,101027 --client C:\x3-project</code><br>
+  或自动推范围：<code>--scope-from-diff origin/dev</code>
+</footer>
+
+</div>
+<script>
+const A=[
+ {id:'101040',n:'海底探秘累充',t:'ActvType 5 · 挖孔线',grp:'dig',rows:[
+  ['b','绑定行','备注称绑定 <code>108501</code>，<b>绑定表无此行</b>；TC=0 ⇒ 只剩单独提单一条路'],
+  ['w','i18n','缺语言列'],['s','真机','未跑']]},
+ {id:'102270',n:'海底探秘通行证',t:'ActvType 22 · 挖孔线',grp:'dig',rows:[
+  ['b','绑定行','<b>同上 —— 漏配绑定行</b>'],
+  ['s','BP 三轨对表','未做'],['w','i18n','缺语言列'],['s','真机','未跑']]},
+ {id:'108501',n:'挖孔-异星探索',t:'ActvType 85 · 宿主 · 跨服',grp:'dig',rows:[
+  ['w','跨服部署','<code>CrossServerRank=1</code> ⇒ 必须走跨服部署、只提 A 组一单'],
+  ['w','窗口口径','备注写「首轮测试窗口」，上线前确认是否当正式用'],
+  ['s','真机','<b>新 ActvType=85，属新玩法应出 P0+P1 全量</b>']]},
+ {id:'103906',n:'挖孔每日豪礼',t:'ActvType 39 · 子活动',grp:'dig',rows:[
+  ['w','i18n','<code>ActvName</code>/<code>ActvDesc</code> 各缺 13 个语言列'],
+  ['o','绑定行','有（10751），随 108501 开 ✅'],['s','真机','未跑']]},
+ {id:'103103',n:'周年寻宝',t:'ActvType 81 · 宿主',grp:'main',rows:[
+  ['o','数值 vs 设计','付费档券 <code>5/10/20/50/100</code> 与设计完全一致；保底 8/12、彩虹星 200‱、内圈大奖 50‱ 全对'],
+  ['o','内圈池','实配 = 马戏 ÷5 精确整除，与券数 ×5 价值守恒 ⇒ 文档那列是旧数'],
+  ['w','大奖 ID','文档 <code>81111 周年庆典</code> / 实配 <code>81157 星辉蛋糕城</code>'],
+  ['o','免费档券','用户定「就这样」，已按实配改文档'],['s','真机','未跑']]},
+ {id:'102809',n:'大富翁W4(海盗)',t:'ActvType 28 · 宿主',grp:'voy',rows:[
+  ['o','数值 vs 上期','<b>66 项与马戏 102803 完全一致</b>'],
+  ['w','规则文本','RuleTips <code>15018/15019/15021</code> 与 <code>102803</code> 共用'],
+  ['w','提单','宿主必须提单，带出 5 个子活动'],['s','真机','未跑']]},
+ {id:'101351',n:'巡游集市W4',t:'ActvType 13 · 子活动',grp:'voy',rows:[
+  ['o','数值 vs 上期','12 项一致；<code>180091</code> 两次是设计（主档19+尾档3）'],
+  ['o','四期横比','结构整齐；W4 那格能量铲价 160 <b>用户确认没问题</b>'],
+  ['w','纪念卡张数','设计 23 / 四期实配全 22 —— 倾向文档旧，闭环算式要重算'],
+  ['w','提单','子活动，禁止单独提'],['s','真机','未跑']]},
+ {id:'101035',n:'扭蛋机W4',t:'ActvType 83 · 宿主',grp:'main',rows:[
+  ['o','数值 vs 上期','<b>21 项与马戏 101027 完全一致</b>'],
+  ['o','旁挂链路','<code>101036</code> 已建已绑定、<code>Calendar=0</code>、MailID 已填 ✅'],
+  ['o','代码硬编码','<code>CODE-01</code> 命中全是注释，已改按绑定关系动态反查'],
+  ['s','真机','未跑 —— 历史坑=积分轨整条隐藏']]},
+ {id:'101036',n:'扭蛋庆功积分W4',t:'ActvType 7 · 旁挂',grp:'main',rows:[
+  ['o','旁挂形态','GroupId 空 / TC=0 / Calendar=0 / 已绑定 —— 四项全对'],
+  ['w','提单','旁挂，禁止单独提'],['s','真机','未跑']]},
+ {id:'102261',n:'巡游通行证W4',t:'ActvType 22',grp:'main',rows:[
+  ['s','数值 vs 上期','<b>工具不覆盖</b> —— BP 三轨数值不在链式礼包/兑换表'],
+  ['s','BP 逐轨对表','<b>未做</b> —— 历史上至尊轨整段漏搬过'],
+  ['w','提单','TC 空且无绑定行 ⇒ 必须进提单清单'],['s','真机','未跑']]},
+ {id:'102998',n:'每日礼包W4',t:'ActvType 29',grp:'main',rows:[
+  ['s','数值 vs 上期','<b>工具不覆盖</b> —— ActvPack 数值不在链式礼包/兑换表'],
+  ['w','内容量','只有 <b>5 个日包</b>，7 天窗口末 2 天空架'],
+  ['w','内容主题','台账记「等挖孔做完替换」但最终没换，W4 看到的是 W2 同款'],
+  ['s','真机','未跑']]},
+ {id:'106107',n:'史诗皮肤直购位-玛琳娜',t:'ActvType 87 · 子活动',grp:'voy',rows:[
+  ['b','机检覆盖','<b>没查到</b> —— <code>GroupId</code> 为空，按组号圈范围漏掉了'],
+  ['w','双通道风险','靠绑定行随 102809 开，但台账记「GM 推 + 拍脸」旧口径 ⇒ <b>并存会重复上线</b>'],
+  ['s','真机','未跑']]},
+ {id:'101836',n:'巡游拼图W4',t:'ActvType 18 · 子活动',grp:'voy',rows:[
+  ['s','数值 vs 上期','<b>工具不覆盖</b>'],['w','提单','子活动，禁止单独提'],
+  ['s','真机','未跑 —— 拼图历史坑集中在「任务进度不计入」']]},
+ {id:'100623',n:'罗盘累充W4',t:'ActvType 5 · 子活动',grp:'voy',rows:[
+  ['o','绑定行','有，随 102809 开 ✅'],['o','白名单','本期付费档全在'],['s','真机','未跑']]},
+ {id:'103904',n:'每日豪礼-罗盘',t:'ActvType 39 · 子活动',grp:'voy',rows:[
+  ['o','绑定行','有，随 102809 开 ✅'],['w','提单','子活动，禁止单独提'],['s','真机','未跑']]}
+];
+const CN={b:['v b','阻断'],w:['v w','待确认'],o:['v o','通过'],s:['v s','未做']};
+document.getElementById('acts').innerHTML=A.map(a=>{
+ const lv=a.rows.some(r=>r[0]==='b')?'b':a.rows.some(r=>r[0]==='w')?'w':'o';
+ const cls=lv==='b'?'has-b':lv==='w'?'has-w':'clean';
+ const tag=lv==='b'?['b','有阻断']:lv==='w'?['w','待确认']:['o','没问题'];
+ return `<div class="act ${cls}" data-lv="${lv}" data-grp="${a.grp}">
+  <div class="ah"><span class="aid">${a.id}</span><span class="an">${a.n}</span>
+   <span class="at">${a.t}</span><span class="tag ${tag[0]}">${tag[1]}</span></div>
+  ${a.rows.map(r=>`<div class="row"><span class="${CN[r[0]][0]}">${CN[r[0]][1]}</span>
+   <span class="k2">${r[1]}</span><span class="t">${r[2]}</span></div>`).join('')}</div>`;}).join('');
+function f(v,btn){
+ document.querySelectorAll('.bar2 button').forEach(b=>b.classList.remove('on'));
+ btn.classList.add('on');
+ document.querySelectorAll('.act').forEach(el=>{
+  let s=true;
+  if(v==='b')s=el.dataset.lv==='b'; else if(v==='w')s=el.dataset.lv==='w';
+  else if(v!=='all')s=el.dataset.grp===v;
+  el.style.display=s?'':'none';});
+}
+</script>
+</body>
+</html>

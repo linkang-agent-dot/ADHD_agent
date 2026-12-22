@@ -1,0 +1,8 @@
+from pathlib import Path
+import json
+R=Path(__file__).parent;P=R.parents[1];run=json.loads((P/'claude-review/run-master-only.json').read_text(encoding='utf-8'));assert run['exit_code']==0 and run['is_error']==False
+f=R/'inspection.json';d=json.loads(f.read_text(encoding='utf-8'));d['capture_phase']='before-change DOM/binding inspection required by GUI SOP; not final acceptance';d['baseline_html_sha256']=json.loads((R.parent/'legend-weather-fix/delivery-summary.json').read_text(encoding='utf-8'))['html_sha256'];d['current_acceptance']='scope-results.json and gui-evidence.json tested_targets record post-change source fingerprints';f.write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding='utf-8')
+f=R/'收窄交付.md';s=f.read_text(encoding='utf-8');s+=f'''\n## Claude最终结论与证据口径\n\n本轮模型{', '.join(run['models'])}，会话{run['session_id']}，真正Claude只读复核无P0/P1，范围收窄通过。inspection.json是SOP要求的**改前**DOM/绑定排查，已明确capture_phase与旧HTML指纹，不当作本版验收；当前布局、行为和源SHA以scope-results.json及gui-evidence.json为准。\n\nP2补充：活动说明仍提“鱼币用于兑换”，只是说明文字，没有兑换入口；鱼币兑换按用户要求隐藏，当前不在本网页展示用途。简化补饵点击为本地模拟到账，不是正式支付，D04继续待对齐。大师范围差异表.md仅为自动回报摘录，由narrow_audit.py和正文同次生成，不作为独立维护源，维护以大师范围差异.md为准。\n''';f.write_text(s,encoding='utf-8')
+f=R/'大师范围差异表.md';s=f.read_text(encoding='utf-8');f.write_text('此文件为自动回报摘录，维护以[大师范围差异.md](大师范围差异.md)为准；由narrow_audit.py同次生成。\n\n'+s,encoding='utf-8')
+f=P/'交接_01a1ca97_20261112.md';s=f.read_text(encoding='utf-8');s+=f'\n本轮真实Claude最终会话{run["session_id"]}，无P0/P1。inspection是改前排查，当前验收看gui-evidence的tested_targets；勿把改前6热区与改后仅1热区误判成证据冲突。活动说明仍提兑换的文字、简化补饵无真实价格/限购等列P2/D04，无兑换入口漏出；未作正式支付。\n';f.write_text(s,encoding='utf-8')
+print('Claude pass attached; pre-change inspection vs current acceptance clearly labeled')

@@ -12,3 +12,5 @@
 - 再犯 2026-08-26：配置已推dev_festival后，jolt_verify登录172.20.110.33:8901超时，未拿到新队列项；只能看到旧lastBuild 3038 SUCCESS
 
 - 再犯 2026-08-26：触发 dev_festival 导表时 Jolt 登录 172.20.110.33:8901 超时，脚本仅返回旧 lastBuild #3068 SUCCESS
+
+- 再犯 2026-08-28：dev_festival推送后jolt_verify无法连接172.20.110.33:8901，60秒超时，未拿到新队列项。

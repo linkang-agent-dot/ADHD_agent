@@ -1,0 +1,109 @@
+1024:                 {
+1025:                     EndTimeExpireQueue.Pop(activityId);
+1026:                 }
+1027:             }
+1028: 
+1029: 
+1030:             if (!activity.actvFinish)
+1031:             {
+1032:                 if (cfg.ID == 10072107) FreezeFishingBattlePassChildEnd(activity);
+1033:                 activity.actvFinish = true;
+1034:                 var trigger = mTriggerConditions.GetValueOrDefault(cfg.ActvType);
+1035:                 trigger?.OnActivityEnd(activity);
+1036:                 if (cfg.ActvType == ActivityConst.TRIGGER_TYPE_FISHING_GAME) OnFishingGameActivityEnded(activity);
+1037:             }
+1038: 
+1039: 
+1040:             // 同 cfg 还有别的实例在跑（合服去重下掉重复的那份时）不回收，否则会把仍在用的道具一起清掉
+1041:             if (cfg.ItemRecycle.Count > 0 && !HasOtherRunningInstanceOfCfg(activityId, cfgId))
+1042:             {
+1043:                 RecycleActivityItem(activityId, cfgId);
+1044:             }
+1045: 
+1046:             if (cfg.AffixInfos.Count > 0)
+1047:             {
+1048:                 RemoveActivityNumericData(activityId);
+1049:             }
+1050: 
+1051:             if (cfg.MailID > 0 && Data.activityDict.ContainsKey(activityId))
+1052:             {
+1053:                 ProcessActivityUnclaimedRewards(Data.activityDict[activityId]);
+1054:             }
+1055: 
+1056:             if (rankType > 0)
+1057:             {
+1058:                 if (force || now >= activity.actvEndShowTime)
+1059:                 {
+1060:                     RealRemoveActivity(activityId, cfgId);
+1061:                     return true;
+1062:                 }
+1063:                 else
+1064:                 {
+3860:             }
+3861:         }
+3862: 
+3863:         public void SendActivityRewardMail(ActivityItem item, List<EndowItemData> endowItemDatas, string reason = SysOpReason.ITEM_OP_ACTIVITY_UNCLAIMED_REWARD)
+3864:         {
+3865:             if (endowItemDatas.Count <= 0)
+3866:             {
+3867:                 return;
+3868:             }
+3869: 
+3870:             var cfg = CActvOnline.I(item.cfgID);
+3871: 
+3872:             if (cfg == null || cfg.MailID <= 0)
+3873:             {
+3874:                 return;
+3875:             }
+3876: 
+3877:             // 自选英雄信物（登录好礼）：下面按 itemID 直接塞邮件附件，不经过 StorageMeta.HandleEndowItemDatas，
+3878:             // 这里不换算的话 itemID 还是奖励行ID，会变成一个不存在的道具。按生成邮件这一刻所选英雄换成实际信物
+3879:             GetMeta<GiftMeta>().ExpandTrainHeroPieces(endowItemDatas);
+3880: 
+3881:             // X3NEW-3173 测试反馈 #20：活动结束补发的英雄皮肤改为直接入账，邮件只做通知。
+3882:             // 皮肤在奖励系统里没有独立的 REWARD_ITEM_TYPE，唯一发放形态是「使用后获得皮肤」的道具
+3883:             // (UseEffect = EffectTypeHeroSkin)，玩家从邮件领到后还得去背包点一次「使用」才真正拿到皮肤 ——
+3884:             // 这就是反馈说的「礼包触发」。这里在发信前把皮肤道具摘出来直接 UnlockSkin，
+3885:             // 表现层(自动穿戴 / UnlockHeroSkinNtf / NewHeroSkin 事件)由 HeroMeta.UnlockSkin 内部一并完成。
+3886:             //
+3887:             // ⚠️ 严格旁路：非皮肤奖励逐字走原路径，皮肤为空时连方法都不进。
+3888:             // 本方法服务全部活动类型(补发通路唯一出口)，故守卫只做一次 UseEffect 判断，不改动原有任何分支。
+3889:             GrantHeroSkinRewardsDirectly(endowItemDatas, reason);
+3890: 
+3891:             // ⚠️ 已知缺口（待策划定）：补发奖励**只有皮肤**时这里直接 return，玩家一封邮件也收不到。
+3892:             // 缺的只是「邮件留档」，不是玩家无感知 —— 本路径实际跑在玩家**登录时**：活动过期由挂在
+3893:             // Player.Timer 上的 EndTimeExpireQueue 驱动，离线期间实体已销毁（OnDestroy 里 Destroy 掉）
+3894:             // 不会触发，真正处理发生在下次登录的活动刷新里。彼时 CanSendMsgToClient 为真，
+3895:             // UnlockHeroSkinNtf 照常下发，客户端 OnUnlockHeroSkinNtf 会弹 UIGetHeroShow，皮肤也自动穿上。
+3896:             // 真正缺的是玩家事后回查与客服核对时没有任何邮件记录，只能翻服务端日志。
+3897:             // 不能顺手把皮肤塞进下面的 mailExtra.items 补留档：那个字段是**真附件**
+3898:             // （MailFactory.cs「直接增加物品与RewardId和RewardIds互斥」），塞了会再发一次。
+3899:             // 要补留档得新配一封无附件的模板 + 16 语 i18n，属策划口径，本次未做。
+3900:             // 追溯暂靠 GrantHeroSkinRewardsDirectly 里那条 InfoFormat（itemID -> skinID -> num）。
+3901:             if (endowItemDatas.Count <= 0)
+3902:             {
+3903:                 return;
+3904:             }
+3905: 
+3906:             if (item.actvFinish)
+3907:             {
+3908:                 ActivityUtils.ApplyItemRecycleToEndowItems(cfg, endowItemDatas);
+3909:             }
+3910: 
+3911:             if (endowItemDatas.Count <= 0)
+3912:             {
+3913:                 return;
+3914:             }
+3915: 
+3916:             var mailId = cfg.MailID;
+3917:             var mailMeta = GetMeta<MailMeta>();
+3918:             var mailExtra = new MailExtraDetailInfo();
+3919: 
+3920:             foreach (var endowItemData in endowItemDatas)
+3921:             {
+3922:                 mailExtra.items[endowItemData.itemID] = mailExtra.items.GetValueOrDefault(endowItemData.itemID, 0) + endowItemData.num;
+3923:             }
+3924: 
+3925:             mailExtra.titleArgs.Add(cfg.ActvName);
+3926:             mailExtra.contentArgs.Add(cfg.ActvName);
+3927:             mailMeta.SendMailToSelf(mailId, reason, mailExtra);

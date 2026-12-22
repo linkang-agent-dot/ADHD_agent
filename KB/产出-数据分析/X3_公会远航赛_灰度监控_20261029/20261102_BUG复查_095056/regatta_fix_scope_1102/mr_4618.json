@@ -1,0 +1,117 @@
+{
+  "id": 233705,
+  "iid": 4618,
+  "project_id": 2859,
+  "title": "X3NEW-公会远航赛灰度修复合集（报名期隐藏入口/首次撕票航道为空/去掉活跃度加成）",
+  "description": "## 公会远航赛灰度修复合集（→ master）\n10-29 灰度（iGame 15386，6 服）发现的问题一次带齐。取代 !4612、!4616（已关）。\n\n| # | 问题 | 改动 | 文件 |\n|---|---|---|---|\n| ① | 报名阶段（iGame 开始后 PreviewMinutes=60 分钟）主城 HUD 和公会主页横幅就出现入口 | 预告期不显示，开赛那一刻由 HUD 每秒检查重建列表出现；HUD 倒计时只倒数到活动结束 | `UIMainLeftPart.cs`、`UIAllianceMainPanel.ActivityBanner.cs`（dev 侧 = !4596 已合） |\n| ② | 首次进入撕票后航道一片空，退出重进才有 | 撕票成功补发 `GroupInfoReq`；`GroupInfoAck` 失败打 Info 日志 | `ActivityMeta.GuildRegatta.cs` |\n| ③ | 任务格「(+20%)」莫名其妙——用户定只留船阶段加成，活跃度加成不要 | `ActvGuildRegattaActive` 三档 ScoreBonus 500/1000/2000 → 0 | `ActvGuildRegatta__ActvGuildRegattaActive.tsv` |\n\n### ② 根因\n`UIActvGuildRegatta.OnShown` 进界面就发 `GroupInfoReq`，此时未撕票 ⇒ 服务端回 NotJoined，客户端非成功直接 return（无提示无日志）；撕票后 `OnRefreshUI → Refresh` 只读缓存航道不再请求。线上 1730557@1930：09:51:47 GroupInfoReq → 09:51:49 JoinReq → 09:53:10 才再拉。\n\n### 发布（⚠️ 顺序）\n- ①② 纯客户端，随 DLC 发；不动协议/服务端代码。\n- ③ 配置：服务端靠配置热更，客户端靠 DLC 里的 x3.config.ab。**先发 DLC 再热更服务端配置（或同时）**；反过来会出现「界面显示 +20%、实际不加」。合并后别的需求顺带做线上配置热更也会把③带上，请留意。\n- 灰度服本期已加的活跃度分不回收。\n\n### 验证\n- 静态：①的补丁在 master 版本上无冲突应用（master 与 dev 该文件不同，已逐行对过）；依赖 `IsGuildRegattaPreview / GetGuildRegattaRaceStartTime / ReqGuildRegattaGroupInfo` master 上都在；`TFW.D.I?` 全名写法仓内有先例。③ 导表脚本对 ScoreBonus 无校验（同改动 df 已合 !4614）。\n- ⚠️ 未在 Unity 编译/实机；②实机要用**未撕票的新号**走首次进入。\n",
+  "state": "merged",
+  "created_at": "2026-10-29T10:15:37.214+08:00",
+  "updated_at": "2026-10-29T11:05:28.340+08:00",
+  "merged_by": {
+    "id": 776,
+    "name": "liyinghe",
+    "username": "liyinghe",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/liyinghe"
+  },
+  "merged_at": "2026-10-29T10:18:56.829+08:00",
+  "closed_by": null,
+  "closed_at": null,
+  "target_branch": "master",
+  "source_branch": "feature/regatta-canary-fixes-master-20261029",
+  "user_notes_count": 1,
+  "upvotes": 0,
+  "downvotes": 0,
+  "assignee": null,
+  "author": {
+    "id": 1021,
+    "name": "linkang",
+    "username": "linkang",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/linkang"
+  },
+  "assignees": [],
+  "source_project_id": 2859,
+  "target_project_id": 2859,
+  "labels": [],
+  "work_in_progress": false,
+  "milestone": null,
+  "merge_when_pipeline_succeeds": false,
+  "merge_status": "can_be_merged",
+  "sha": "d929d32bb4f9efca7a2eefddc83aa5732888cc36",
+  "merge_commit_sha": "8134933d80caef686f43d17b1ef42ef14bf65187",
+  "squash_commit_sha": null,
+  "discussion_locked": null,
+  "should_remove_source_branch": null,
+  "force_remove_source_branch": true,
+  "reference": "!4618",
+  "references": {
+    "short": "!4618",
+    "relative": "!4618",
+    "full": "x3/x3-project!4618"
+  },
+  "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/4618",
+  "time_stats": {
+    "time_estimate": 0,
+    "total_time_spent": 0,
+    "human_time_estimate": null,
+    "human_total_time_spent": null
+  },
+  "squash": false,
+  "task_completion_status": {
+    "count": 0,
+    "completed_count": 0
+  },
+  "has_conflicts": false,
+  "blocking_discussions_resolved": true,
+  "subscribed": true,
+  "changes_count": "4",
+  "head_pipeline": {
+    "id": 66268,
+    "sha": "d929d32bb4f9efca7a2eefddc83aa5732888cc36",
+    "ref": "feature/regatta-canary-fixes-master-20261029",
+    "status": "success",
+    "created_at": "2026-10-29T10:16:31.268+08:00",
+    "updated_at": "2026-10-29T10:16:31.388+08:00",
+    "web_url": "https://git.tap4fun.com/x3/x3-project/pipelines/66268",
+    "before_sha": "0000000000000000000000000000000000000000",
+    "tag": false,
+    "yaml_errors": null,
+    "user": {
+      "id": 991,
+      "name": "chenxiaoli",
+      "username": "chenxiaoli",
+      "state": "active",
+      "avatar_url": null,
+      "web_url": "https://git.tap4fun.com/chenxiaoli"
+    },
+    "started_at": null,
+    "finished_at": "2026-10-29T10:16:31.387+08:00",
+    "committed_at": null,
+    "duration": null,
+    "coverage": null,
+    "detailed_status": {
+      "icon": "status_success",
+      "text": "passed",
+      "label": "passed",
+      "group": "success",
+      "tooltip": "passed",
+      "has_details": true,
+      "details_path": "/x3/x3-project/pipelines/66268",
+      "illustration": null,
+      "favicon": "/assets/ci_favicons/favicon_status_success-8451333011eee8ce9f2ab25dc487fe24a8758c694827a582f17f42b0a90446a2.png"
+    }
+  },
+  "diff_refs": {
+    "base_sha": "99bdaf350c3698fa4e4fec02b3b6bc72b6ddfe53",
+    "head_sha": "d929d32bb4f9efca7a2eefddc83aa5732888cc36",
+    "start_sha": "99bdaf350c3698fa4e4fec02b3b6bc72b6ddfe53"
+  },
+  "merge_error": null,
+  "first_contribution": false,
+  "user": {
+    "can_merge": false
+  }
+}

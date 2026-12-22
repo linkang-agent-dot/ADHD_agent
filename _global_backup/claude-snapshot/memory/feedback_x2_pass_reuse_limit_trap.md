@@ -20,4 +20,4 @@ X2 节日通行证（battle_pass）换皮时若**复用上期活动的 iap 配�
 2. 上线前验证清单加「**有历史购买记录的老玩家账号实购验证**」，别只用新号测。
 3. 应急修复 = `iap_template` 对应行 `A_MAP_limit.limit_cnt` +1（2026拓荒节走 master commit 13424fa10：2013910062/063 由 1→2）。
 
-相关：[[workflow_x2_table_import]]（行筛选导这两表）、[[feedback_reskin_lessons_learned]]。
+相关：[[workflow_x2_table_import]]（行筛选导这两表）、[[feedback_reskin_lessons]]。

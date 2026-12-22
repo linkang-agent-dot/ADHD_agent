@@ -1,0 +1,767 @@
+using System.Collections.Generic;
+using GameCommon.Numeric;
+#if _CLIENTLOGIC_
+using cspb;
+#endif
+
+namespace GameCommon.Const
+{
+    public class ActivityConst
+    {
+        #region TriggerType
+
+        // ==== 活动类型(TriggerType)编号分配规则 —— 新增编号前必读 ====
+        // 目的：规避多分支并行开发时两人选到同一编号(各自在不同位置追加、git 干净合并 → 静默重复)的事故。
+        // 机制：编号统一在 x3-docs 登记簿"先占号、再回本分支实现"。AI 新增编号时按以下步骤执行：
+        //   1. GitLab 网页端在线编辑登记表(取最大编号+1、允许跳号、欠番不补，提交即占号；
+        //      被"文件已变更"挡回＝有人刚占号，刷新取更大号重来)：
+        //      https://git.tap4fun.com/x3/x3-docs/-/edit/master/通用/编号分配登记/活动类型-ActivityConst.TriggerType.md
+        //   2. 占号成功后回本功能分支，在本 region 末尾追加同名 const(沿用已占编号)并实现。
+        // 注意：策划在配置表(ActivityCfg / gdconfig)里填写的 TriggerType 必须与此处常量值一致。
+        // 当前编号占用以登记表为准(写注释时:常规段最大=85 · 100 段/500 段各有一个占号)；62 为历史欠番，73/75~80/84 为跳号未占。
+        // 100/500 段是回归玩家二期(2026-07)策划分段(BUFF/新区),这两个 TriggerType 挂在 PlayerActivity(per-player 状态)
+        // 上,不进 SingleServer/CrossServer 等 ServerActivity HashSet;若未来出现按 TriggerType 迁移/合服的需求需人工确认分类。
+
+        public const int TRIGGER_TYPE_SIGN = 1; // 签到
+
+        public const int TRIGGER_TYPE_GROWTH = 2; // 玩家等级成长
+
+        public const int TRIGGER_TYPE_WONDER_TASK = 3; // 奇观任务
+
+        public const int TRIGGER_TYPE_ROMANCE_TASK = 4; // 七日活动任务
+
+        public const int TRIGGER_TYPE_TASK = 5; // 活动任务
+
+        public const int TRIGGER_TYPE_SINGLE_STAGE_RANK = 6; // 单阶段积分排行榜
+
+        public const int TRIGGER_TYPE_MULTI_STAGE_RANK = 7; // 多阶段积分排行榜
+
+        public const int TRIGGER_TYPE_EXERCISE = 8; // 沙盘活动
+
+        public const int TRIGGER_TYPE_INTELLIGENCE = 9; // 限时情报怪活动
+
+        public const int TRIGGER_TYPE_LUCKY_WHEEL = 10; // 转盘活动
+
+        public const int TRIGGER_TYPE_BATTLE_PASS = 11; // 战斗通行证
+
+        public const int TRIGGER_TYPE_UNION_SINGLE_RANK = 12; // 联盟单阶段积分排行榜
+
+        public const int TRIGGER_TYPE_EXCHANGE = 13; // 兑换活动
+
+        public const int TRIGGER_TYPE_RESIGN = 14; // 补签活动
+
+        public const int TRIGGER_TYPE_CRAFTING = 15; // 制作活动
+
+        public const int TRIGGER_TYPE_SHIP_EQUIP_EXERCISE = 16; // 船只装备挑战活动
+
+        public const int TRIGGER_TYPE_FISHING = 17; // 钓鱼活动
+
+        public const int TRIGGER_TYPE_PUZZLE = 18; // 拼图活动
+
+        public const int TRIGGER_TYPE_INVADE = 19; // 入侵活动
+
+        public const int TRIGGER_TYPE_KVK = 20; // KVK活动
+
+        public const int TRIGGER_TYPE_HERO_PIECE_EXCHANGE = 21; // 英雄碎片兑换
+
+        public const int TRIGGER_TYPE_BATTLE_PASS_SCORE = 22; // 积分BP
+
+        public const int TRIGGER_TYPE_REVIVE = 23; // 复活士兵
+
+        public const int TRIGGER_TYPE_CROSS_PREPARE = 24; // 跨服准备阶段
+
+        public const int TRIGGER_TYPE_MAIL = 25; // 留存活动
+
+        public const int TRIGGER_TYPE_WISHING = 26; // 许愿活动
+
+        public const int TRIGGER_TYPE_PAY_SIGN = 27; // 登录养成手册
+
+        public const int TRIGGER_TYPE_VOYAGE = 28; // 航海之路
+
+        public const int TRIGGER_TYPE_PROGRESS_PACK = 29; // 进度礼包
+
+        public const int TRIGGER_TYPE_KVK_SEASON = 30; // KVK赛季活动
+
+        public const int TRIGGER_TYPE_DONATE = 31; // 捐献活动
+
+        public const int TRIGGER_TYPE_TRANSPORT = 32; // 运输船活动
+
+        public const int TRIGGER_TYPE_KVK_BATTLE_PASS = 33; // KVKBattlePass
+
+        public const int TRIGGER_TYPE_HERO_UP = 34; // 英雄进阶
+
+        public const int TRIGGER_TYPE_RANK_POWER_CAP = 35; // 声望排行榜
+
+        public const int TRIGGER_TYPE_KVK_MONUMENT = 36; // KVK丰碑争夺
+
+        public const int TRIGGER_TYPE_BOUNTY = 37; // 悬赏令
+
+        public const int TRIGGER_TYPE_TAVERN_ADVENTURE = 38; // 酒馆奇遇
+
+        public const int TRIGGER_TYPE_KVK_TASK = 39; // 赛季日常任务
+
+        public const int TRIGGER_TYPE_DIAMOND_REBATE = 40; // 钻石返利
+
+        public const int TRIGGER_TYPE_EXPD_SEASON_HERO = 41; // 赛季英雄
+
+        public const int TRIGGER_TYPE_UNION_TASK = 42; // 公会任务
+
+        public const int TRIGGER_TYPE_HERO_SECRET = 43; // 英雄秘密
+
+        public const int TRIGGER_TYPE_HERO_UP_ROUTE = 44; // 武道大会
+
+        public const int TRIGGER_TYPE_COMMUNITY = 45; // 社区活动
+
+        public const int TRIGGER_TYPE_UNION_MERGE = 46; // 公会合并
+
+        public const int TRIGGER_TYPE_HERO_SKILL_SELL = 47; // 英雄技能售卖
+
+        public const int TRIGGER_TYPE_DAILY_RANK = 48; // 日常小榜
+
+        public const int TRIGGER_TYPE_ACTIVITY_UNDERPANTS = 49; // 内裤活动
+
+        public const int TRIGGER_TYPE_WISHING_POOL = 50; // 许愿池
+
+        public const int TRIGGER_TYPE_HERO_SKILL_TRY_OUT = 51; // 英雄技能试用
+
+        public const int TRIGGER_TYPE_DWARF = 52; // 小矮人活动
+
+        public const int TRIGGER_TYPE_GVG = 53; // GVG活动
+
+        public const int TRIGGER_TYPE_SCORE_GUILD_INTERNAL = 54; // 公会内排名
+
+        public const int TRIGGER_TYPE_HERO_CHAMPION_ROAD = 55; // 天下第一武道冠军之路
+
+        public const int TRIGGER_TYPE_VISIT_PACK = 56; // 拜访礼包活动
+
+        public const int TRIGGER_TYPE_SOLDIER_EQUIP_TASK = 57; // 士兵装备任务
+
+        public const int TRIGGER_TYPE_HERO_VERIFY = 58; // 英雄验证
+
+        public const int TRIGGER_TYPE_WONDER_SCORE = 59; // 奇观积分
+
+        public const int TRIGGER_TYPE_MECHA_WHEEL = 60; // 双圈机甲转盘
+
+        public const int TRIGGER_TYPE_NEW_QUEUE = 61; // 新兵排队充值
+
+        public const int TRIGGER_TYPE_CHAIN_PACK = 63; // 链式礼包活动
+
+        public const int TRIGGER_TYPE_CHOICE_GIFT_PACK = 64; // 三选一礼包
+
+        // mod:推币机 spec1:活动类型
+        public const int TRIGGER_TYPE_COIN_PUSHER = 65; // 推币机（策划在 ActivityCfg 中创建推币机活动时，TriggerType 字段填 65）
+
+        // mod:联盟IPO spec1:活动类型（X2→X3 迁移，同推币机模式）
+        public const int TRIGGER_TYPE_ALLIANCE_IPO = 66; // 联盟IPO（策划在 ActvOnline 表创建联盟IPO活动时 ActvType 列填 66；值需与服务端活动配置对齐）
+
+        public const int TRIGGER_TYPE_RED_PACK = 67; // 联盟红包活动
+
+        // mod:陨星之争(抢车位/slgMeteorWar) spec1:活动类型
+        public const int TRIGGER_TYPE_SLG_METEOR_WAR = 68; // 陨星之争/抢车位（跨服，策划在 ActivityCfg 创建时 TriggerType 填 68）
+
+        // mod:惊喜藏品屋(CollectionPayGacha 从 X2 迁来) spec:活动类型
+        public const int TRIGGER_TYPE_PAY_GACHA = 69; // 惊喜藏品屋(付费抽奖收集活动) - errata 66→69 (66 已被 ALLIANCE_IPO 抢占 in x3-docs 2026-06-16)
+
+        public const int TRIGGER_TYPE_WEEKLY_CARD = 70; // 活动自选周卡
+
+        public const int TRIGGER_TYPE_WORLD_CUP_GUESS = 71; // 世界杯竞猜（二选一助威礼包）
+
+        public const int TRIGGER_TYPE_SIREN_MEMORY = 72; // 深海失忆（海妖记忆回溯活动，换皮自内裤的踪迹 type=49，走情报面板战斗收集海鳐碎片）
+
+        public const int TRIGGER_TYPE_TRAVEL_DATE = 74; // 与她同游（5地点找珍贵回忆，命中发R5炫彩卡；x3-docs 登记簿 2026-07-19 占号）
+
+        public const int TRIGGER_TYPE_PIONEER_CITY = 81; // 拓荒者之城
+
+        public const int TRIGGER_TYPE_BP_FUND = 82; // BP集结奖励（基金）
+
+        public const int TRIGGER_TYPE_CIRCUS_GACHA = 83; // 马戏节扭蛋机（免/付双池加权抽奖，单服活动）
+        public const int TRIGGER_TYPE_FLASH_SALE = 84; // 马戏节限时抢购（单服限量货架+每场限购+助力破冰免费抽，单服活动）
+
+        // TODO 待登记簿占号确认：GitLab MCP token 失效(401)，本编号取自「本机可核的 x3-project + gdconfig 全分支最大占号 84
+        // (ACTV_TYPE_FLASH_SALE，见 gdconfig/Tools/table_exporter/def/actvonline_def.py) + 1」。
+        // 若登记簿上 85 已被他人占用，改这里 + gdconfig actvonline_def.py 的 ACTV_TYPE_MARBLE + ActvOnline 表 101030 行的 ActvType 三处。
+        public const int TRIGGER_TYPE_MARBLE = 86; // 庆典弹弹乐/弹珠GACHA（弹珠 plinko 玩法，单服活动）
+
+        // TODO 待登记簿占号确认：沿用 TRIGGER_TYPE_MARBLE(86) 那条的做法——本编号取自「本机可核的
+        // x3-project + gdconfig 全分支最大占号 86 + 1」，dev / dev_festival 双分支已 grep 确认 87 空闲。
+        // 若登记簿上 87 已被他人占用，改这里 + gdconfig actvonline_def.py 的 ACTV_TYPE_GIFT_SHELF + ActvOnline 表对应行的 ActvType 三处。
+        // 纯礼包壳：没有玩法、没有界面、没有 Req/Ack 协议、没有自有配置表，唯一职责 = 被 iGame 部署后
+        // 让 ActvOnline.ActivityBoundPacks 里的礼包立即下发（GiftMeta.CreateActivityBoundGift）+ 拍脸，
+        // 活动下线即回收。所以不需要 Condition 类（mTriggerConditions 取不到 = null，AddNewActivityIds 安全跳过）。
+        public const int TRIGGER_TYPE_GIFT_SHELF = 87; // 活动直购礼包位（纯礼包壳，单服活动，靠 ActivityBoundPacks 下发礼包）
+
+        // 节日预购礼包活动（万圣预购起）：活动中心一页，付费即得主城皮 + 按「活动开始后 N 小时」分批免费领取。
+        // 礼包/链序/时间门全部复用 ChainPack（ActvOnline.ChainPackID 建链礼包，ChainPack mode 9 = CHAIN_PACK_MODE_PREORDER），
+        // 本类型只负责在活动中心给出页面（ActivityPreorderPackCondition.GetActivityUIType）；与 63 一样是玩家活动，不进单服集合。
+        // TODO 待登记簿占号确认：x3-docs 无权限(404)未能占号，88 取自 2026-10-08 对 422 条近期远端分支 ActivityConst 的 grep（均空闲）。
+        // 若登记簿上 88 已被占，改这里 + gdconfig PostProcessData.py 的 ACTV_TYPE_PREORDER_PACK + ActvOnline 表对应行 ActvType 三处。
+        public const int TRIGGER_TYPE_PREORDER_PACK = 88;
+
+        // TODO 待登记簿占号确认：GitLab MCP 连接失败，本编号未过 x3-docs 登记簿，取自「本机可核的 x3-project + gdconfig
+        // 双分支(dev / dev_X3NEW-515_ac) grep 确认 90 空闲」。原用 85，2026-09-15 发现 gdconfig dev 的
+        // ACTV_TYPE_DIG_KEYS(挖孔/异星探索, actvonline_def.py) 已占 85 且分组为单服活动，与 AC 跨服分组相冲 → 改 90。
+        // 若登记簿上 90 已被他人占用，改这里 + gdconfig actvonline_def.py 的 ACTV_TYPE_AC + ActvOnline 表 109003 行的 ActvType 三处。
+        public const int TRIGGER_TYPE_AC = 90; // AC战场 联盟 vs 联盟跨服 PvP（X3NEW-515）
+
+        // TODO 待登记簿占号确认：x3-docs 登记簿仓无访问权限，本编号取自「dev / dev_festival / dev_festival_10 / master
+        // 四分支 grep 确认 93 空闲」（92 已被 dev_festival_10 猜酒杯占）。若登记簿上 93 已被他人占用，改这里 +
+        // gdconfig actvonline_def.py / PostProcessData.py 的 ACTV_TYPE_GUILD_REGATTA + ActvOnline 109401 行的 ActvType。
+        public const int TRIGGER_TYPE_GUILD_REGATTA = 93; // 公会远航赛（联盟总动员；P2 帮派运动会联赛版移植，联盟 vs 联盟跨服分组联赛）
+
+        public const int TRIGGER_TYPE_DIG_KEYS = 85; // 挖孔（单人棋盘挖掘小游戏+挂机，P2 NewDigKey 移植，单服活动；84 被限时抢购占号）
+
+        // 猜酒杯（N 杯排列猜色小游戏+挂机，P2 event_color_guess / 代码层 WineCup 移植，单服活动）。
+        // 92 已在 x3-docs 登记簿占号（zhangli/2026-09-17，前一号 91 为 SIREN_SECRET），不是本机推算值。
+        public const int TRIGGER_TYPE_WINE_CUP = 92;
+
+        public const int TRIGGER_TYPE_ACTV_RETURN_BUFF = 100; // 回归BUFF（回归玩家二期·4 类系统级增益）· 策划分段=BUFF 类活动 100 段
+
+        public const int TRIGGER_TYPE_SIREN_SECRET = 91; // 缚饰秘密问答（A2「主仆私语」· X3NEW-3430）—— 玩法与 UI 复用 43，但配置走独立的 SirenSecretActv 表（无 MainHero）
+
+        public const int TRIGGER_TYPE_ACTV_RETURN_NEWSERVER = 500; // 回归玩家二期·新区奖励（老服流失玩家导流至新服创角领邮件奖励）· 策划分段=跨服/新区类 500 段
+
+        // 钓鱼小游戏（P2 FishingGame）；x3-docs 8ebd2af9 已占号，独立于旧 Fishing=17。
+        public const int TRIGGER_TYPE_FISHING_GAME = 501;
+
+        // x3-docs 0c4caec3 已登记，联盟累充团购。
+        public const int TRIGGER_TYPE_UNION_RECHARGE_BARGAIN = 503;
+        #endregion
+
+
+        #region GroupID
+
+        public const int ACTIVITY_BP_GROUP_ID = 100; // BP活动组ID
+        public const int ACTIVITY_SIREN_TRAPPING_GROUP_ID = 171; // 驯饰（海妖装备开放期）框架活动组ID · X3NEW-3430
+
+        /// <summary>
+        /// 缚饰开放期框架组的「部署宽限」——启服时窗口起点已过去超过该时长，即认定本服没赶上开放期，整组不创建（X3NEW-3430）。
+        /// <para>
+        /// 背景：本框架 4 个子活动的 TimeCycle 是「开服 30 天起 14 天」的<b>一次性</b>窗口（5996~5999，<c>NeedCycle=0</c>）。
+        /// 停服部署完成时若本服已开服 30 天以上，窗口已经开过，玩家能体验到的只剩残窗口（7 档签到凑不满、每日一题只剩几天），
+        /// 故整组跳过、此后也不再补建。
+        /// </para>
+        /// <para>
+        /// 宽限是留给「启服时刻恰好压在窗口起点附近」的服（例行维护跨过起点、启动耗时）：宽限内仍按正常开放期创建，
+        /// 只损失起点到启服之间的那点时长；超过宽限才整组放弃。取值只影响判定松紧，不影响已落盘的实例。
+        /// </para>
+        /// </summary>
+        public const long ACTIVITY_SIREN_TRAPPING_OPEN_GRACE_MS = 24 * 60 * 60 * 1000;
+
+        #endregion
+
+        static ActivityConst()
+        {
+            UnionActivityTypes.UnionWith(SeaAreaUnionActivityTypes);
+
+            AllServerActivityTypes.UnionWith(SeaAreaActivityTypes);
+            AllServerActivityTypes.UnionWith(SingleServerActivityTypes);
+            AllServerActivityTypes.UnionWith(UnionActivityTypes);
+            AllServerActivityTypes.UnionWith(CrossServerActivityTypes);
+        }
+
+        /// <summary>
+        /// 联盟活动类型，子任务奖励是否需要检测是否存在联盟
+        /// </summary>
+        public readonly static HashSet<int> UnionSubActivityRewardNeedCheckHasUnion = new HashSet<int>() { TRIGGER_TYPE_UNION_SINGLE_RANK };
+
+        /// <summary>
+        /// 联盟活动类型，进度奖励是否需要检测是否存在联盟
+        /// </summary>
+        public readonly static HashSet<int> UnionProgressRewardNeedCheckHasUnion = new HashSet<int>() { TRIGGER_TYPE_UNION_SINGLE_RANK };
+
+        /// <summary>
+        /// 联盟活动类型, TODO: 新增联盟活动时也需要在导表工具中也需要添加
+        /// </summary>
+        public readonly static HashSet<int> UnionActivityTypes = new HashSet<int>() { };
+
+        /// <summary>
+        /// 「仅作数据源」的旁挂活动 —— 活动实例必须存在（宿主界面要读它的积分/进度），
+        /// 但它本身不是独立玩法，不该在活动集合界面(UIActvMainPanel)露出独立入口。
+        /// <para>
+        /// 判定分两层，统一入口 = <c>ActivityUtils.IsDataSourceOnlyActivity(cfgId)</c>：
+        /// ①<see cref="DataSourceOnlyHostActvTypes"/> 按<b>宿主类型</b>推导（首选，新增同类活动零代码改动）；
+        /// ②本表按 cfgID 兜底，给「宿主/子活动关系不走 ActvGroupSchedule」的特例用。
+        /// </para>
+        /// <para>
+        /// ⚠️ 不能直接按<b>子活动自己的</b> ActvType 排：这类活动往往复用通用类型（庆功宴用 ActvType=7 最佳酒馆），
+        /// 按 type 排会把同类的正常活动（马戏酒馆 10071705 / 周年酒馆 10071706 等）一起误伤。
+        /// 所以①挂的是<b>宿主</b>的类型，不是子活动的类型。
+        /// </para>
+        /// <para>
+        /// 新增旁挂活动时：优先确认宿主类型已在 <see cref="DataSourceOnlyHostActvTypes"/> 里（则什么都不用做）；
+        /// 特例才往本表加 cfgID。两种情况都记得把该活动的 ActvOnline.Calendar 配 0（日历是另一条显示链路）。
+        /// </para>
+        /// </summary>
+        public readonly static HashSet<int> DataSourceOnlyActivityCfgIds = new HashSet<int>()
+        {
+            // 宝山龟周常-公会榜(4 个 schema 分档各一行)：数据源是主面板 UIActvTurtleWeek 的公会积分/公会档位奖，
+            // 由个人侧活动(100617~100620)按同 GroupId 聚合读取，公会侧自身不露独立页签。
+            // 走 cfgID 兜底而不是宿主类型：它们不是 ActvGroupSchedule 的绑定子活动，而是按 GroupId 聚合。
+            101215,
+            101216,
+            101217,
+            101218,
+        };
+
+        /// <summary>
+        /// 「旁挂数据源」的<b>宿主</b>活动类型 —— 凡是这些类型的活动在 ActvGroupSchedule 里绑定的子活动，
+        /// 一律判为仅作数据源，不在活动集合界面露独立入口。
+        /// <para>
+        /// 挂宿主类型而不是逐个列 cfgID 的原因：同一玩法每期换皮都会新开一组活动 ID
+        /// （扭蛋机 马戏101027→101028 / 周年W2 101033→101034 / 周年W4 101035→101036），
+        /// 逐个列意味着每期都要改一次客户端代码、漏一期就在酒馆面板里露出一个不该有的入口
+        /// （2026-08-31 周年庆功宴实际漏出，即因马戏只登记了 101028）。挂类型后新一期零代码改动自动生效。
+        /// </para>
+        /// </summary>
+        public readonly static HashSet<int> DataSourceOnlyHostActvTypes = new HashSet<int>()
+        {
+            // 扭蛋机：绑定的「庆功宴」积分活动(ActvType=7)只作扭蛋机界面底部积分轨道的数据源
+            TRIGGER_TYPE_CIRCUS_GACHA,
+        };
+
+
+        /// <summary>
+        /// 联盟海域活动类型
+        /// </summary>
+        public readonly static HashSet<int> SeaAreaUnionActivityTypes = new HashSet<int>()
+        {
+            TRIGGER_TYPE_UNION_SINGLE_RANK,
+            TRIGGER_TYPE_BOUNTY,
+            TRIGGER_TYPE_DONATE,
+            TRIGGER_TYPE_TRANSPORT,
+            TRIGGER_TYPE_UNION_TASK,
+            TRIGGER_TYPE_KVK_MONUMENT,
+            TRIGGER_TYPE_UNION_MERGE,
+            TRIGGER_TYPE_SCORE_GUILD_INTERNAL,
+            TRIGGER_TYPE_GVG,
+            // AC 战场（X3NEW-515）：联盟域承载报名/名单/buff/发奖，**必须登记在此**——
+            // 联盟实体靠 UnionActivityMeta.HandleServerActivityInfo:266 按本集合
+            // GetSeaAreaActivityListByActvType 拉活动建 activityDict；不在集合里则联盟实体永远没有
+            // AC 活动条目，所有联盟域 AC 协议回 1017004(ErrCodeActivityIsNotOpened)。
+            // ⚠️ 与「导表工具侧类型集合归属」是两回事：导表侧 UNION 登记已于 2026-07-17 刻意撤销
+            // （elif 链先截走会让 Center 建不了跨服活动，见 docs/ac/config 卡 11），故 bytes 的
+            // UnionActivityTypeTimeCycleIds 不含 AC —— 与 GvG 完全同款组合（导表侧不登记 + 本集合登记）。
+            // 2026-08-10 casesuits 实测补齐：此前只加了 CrossServerActivityTypes，漏了本集合。
+            TRIGGER_TYPE_AC,
+            // 公会远航赛：同 AC，联盟域承载联盟任务槽/联盟积分/船长计数；导表侧只进 CROSS_SERVER
+            TRIGGER_TYPE_GUILD_REGATTA,
+        };
+
+
+        /// <summary>
+        /// 秘密问答玩法的全部活动类型：英雄秘密（43）与缚饰秘密（91）。
+        /// <para>
+        /// 两者共用一套 UI 与玩法代码，只有配置表来源不同，所以 CheckActivityIsValid 要两者都放行。
+        /// </para>
+        /// </summary>
+        public readonly static int[] SECRET_QUESTION_ACTIVITY_TYPES = { TRIGGER_TYPE_HERO_SECRET, TRIGGER_TYPE_SIREN_SECRET };
+
+        /// <summary>
+        /// 海域活动类型, TODO: 新增海域活动时也需要在导表工具中也需要添加
+        /// </summary>
+        public readonly static HashSet<int> SeaAreaActivityTypes = new HashSet<int>()
+        {
+            TRIGGER_TYPE_SINGLE_STAGE_RANK,
+            TRIGGER_TYPE_MULTI_STAGE_RANK,
+            TRIGGER_TYPE_EXERCISE,
+            TRIGGER_TYPE_UNION_SINGLE_RANK,
+            TRIGGER_TYPE_CRAFTING,
+            TRIGGER_TYPE_FISHING,
+            TRIGGER_TYPE_VOYAGE,
+            TRIGGER_TYPE_RANK_POWER_CAP,
+            TRIGGER_TYPE_HERO_SECRET,
+            TRIGGER_TYPE_SIREN_SECRET,
+            TRIGGER_TYPE_HERO_SKILL_SELL,
+            TRIGGER_TYPE_HERO_SKILL_TRY_OUT,
+            TRIGGER_TYPE_DWARF,
+			TRIGGER_TYPE_RED_PACK,
+            TRIGGER_TYPE_WONDER_SCORE
+        };
+
+        /// <summary>
+        /// 服务器活动类型, TODO: 新增单服活动时，也需要在导表工具中也需要添加
+        /// </summary>
+        public readonly static HashSet<int> SingleServerActivityTypes = new HashSet<int>()
+        {
+            TRIGGER_TYPE_LUCKY_WHEEL,
+            TRIGGER_TYPE_HERO_CHAMPION_ROAD,
+            TRIGGER_TYPE_MECHA_WHEEL,
+            TRIGGER_TYPE_COIN_PUSHER,
+            TRIGGER_TYPE_PIONEER_CITY,
+            TRIGGER_TYPE_BP_FUND,
+            TRIGGER_TYPE_CIRCUS_GACHA,
+            TRIGGER_TYPE_DIG_KEYS,
+            TRIGGER_TYPE_WINE_CUP,
+            TRIGGER_TYPE_MARBLE,
+            TRIGGER_TYPE_FLASH_SALE,
+            TRIGGER_TYPE_ALLIANCE_IPO, // 联盟IPO：本服活动，无 Center 态（不进 CenterHostedSingleActivityTypes）
+            TRIGGER_TYPE_GIFT_SHELF,   // 活动直购礼包位：iGame 逐服部署，无 Center 态（不进 CenterHostedSingleActivityTypes）
+        };
+
+        /// <summary>
+        /// 不需要普通 ActivityTriggerCondition 的活动类型。
+        /// 这类活动由独立链路处理（例如 ActivityBoundPacks），缺少 Condition 是合法状态。
+        /// </summary>
+        public readonly static HashSet<int> TriggerConditionlessActivityTypes = new HashSet<int>()
+        {
+            TRIGGER_TYPE_GIFT_SHELF,
+        };
+
+        /// <summary>
+        /// 必须由 CenterServer 托管的单服活动类型：怪物 / 共享状态权威落在 Center，单服 = arkServerIds 只含本服。
+        /// GameServer 在单服活动开启链路里命中本集合的活动，不本地建实体，改为请求 Center 开一个只含本服的活动
+        /// （走与跨服版相同的 NewGlobalActivityNtf 下推 + 中继链路）。Center 侧也用本集合做安全校验。
+        /// </summary>
+        public readonly static HashSet<int> CenterHostedSingleActivityTypes = new HashSet<int>()
+        {
+            TRIGGER_TYPE_COIN_PUSHER,
+            TRIGGER_TYPE_LUCKY_WHEEL,   // 深海转盘加全服(跨服)榜：转盘走中心托管单服活动，复用跨服榜链路
+            TRIGGER_TYPE_SLG_METEOR_WAR,// 陨星之争单服版(106801/106803/106804)：矿点/占领态权威在 Center，不入本集合则 GameServer 本地建实体，
+                                        // Center 无对应实体，玩家侧 ActvSLGMeteorWar*Req 全部 Entity is None → 一个矿点都刷不出来
+            TRIGGER_TYPE_AC,            // AC 新服两期(109004/109005，按开服时间单服)：报名/撮合/战场权威都在 Center，单服 = 只含本服的跨服实例；
+                                        // 双周跨服版(109006)填 CrossServerRank=1，由 Center 按 schema 分组直接开，不经本通道
+        };
+
+
+        /// <summary>
+        /// 当新活动开启时候，需要刷新聊天室
+        /// </summary>
+        public readonly static HashSet<int> GlobalServerNewActivityRefreshChatActivityTypes = new HashSet<int>()
+        {
+            TRIGGER_TYPE_KVK, TRIGGER_TYPE_INVADE, TRIGGER_TYPE_KVK_SEASON,
+        };
+
+
+        /// <summary>
+        /// 除了个人活动外的所有活动类型，SeaAreaActivityTypes + SingleServerActivityTypes
+        /// </summary>
+        public readonly static HashSet<int> AllServerActivityTypes = new HashSet<int>();
+
+
+        /// <summary>
+        /// 跨服活动, TODO: 新增跨服活动时，也需要在导表工具中也需要添加
+        /// </summary>
+        public readonly static HashSet<int> CrossServerActivityTypes = new HashSet<int>()
+        {
+            TRIGGER_TYPE_KVK, TRIGGER_TYPE_INVADE, TRIGGER_TYPE_CROSS_PREPARE, TRIGGER_TYPE_KVK_SEASON, TRIGGER_TYPE_WISHING_POOL, TRIGGER_TYPE_GVG, TRIGGER_TYPE_SLG_METEOR_WAR,
+            TRIGGER_TYPE_GUILD_REGATTA,   // 公会远航赛：Center 收报名、跨服分组、每组建榜、期末升降段
+            TRIGGER_TYPE_AC, TRIGGER_TYPE_BP_FUND,   // v6.2 起 BpFund 跨服人数计数走 Center 单点, 需要各服 activityId 一致 → 归入跨服路径让 Center CreateNewServerActivity 生成唯一 ID + NewGlobalActivityNtf 下推
+        };
+
+
+        /// <summary>
+        /// 删除服务器活动时，需要过滤的活动类型
+        /// </summary>
+        public readonly static HashSet<int> RemoveServerActivitySkipTypes = new HashSet<int>() { TRIGGER_TYPE_REVIVE };
+
+
+        /// <summary>
+        /// 当积分变小时，需要跳过重置活动完成状态
+        /// </summary>
+        public readonly static HashSet<int> ResetScoreActivitySkipTypes = new HashSet<int>() { TRIGGER_TYPE_RANK_POWER_CAP };
+
+        /// <summary>
+        /// 当积分变小时，不重置已领取奖励的活动
+        /// </summary>
+        public readonly static HashSet<int> ResetScoreActivitySkipReceivedTypes = new HashSet<int>() { TRIGGER_TYPE_SCORE_GUILD_INTERNAL };
+
+        /// <summary>
+        /// 客户端需要获取活动进度的活动类型
+        /// </summary>
+        public readonly static HashSet<int> NeedGetActivityProgress = new HashSet<int>() { TRIGGER_TYPE_UNION_SINGLE_RANK };
+
+        /// <summary>
+        /// 多阶段活动排行榜
+        /// </summary>
+        public readonly static HashSet<int> MultiStageRank = new HashSet<int>() { TRIGGER_TYPE_MULTI_STAGE_RANK, TRIGGER_TYPE_CROSS_PREPARE };
+
+
+        /// <summary>
+        /// 在客户端排行榜界面, 是否显示奖励
+        /// </summary>
+        public readonly static HashSet<int> ShowRewardBtnInRank = new HashSet<int>() { TRIGGER_TYPE_EXERCISE, };
+
+        public static readonly HashSet<int> ShowActvSevenTipIds = new HashSet<int>() { 100001, 100003, };
+
+        public const int CalendarShowOffsetDays = -2;
+
+        public const int CalendarShowDurationDays = 7;
+
+        public const long OneDayMs = 86400 * 1000;
+
+        public const int CalendarActivityID = -1;
+
+        public const int SHIP_EQUIP_EXERCISE_ONE_TIMES = 1;
+
+        public const int SHIP_EQUIP_EXERCISE_TEN_TIMES = 10;
+
+        public static int GenPuzzleRowColID(int row, int col)
+        {
+            return row * PUZZLE_MAGIC_NUM + col;
+        }
+
+        public const int PUZZLE_MAGIC_NUM = 1000; // 需要同步改表
+
+        public const int ACTIVITY_PUZZLE_TYPE_ROW = 1;
+
+        public const int ACTIVITY_PUZZLE_TYPE_COLUMN = 2;
+
+        public const int ACTIVITY_PUZZLE_TYPE_DIAGONAL = 3;
+
+        /// <summary>
+        /// ActvPack.ShowTarget 数值，默认是跳转到活动页面，为2跳转到商店
+        /// </summary>
+        public const int ACTV_PACK_SHOW_TARGET_ACTIVITY = 1; // 普通活动界面
+        public const int ACTV_PACK_SHOW_TARGET_MALL = 2;     // 跳转商店
+
+        #region TriggerTypeTime
+
+        public const int TRIGGER_TYPE_TIME_NONE = 0; // 使用TimeCycle时间
+
+        public const int TRIGGER_TYPE_TIME_TODAY = 1; // 当天的UTC 0
+
+        public const int TRIGGER_TYPE_TIME_CURRENT = 2; // 当天的时间
+
+        #endregion
+
+        #region ActivityExchange
+
+        public const int ACTIVITY_EXCHANGE_ITEM_TYPE_ITEM = 1; // 物品类型
+
+        public const int ACTIVITY_EXCHANGE_ITEM_TYPE_BLUEPRINT = 2; // 蓝图类型
+
+        #endregion
+
+        #region ExtraRewardType
+
+        public enum ExtraRewardType
+        {
+            None,
+
+            Monster, // 怪物掉落
+
+            BeInvited, // 被拜访
+        }
+
+        #endregion
+
+        #region ActivityExchange
+
+        public enum ActivityExchangeRefreshType
+        {
+            Daily = 1, //每日刷新
+        }
+
+        #endregion
+
+        #region ActivityVoyage
+
+        public const int ACTIVITY_VOYAGE_ISLAND_NUM = 24; // 岛屿数据
+
+        public const int ACTIVITY_VOYAGE_MAX_STEP = 6; // 最大步数
+
+        public const int ACTIVITY_VOYAGE_LAND_TYPE_FIRST = 1;
+
+        public const int ACTIVITY_VOYAGE_LAND_TYPE_TREASURE = 2;
+
+        public const int ACTIVITY_VOYAGE_LAND_TYPE_MYSTICAL = 3;
+
+        public const int ACTIVITY_VOYAGE_LAND_TYPE_GEM = 4;
+
+        public const int ACTIVITY_VOYAGE_LAND_TYPE_LUCKY = 5;
+
+        public static HashSet<int> ACTIVITY_VOYAGE_CAN_LEVEL_UP_LAND_TYPE = new HashSet<int>() { ACTIVITY_VOYAGE_LAND_TYPE_GEM, ACTIVITY_VOYAGE_LAND_TYPE_LUCKY };
+
+        public static HashSet<int> ACTIVITY_VOYAGE_SHOW_EVENT_INFO_LAND_TYPE = new HashSet<int>() { ACTIVITY_VOYAGE_LAND_TYPE_TREASURE, ACTIVITY_VOYAGE_LAND_TYPE_MYSTICAL };
+
+        public const int ACTIVITY_VOYAGE_EVENT_TYPE_REWARD = 1;
+
+        public const int ACTIVITY_VOYAGE_EVENT_TYPE_RETREAT = 2;
+
+        public const int ACTIVITY_VOYAGE_EVENT_TYPE_EXP = 3;
+
+        public const int ACTIVITY_VOYAGE_FIRST_ISLAND_INDEX = 1;
+
+        public const int ACTIVITY_VOYAGE_FIRST_ISLAND_REWARD_COUNT = 2;
+
+        // 成就礼包(AchievePack)在大富翁活动中的扩展
+        // TriggerType=14: 活动启动触发,TriggerParameter 是 ActvOnline.ID
+        public const int ACHIEVE_PACK_TRIGGER_TYPE_ACTIVITY = 14;
+
+        // UnlockType=3: 大富翁圈数解锁,UnlockParameter 是阈值
+        public const int ACHIEVE_PACK_UNLOCK_TYPE_VOYAGE_LAP = 3;
+
+        // UnlockType=4: 挖孔(DigKeys)通关关卡解锁,UnlockParameter 是要求通关到的关卡号(对齐 prefab AchvRow 的"{0}关")
+        public const int ACHIEVE_PACK_UNLOCK_TYPE_DIG_KEYS_STAGE = 4;
+
+        #endregion
+
+        #region ActivityTransport
+
+        public const int ACTIVITY_TRANSPORT_SHIP_QUALITY_LEGEND = 4;
+
+
+        public const int ACTIVITY_TRANSPORT_MAX_PLUNDER_NUM = 2; // 被掠夺多大次数
+
+        public const int ACTIVITY_TRANSPORT_HIGH_QUALITY = 1; // 高品质运输船
+
+        public const int ACTIVITY_TRANSPORT_LOW_QUALITY = 0; //  低品质运输船
+
+        public const int ACTIVITY_TRANSPORT_HIGH_QUALITY_LOWEST_VALUE = 3; // 高品质运输船，最低品质（传奇） 
+
+        public const int ACTIVITY_TRANSPORT_PLUNDER_MATCH_HIGH_QUALITY_NUM = 2; // 掠夺匹配高品质运输船数量
+
+        public const int ACTIVITY_TRANSPORT_PLUNDER_MATCH_NUM = 5; // 掠夺匹配最大数量
+
+        public const int ACTIVITY_TRANSPORT_ESCORT_MAX_NUM = 4; // 护送最大数量
+
+        public static readonly HashSet<long> ActivtyTransportNumberType = new HashSet<long>()
+        {
+            NumericType.EscortLimit, NumericType.EscortTimesConSume, NumericType.TransportShipPlundered, NumericType.ConcurrentEscortTimes
+        };
+
+        #endregion
+
+        #region ActivityTavernAdventure
+
+        public const int ACTIVITY_TAVERN_ADVENTURE_MAX_GLASS_NUM = 9;
+
+        #endregion
+
+        #region ActivityDiamondRebate
+
+        public const int ACTIVITY_DIAMOND_REBATE_DAY_MIN = 1;
+
+        public const int ACTIVITY_DIAMOND_REBATE_DAY_MAX = 5;
+
+        #endregion
+
+        #region ActivityHeroSecret
+
+        public const int HERO_SECRET_QUESTION_ITEM_ID = 1095;
+
+        // 英雄升星额外激活任务标识
+        public const int HERO_SECRET_EXTRA_ACTIVATION_START = 1 << 0;
+
+        // 英雄好感度额外激活任务标识
+        public const int HERO_SECRET_EXTRA_ACTIVATION_FAVOR = 1 << 1;
+
+        // 英雄技能额外激活任务标识
+        public const int HERO_SECRET_EXTRA_ACTIVATION_SKILL = 1 << 2;
+
+        // 英雄皮肤额外激活任务标识
+        public const int HERO_SECRET_EXTRA_ACTIVATION_SKIN = 1 << 3;
+
+        #endregion
+
+        #region ActivityHeroUpRoute
+
+        public const int HERO_UP_ROUTE_GROUP_LEVEL_NUM = 10;
+
+        public const int HERO_UP_ROUTE_CURE_ITEM_ID = 57001;
+
+        #endregion
+
+        #region ActivityKvkBP
+
+        public const int KVK_BP_TASK_GROUP_STATE_FINISH = 1; // 已完成
+
+        public const int KVK_BP_TASK_GROUP_STATE_PROGRESSING = 2; // 进行中
+
+        public const int KVK_BP_TASK_GROUP_STATE_RECEIVED = 3; // 已领取
+
+        #endregion
+
+        #region ActivityBattlePassScore
+
+        public const int BATTLE_PASS_SCORE_MODE_ACCUMULATE = 0; // 积分累加(默认)：newScore = oldScore + taskScore * progress
+
+        public const int BATTLE_PASS_SCORE_MODE_DIRECT = 1; // 积分直接模式(对齐TRIGGER_TYPE_BATTLE_PASS)：newScore = progress
+
+        #endregion
+
+        #region ActivityDailyRank
+
+        public const int DAILY_RANK_RANK_ID = 615; // 排行榜编号
+
+        public const int DAILY_RANK_MAIL_ID = 1000018; // 邮件id
+
+        #endregion
+
+        #region ActivityWishingPool
+
+        public const int WISHING_POOL_MAX_PLAYER_NUM = 6; // 一轮最大人数
+
+        #endregion
+
+
+        #region ActivityHeroChampionRoad
+
+        public const int STAGE_CONDITION_TYPE_COMBAT = 1; // 战力达到{0}可进入{1}
+
+        public const int STAGE_CONDITION_TYPE_ATK = 2; // 攻击达到{0}可进入{1}
+
+        public const int STAGE_CONDITION_TYPE_DEF = 3; // 防御达到{0}可进入{1}
+
+        public const int STAGE_CONDITION_TYPE_ACTION = 4; // 行动次数达到{0}可进入{1}
+
+        #endregion
+
+        #region ActivityWonderScore
+
+        public const int ACTV_WONDER_SCORE_WONDER = 1; // 奇观
+
+        public const int ACTV_WONDER_SCORE_KVK = 2; // kvk
+
+        #endregion
+
+#if _CLIENTLOGIC_
+        // 顶部边框
+        public const string KEY_ACTV_TOP_BORDER = Game.Config.DisplayKeyConfig.DK_img_cm_bg_1;
+
+        // 底部边框
+        public const string KEY_ACTV_BOTTOM_BORDER = Game.Config.DisplayKeyConfig.DK_img_cm_bg_2;
+
+        // 退出按钮
+        public const string KEY_ACTV_EXIT_BTN = Game.Config.DisplayKeyConfig.DK_img_cm_anniu_return;
+
+        // 亮页签
+        public const string KEY_ACTV_TAB_LIGHT = Game.Config.DisplayKeyConfig.DK_img_gift_btn_1;
+
+        // 暗页签
+        public const string KEY_ACTV_TAB_DARK = Game.Config.DisplayKeyConfig.DK_img_gift_btn_2;
+
+        // mask背景图
+        public const string KEY_ACTV_MASK_BG = Game.Config.DisplayKeyConfig.DK_img_Activity_bg;
+
+        public static string GetActivityCraftingEffect(int quality)
+        {
+            return quality switch
+            {
+                1 => Game.Config.DisplayKeyConfig.DK_Fx_baoxiang_open_green,
+                2 => Game.Config.DisplayKeyConfig.DK_Fx_baoxiang_open_blue,
+                3 => Game.Config.DisplayKeyConfig.DK_Fx_baoxiang_open_purple,
+                4 => Game.Config.DisplayKeyConfig.DK_Fx_baoxiang_open_orange,
+                _ => string.Empty
+            };
+        }
+
+        public static string GetActivityCraftingShortEffect(int quality)
+        {
+            return quality switch
+            {
+                1 => Game.Config.DisplayKeyConfig.DK_Fx_baoxiang_open_green_short,
+                2 => Game.Config.DisplayKeyConfig.DK_Fx_baoxiang_open_blue_short,
+                3 => Game.Config.DisplayKeyConfig.DK_Fx_baoxiang_open_purple_short,
+                4 => Game.Config.DisplayKeyConfig.DK_Fx_baoxiang_open_orange_short,
+                _ => string.Empty
+            };
+        }
+
+        public static readonly Dictionary<GvGDir, string> GvGDir2Tid = new Dictionary<GvGDir, string>()
+        {
+            { GvGDir.Left, "Text_GvG_LeftRoad" }, { GvGDir.Center, "Text_GvG_MidRoad" }, { GvGDir.Right, "Text_GvG_RightRoad" },
+        };
+#endif
+    }
+}

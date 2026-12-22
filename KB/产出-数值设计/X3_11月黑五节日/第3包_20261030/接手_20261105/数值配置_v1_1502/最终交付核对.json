@@ -1,0 +1,149 @@
+{
+  "created_at": "2026-11-06T01:16:20.435031+08:00",
+  "snapshot": "1fd081fd97f1aa3d915ea59d645035434d4381d0",
+  "baseline": "114838bf63f053cd85c0c309568e237bb3b5aada",
+  "branch": "feature/bf-slot-config-v2-dev_festival-20261106",
+  "scope": "configuration-only WIP; UI/art/code to ed and max-level exchange to eb integration",
+  "source_files": 30,
+  "source_changed_after_final_review": [],
+  "mr": {
+    "iid": 5229,
+    "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/5229",
+    "title": "WIP: X3NEW-3791 星璃老虎机数值配置v1（507/508，21档，获取入口修正）",
+    "source_branch": "feature/bf-slot-config-v2-dev_festival-20261106",
+    "target_branch": "dev_festival",
+    "state": "opened",
+    "work_in_progress": true,
+    "merge_status": "can_be_merged",
+    "has_conflicts": false,
+    "sha": "1fd081fd97f1aa3d915ea59d645035434d4381d0",
+    "description": "将星璃老虎机数值从原混合候选拆成可独立审阅的配置版本：普通皮肤累计消耗2500枚老虎机币、私密皮肤累计4000枚，七天主链采购约$499.80/$799.77；兑换按福箱15档结构移植，增加不限次加速和5张返场纪念卡，共21档。\n\n目标dev_festival，保持WIP。按leader Nov5 20:38分工，本MR只含30个gdconfig配置/导表定义文件；客户端、服务端、协议、界面、美术及UI文案由linkang-ed/对应代码owner的MR承接。此MR先合也不代表可部署或开启活动，必须配套程序验收后统一生效。\n\n本MR替代旧WIP !5228。独立审查发现兑换币的获取途径错指只消耗币的商店：仅将Item3791002.ObtainID从965208改为965207主玩法，五返场卡/头像框/互动道具仍用965208。相对旧c32只有此一格差量，已重跑全量导表；旧源分支不追加推送。\n\n## 配置内容\n\n- AO103791主玩法、103792每日收集、103793兑换。正式窗口11/30～12/6，七个奖励周期；实际iGame部署时间尚待排。主/每日活动类型正式登记为507/508，替换旧候选504/505，保留已登记的港湾之夜504、服务器团购505、每日补给506。登记：x3-docs@a5fa0b6e28357e3358d9c72aaa582ab2822fd81f。\n- 入场币3791001；兑换币3791002（道具名“星璃纪念勋章”）；兑换币宝箱3791003，5/10/20枚、70%/25%/5%，均值7；美酒双倍券3791004限定指定美酒SKU，钻石/VIP/老虎机币不加倍。\n- 216联合结果，权重和1000000，单次结果按1/5/10倍率缩放。每消耗1枚入场币含宝箱平均产出5.478445枚兑换币，不重复计箱内币。\n- 普通皮肤5304403、私密皮肤5304405固定累计档；至尊皮肤5304411仅在跨服榜前20名的试配档。前20名、入榜2500、返场卡价格/限购及额外供币折算仍属推荐值，供用户试测。\n- 兑换3791001～3791021：福箱原15档逐档对应，含头像框5304412、互动1230、养成资源、加速等；3791016为1兑换币换1分钟通用加速11001、不限次。5卡180079/80/83/84/88各自单独兑换行，限购99/99/5/1/3，价格150/150/150/300/300。有限池152498枚；全满级用户的有效有限池降到120848，仍有无限加速兜底。\n- 累充移出私密皮肤、W3拜访/预购/抢购供币、礼包串、回收、榜及获得路径按原已复核候选逐字段重放。\n\n## 导表与文案边界\n\n新活动表在目标分支尚无校验定义，因此本MR带gdconfig/Tools/table_exporter内3个新def、ActvOnline注册和PostProcessData白名单并集，以及4份字段schema与说明。保留最新目标服务器团购505的全部定义；不提交任何客户端生成C#、bytes、版本号或MD5产物。\n\nText只提交TXT_配置字段对应文案（物品、活动、规则关联、礼包、兑换标签及返场获得路径）。排除Text_SlotMachine_*、Text_GiftCoupon_*、TXT_SlotMachine_Title_3791、Text_ActvExchange_MemorialCard_MaxLevel等UI文案；完整排除列表在KB的配置MR拆分/replay_plan.json，由ed/eb在代码MR中承接。UI前缀尚待leader转达。\n\n不采用整分支合入或TSV cherry-pick：旧候选混有代码/资源，且目标已发生并行活动编号变更。以最新目标114838bf为底按业务键和单元重放，未变目标记录保持原字节；显式将两处ActvType改为507/508；独立复查后另修3791002.ObtainID为965207主玩法产币入口。\n\n## 验证\n\n- 本工作区全量官方ExportTable exit0；输入D:/X3Worktrees/bf-slot-config-df-20261106/gdconfig/tsv，三签名完整（protoc、localization、MD5），日志export_config_split_attempt2_obtain_fix.log，耗时183.08秒。稀疏WT缺客户端资源，导表明确跳过会所素材/DK实载检查，交代码/资源MR实机验。\n- 36735个源改动单元逐一核对通过；除正式活动类型改号及兑换币获取入口修复外，概率/价格/投放数量与0aec46ef候选一致。保留14204340个目标未改单元；21兑换行、152498池深、216权重、箱均7、币均5.478445均重新实算。\n- 编号/新增ID对账零碰撞。冻结审查ebd36eb53a9c996430762c6744eaab9d1647ed22与真实提交1fd081fd97f1aa3d915ea59d645035434d4381d0树完全一致。新一轮x3-config-review：3个活动、436条，436条原快照verify✅：149通过/59不通过或未核/228不适用；同一获取路线错误的2条已在最终候选独立差量复核并解码正式Item.bytes关闭，余57条按代码/运行/估值/基线遗留等合并处置。独立数值9/10：完整ROI一项cannot_verify，不作全量数值放行。原台账保持原ref，不冒称436条都在新ref重新跑。\n- 本MR不含C#；前轮混合候选已有服务端0错/客户端离线0错证据，但不能替代新507/508程序分支编译与实机验收，交ed承接后提供。尚未部署，无共享3080/beta修改，无jolt。\n\n## 未决与合并约束\n\n- 配套代码需同步ActivityConst主507/每日508，继承老虎机、3740用券、榜/每日/重登/跨日/退款保护；不得仍用504/505。五返场卡满级置灰与服务端拒绝兑换依赖eb实现365dc451，当前配置MR不包含该实现。\n- 配套协议activity.proto tag81已是serverRechargeBargainData，旧slotMachineData=81不可照搬，须在代码MR以目标为底另选空tag并官方生成。\n- 福箱原有230012/230013名称和描述共4活key存在基线冲突重复，父分支与本MR相同；本期正式16语bytes最后有效行显示正确，增量i18n检查无新增问题。登记为基线遗留项，不擅自扩大配置改动。\n- 完整价值仍有55000、154002、5返场卡等估值与人群分布缺口；面值部分指标与实际成交价分别列，未知不计0、不声称完整ROI通过。\n- 游戏UI/会所素材、跨服榜、真实支付订单、实际排期及回收余额尚待运行验收。共享3080测试等待leader安排，beta部署另行获批。\n- 保留!4876为WIP，等本MR和ed新UI代码MR都建立后由leader协调关闭。顺序先配置后代码，两个均验收后才合；本次不执行合并。\n\nKB入口：C:/ADHD_agent/KB/产出-数值设计/X3_11月黑五节日/第3包_20261030/接手_20261105/数值配置_v1_1502/配置MR拆分。\n"
+  },
+  "previous_mr": {
+    "new_mr": 5229,
+    "new_state": "opened",
+    "new_wip": true,
+    "old_mr": 5228,
+    "old_state": "closed",
+    "old_merged_at": null,
+    "replacement_note_id": 884953,
+    "legacy_4876_action": "untouched"
+  },
+  "push": {
+    "local": "1fd081fd97f1aa3d915ea59d645035434d4381d0",
+    "remote": "1fd081fd97f1aa3d915ea59d645035434d4381d0",
+    "equal": true,
+    "source_branch": "feature/bf-slot-config-v2-dev_festival-20261106",
+    "target_branch": "dev_festival",
+    "merged": false,
+    "auto_hook": "PUSH-VERIFY could not locate repository; explicitly superseded by ls-remote SHA equality and empty origin/source..HEAD"
+  },
+  "export": {
+    "exit_code": 0,
+    "elapsed_seconds": 183.08,
+    "input": "D:\\X3Worktrees\\bf-slot-config-df-20261106\\gdconfig\\tsv",
+    "log": "C:\\ADHD_agent\\KB\\产出-数值设计\\X3_11月黑五节日\\第3包_20261030\\接手_20261105\\数值配置_v1_1502\\配置MR拆分\\export_config_split_attempt2_obtain_fix.log",
+    "invocation": {
+      "command": [
+        "python",
+        "-X",
+        "utf8",
+        "C:\\ADHD_agent\\KB\\产出-数值设计\\X3_11月黑五节日\\第3包_20261030\\接手_20261105\\tools\\run_official_export.py",
+        "config_split_507_508_attempt2_obtain_fix"
+      ],
+      "caller_cwd": "C:/Users/linkang",
+      "effective_export_cwd": "D:\\X3Worktrees\\bf-slot-config-df-20261106\\gdconfig\\Tools\\table_exporter",
+      "environment": {
+        "X3_SLOT_REPLAY_WT": "D:\\X3Worktrees\\bf-slot-config-df-20261106",
+        "X3_CLIENT_ROOT": "D:\\X3Worktrees\\bf-slot-config-df-20261106\\client"
+      },
+      "client_root_exists": false,
+      "output": "D:/X3Export/slot-df-20261105/config_split_507_508_attempt2_obtain_fix/official_export",
+      "official_exporter_sha256": "f9c882fd20c22bc1cb7c9dcc659d3490feeadd08417f29757a789a95320d35b6"
+    }
+  },
+  "config_review": {
+    "original_ref": "05717991176cc07fee22858e4838fbcb35eef29f",
+    "rows": 436,
+    "counts": {
+      "通过": 149,
+      "不通过": 59,
+      "不适用": 228
+    },
+    "verify_complete": true,
+    "resolved_delta_ids": [
+      "bug-index-002",
+      "must-check-136"
+    ],
+    "active_fail_or_unverified_rows": 57,
+    "summary": "436条配置台账完整verify✅（原快照149通过／59不通过或未核／228不适用）；其中同一获取路线问题的2条已独立修复复核，余57条需按依赖/未核合并看；独立数值9/10，完整ROI仍cannot_verify"
+  },
+  "numerical": {
+    "summary": "9/10 客观项通过；完整ROI无法核实，不作数值全量放行或上线放行。",
+    "blocking_failures": [
+      "ROI未投爆·同模块对齐（cannot_verify）"
+    ],
+    "human_review": [
+      "补核55000、154002、五卡及全渠道完整价值；官方面值与成交敏感性继续分列。",
+      "确认五卡150/300价格与99/99/5/1/3限额、榜前20及入榜2500等试配建议；大奖吸引力和付费节奏需人工判断。",
+      "核心材料池43600低于主链满购平均产币55040.84；无限加速解决余额出口，实际偏好、已满卡比例及需求分布仍未核。",
+      "五卡满级停售依赖eb代码与MaxLevel文案同批；507/508程序由ed承接。真实兑换、支付、跨日、重登、榜奖、回收及素材表现待获准环境实测。"
+    ]
+  },
+  "browser": {
+    "html_sha256": "9b5f2ffc1e51157fe4ab7b1d4211c72300182da13e81241d64d5f29f2bc81536",
+    "states": 20,
+    "errors": [],
+    "external_requests": [],
+    "report_only": true
+  },
+  "artifact_sha256": {
+    "数值配置_v1说明.html": "9b5f2ffc1e51157fe4ab7b1d4211c72300182da13e81241d64d5f29f2bc81536",
+    "数值配置_v1说明.md": "99825fe9c430a21c1200d9998e0a9afb760c9422139becf1d5d718ad796a46f3",
+    "README.md": "bd13db582b4e1a635191a378bab543138adf775ad446c858fd7df4b6dcb62486",
+    "配置MR拆分/README.md": "55cb43c735587e4fdeb2205f1bb72fd0d6ebd9268e2b3053676d75b7b4860b98",
+    "配置MR拆分/独立数值复查.json": "abfe027803ce539fc81572dcabcdc1eb523289ca7b80422c7dfe01e1beca0dc1",
+    "配置MR拆分/获取途径修复_独立复核.json": "70689dd892d4c825cd44d2deca10cc32ecced2ccdf20067aafcc5b9dfbf541fd"
+  },
+  "compile_basis": {
+    "current_mr_csharp_or_protocol_changes": 0,
+    "old_mixed_candidate_compiles": "historical only; not proof of new 507/508 program integration",
+    "matching_code_branch_compile_and_runtime": "pending ed/eb"
+  },
+  "skin_thresholds": {
+    "5304403": 2500,
+    "5304405": 4000,
+    "minimum_7day_main_usd": [
+      499.8,
+      799.77
+    ]
+  },
+  "shop": {
+    "base_rows": 16,
+    "returning_cards": 5,
+    "total_rows": 21,
+    "finite_depth": 152498,
+    "unlimited_item": "11001 x1 per 1 medal"
+  },
+  "activity_types": {
+    "103791": 507,
+    "103792": 508,
+    "103793": 13
+  },
+  "obtain_route_fix": "3791002.ObtainID 965208 ->965207; single cell difference vs c32",
+  "merged": false,
+  "deployed": false,
+  "runtime_verified": false,
+  "continuous_recording": false,
+  "legacy_4876": "untouched; wait for ed new MR",
+  "next": [
+    "ed/eb配套代码与UI key：507/508、proto tag81避让、满级停售",
+    "leader排共享3080后新版本双端编译与游戏连续录屏",
+    "完整估值/人群/余额/实际排期与基线重复key处置"
+  ],
+  "mr_description_readback_equal": true,
+  "artifact_status": "historical_v1_baseline_before_BP_chapter; original artifact hashes remain historical",
+  "current_bp_draft_receipt": "C:\\ADHD_agent\\KB\\产出-数值设计\\X3_11月黑五节日\\第3包_20261030\\接手_20261105\\外部供币_BP与累充_2039\\草案交付核对.json",
+  "current_html_sha256": "378e2cf60bbb02f9234e5ac385140650a1b361713be58feecd97f72b6e18e27a",
+  "bp_draft_not_in_mr_5229": true
+}

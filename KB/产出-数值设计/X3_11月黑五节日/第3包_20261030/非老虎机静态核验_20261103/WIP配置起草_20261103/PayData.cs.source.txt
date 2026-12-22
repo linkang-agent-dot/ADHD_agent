@@ -1,0 +1,108 @@
+using System.Collections.Generic;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Bson.Serialization.Options;
+
+namespace DataModel
+{
+    /// <summary>
+    /// 单日付费小计，<see cref="PayData.payMoneyByDay"/> 的条目。
+    /// key 取"距建角天数"而非 UTC 天序：付费时一次算出即可落槽，无需跨天维护。
+    /// </summary>
+    [Bson.BsonModel]
+    public sealed partial class PayDayEntry
+    {
+        public int createDay; // 距建角天数（按 UTC 日界对齐，见 PayMeta.GetCreateDayIndex）
+
+        public long payMoney; // 该日累计付费额，单位: 美元 * 100（与 newTotalPayMoney 同口径）
+    }
+
+    [Bson.BsonModel]
+    public sealed partial class PayData
+    {
+        public long newTotalPayMoney; // 累计充值金额，单位: 美元  * 100
+
+        public List<DeliveryProductNtf> deliveryProductRecords; // 玩家不在线, 记录充值成功的订单信息,主要为了Adjust记录日志
+
+        public long innerCurrency; // 【已废弃，已迁移到 ResMeta[GOLD_BRICK]】字段保留做迁移读取
+
+        public long totalInnerCurrency; // 累计获得的内部货币 * 100（保留：IsInnerChargePlayer 用）
+
+        public int rLevel;
+
+        public long lastUpdateRLevelTs;
+
+        public int purchaseMode; // 商店模式: 1=Cash, 2=GoldBrick, 0=未设
+
+        public bool migratedInnerToGold; // 一次性迁移幂等 flag
+
+        // 当前玩家可见的商店标签集合，由服端 OnPostInit 计算后下发；不存盘
+        [BsonSerializationTargets(SerializationTargets.Client)]
+        public List<string> availableStores = new();
+
+        // 代币 web 支付是否对本玩家开启，由服端计算后下发；不存盘。变更走 WebPayOpenChangeNtf 推送
+        [BsonSerializationTargets(SerializationTargets.Client)]
+        public bool webPayOpen;
+
+        // OAP 月卡未领取数量，登录/跨日时查 pay2 后下发；不存盘。变更走 OapPassUnclaimedCountNtf 推送
+        [BsonSerializationTargets(SerializationTargets.Client)]
+        public int oapPassUnclaimedCount;
+
+        // 已处理过退款的 orderId → 退款时间戳（秒）。PayMeta 端二次防重，防 ReliableMessage 重投
+        public Dictionary<string, long> refundOrders;
+
+        // 已发放的 OAP 月卡 passPeriodId（平台周期号）→ 发放时间（毫秒）。平台不保证推送数量与顺序，
+        // 故按周期号判重而非按日期：可靠消息对离线玩家会攒库，上线一次消费多天，用发放时刻判重会漏发。
+        // 时间戳仅用于按 OAP_PASS_PERIOD_KEEP_DAYS 裁剪过期条目；须存盘否则幂等失效
+        public Dictionary<string, long> oapPassDeliveredPeriods;
+
+        // 已发放的 OAP 累充 topupStageId（平台阶段奖励id）→ 发放时间（毫秒）。判重键取 stageId 而非 rewardCode：
+        // 同一活动多档、多期活动都要各自独立发放，取 rewardCode 会让第二期同档位被误判为重复。
+        // 不取时间的原因同 oapPassDeliveredPeriods（离线攒库）。须存盘否则幂等失效；
+        // 纯服务端水位、客户端零使用，标 DB-only 避免长键字典随玩家数据下行。
+        // 时间戳用于按 OAP_TOPUP_STAGE_KEEP_COUNT 条数上限淘汰最旧条目（月卡是天数窗，累充无天数周期语义）
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public Dictionary<string, long> oapTopupDeliveredStages;
+
+        // 网页累充退款追回（PayMeta.OapTopupRevoke.cs）的四份水位，均为纯服务端、DB-only。
+        // 平台退款不回退累充进度，游戏服只能自己记一份「计入累充的订单」重算有效累计：
+        // 订单 orderId → 计入值（平台口径的商品价值 × 数量，不含赠送）
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public Dictionary<string, long> oapTopupOrderValues;
+
+        // 订单 orderId → 发货时间（毫秒），按它归属到某一期累充窗口；是否已退款看 refundOrders
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public Dictionary<string, long> oapTopupOrderTimes;
+
+        // 已受理的累充阶段 topupStageId → rewardCode（平台档位编码），退款时据此找回门槛与奖励组
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public Dictionary<string, string> oapTopupStageCodes;
+
+        // 已追回（退款后失去门槛支撑）或被闸门拦下未发的 topupStageId → 时间（毫秒）。
+        // 防重复追回；之后再买回门槛时据此自动补发（补发后移除）
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public Dictionary<string, long> oapTopupRevokedStages;
+
+        // 已确认扣款落库的 h5store 代币 orderId → 结算时间（毫秒）。本字段与金砖余额同在玩家文档内，
+        // 由【同一次 SaveEntityAsync】原子落库，故它是"这笔扣款到底成没成"的权威判据。
+        // 独立集合 oap_token_orders 的 settled 标记是扣款之后的第二次写入，两次之间崩溃会让它停在 false；
+        // 届时 orderstatus 必须回落查本字段，否则会把已扣款报成未扣款——平台据此重新下单即重复扣付费代币。
+        // 纯服务端水位、客户端零使用，标 DB-only；按 PayMeta.OAP_TOKEN_ORDER_KEEP_COUNT 条数上限淘汰最旧
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public Dictionary<string, long> oapTokenSettledOrders;
+
+        // 上次因 web 购买成功而自动切到金砖商店的时间（毫秒）。每日仅首次切换，须存盘否则重启后当日会重复切
+        public long lastWebPayAutoSwitchTime;
+
+        // 每日付费小计，按 createDay 严格升序；仅付费当天追加条目，未付费的天不占位。
+        // 升序由唯一写入点 PayMeta.AddPayMoneyByDay 维护（天数单调递增，只可能命中末条目或追加到末尾），
+        // 取窗口时逆序遍历、越界即止 —— 禁止在别处乱序插入，否则 GetPayMoneyInRecentDays 会提前 break 少算。
+        // 纯服务端判定用（活动 OpenReq 的 pay_recent_days 条件），客户端零使用，标 DB-only 避免逐日明细随登录整包下行。
+        // 最多保留 PayMeta.PAY_DAY_ENTRY_MAX_COUNT 条，由 AddPayMoneyByDay 追加时从头裁剪。
+        [BsonSerializationTargets(SerializationTargets.DB)]
+        public List<PayDayEntry> payMoneyByDay;
+    }
+}

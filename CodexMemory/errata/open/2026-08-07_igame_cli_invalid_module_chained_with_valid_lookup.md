@@ -8,3 +8,5 @@
 - 状态：open
 
 - 再犯 2026-08-13：在 igame-routes.json 搜索接口路径零匹配，rg exit 1 被工具判失败
+
+- 再犯 2026-11-13：只读Ark调查把-g放路径后被阻断，另并列了不存在的CenterServer.Modules目录

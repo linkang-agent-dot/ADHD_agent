@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公会远航赛 · 节日船皮肤 美术过审 Demo</title>
+<style>
+:root{--bg:#0f1a2b;--panel:#16243a;--line:#2a3d5c;--text:#e6edf7;--mute:#8ea3c0;--acc:#ffd36b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+header{padding:20px 28px 8px}
+h1{margin:0;font-size:22px}
+.sub{color:var(--mute);margin-top:4px}
+section{margin:16px 28px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+h2{margin:0 0 12px;font-size:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h2 small{color:var(--mute);font-weight:400;font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;color:var(--mute);border:0;padding:6px 12px;cursor:pointer;font:inherit;font-size:13px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:#24395a;color:var(--text)}
+.ctrl{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:12px;color:var(--mute);font-size:13px}
+/* lane */
+.lane{position:relative;width:100%;max-width:1152px;aspect-ratio:1152/332;background-size:100% 100%;border-radius:8px;overflow:hidden;margin:auto}
+.ship{position:absolute;bottom:14%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
+.ship .body{position:relative;animation:bob 2.6s ease-in-out infinite}
+.ship img.s{display:block;width:var(--sz);height:var(--sz);position:relative;z-index:2}
+.ship img.flash{position:absolute;inset:0;width:100%;height:100%;z-index:3;filter:brightness(0) invert(1);opacity:0;pointer-events:none}
+.ship .glow{position:absolute;left:50%;top:55%;width:120%;height:70%;transform:translate(-50%,-50%);border-radius:50%;z-index:1;filter:blur(18px);opacity:.0;transition:opacity .3s}
+.ship canvas.mist{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none}
+.ship .tag{margin-top:2px;font-size:11px;background:#0008;padding:1px 8px;border-radius:10px;color:#fff;white-space:nowrap}
+.rip{position:absolute;left:50%;bottom:calc(var(--sz)*0.1);width:calc(var(--sz)*.9);height:calc(var(--sz)*.18);border:2px solid var(--rc);border-radius:50%;transform:translateX(-50%) scale(.4);opacity:0;animation:rip 2.4s linear infinite;z-index:1}
+.rip:nth-child(2){animation-delay:.8s}.rip:nth-child(3){animation-delay:1.6s}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-1.2deg)}50%{transform:translateY(-5px) rotate(1.2deg)}}
+@keyframes rip{0%{transform:translateX(-50%) scale(.4);opacity:.85}100%{transform:translateX(-50%) scale(1.5);opacity:0}}
+/* grid */
+table.grid{border-collapse:separate;border-spacing:8px;margin:auto}
+.grid th{color:var(--mute);font-weight:400;font-size:12px}
+.grid td.cell{border-radius:8px;position:relative;cursor:zoom-in}
+.grid td.cell img{display:block}
+.grid td.rowh{font-size:13px;text-align:right;padding-right:6px;white-space:nowrap}
+.grid td.rowh b{display:block;font-size:14px}
+.grid td.rowh span{color:var(--mute);font-size:11px}
+.bg-sea{background:#285a8c}.bg-dark{background:#111}.bg-light{background:#eee}
+.bg-check{background:repeating-conic-gradient(#bbb 0 25%,#fff 0 50%) 0 0/16px 16px}
+.bg-lane{background-size:cover;background-position:center}
+.ref{position:absolute;left:0;right:0;border-top:1px dashed #f55;pointer-events:none}
+.note4{position:absolute;right:4px;top:4px;font-size:10px;background:#000a;color:#ffd36b;padding:0 5px;border-radius:6px}
+/* timeline */
+.tl{position:relative;height:74px;margin:8px 0 4px}
+.tl .bar{position:absolute;top:22px;height:28px;border-radius:6px;font-size:12px;display:flex;align-items:center;justify-content:center;color:#111;font-weight:600}
+.tl .axis{position:absolute;top:56px;font-size:11px;color:var(--mute);transform:translateX(-50%)}
+.tl .cur{position:absolute;top:10px;bottom:16px;width:2px;background:var(--acc)}
+.pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pick input{background:#0c1626;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit}
+.result{font-size:15px}
+.result b{color:var(--acc)}
+ul.issues{margin:0;padding-left:20px;color:#ffcf9a}
+.chip{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;border:1px solid #fff4;margin:0 2px}
+.zoom{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:99;cursor:zoom-out}
+.zoom.on{display:flex}
+.zoom .box{padding:20px;border-radius:12px}
+.zoom img{width:400px;height:400px;image-rendering:auto;display:block}
+.zoom .cap{text-align:center;color:#fff;margin-top:8px}
+button.act{background:var(--acc);color:#222;border:0;border-radius:8px;padding:6px 14px;font:inherit;font-weight:600;cursor:pointer}
+footer{color:var(--mute);font-size:12px;margin:8px 28px 30px}
+</style>
+</head>
+<body>
+<header>
+  <h1>公会远航赛 · 节日船皮肤 美术过审 Demo</h1>
+  <div class="sub">圣诞 / 春节 / 情人节 三套 × 1~4 阶（4 阶复用 3 阶图 + 程序雾/光晕），对照现网万圣线。<b>12-08 第二版：三个节日的 3 阶整船换主色重出（圣诞改回红绿金白配色：绿船身 + 圣诞树主桅 / 春节金龙 / 情人节午夜玫瑰）</b>，1、2 阶没动；新 3 阶还没进工程，定了再替换 MR !6858 里的图。</div>
+</header>
+
+<section>
+  <h2>① 赛道效果 <small>赛道显示尺寸 150px；涟漪 / 4 阶雾的颜色取自配置表 MistColors / RippleColor</small></h2>
+  <div class="ctrl">
+    皮肤 <span class="seg" id="laneSkin"></span>
+    尺寸 <span class="seg" id="laneSize"><button data-v="150" class="on">赛道 150px</button><button data-v="220">放大 220px</button></span>
+    <button class="act" id="stageUp">播放升阶闪白（1→2→3→4）</button>
+  </div>
+  <div class="lane" id="lane"></div>
+</section>
+
+<section>
+  <h2>② 四线对照 <small>同一阶横向比剪影高度 / 体量 / 色彩辨识度；点任意格子看 400px 原图</small></h2>
+  <div class="ctrl">
+    底色 <span class="seg" id="gridBg"><button data-v="sea" class="on">海蓝</button><button data-v="lane">赛道</button><button data-v="dark">深色</button><button data-v="light">浅色</button><button data-v="check">棋盘(查透明)</button></span>
+    尺寸 <span class="seg" id="gridSize"><button data-v="150" class="on">150px</button><button data-v="240">240px</button></span>
+    <label><input type="checkbox" id="refLine"> 显示底线 y=356 / 顶线</label>
+  </div>
+  <table class="grid" id="grid"></table>
+</section>
+
+<section>
+  <h2>③ 按时间换皮 <small>规则：按「活动开始时间」落在哪个窗口取皮肤（UTC），多个命中取开始最晚的；都不命中用万圣原船。一期比赛中途不会换。</small></h2>
+  <div class="tl" id="tl"></div>
+  <div class="pick">活动开始时间(UTC) <input type="datetime-local" id="when" value="2026-12-20T00:00"> <span class="result" id="res"></span></div>
+</section>
+
+<section>
+  <h2>⑤ 圣诞 3 阶候选 <small>最左是 2 阶，右边 A1 A2 E1 E2 F1 F2；当前页面用的是 E2，换哪张直接说编号</small></h2>
+  <div style="overflow-x:auto"><img src="__XCAND__" style="height:220px;display:block"></div>
+</section><section>
+  <h2>④ 已知短板（请重点看）</h2>
+  <ul class="issues">
+    <li>12-08：1~2 月统一用春节船（配置 938102 改为 01-04~03-01），情人节配置行已删；情人节图保留在页面里只作存档，不会上线。</li>
+    <li>第二版 3 阶参照万圣 2→3 的跳法，整条船换主色和剪影：圣诞从红换成冰蓝白，春节从红换成金配翡翠，情人节从粉白换成深紫酒红配粉光。</li>
+    <li>春节 3 阶龙头龙尾往两边伸，船偏宽，所以高度只到 y≈40，比另外两条矮一截（勾上「显示底线」能看出来）。</li>
+    <li>圣诞 3 阶冰晶版被否了，这版改回圣诞配色：2 阶是红船身，3 阶换成绿船身、主桅变大圣诞树。另外 5 张候选在上面「⑤ 圣诞 3 阶候选」一节。</li>
+    <li>新 3 阶船体里画了发光，叠上 4 阶的程序光晕可能偏亮，请在赛道 4 阶那一格看一下。</li>
+    <li>4 阶没出新图：复用 3 阶 + 程序雾和光晕。如果要 4 阶单独出图，配置表 DK_Stage4 那格填上就能用，代码不用改。</li>
+  </ul>
+</section>
+
+<footer>图源：client/Assets/Res/UI/Spirits/ActvGuildRegatta/img_Activity_regatta_ship_{xmas,cny,val}_{1,2,3}.png（400×400，船底 y=356）· 配置表 ActvGuildRegattaShipSkin 938101~938103 · 雾粒子为网页模拟，实际以 Unity 粒子为准。</footer>
+
+<div class="zoom" id="zoom"><div><div class="box bg-check" id="zbox"><img id="zimg"></div><div class="cap" id="zcap"></div></div></div>
+
+<script>
+const IMGS = __IMGS__;
+const LANE = "__LANE__";
+const SKINS = [
+  {k:"halloween",name:"万圣（现网默认）",short:"万圣",mist:["#B8A6FF","#7FFFD4"],ripple:"#CFE8FF",color:"#a98bff",start:null,end:null,id:"—"},
+  {k:"xmas",name:"圣诞",short:"圣诞",mist:["#FFE7A0","#FFFFFF"],ripple:"#DFF4FF",color:"#7fd18b",start:"2026-12-14 00:00:00",end:"2027-01-04 00:00:00",id:938101},
+  {k:"cny",name:"春节",short:"春节",mist:["#FFC64A","#FF5A3C"],ripple:"#FFE3A0",color:"#ff7a5c",start:"2027-01-04 00:00:00",end:"2027-03-01 00:00:00",id:938102},
+  {k:"val",name:"情人节",short:"情人节",mist:["#FF8FC8","#FFE1F0"],ripple:"#FFD6EA",color:"#ff9fd0",start:"",end:"",id:0},
+];
+const stageImg=(k,st)=>IMGS[k][Math.min(st,IMGS[k].length)-1];
+const $=s=>document.querySelector(s);
+function seg(el,cb){el.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;el.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));cb(b.dataset.v)})}
+
+/* ---------- lane ---------- */
+let laneSkin="xmas",laneSz=150;
+$("#laneSkin").innerHTML=SKINS.map(s=>`<button data-v="${s.k}" class="${s.k===laneSkin?'on':''}">${s.short}</button>`).join("");
+$("#lane").style.backgroundImage=`url(${LANE})`;
+const mists=[];
+function buildLane(){
+  const s=SKINS.find(x=>x.k===laneSkin);const L=$("#lane");L.innerHTML="";mists.length=0;
+  [1,2,3,4].forEach((st,i)=>{
+    const d=document.createElement("div");d.className="ship";d.style.left=(14+i*24)+"%";d.style.setProperty("--sz",laneSz+"px");d.style.setProperty("--rc",s.ripple);
+    d.innerHTML=`<div class="rip"></div><div class="rip"></div><div class="rip"></div>
+      <div class="body" style="animation-delay:${-i*.6}s">
+        <div class="glow" style="background:radial-gradient(${s.mist[0]},transparent 70%);opacity:${st>=4?.55:0}"></div>
+        <img class="s" src="${stageImg(s.k,st)}"><img class="flash" src="${stageImg(s.k,st)}">
+        ${st>=4?`<canvas class="mist" width="${laneSz*1.6}" height="${laneSz*1.3}"></canvas>`:""}
+      </div><div class="tag">${st} 阶${st===4&&s.k!=="halloween"?"（=3阶图+雾）":""}</div>`;
+    L.appendChild(d);
+    const c=d.querySelector("canvas.mist");if(c)mists.push({c,cols:s.mist,parts:[]});
+  });
+}
+function hex2rgb(h){const n=parseInt(h.slice(1),16);return[n>>16&255,n>>8&255,n&255]}
+function tickMist(){
+  mists.forEach(m=>{
+    const g=m.c.getContext("2d"),W=m.c.width,H=m.c.height;g.clearRect(0,0,W,H);
+    if(m.parts.length<46)m.parts.push({x:W*(.25+Math.random()*.5),y:H*(.55+Math.random()*.3),r:4+Math.random()*10,vx:(Math.random()-.5)*.4,vy:-.25-Math.random()*.45,life:0,max:110+Math.random()*80,t:Math.random()});
+    m.parts=m.parts.filter(p=>p.life<p.max);
+    const c0=hex2rgb(m.cols[0]),c1=hex2rgb(m.cols[m.cols.length-1]);
+    m.parts.forEach(p=>{p.life++;p.x+=p.vx;p.y+=p.vy;const k=p.life/p.max,a=Math.sin(Math.PI*k)*.55;
+      const c=c0.map((v,i)=>Math.round(v+(c1[i]-v)*p.t));
+      const gr=g.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*(1+k));gr.addColorStop(0,`rgba(${c},${a})`);gr.addColorStop(1,`rgba(${c},0)`);
+      g.fillStyle=gr;g.beginPath();g.arc(p.x,p.y,p.r*(1+k),0,7);g.fill();});
+  });
+  requestAnimationFrame(tickMist);
+}
+seg($("#laneSkin"),v=>{laneSkin=v;buildLane()});
+seg($("#laneSize"),v=>{laneSz=+v;buildLane()});
+$("#stageUp").onclick=async()=>{
+  const s=SKINS.find(x=>x.k===laneSkin);const ships=[...document.querySelectorAll("#lane .ship")];
+  const first=ships[0],img=first.querySelector("img.s"),fl=first.querySelector("img.flash"),tag=first.querySelector(".tag");
+  for(let st=1;st<=4;st++){
+    img.src=fl.src=stageImg(s.k,st);tag.textContent=st+" 阶";
+    fl.animate([{opacity:0},{opacity:.95,offset:.3},{opacity:0}],{duration:520});
+    first.querySelector(".body").animate([{transform:"scale(1)"},{transform:"scale(1.12)"},{transform:"scale(1)"}],{duration:520});
+    await new Promise(r=>setTimeout(r,900));
+  }
+  buildLane();
+};
+
+/* ---------- grid ---------- */
+let gBg="sea",gSz=150;
+function buildGrid(){
+  const ref=$("#refLine").checked;
+  let h=`<tr><th></th>${[1,2,3,4].map(i=>`<th>${i} 阶</th>`).join("")}</tr>`;
+  SKINS.forEach(s=>{
+    h+=`<tr><td class="rowh"><b>${s.name}</b><span>${s.id}</span><br><span>${s.k==="halloween"?"雾为原粒子色(近似) ":""}雾 ${s.mist.map(c=>`<i class="chip" style="background:${c}"></i>`).join("")} 涟漪 <i class="chip" style="background:${s.ripple}"></i></span></td>`;
+    [1,2,3,4].forEach(st=>{
+      const lane=gBg==="lane"?`style="background-image:url(${LANE})"`:"";
+      h+=`<td class="cell bg-${gBg}" ${lane} data-k="${s.k}" data-st="${st}"><img src="${stageImg(s.k,st)}" width="${gSz}" height="${gSz}">
+        ${ref?`<div class="ref" style="top:${gSz*356/400}px"></div><div class="ref" style="top:${gSz*6/400}px;border-color:#5af"></div>`:""}
+        ${st===4&&s.k!=="halloween"?`<span class="note4">复用3阶</span>`:""}</td>`;
+    });
+    h+="</tr>";
+  });
+  $("#grid").innerHTML=h;
+}
+seg($("#gridBg"),v=>{gBg=v;buildGrid()});
+seg($("#gridSize"),v=>{gSz=+v;buildGrid()});
+$("#refLine").onchange=buildGrid;
+$("#grid").addEventListener("click",e=>{const td=e.target.closest("td.cell");if(!td)return;const s=SKINS.find(x=>x.k===td.dataset.k);
+  $("#zimg").src=stageImg(s.k,+td.dataset.st);$("#zbox").className="box bg-"+(gBg==="lane"?"sea":gBg);$("#zcap").textContent=`${s.name} · ${td.dataset.st} 阶 · 400×400 原尺寸`;$("#zoom").classList.add("on")});
+$("#zoom").onclick=()=>$("#zoom").classList.remove("on");
+
+/* ---------- timeline ---------- */
+const ms=s=>Date.parse(s.replace(" ","T")+"Z");
+const T0=ms("2026-12-01 00:00:00"),T1=ms("2027-03-01 00:00:00");
+const pct=t=>((t-T0)/(T1-T0)*100);
+function buildTl(){
+  let h="";
+  SKINS.filter(s=>s.start).forEach(s=>{const a=pct(ms(s.start)),b=pct(ms(s.end));h+=`<div class="bar" style="left:${a}%;width:${b-a}%;background:${s.color}">${s.short}</div>`});
+  ["2026-12-01","2026-12-14","2027-01-04","2027-02-01","2027-03-01"].forEach(d=>{h+=`<div class="axis" style="left:${pct(ms(d+" 00:00:00"))}%">${d.slice(5)}</div>`});
+  h+=`<div class="cur" id="cur"></div>`;$("#tl").innerHTML=h;
+}
+function pickSkin(t){let best=null;SKINS.filter(s=>s.start).forEach(s=>{const a=ms(s.start),b=ms(s.end);if(t>=a&&t<b&&(!best||a>ms(best.start)||(a===ms(best.start)&&s.id>best.id)))best=s});return best}
+function upd(){const v=$("#when").value;if(!v)return;const t=Date.parse(v+":00Z");const s=pickSkin(t);
+  $("#cur").style.left=Math.max(0,Math.min(100,pct(t)))+"%";
+  $("#res").innerHTML=s?`→ 用 <b>${s.name}</b> 船（配置行 ${s.id}）`:`→ 无节日窗口，用 <b>万圣原船</b>`;}
+$("#when").oninput=upd;
+buildLane();buildGrid();buildTl();upd();tickMist();
+</script>
+</body>
+</html>

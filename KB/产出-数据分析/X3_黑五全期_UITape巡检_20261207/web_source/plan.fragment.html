@@ -1,0 +1,85 @@
+
+<div class="hero" id="plan-start">%%GRAPHIC%%
+ <div class="hero-copy"><div class="eyebrow">X3 / Christmas W1 / Proposed changes</div>
+ <h1>圣诞 W1 <span class="title-tail"><em>体验优化方案</em></span></h1>
+ <p>用黑五验证过的信号定优先级。先确认圣诞能复现什么，再动遮罩、资源加载和礼包入口。黑五的比例不是圣诞的故障率。</p>
+ <div class="plan-jump"><a href="#priority">看分工优先级</a><a href="#work">看修改与验收</a><a href="#check">看上线复查</a></div>
+ </div>
+ <div class="stats"><div class="stat"><b>02</b><small>条首要线索 · 遮罩 / 卡顿</small></div><div class="stat"><b>25</b><small>个转盘专属包 · 单独防误露</small></div><div class="stat"><b>1h / 24h</b><small>首小时定位 · 24 小时复看</small></div></div>
+</div>
+<section id="priority">
+ <div class="sec-head"><div><div class="eyebrow">Decision / Owners</div><h2>先做什么</h2></div></div>
+ <div class="panel">
+ <div class="tablebox" role="region" aria-label="优化优先级矩阵" tabindex="0"><table class="plan-matrix">
+ <thead><tr><th>顺序</th><th>任务</th><th>什么时候做</th><th>建议负责</th></tr></thead><tbody>
+ <tr><td>上线前先验</td><td><a href="#wheel">转盘支付、领奖与外层礼包隔离</a></td><td>新版到 QA 后即验。购买、奖项异常或已复现的主城刷屏优先于一般死点。</td><td>客户端 / QA · 服务端协查支付和奖项</td></tr>
+ <tr><td>P1 · 首批</td><td><a href="#book">鉴藏册首开、翻页及反复重开</a></td><td>开场前抓 QA 基线，上线后按平台、画质、设备档位和版本取样。</td><td>客户端性能 / QA</td></tr>
+ <tr><td>P1 · 航海开场</td><td><a href="#voyage">大富翁遮罩生命周期</a></td><td>P1 排期 12/10，以实际配置和实例窗为准。先录流程，再决定改反馈还是改遮罩。</td><td>客户端交互 / QA</td></tr>
+ <tr><td>P2 · 同批回归</td><td><a href="#reuse">福箱首开、圣诞倒数日历归因</a></td><td>首日确认实机和目标 ID。其他高连点玩法留专项，不套改到圣诞。</td><td>客户端 / 数据 / QA</td></tr>
+ </tbody></table></div>
+ <p class="sub">建议预留一次 60–90 分钟的双端关键链路验收，一个半天的 Android 性能抓样。实际修改与回归工期等复现结论后估，不绑定发布承诺。</p>
+ <p class="note">方案内的优先级为建议。黑五日志证明信号和路径，不证明圣诞已出故障。仅输出方案，不改游戏、发布或启用定时任务。</p>
+ </div>
+</section>
+<section id="work">
+ <div class="sec-head"><div><div class="eyebrow">Work packages / Evidence → Fix → Verify</div><h2>改法与验收</h2><p class="sub">每项先复现场景，先拿非破坏性证据，再选最小修复。</p></div></div>
+ <div class="work">
+ <article class="task" id="wheel"><header><span class="task-no">01</span><div><h3>转盘与主城礼包分开验</h3><p class="sub">150901 · 转盘内容 50901 · 25 个专属 Pack ID</p></div><span class="flag warn">上线前验收</span></header>
+ <div class="detail">
+  <div><div class="label">问题和边界</div><p>黑五命运轮的部分轻触落在背景，Spin 有 <strong>778 次 / 144 人</strong>的不可交互拦截。这只能提示要查状态反馈，不能归因到圣诞转盘。主城普通礼包位误露是另一条问题线。</p></div>
+  <div><div class="label">候选做法</div><ul><li>支付、等待结果、跑灯、领奖、退出都用明确的可操作状态与反馈。不为了降低死点放开领奖或购买防重。</li><li>沿已确认的规则，关掉领奖弹窗后再弹 VIP。单验支付取消、超时或退页的恢复和提示，不吞、不重复。</li><li>专属包只从转盘入口出现。排查普通礼包的候选来源和展示位绑定，保留正常礼包和合法外链入口。</li></ul></div>
+  <div><div class="label">验收与上线复看</div><ul><li>QA 走首购、连续购买、取消、断线重连、后台返回。每个订单只对应一份结果与奖励。</li><li>领奖关闭前无 VIP 抢焦点；关闭后只弹一次，异常路径可恢复。</li><li>逐刷主城普通礼包位、登录弹脸和货架。专属包误露为 0，普通礼包对照仍显示。Datain 按 Pack ID 与界面核对，没埋点的图标看真机。</li></ul></div>
+ </div><div class="owner">对照点 · UIActvSmallRandomPack 的 VIP 维护链路 · 圣诞试点 07_wheel_pack_surfaces</div></article>
+ <article class="task" id="book"><header><span class="task-no">02</span><div><h3>鉴藏册首开先能操作，再补重资源</h3><p class="sub">圣诞入口 10072301 · UICardBookFestival</p></div><span class="flag">P1 · 首批</span></header>
+ <div class="detail">
+  <div><div class="label">证据</div><p>黑五三段 Android 卡顿上报占比 <strong>%%CARD_A_RANGE%%</strong>，iOS <strong>%%CARD_I_RANGE%%</strong>。W3 入口匹配的 Android 终结行同方向。尚未定位解码、布局刷新或 IO 中哪一项占主导。</p></div>
+  <div><div class="label">候选做法</div><ul><li>分开量冷开、热开、翻章、领奖回页。将 Refresh、格子绑定、贴图/视频请求分段量时。</li><li>如果首开是同步布局与资源加载堆在一帧，优先出骨架与可操作页签。只调度首屏图，未见章节的重资源按需加载。</li><li>如果翻页重复绑定是热点，复用已绑定格子，旧异步回调必须校验当前册和章节，避免串图或旧奖励覆盖。</li></ul></div>
+  <div><div class="label">验收与上线复看</div><ul><li>同版本、同画质、各端同一档机型检查冷开、热开、翻页、退出重开。</li><li>不能出现空卡、串图、漏奖、页签卡死或新增 OOM。优化首开不能把同等卡顿转移到首次翻页。</li><li>线上按同端同档比较 ≥300 ms 卡顿行和首开到可操作时间，分别报分母及最长帧 P50。</li></ul></div>
+ </div><div class="owner">对照点 · UICardBookFestival.OnShown → Refresh / RefreshCardBook · 资源和布局热点均为待测</div></article>
+ <article class="task" id="voyage"><header><span class="task-no">03</span><div><h3>大富翁只在必要时挡输入</h3><p class="sub">圣诞 10072152 · UIActvVoyage · 以实际开场为准</p></div><span class="flag">P1 · 航海开场</span></header>
+ <div class="detail">
+  <div><div class="label">证据</div><p>黑五双端死点长期约 10%–12%。12/01 <code>Root/Sp_Mask</code> 死点 <strong>%%MASK_COUNT%% 次 / %%MASK_USERS%% 人</strong>。现有代码在请求、跑轮/跳动画时管理遮罩，日志不能判定是哪一步多挡。</p></div>
+  <div><div class="label">候选做法</div><ul><li>按「可投骰 → 请求 → 动画 → 结算 → 可继续」标出遮罩开关。分别复现正常、动画跳过、超时、离开后返回。</li><li>正常锁定给可见反馈。不让整屏透明遮罩吞无关操作；该锁的关键动作继续锁。</li><li>若发现遮罩在请求错误、跳过或退页后残留，优先修退出路径的释放，不能仅用事件分类把死点从报表移除。</li></ul></div>
+  <div><div class="label">验收与上线复看</div><ul><li>锁中连点不重复发起掷骰，结算关闭后下一步可用，不需多点一次。</li><li>支付与扣道具不受影响。每个异常路径复测一遍，回包与页面状态都对账。</li><li>比同端、同 cfg、同触发路径的遮罩 D/Q 与下一步成功率。黑五热点人数只作定位参考。</li></ul></div>
+ </div><div class="owner">对照点 · UIActvVoyage.mGoSpMask · MoveStepComplete / StartPlayTurntableAnim / ResetUIInfo</div></article>
+ <article class="task" id="reuse"><header><span class="task-no">04</span><div><h3>福箱和日历先分清页面与活动</h3><p class="sub">10072142 / UIActvCrafting · 10072151 / UIActvResignLogin</p></div><span class="flag">P2 · 同批回归</span></header>
+ <div class="detail">
+  <div><div class="label">证据</div><p>黑五福箱 W1 匹配样本的 Android 卡顿行是 <strong>26.44%</strong>，iOS <strong>1.69%</strong>。W3 签到复用页 Android 死点 <strong>%%CHECKIN_PANEL%%</strong>，活动匹配样本为 <strong>%%CHECKIN_MATCH%%</strong>。</p></div>
+  <div><div class="label">候选做法</div><ul><li>福箱将入场视频、活动窗口挂载、开箱后的展示分开取证。只有某段确认超时才动对应资源，保留已确认的动效与预览体验。</li><li>倒数日历只看活动 ID 10072151。通用日历与角色补签等复用页不混入分母。</li><li>若匹配样本太少或路径漏配，先补「cfg + 入口来源 + 状态」的轻量归因，事件只采聚合所需字段。</li></ul></div>
+  <div><div class="label">验收与上线复看</div><ul><li>福箱分别验证首进、首次开箱、重复开箱和关闭返回。资源缺失、黑屏和音画错位单列。</li><li>日历测可领、不可领、补签和奖励详情。页签 ID 与实际活动一致，再看死点和卡顿。</li><li>若首页礼包与节日内嵌礼包使用同窗，也必须按活动或商品精确归因。</li></ul></div>
+ </div><div class="owner">对照点 · UIActvMainPanel.TraceActivityTab · 黑五 101412 与复用窗口的对照样本</div></article>
+ </div>
+</section>
+<section id="bf-followup">
+ <div class="sec-head"><div><div class="eyebrow">Black Friday / Next reuse</div><h2>黑五专项优化</h2><p class="sub">针对已收官的活动留复用修正，不加进圣诞 W1 的发版范围。下列路径均是黑五录像线索，先验证行为。</p></div></div>
+ <div class="panel"><div class="tablebox" role="region" aria-label="黑五专项优化清单" tabindex="0"><table class="plan-matrix">
+ <thead><tr><th>问题</th><th>黑五证据</th><th>候选做法</th><th>验收</th></tr></thead><tbody>
+ <tr><td>鱼篓空态</td><td>11/26 空状态死点 257 次 / 64 人</td><td>空态用明确文案与非按钮样式。如果用户需要下一步，给单独的「去钓鱼」入口。不把空白整页绑成按钮。</td><td>空鱼篓和有鱼两种状态分别验。空态只在明确入口跳转，有鱼卡片仍能查看。</td></tr>
+ <tr><td>钓鱼收线</td><td>11/26 同一按钮有大量生效、连点与被拒记录</td><td>保留玩法要求的连点。按可收线、等待回包、收线结束三个状态分开记录，只有可操作时仍被拒才查输入丢失。</td><td>正常连点和误触能区分，收线窗口内操作生效，结算和背包数量不受影响。</td></tr>
+ <tr><td>挖孔引导与棋盘</td><td>11/24 首挖引导遮罩死点 445 次 / 196 人</td><td>校验引导高亮是否对准首个可挖格。无效格给状态说明。只有引导状态错误才调整射线范围。</td><td>按步骤高亮、跳过引导、退页重进三条都能继续挖，已挖格与不可挖格不多扣道具。</td></tr>
+ <tr><td>黑五命运轮</td><td>12/01 Spin 不可交互拦截 778 次 / 144 人</td><td>正常转动时给等待或禁用反馈，结果展示完成后恢复操作。活动前后和转轮内外不混统计。</td><td>连点只触发一笔操作，结算后能立刻开始下一轮，无重复扣币或重复奖励。</td></tr>
+ <tr><td>限时抢购二期</td><td>101051 参与和页签均未观测</td><td>运营核部署回执和实际可见时段。若没开，不做界面数据结论。</td><td>能对上实际开关和服段，再决定是否需要专项复测。</td></tr>
+ </tbody></table></div></div>
+</section>
+
+<section id="check">
+ <div class="sec-head"><div><div class="eyebrow">Validation / Before &amp; after</div><h2>怎么知道真的有改善</h2></div></div>
+ <div class="timeline">
+ <article><div class="eyebrow">T− / QA</div><h3>旧新版本同路径</h3><p>同设备、同画质，按实际开场与账号前置状态走完整路径。把卡顿与不能继续、重复付费、误露等功能类结果分开登记。</p></article>
+ <article><div class="eyebrow">T+1h / Initial</div><h3>先确认曝光和入库</h3><p>从实际开场计首小时。等参与、页签、UI Tape 各自入库覆盖，再报对应 cfg 的计数。记录开始时间、版本、服段和分母，无数据写未观测。</p></article>
+ <article><div class="eyebrow">T+24h / Recheck</div><h3>按同端同档复算</h3><p>保留计数、采样覆盖和有问题的路径。若分组、机型或入口混杂，先补证据。不拿黑五对圣诞的差值当修复收益。</p></article>
+ </div>
+ <div class="panel" style="margin-top:12px">
+ <h3>验收判定</h3><ul class="rule-list">
+ <li><strong>功能类</strong>：重现路径全部通过且旧问题不再出现，正常购买、领奖、投骰、普通礼包和活动入口不回归。</li>
+ <li><strong>体验类</strong>：同口径改善才记有效。窗口行须给出分子分母，录到的 D/Q/R/H 须能解释状态。样本不足记待观察。</li>
+ <li><strong>下一批</strong>：黑五鱼篓空态、钓鱼收线和挖孔引导另立复现。101051 无线上样本，先查运营部署回执，不把它排成客户体验修复。</li>
+ </ul>
+ </div>
+</section>
+<section id="plan-sources">
+ <div class="sec-head"><div><div class="eyebrow">Evidence / Scope</div><h2>证据范围</h2></div></div>
+ <div class="panel detail-content"><p>黑五三段为 11/13 08:00 至 12/07 08:00（北京时间），只覆盖 UI Tape 抽样玩家。查阅《黑五全期 UI Tape 巡检报告》的窗口数据、活动归因、录像路径，以及圣诞试点的上线前快照。</p>
+ <p>代码观察基于 12/07 可见的 <code>origin/master@ae20ab08345</code> 与圣诞候选 <code>origin/dev_festival@b61e6571552</code>。以上改法为建议，未动配置、客户端源码、DLC 或运营开关。</p></div>
+</section>
+<footer class="foot">X3 · 黑五证据 → 圣诞优化与验收 · 2026-12-07</footer>

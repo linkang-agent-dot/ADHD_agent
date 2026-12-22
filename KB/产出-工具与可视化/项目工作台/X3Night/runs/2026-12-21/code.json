@@ -1,0 +1,58 @@
+{
+  "day": "2026-12-21",
+  "sha": "4d0235618ebeffc0c1bbaaf33da5496375a32e48",
+  "status": "partial",
+  "summary": "代码审查 C01~C08 全部未核，整轮 partial；已读部分未发现确定的阻断缺陷。证据缺口：review-diffs.json 的 gaps 标明有敏感路径被略过、LowMemoryManager.cs 差异被截断，补查分片未逐行审；UIWorldBossDaily 六个文件、TGS、测试与 CI 脚本未逐行读；Text 表差异为二进制。config-index 九张表均 ok，history-rules 索引未过期（6.56 天）。出包：未跑 Unity 收集器、无构建依据，184 条白名单外引用链候选未排除，不能确认拦包。视频：486 个按需多段目录未证实分包，Assets/Res/Video/XmasCannon 16 段 24.38MiB 继承驻包标记，待确认是否有意留主包。本轮是 dev 合入 dev_festival 加重新导表，涉及远航赛任务板、鉴藏册、活动延期 GM、海瑟投毒邮件、黑市鉴定、竞技场复仇入口。新增文案 key Text_HeroHealing_PoisonTip、Text_HeroHealing_PoisonHelp、TXT_GuildRegatta_State_Expired 是否进多语言表未能核实。12-18 至 12-20 三晚验包均阻塞，本轮目录也无构建、导表或测试运行结果。",
+  "checks": [
+    {
+      "item": "C01",
+      "verdict": "未核",
+      "basis": "assets-check/结论.md 第5-7行；静态引用候选.csv 第2-185行；目录标记.csv 第2行；scan.json missingMarks、candidates=184、baselineHits=362；预制体直引.csv 共1629条；review-diffs.json 第135-170行及 gaps（第1188-1191行）；history-rules/precheck-list.md 第194-196、200行",
+      "actual": "未跑 Unity 收集器，缺构建依据，184 条白名单外候选均未排除，不能确认拦包。命中目录与行号（静态引用候选.csv）：Assets/Res/Effect 第2-101行100条，均经 EffectDurationConfig.asset 引用；UI/Prefab/Abyss 与 Spirits/Abyss 第102-104行；Spirits/ActvGuildRegatta 第105行；Spirits/BigPictureNoAtlas 第106-113行；Spirits/Role/FullLength 第114-128行；Sprite/DateTravel 第129-134行；Sprite/FishingGame 第135-146行；Unit/WorldMap/Monster 第147-162行；Unit/WorldMap/Ship 第163-185行，含 Xmas26Angler、Penguin、Swan、Walrus 四艘圣诞船动画。另有一条 DOWNLOAD 标记的 GUID 6ef4478cad5d4cfe9f07e1ee6d15fcd2 解析不到目录。本轮差异全文检索 BundleMarkConfig、MarkedFolder、MainPromotionGate、DOWNLOAD 均 0 命中，构建脚本只把磁盘门槛 20/30/40 改为读 presets.json、缺文件时回落原值；但有敏感路径被略过，不能据此断言标记未变。Context 与保留清单本轮目录未提供。存续主包豁免与历史基线逐条比对未做。"
+    },
+    {
+      "item": "C02",
+      "verdict": "未核",
+      "basis": "assets-check/视频目录.csv 第2-671行；结论.md 第14-506行；视频直引.csv 仅表头；scan.json registered 7 项、staticVideos=[]、videoRefs=0；目录标记.csv 第78-98行；前次对照.json；history-rules/precheck-list.md 第194-195行",
+      "actual": "486 个目录推断为多段可能合包，未命中逐段或特殊收集规则，是否分包未证实；前次对照新增 0、仍命中 486。合计体积未计算。最大单段 16.98MiB 在 Hero/Interact/1021/102103（6段86.71MiB），其次 Hero/Interact/1020/102004（6段82.86MiB，最大15.75）；总量最大为 Goddess（40段137.96MiB，最大7.98）。活动相关命中：ActvWineCup 第3行3段8.31MiB；BlackGoldSkinPack 第4行3段8.22MiB；CollectCard 第5行6段16.78MiB；VideoRes/FishingGame 第662行13段27.56MiB。已匹配逐段拆分：MonsterMonopoly 第659行37段52.32MiB；VideoRes/XmasCannon 第670行9段11.97MiB。Assets/Res/Video/XmasCannon 第671行16段24.38MiB（最大3.57）继承 Assets/Res/Video 的 INSTALL 标记为驻包，与历史规则「视频放 DownloadVideo、不进 main」不符，是否有意留主包无依据。静态直引单查：视频直引 0 行。本轮差异无视频目录迁移；.mp4 只出现在 CI 脚本差异第940、947行，未读其上下文。大富翁 341a51d910f 与 DF 目录差异本轮无数据，未比对。"
+    },
+    {
+      "item": "C03",
+      "verdict": "未核",
+      "basis": "review-diffs.json 第408行 OnDemandAssetsMgr.cs、第415行 StartupStreamingTiming.cs；全文检索 VideoClip、decoder.clip、HasClip 在 review-diffs.json 与 diff-parts 分片均 0 命中；「VideoPlayer|.mp4|Assets/Res/Video」命中3行，其中第940、947行为 CI 脚本，另一行未定位",
+      "actual": "本轮未见新增视频接入或解除预制体引用，也未见新增 VideoClip.length/width/height 直调。OnDemandAssetsMgr 只加了启动计时并用 try/finally 包住初始化，取消令牌照旧传给清单等待、StreamingManager.Init 和预下载，VideoCacheJanitor 调用保留。未核原因：一处命中行未定位，敏感路径被略过，弱网首播、连点、跳过、切后台、下载失败回退和资源释放无实机或测试证据。"
+    },
+    {
+      "item": "C04",
+      "verdict": "未核",
+      "basis": "snapshot.json commits（4aba0b6d 合并 dev、4d023561 重新导表）；review-diffs.json 第9、177、184、772、779、786、793、1129行；DF/ABTestSplit__ABTestSplit.tsv 第50、51、55行；DF/Mail__MailTemplate.tsv 第292行",
+      "actual": "已核一致：客户端 TABLE_DATA_VERSION 122441→122656，与 server/TableDataVersion.txt 的 122656 相同；DF 的 ABTestSplit 三行和邮件模板 5010311 与差异的新增行一致。ABTest 表 ID 10181120 分组 [100,0]→[80,20]，Filter 收窄为安卓且 patch_version≥5133；10181121（船只55级木板首档价格）TestSwitch 0→1；10181125 的 Val 1797235200→2147483647。这三项随 dev 带入，是否应在 dev_festival 保留无依据。未核：AllTableDataMd5 只有 ABTestSplit 和 16 个 i18n 变化，而 Mail、RuleTips 的 tsv 有改动，推测文案只进 i18n，未验证；Text__Text.tsv 差异为二进制，逐行看不了；代合、撤回、同字段多改、旧分支遗漏以及与 master、dev 的区分缺首末真实差异，且有敏感路径被略过。"
+    },
+    {
+      "item": "C05",
+      "verdict": "未核",
+      "basis": "review-diffs.json 第1073行 CenterHostedSingleActivityHandler.Extend.cs、第1087行 ActivityMeta.cs、第1094行 ArenaMeta.cs、第1101行 BlackMarketMeta.cs、第1108行 HeroMeta.API.cs、第1115行 HeroMeta.Skill.cs、第1122行 HeroMeta.cs；服务端测试第1133-1182行未读",
+      "actual": "静态阅读未见扣发或付费逻辑变更，也未见确定缺陷，但都没有运行证据。活动延期 GM：仅 GM_OP_SUPER 权限，校验参数、非跨服、未结束、不可缩短、不超父活动窗口；靠反射取私有字段 mActivityExpireQueue，取不到整批拒绝；先改内存并通知在线玩家再存盘，存盘失败返回繁忙但内存已改。玩家侧 SyncExtendedActivity 保留原对象，不触发结算、回收或重置限购；起始时间不一致时仍走旧的删建路径。竞技场复仇：showRevenge 被常量 ArenaRevengeEnabled=false 关掉，只隐藏新战报入口，已有战报的复仇请求是否仍可达未核。黑市：无待决物品时照旧拒绝，只把日志降级，连续 10 次再告警。海瑟投毒：邮件模板 5010311 改为常量；查施毒者 500ms 超时后降级为公开 ID 照发；HeroMeta.API 第465行附近清标记与移除伤情的先后在差异片段里看不到。并发重试幂等、重复领取、背包已满、断线重连、跨日、结束补发本轮未触及，也无法验证。"
+    },
+    {
+      "item": "C06",
+      "verdict": "未核",
+      "basis": "review-diffs.json 第233、240-275、317行（黑市、聊天数据层）；第499、506、513、520、527、534、548、555、562行（UI）；未读：第566-608行 UIWorldBossDaily 等六个文件（约5.4万 token）、第454-489行 TGS、第401行 LowMemoryManager.cs（截断，见 gaps）及 diff-parts/765b1c2c0d59-4aba0b6d0a.txt",
+      "actual": "已读部分未见确定缺陷。黑市结果窗：加在途标记和 10 秒超时，回包成败都清标记，关闭时杀掉两个 Tween，按钮在等待期间禁用；失败和超时回调直接取 G.Player 的 Meta 未判空，属低风险。远航赛任务板：新增到期计时器，在刷新和隐藏时停止，新增 Expired 状态，非可接状态不再走刷新扣次。聊天：客户端与处理器全程判空，用连接会话版本号丢弃过期的进房结果，退订时置空；新增拉取状态事件驱动空态显示。鉴藏册与英雄聊天背景：点空白退回有 400ms 防连点，有弹层或请求在途时不退。治疗界面：投毒提示只绑一次监听，仅 raycastTarget 为真时响应。未读文件和截断的 LowMemoryManager 不能判通过；奖励弹窗与动画顺序无实机证据。"
+    },
+    {
+      "item": "C07",
+      "verdict": "未核",
+      "basis": "review-diffs.json 第212行 HeroConst.cs、第226行 ActivityMeta.JinhaiNudge.cs、第499行 UIActvGuildRegattaBoard.cs、第534行 UICollectCardHost.cs；history-rules/precheck-list.md 第356行；plan.json xmas 段",
+      "actual": "已读部分未见按单一皮肤 ID 的新硬编码：5010311 从字面量提为常量，金海手册 ContentID 2705 与活动组常量为既有。受影响的当期活动：远航赛·圣诞船（12-14 至 01-03）对应任务板改动，只改代码未动美术；历史上远航赛有跨节日插画残留的记录，需实机逐张看。圣夜永冬鉴藏册对应 UICollectCardHost，上下文可见代码内写死 SnowHarbor、ChristmasGallery 背景，为既有写法，下一节日换皮时需回查。未核：UIWorldBossDaily 相关文件未读，旧活动 ID、旧资源、红点与解锁、仅有入口无功能缺实机证据；新文案 key Text_HeroHealing_PoisonTip、Text_HeroHealing_PoisonHelp、TXT_GuildRegatta_State_Expired 在 DF 目录九张表中 0 命中，Text 表不在快照内。"
+    },
+    {
+      "item": "C08",
+      "verdict": "未核",
+      "basis": "history.json（12-18、12-19、12-20 验包均 blocked，12-17 为空）；本轮目录文件清单；review-diffs.json 第9、177行（导表产物）、第615-734行与第1133-1182行（新增测试）、第296行、第1094行",
+      "actual": "实际合入可见：合并提交 4aba0b6d 加导表提交 4d023561，ABTestSplit.bytes 与 MD5 同步变化。本轮目录没有构建、导表日志或测试运行结果；新增的客户端 EditMode 测试和服务端测试只见代码，未见执行。前三晚验包都因未交付有效结果而阻塞，无真机证据可沿用。热更与 DLC 依赖未证实两处：竞技场复仇注释写明恢复须整部署并更新客户端 DLC；客户端 HeroMeta 读取投毒快照依赖旧包 link.xml 已保留 BsonDocument，只见注释。按规则，无证据不记通过，也不记产品 BUG。"
+    }
+  ],
+  "ended": "2026-12-21T00:11:28",
+  "attempt": 1
+}

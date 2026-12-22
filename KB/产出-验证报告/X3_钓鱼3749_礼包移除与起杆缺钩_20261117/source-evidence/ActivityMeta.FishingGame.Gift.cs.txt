@@ -1,0 +1,57 @@
+using System.Collections.Generic;
+using System.Linq;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Endow;
+
+namespace Logic
+{
+    public sealed partial class ActivityMeta
+    {
+        // 正式 Pack 表从 P2 八档成就礼包一一迁移；每次读取当前活动的绑定列表再筛选。
+        private static readonly HashSet<int> FishingAchievementPackIds = new()
+        { 4903063, 4903064, 4903065, 4903066, 4903067, 4903068, 4903069, 4903070, 4903123, 4903124 };
+
+        public IReadOnlyList<int> GetFishingGameAchievementPacks(long activityId) =>
+            GetActivityCfg(activityId)?.ActivityBoundPacks.Where(id => FishingAchievementPackIds.Contains(id)).OrderBy(x => x).ToArray() ?? System.Array.Empty<int>();
+
+        public IReadOnlyList<int> GetFishingGameRodPacks(long activityId)
+        {
+            var rodItems = CActvFishingGameRod.Instance.Configs.Values.Select(r => r.ItemID).ToHashSet();
+            return GetActivityCfg(activityId)?.ActivityBoundPacks.Where(id =>
+                EndowHelper.GetPreviewEndowItems(CPack.I(id)?.Content ?? 0)?.Any(i => rodItems.Contains(i.itemID)) == true)
+                .OrderBy(id => GetFishingGamePackRod(id)?.Level ?? 0).ToArray() ?? System.Array.Empty<int>();
+        }
+
+        public CActvFishingGameRodCfg GetFishingGamePackRod(int packId)
+        {
+            var rewards = EndowHelper.GetPreviewEndowItems(CPack.I(packId)?.Content ?? 0);
+            return rewards == null ? null : CActvFishingGameRod.Instance.Configs.Values.Where(r => rewards.Any(i => i.itemID == r.ItemID))
+                .OrderByDescending(r => r.Level).FirstOrDefault();
+        }
+
+        public GiftInfo GetFishingGameGift(long activityId, int packId)
+        {
+            var activity = GetActivityData(activityId);
+            if (activity == null || CheckFishingGame(activityId) != ErrCodeCommon.ErrCodeSuccess) return null;
+            var gifts = GetMeta<GiftMeta>();
+            return gifts.GetGiftIdByActivityId(activityId).Select(giftId => gifts.GetGiftInfoByID(giftId))
+                .Where(g => g != null && g.cfgID == packId && g.activityId == activityId && g.startTime >= activity.startTime
+                    && g.startTime < activity.endTime && g.startTime <= GameTime.Time && (g.endTime == 0 || g.endTime > GameTime.Time))
+                .OrderByDescending(g => g.startTime).FirstOrDefault();
+        }
+
+        // 2026-11-10 加两档 $99.99 组件礼包 4903123 / 4903124，按 Lv8 解锁（服务端 Bindings.FishingAchievementPackLevel 同口径）。
+        public int GetFishingGameAchievementPackLevel(int packId) => !FishingAchievementPackIds.Contains(packId) ? 0
+            : packId is 4903123 or 4903124 ? 8 : packId - 4903062;
+
+        public bool IsFishingGamePackUnlocked(long activityId, int packId)
+        {
+            if (GetFishingGameGift(activityId, packId) == null) return false;
+            if (FishingAchievementPackIds.Contains(packId) && (GetFishingGameData(activityId)?.level ?? 0) < GetFishingGameAchievementPackLevel(packId)) return false;
+            var cfg = CPack.I(packId);
+            return cfg != null && cfg.Prepack.All(previous => GetFishingGameGift(activityId, previous)?.purchaseNum > 0);
+        }
+    }
+}

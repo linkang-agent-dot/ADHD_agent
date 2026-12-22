@@ -1,0 +1,2 @@
+with daily as (select user_id,date(created_at-interval '8' hour) dt,sum(pay_price) gross,sum(if(iap_id in (select d.iap_id from v1041.dim_iap d where d.iap_type='混合-节日活动' and d.iap_id_name like '%弹珠%'),pay_price,0)) amt from v1041.ods_user_order where partition_date between '2026-10-22' and '2026-10-31' and created_at>=timestamp '2026-10-23 08:00:00' and created_at<timestamp '2026-10-30 08:00:00' and pay_status=1 and pay_price>0 group by 1,2)
+ select user_id,sum(gross) gross,sum(amt) rev,count_if(amt>0) pd,sum(amt*amt) sq from daily group by 1

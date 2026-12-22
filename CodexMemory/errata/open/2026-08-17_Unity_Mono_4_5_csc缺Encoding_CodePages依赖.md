@@ -11,3 +11,5 @@
 - 再犯 2026-08-17：mono.exe运行csc因System.Native缺失崩溃
 
 - 再犯 2026-08-20：直接用 Unity csc 编译 EditMode 测试，只加 NUnit 引用，先报 mscorlib/System.Object 未导入，无法形成目标失败证据
+
+- 再犯 2026-11-23：4078重测开工探测使用typeof(GameBoot)，真实类型不在全局命名空间，Roslyn报类型找不到

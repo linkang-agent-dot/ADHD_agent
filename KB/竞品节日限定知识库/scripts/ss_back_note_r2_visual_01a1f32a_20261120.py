@@ -1,0 +1,5 @@
+"""Persist actual R2/ice GIF review; visual failures are not qualification."""
+import json
+from pathlib import Path
+from datetime import datetime
+D=Path(__file__).resolve().parent.parent/'美术资产/交付暂存/A主城_20261119/SS_后半_01a1f32a';p=D/'自验选择_NexgenR2与冰火_1055.json';assert not p.exists();r={'reviewed_at':datetime.now().astimezone().isoformat(),'viewed_actual_gif_contacts':['E:/CompetitorRender/SSBack_01a1f32a_20261120/导出作业/20261120-025142-1a203f/out/cover_decoded_contact.png','E:/CompetitorRender/SSBack_01a1f32a_20261120/导出作业/20261120-024828-133570/out/cover_decoded_contact.png'],'acceptable_candidates_not_yet_qualified':[{'id':'29201063','batch':'own_nexgen4_r2','visual_note':'主体完整、绿色城与腾跃生物可辨，背景干净；原零活粒子主材质槽完整保留。'},{'id':'29201145','batch':'own_nexgen4_r2','visual_note':'原蓝冰城主体完整可辨；与R1同ID，只可计一次。'}],'rejected_visual_ids':{'29201387':'主体仍偏小且原地面阴影与主体分离，需重取景及核对原空间布局，不计合格。','29201454':'121s原区间已录足，但封面主体极小不可辨，需重取景。','29201188':'原父子激活时钟已证明且编码通过，但GIF主体仍极小，需重取景，不计合格。'},'new_A_B_C':[0,0,0],'ready_for_gallery':False};p.write_text(json.dumps(r,ensure_ascii=False,indent=2),encoding='utf-8');print(p)

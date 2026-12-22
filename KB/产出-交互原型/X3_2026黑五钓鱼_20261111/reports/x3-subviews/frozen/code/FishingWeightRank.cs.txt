@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Endow;
+using GameEvent;
+using Logic;
+using TFW.UI;
+using UnityEngine;
+
+namespace UI
+{
+    public partial class FishingWeightRank : UIBase<FishingGameUIData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mRows = WidgetContainer.AddList<RankRow>(mGoRank1, mGoRank1.transform.parent);
+            mRewards = WidgetContainer.AddList<RewardRow>(mGoRank2, mGoRank2.transform.parent);
+            mSelf = WidgetContainer.AddSingle<RankRow>(mGoMyRank1);
+            mSelfReward = WidgetContainer.AddSingle<RewardRow>(mGoMyRank2);
+            mEmpty = GameObject.transform.Find("Center_Other/Main/B2Empty")?.gameObject;
+            mGoRank1.SetActive(false); mGoRank2.SetActive(false);
+            UIHelper.AddListener(TFW.EventTriggerType.Click, mGoBtnClose, (_, _) => CloseSelf());
+            UIHelper.AddListener(TFW.EventTriggerType.Click, mGoTab1, (_, _) => SetTab(false));
+            UIHelper.AddListener(TFW.EventTriggerType.Click, mGoTab2, (_, _) => SetTab(true));
+        }
+        protected override void OnShown()
+        {
+            base.OnShown();
+            RefreshRanking();
+        }
+        private const string DailyRankTitleKey = "Text_FishingGame_EVENT_fishing_daily_rank_title";
+        private const string DailyRankMinKey = "Text_FishingGame_EVENT_fishing_daily_rank_min";
+        private const string PointColumnKey = "TXT_GuildRegatta_RankScoreUnit";
+
+        /// <summary>当日积分榜（Scope DAILY_POINT）显示整数积分；原重量榜显示 kg。</summary>
+        private static bool IsPointRank(int rankType) => CActvFishingGameRank.I(rankType)?.Scope == "DAILY_POINT";
+
+        private void SetText(string path, string text)
+        {
+            var label = GameObject.transform.Find(path)?.GetComponent<TFWText>();
+            if (label != null) label.text = text;
+        }
+
+        private void RefreshRanking()
+        {
+            mReceived.Clear();
+            mHasReceivedRanks = false;
+            mEmpty?.SetActive(false);
+            var activity = G.Player.GetMeta<ActivityMeta>().GetActivityData(Data.ActivityId);
+            var day = (int)Math.Max(0, GameTime.Time / GameTime.ONE_DAY - activity.startTime / GameTime.ONE_DAY);
+            // 11-10 日榜改当日积分（Scope DAILY_POINT，FishID=0）：按活动第几天取当天日榜行，不再要求有指定鱼。
+            mConfig = CActvFishingGameRank.Instance.Configs.Values.FirstOrDefault(r => r.DayIndex == day && r.DayIndex >= 0);
+            if (mConfig == null) { CloseSelf(); return; }
+            var points = IsPointRank(mConfig.ID);
+            mTFWImageFish.gameObject.SetActive(!points);
+            mTFWTextBubble.transform.parent.gameObject.SetActive(!points);
+            mTFWTextUnlockLevel.gameObject.SetActive(!points);
+            if (points)
+            {
+                // 当日积分榜：标题「每日排名」、分数列「积分」，原指定鱼区域只留一行入榜门槛说明。
+                SetText("Center_Other/Title/Text", TFW.Localization.LocalizationMgr.Get(DailyRankTitleKey));
+                mTFWTextPropertyTxt3.text = TFW.Localization.LocalizationMgr.Get(PointColumnKey);
+                mTFWTextName.text = TFW.Localization.LocalizationMgr.Format(DailyRankMinKey, mConfig.MinScore);
+            }
+            else
+            {
+                var fish = CActvFishingGameFish.I(mConfig.FishID);
+                UIHelper.SetImageWithDisplayKey(mTFWImageFish, CItem.I(fish.ItemID).DKIcon);
+                mTFWTextName.text = TFW.Localization.LocalizationMgr.Get(fish.Name);
+                mTFWTextBubble.text = FishingGameText.Get("LC_EVENT_actv_fishing_appear_in", TFW.Localization.LocalizationMgr.Get(CActvFishingGameFarm.I(fish.FarmID).Name));
+                var level = CActvFishingGameLevel.Instance.Configs.Values.Where(l => l.NewlyUnlockedFishIDs.Contains(fish.ID)).OrderBy(l => l.ExpThreshold).FirstOrDefault();
+                mTFWTextUnlockLevel.text = FishingGameText.Get("LC_EVENT_actv_fishing_unlock_at_lvl", level?.Level ?? 1);
+            }
+            while (mRewards.Count < mConfig.RewardSlotIDs.Count) mRewards.Add();
+            for (var i = 0; i < mRewards.Count; ++i)
+            {
+                if (i >= mConfig.RewardSlotIDs.Count) { mRewards[i].Hide(); continue; }
+                mRewards[i].Bind(CRankRewardSlotCfg.I(mConfig.RewardSlotIDs[i]));
+            }
+            BindSelf(new RankSlotItemData { id = G.PlayerID });
+            SetTab(false); RequestPage(0);
+        }
+        protected override void RegisterEvent()
+        {
+            base.RegisterEvent();
+            EventMgr.I.RegisterEvent(TEventType.OnPullRankList, OnRanks, this);
+            EventMgr.I.RegisterEvent(TEventType.FishingGameStateChanged, OnStateChanged, this);
+        }
+        private void OnStateChanged(long id)
+        {
+            if (id != Data.ActivityId || mConfig == null) return;
+            var activity = G.Player.GetMeta<ActivityMeta>().GetActivityData(id);
+            var day = (int)Math.Max(0, GameTime.Time / GameTime.ONE_DAY - activity.startTime / GameTime.ONE_DAY);
+            if (day != mConfig.DayIndex) RefreshRanking();
+        }
+        protected override void UnregisterEvent() { EventMgr.I.UnregisterEvent(this); base.UnregisterEvent(); }
+        private void RequestPage(int begin)
+        {
+            mRequestedBegin = begin;
+            UIHelper.PopErrCodeTips(G.Player.GetMeta<RankMeta>().ReqPullRankList(mConfig.ID, Data.ActivityId, begin, begin + 19, 0));
+        }
+        private void OnRanks(PullRankListAck ack)
+        {
+            if (mConfig == null || ack.key?.ID != Data.ActivityId || ack.key.rankType != mConfig.ID || ack.begin != mRequestedBegin) return;
+            if (ack.errCode != ErrCodeCommon.ErrCodeSuccess) { UIHelper.PopErrCodeTips(ack.errCode); return; }
+            mHasReceivedRanks = true;
+            foreach (var row in ack.totalRanklist) if (row.rank > 0 && row.rank <= 100) mReceived[row.rank] = row;
+            var rows = mReceived.Values.OrderBy(r => r.rank).ToList();
+            while (mRows.Count < rows.Count) mRows.Add();
+            for (var i = 0; i < mRows.Count; ++i)
+            {
+                if (i >= rows.Count) { mRows[i].Hide(); continue; }
+                mRows[i].Bind(rows[i], mConfig.ID);
+            }
+            BindSelf(ack.selfRankSlotItemData ?? new RankSlotItemData { id = G.PlayerID });
+            SetTab(mRewardTab);
+            if (ack.totalRanklist.Count > 0 && ack.end < 99 && ack.end + 1 < ack.totalNum) RequestPage(ack.end + 1);
+        }
+        private void SetTab(bool reward)
+        {
+            mRewardTab = reward;
+            mGoTab1BG1.SetActive(!reward); mGoTab1BG2.SetActive(reward);
+            mGoTab2BG1.SetActive(reward); mGoTab2BG2.SetActive(!reward);
+            SetTabLabelColor(mGoTab1, !reward);
+            SetTabLabelColor(mGoTab2, reward);
+            mTFWTextPropertyTxt2.gameObject.SetActive(!reward);
+            mTFWTextPropertyTxt3.gameObject.SetActive(!reward);
+            mTFWTextPropertyTxt4.gameObject.SetActive(reward);
+            mTFWTextPropertyTxt4.text = FishingGameText.Get("LC_EVENT_rank_award");
+            for (var i = 0; i < mRows.Count; ++i) { if (!reward && i < mReceived.Count) mRows[i].Show(); else mRows[i].Hide(); }
+            for (var i = 0; i < mRewards.Count; ++i) { if (reward && mConfig != null && i < mConfig.RewardSlotIDs.Count) mRewards[i].Show(); else mRewards[i].Hide(); }
+            if (reward) { mSelf.Hide(); mSelfReward.Show(); }
+            else { mSelfReward.Hide(); mSelf.Show(); }
+            mEmpty?.SetActive(!reward && mHasReceivedRanks && mReceived.Count == 0);
+        }
+        private static void SetTabLabelColor(GameObject tab, bool selected)
+        {
+            var label = tab.transform.Find("B2Label")?.GetComponent<TFWText>();
+            if (label != null) label.color = selected ? new Color32(255, 243, 213, 255) : new Color32(77, 42, 20, 255);
+        }
+        private void BindSelf(RankSlotItemData data)
+        {
+            mSelf.Bind(data, mConfig.ID);
+            var slot = data.rank > 0 ? mConfig.RewardSlotIDs.Select(CRankRewardSlotCfg.I)
+                .FirstOrDefault(cfg => cfg != null && cfg.RankSlotBegin <= data.rank && data.rank <= cfg.RankSlotEnd) : null;
+            mSelfReward.Bind(slot, data.rank);
+        }
+        private sealed class RankRow : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                mRank = Text("Anim/Rank"); mName = Text("Anim/Name"); mScore = Text("Anim/Level");
+                mAvatar = FishingGameAvatar.Create(WidgetContainer, GameObject.transform.Find("Anim/Head"));
+            }
+            public void Bind(RankSlotItemData data, int rankType)
+            {
+                mRank.text = data.rank > 0 ? data.rank.ToString() : "-";
+                mRank.gameObject.SetActive(data.rank > 0);
+                mScore.text = data.score <= 0 ? "-"
+                    : IsPointRank(rankType) ? UIHelper.ThreeDigitsCommaSeparated(data.score) : $"{data.score / 1000d:F3} kg";
+                Show();
+                UIHelper.ShowPlayerRankInfo(rankType, data.id, mName, mAvatar);
+                GameObject.transform.Find("Anim/NoRank")?.gameObject.SetActive(data.rank <= 0);
+                for (var i = 1; i <= 3; ++i) GameObject.transform.Find($"Anim/IconRank{i}")?.gameObject.SetActive(data.rank == i);
+                GameObject.transform.Find("Anim/B2RankGold")?.gameObject.SetActive(data.rank == 1);
+                GameObject.transform.Find("Anim/B2RankSilver")?.gameObject.SetActive(data.rank == 2);
+                GameObject.transform.Find("Anim/B2RankBronze")?.gameObject.SetActive(data.rank == 3);
+            }
+            private TFWText Text(string path) => GameObject.transform.Find(path).GetComponent<TFWText>();
+            private TFWText mRank, mName, mScore;
+            private UIPlayerAvatar mAvatar;
+        }
+        private sealed class RewardRow : UIWidget
+        {
+            protected override void OnLoad()
+            {
+                mRankGroup = GameObject.transform.Find("Anim/IconRankGroup") ?? GameObject.transform.Find("Anim");
+                mRank = mRankGroup.Find("Rank").GetComponent<TFWText>();
+                var root = GameObject.transform.Find("Anim/RewardList");
+                var existing = root.GetComponentsInChildren<ItemUnitView>(true);
+                // P2 模板还留有未挂 X3 ItemUnitView 的展示占位，不能随奖励行一起露出。
+                foreach (Transform child in root) child.gameObject.SetActive(false);
+                mItemScale = existing[0].transform.localScale;
+                var layout = root.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+                layout.childScaleWidth = true;
+                layout.spacing = 8;
+                mItems = WidgetContainer.AddList<FishingGameRewardWidget>(existing[0].gameObject, root);
+                foreach (var item in existing) mItems.Add(item.gameObject);
+            }
+            public void Bind(CRankRewardSlotCfgCfg cfg, int? selfRank = null)
+            {
+                var rank = selfRank ?? (cfg.RankSlotBegin == cfg.RankSlotEnd ? cfg.RankSlotBegin : 0);
+                var unranked = selfRank.HasValue && selfRank.Value <= 0;
+                mRank.gameObject.SetActive(!unranked);
+                mRank.text = selfRank.HasValue ? selfRank.Value.ToString() : cfg.RankSlotBegin == cfg.RankSlotEnd
+                    ? cfg.RankSlotBegin.ToString() : $"{cfg.RankSlotBegin}-{cfg.RankSlotEnd}";
+                mRankGroup.Find("NoRank").gameObject.SetActive(unranked);
+                for (var i = 1; i <= 3; ++i)
+                    mRankGroup.Find($"IconRank{i}").gameObject.SetActive(rank == i);
+                var rewards = cfg == null ? null : EndowHelper.GetPreviewEndowItems(cfg.RewardID);
+                var count = rewards?.Count ?? 0;
+                while (mItems.Count < count) mItems.Add();
+                for (var i = 0; i < mItems.Count; ++i)
+                {
+                    if (i >= count) { mItems[i].Hide(); continue; }
+                    mItems[i].GameObject.transform.localScale = mItemScale;
+                    mItems[i].Show();
+                    mItems[i].Bind(rewards[i]);
+                }
+            }
+            private TFWText mRank;
+            private Transform mRankGroup;
+            private Vector3 mItemScale;
+            private UIWidgetList<FishingGameRewardWidget> mItems;
+        }
+        private CActvFishingGameRankCfg mConfig;
+        private UIWidgetList<RankRow> mRows;
+        private UIWidgetList<RewardRow> mRewards;
+        private RankRow mSelf;
+        private RewardRow mSelfReward;
+        private readonly Dictionary<int,RankSlotItemData> mReceived = new();
+        private int mRequestedBegin;
+        private bool mRewardTab;
+        private bool mHasReceivedRanks;
+        private GameObject mEmpty;
+    }
+}

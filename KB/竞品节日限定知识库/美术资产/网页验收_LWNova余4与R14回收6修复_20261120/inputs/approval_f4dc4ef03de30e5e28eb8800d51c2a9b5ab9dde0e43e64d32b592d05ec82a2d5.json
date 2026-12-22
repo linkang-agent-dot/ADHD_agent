@@ -1,0 +1,1 @@
+11-20 20:54 leader linkang-25验收通过16015/16029/16030/16031/16049/16064同ID媒体替换。唯一源D:/CompetitorRender/LWLight_01a1f6a7_20261120/报审_修复Nova余4与R14回收6/manifest.json，冻结SHA05874d102a8fbd61cb6903eecfcc3c656c70d5da6881f212dd015ba94386993f。保ID/现有标签/旧媒体，不计新增；当前收齐尾批6合为一次发布，已按推荐执行，可调。

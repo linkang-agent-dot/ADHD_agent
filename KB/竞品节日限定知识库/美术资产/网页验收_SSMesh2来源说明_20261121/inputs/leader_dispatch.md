@@ -1,0 +1,1 @@
+LEADER_DISPATCH 2026-11-21 01:14：848/849保留施工中，原根已取得，不写来源未取到；两根有动态，原活跃Type1 GameEventReceiver/SkinEvtAnimBinder/MeshAnimControllerForAnimation播放、事件、Shader属性链未恢复，无合格原生静图，不挂参考图冒充；0合格/0新媒体/0AWM。本次仅更新来源显示。旧01:05三龙报审ready=false保留，本次不据此授权新上三龙；已收到的01:12明确批准及01:18正式b767批准与旧报审分账。

@@ -8,3 +8,5 @@
 - 教训：Editor Play Mode 状态切换是异步的，单条 timeout 只说明等待超时，不等于动作完全未生效。
 
 - 再犯 2026-08-12：editor_reload.py start 在编译成功后等待Play超过180秒仍未返回
+
+- 再犯 2026-11-22：已授权验收恢复时ExitPlaymode被EditorApplication.Exit子串安全检查拒绝

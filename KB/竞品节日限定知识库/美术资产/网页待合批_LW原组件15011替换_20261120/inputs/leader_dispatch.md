@@ -1,0 +1,1 @@
+LEADER_DISPATCH 2026-11-20 18:30 leader linkang-25验收通过LW修复原组件15011摇滚之王，来源报审_修复原组件PS1/manifest.json，SHAe1c46c5f57d71d5f7d23afe02726977ed44b87329730d6d5178095998ccfaa48。原ID/标签/配置不变，旧GIF/MP4保留；仅冻结本版本，非普通V28宿主泛放。132帧原WorldBuildingAniEffect+Simple Default状态/时钟对照，原完整11秒详情，6秒封面。按30–50合批先预检入队，不单发。

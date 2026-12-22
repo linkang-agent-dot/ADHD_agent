@@ -1,0 +1,590 @@
+# !6440 Draft: fix(xmas-supreme): 修复圣诞双至尊色珠回跳、3层互动白遮罩、配色至尊表现与排行卡裁切
+# fix/xmas-supreme-runtime-20261201 -> dev_festival  head=38bba650c24dfa419bda8e2b91708f31a6c2dfa2
+
+--- client/Assets/Scripts/UI/Chat/Content/UIShareHeroSkinUnit.cs
++++ client/Assets/Scripts/UI/Chat/Content/UIShareHeroSkinUnit.cs
+@@ -85,14 +85,16 @@ namespace UI
+                 return;
+             }
+ 
+-            // 至尊判定与 UIHeroName.RefreshSkinTierTextStyle 同口径：进阶获得(AdvanceFromSkinID>0)=至尊档。
++            // 至尊判定与 UIHeroName.RefreshSkinTierTextStyle 同口径：进阶获得(AdvanceFromSkinID>0，含至尊配色)=至尊档。
+             // 改判定时两处必须一起改，否则聊天里显示的档位和英雄界面对不上。
+-            var supreme = skinCfg.AdvanceFromSkinID > 0;
++            var tierCfg = HeroSkinChromaData.ResolveBaseSkinCfg(skinCfgID) ?? skinCfg;
++            var supreme = tierCfg.AdvanceFromSkinID > 0;
+ 
+             // 档位标签：CollectTxt 为空且是至尊档时，GetHeroSkinTierLabel 回落到通用「至尊」多语言 key
+             if (mTFWTextTier != null)
+             {
+-                mTFWTextTier.text = UIHelper.GetHeroSkinTierLabel(skinCfg.CollectTxt, supreme);
++                var collectTxt = !string.IsNullOrEmpty(skinCfg.CollectTxt) ? skinCfg.CollectTxt : tierCfg.CollectTxt;
++                mTFWTextTier.text = UIHelper.GetHeroSkinTierLabel(collectTxt, supreme);
+                 mTFWTextTier.gameObject.TrySetActive(!string.IsNullOrEmpty(mTFWTextTier.text));
+                 if (supreme)
+                 {
+
+--- client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs
++++ client/Assets/Scripts/UI/Club/UIHeroClub.InteractLayer.cs
+@@ -109,10 +109,11 @@ namespace UI
+             //   ① 至尊皮：当前预览的就是那款进阶皮
+             //   ② 皮肤专属互动：当前皮肤自己配了专属行（无进阶链的皮肤走这支，见 HasSkinOwnInteract）
+             // iOS 审核服不出三层专属互动（共饮 / 耳语 / 亲昵）
++            var currentDress = GetCurrentDressCfgID();
+             var onAdvanceTab = !UIHelper.IsIosAuditServer
+                                && ((HasAdvanceForCurrentSkin(out var advancedSkinID)
+-                                    && GetCurrentDressCfgID() == advancedSkinID)
+-                                   || HasSkinOwnInteract(GetCurrentDressCfgID()));
++                                    && HeroSkinChromaData.IsInSeries(currentDress, advancedSkinID))
++                                   || HasSkinOwnInteract(HeroSkinChromaData.ResolveBaseSkinId(currentDress)));
+             mGoInteractionList?.SetActive(onAdvanceTab);
+ 
+             if (!onAdvanceTab)
+@@ -732,14 +733,15 @@ namespace UI
+             }
+ 
+             var wornSkinID = GetWornSkinCfgID();
++            var wornBaseID = HeroSkinChromaData.ResolveBaseSkinId(wornSkinID);
+ 
+-            if (CHeroSkin.I(wornSkinID) is { AdvanceFromSkinID: > 0 })
++            if (CHeroSkin.I(wornBaseID) is { AdvanceFromSkinID: > 0 })
+             {
+-                advancedSkinID = wornSkinID;
++                advancedSkinID = wornBaseID;
+                 return true;
+             }
+ 
+-            return heroMeta.TryGetAdvancedHeroSkinID(GetViewBaseHeroCfgID(), wornSkinID, out advancedSkinID);
++            return heroMeta.TryGetAdvancedHeroSkinID(GetViewBaseHeroCfgID(), wornBaseID, out advancedSkinID);
+         }
+ 
+         /// <summary>
+@@ -773,12 +775,37 @@ namespace UI
+         /// </list>
+         /// 方法名沿用「SupremeForm」是为了不动 4 个调用点的语义（它表达的一直是「共同前置过了没」）。
+         /// </summary>
++        private static bool IsAnySkinInSeriesCanUse(HeroMeta heroMeta, int skinCfgID)
++        {
++            if (heroMeta == null || skinCfgID <= 0)
++            {
++                return false;
++            }
++
++            if (heroMeta.IsSkinCanUse(skinCfgID))
++            {
++                return true;
++            }
++
++            var series = HeroSkinChromaData.GetSeries(skinCfgID);
++            return series.Exists(r => heroMeta.IsSkinCanUse(HeroSkinChromaData.GetSkinId(r)));
++        }
++
+         private bool IsSupremeFormUnlocked()
+         {
+             var heroMeta = G.Player?.GetMeta<HeroMeta>();
++            if (heroMeta == null)
++            {
++                return false;
++            }
+ 
++            var currentSkinID = GetCurrentDressCfgID();
++
++            // 仅当当前预览皮肤属于该进阶至尊系列时，才按进阶系列持有状态判定解锁，
++            // 避免穿着 A 至尊皮（含配色）并预览未拥有的独立互动皮肤 B（如礼包「互动预览」）时误判为已解锁
+             if (HasAdvanceForCurrentSkin(out var advancedSkinID)
+-                && (heroMeta?.IsSkinCanUse(advancedSkinID) ?? false))
++                && HeroSkinChromaData.IsInSeries(currentSkinID, advancedSkinID)
++                && IsAnySkinInSeriesCanUse(heroMeta, advancedSkinID))
+             {
+                 return true;
+             }
+@@ -787,10 +814,8 @@ namespace UI
+             // 与 onAdvanceTab 的显示门槛、GetLayerUnlockItemID 取信物三处同口径。
+             // 用 worn 的后果：玩家在俱乐部里"预览"该皮肤时三颗按钮显示得出来，
+             // 但点进去 unlockItemID 恒为 0 ⇒ 解锁按钮和道具行被收起、文案还退化成"集齐至尊套装后解锁"。
+-            var currentSkinID = GetCurrentDressCfgID();
+-
+-            return HasSkinOwnInteract(currentSkinID)
+-                   && (heroMeta?.IsSkinCanUse(currentSkinID) ?? false);
++            return HasSkinOwnInteract(HeroSkinChromaData.ResolveBaseSkinId(currentSkinID))
++                   && IsAnySkinInSeriesCanUse(heroMeta, currentSkinID);
+         }
+ 
+         /// <summary>
+
+--- client/Assets/Scripts/UI/Club/UIHeroClub.SkinAdvanceTab.cs
++++ client/Assets/Scripts/UI/Club/UIHeroClub.SkinAdvanceTab.cs
+@@ -66,6 +66,15 @@ namespace UI
+             var baseSkinID = GetWornBaseSkinCfgID();
+             var hasAdvance = heroMeta.TryGetAdvancedHeroSkinID(GetViewBaseHeroCfgID(), baseSkinID, out var advancedSkinID)
+                              && heroMeta.IsHaveSkin(baseSkinID);
++            // 外部入口显式指定预览其他系列皮肤（如礼包「互动预览」传入独立皮肤 104004）时，
++            // 不显示当前穿戴皮肤的进阶两档开关，避免 SwitchTab(0) 触发切档回调覆盖 mPreviewDressCfgID
++            var currentDress = GetCurrentDressCfgID();
++            if (hasAdvance && mPreviewDressCfgID > 0
++                && !HeroSkinChromaData.IsInSeries(currentDress, baseSkinID)
++                && !HeroSkinChromaData.IsInSeries(currentDress, advancedSkinID))
++            {
++                hasAdvance = false;
++            }
+             // iOS 审核服不出传说 / 至尊切档（至尊档可预览未拥有的进阶皮肤视频）
+             if (UIHelper.IsIosAuditServer)
+             {
+@@ -83,8 +92,8 @@ namespace UI
+             // 档位文案（传说 / 至尊）写死在 prefab 的 Base/Txt 与 Advance/Txt 上，此处不再赋值：
+             // 皮肤配置的 CollectTxt 走 TXT_HeroSkin_CollectTxt_<ID>，缺 i18n 行就返回空串把文案清掉
+ 
+-            // 选中档底图是金面，浅色字糊在上面看不清，故按档位切文字色
+-            var advanceSelected = GetCurrentDressCfgID() == advancedSkinID;
++            // 选中档底图是金面，浅色字糊在上面看不清，故按档位切文字色（至尊配色同属至尊档）
++            var advanceSelected = HeroSkinChromaData.IsInSeries(GetCurrentDressCfgID(), advancedSkinID);
+ 
+             if (mTxtSkinAdvanceTabBase != null)
+             {
+@@ -97,7 +106,7 @@ namespace UI
+             }
+ 
+             // 必须在预览皮肤已确定之后再 SwitchTab：SwitchTab 走 TriggerEvent(bTouch:false) 一定会回调，
+-            // 靠 OnSkinAdvanceTabClick 里「目标 == 当前」的短路断掉「刷新→切换→回调→刷新」的递归
++            // 靠 OnSkinAdvanceTabClick 里「目标 == 当前（或同配色系列）」的短路断掉「刷新→切换→回调→刷新」的递归
+             mSkinAdvanceTab.SwitchTab(advanceSelected ? SKIN_ADVANCE_TAB_INDEX : 0);
+ 
+             // 锁图标自己控制显隐，不能走 ButtonState.SetStyle —— 本档没配 noneRoot，
+@@ -105,7 +114,10 @@ namespace UI
+             // 且必须放在 SwitchTab 之后：SwitchTab 会触发 ButtonState.OnInit 把 lockRoot 置为不可见
+             if (mGoSkinAdvanceTabLock != null)
+             {
+-                mGoSkinAdvanceTabLock.SetActive(!heroMeta.IsSkinCanUse(advancedSkinID));
++                var advSeries = HeroSkinChromaData.GetSeries(advancedSkinID);
++                var advCanUse = heroMeta.IsSkinCanUse(advancedSkinID)
++                                || advSeries.Exists(r => heroMeta.IsSkinCanUse(HeroSkinChromaData.GetSkinId(r)));
++                mGoSkinAdvanceTabLock.SetActive(!advCanUse);
+             }
+         }
+ 
+@@ -121,11 +133,16 @@ namespace UI
+         {
+             var target = index == SKIN_ADVANCE_TAB_INDEX ? mSkinAdvanceTargetID : GetWornBaseSkinCfgID();
+ 
+-            if (target <= 0 || target == GetCurrentDressCfgID())
++            if (target <= 0 || HeroSkinChromaData.IsInSeries(GetCurrentDressCfgID(), target))
+             {
+                 return;   // 断掉 SwitchTab 回调造成的递归
+             }
+ 
++            if (index == SKIN_ADVANCE_TAB_INDEX)
++            {
++                target = ResolvePreferredAdvanceSkinID(target);
++            }
++
+             mPreviewDressCfgID = target;
+             // playGreet:false —— 切档只换立绘，不重播打招呼
+             RefreshInteract(false);
+@@ -142,9 +159,10 @@ namespace UI
+         private int GetWornBaseSkinCfgID()
+         {
+             var worn = G.Player?.GetMeta<HeroMeta>()?.GetHeroWithCfgID(mViewHeroCfgID)?.dressCfgID ?? 0;
++            var wornBase = HeroSkinChromaData.ResolveBaseSkinId(worn);
+ 
+-            // 穿的就是进阶皮肤时，前置档要指回它的 AdvanceFromSkinID
+-            if (CHeroSkin.I(worn) is { AdvanceFromSkinID: > 0 } wornCfg)
++            // 穿的就是进阶皮肤（含至尊配色）时，前置档要指回它的 AdvanceFromSkinID
++            if (CHeroSkin.I(wornBase) is { AdvanceFromSkinID: > 0 } wornCfg)
+             {
+                 return wornCfg.AdvanceFromSkinID;
+             }
+@@ -164,6 +182,31 @@ namespace UI
+         /// 必须在两档开关/三层互动/立绘刷新之前，它们都读 GetCurrentDressCfgID。
+         /// 一次性：切英雄或再次进界面不会重复生效（除非入参又要求）。
+         /// </summary>
++        /// <summary>
++        /// 进入/切到至尊档时优先选用的预览皮肤：当前已穿戴同系列配色 > 至尊原色（已拥有）> 同系列已拥有配色 > 至尊原色（未拥有预览）。
++        /// 供 <see cref="OnSkinAdvanceTabClick"/> 与 <see cref="ConsumePendingShowAdvanceTab"/> 共用，确保两条入口一致。
++        /// </summary>
++        private int ResolvePreferredAdvanceSkinID(int advancedSkinID)
++        {
++            var worn = GetWornSkinCfgID();
++            if (HeroSkinChromaData.IsInSeries(worn, advancedSkinID))
++            {
++                return worn;
++            }
++
++            if (G.Player?.GetMeta<HeroMeta>() is { } heroMeta && !heroMeta.IsSkinCanUse(advancedSkinID))
++            {
++                var ownedChroma = HeroSkinChromaData.GetSeries(advancedSkinID)
++                    .Find(r => heroMeta.IsSkinCanUse(HeroSkinChromaData.GetSkinId(r)));
++                if (ownedChroma != null)
++                {
++                    return HeroSkinChromaData.GetSkinId(ownedChroma);
++                }
++            }
++
++            return advancedSkinID;
++        }
++
+         private void ConsumePendingShowAdvanceTab()
+         {
+             if (!mPendingShowAdvanceTab)
+@@ -175,7 +218,7 @@ namespace UI
+ 
+             if (HasAdvanceForCurrentSkin(out var advancedSkinID))
+             {
+-                mPreviewDressCfgID = advancedSkinID;
++                mPreviewDressCfgID = ResolvePreferredAdvanceSkinID(advancedSkinID);
+             }
+         }
+ 
+
+--- client/Assets/Scripts/UI/Hero/HeroSkinCGPlayer.cs
++++ client/Assets/Scripts/UI/Hero/HeroSkinCGPlayer.cs
+@@ -79,17 +79,18 @@ namespace UI
+ 
+         /// <summary>
+         /// 唯一的取路径口子。迁配置时只改这里：<c>CHeroSkin.I(skinCfgID)?.DKPromoCG</c> 之类。
+-        /// 只认至尊档（<c>AdvanceFromSkinID &gt; 0</c>），与 UIHeroName / UIShareHeroSkinUnit 同口径。
++        /// 只认至尊档（<c>AdvanceFromSkinID &gt; 0</c>，配色皮肤按系列主皮肤归一），与 UIHeroName / UIShareHeroSkinUnit 同口径。
+         /// </summary>
+         private static bool TryGetCGPath(int skinCfgID, string suffix, out string path)
+         {
+             path = null;
+-            if (skinCfgID <= 0 || CHeroSkin.I(skinCfgID) is not { AdvanceFromSkinID: > 0 })
++            var baseSkinCfgID = HeroSkinChromaData.ResolveBaseSkinId(skinCfgID);
++            if (baseSkinCfgID <= 0 || CHeroSkin.I(baseSkinCfgID) is not { AdvanceFromSkinID: > 0 })
+             {
+                 return false;
+             }
+ 
+-            if (!SkinCGPrefixes.TryGetValue(skinCfgID, out var prefix) || string.IsNullOrEmpty(prefix))
++            if (!SkinCGPrefixes.TryGetValue(baseSkinCfgID, out var prefix) || string.IsNullOrEmpty(prefix))
+             {
+                 return false;
+             }
+
+--- client/Assets/Scripts/UI/Hero/HeroSkinChromaData.cs
++++ client/Assets/Scripts/UI/Hero/HeroSkinChromaData.cs
+@@ -16,6 +16,22 @@ namespace UI
+ 
+         public static int GetBaseSkinId(int skinId) => Find(skinId)?.BaseSkinID ?? 0;
+ 
++        /// <summary>配色皮肤归一到其系列主皮肤 ID；非配色皮肤返回自身。</summary>
++        public static int ResolveBaseSkinId(int skinId)
++        {
++            var baseId = GetBaseSkinId(skinId);
++            return baseId > 0 ? baseId : skinId;
++        }
++
++        /// <summary>按系列主皮肤取配置（供至尊档位判定、CG 映射等共享主皮语义的逻辑使用）。</summary>
++        public static CHeroSkinCfg ResolveBaseSkinCfg(int skinId) => CHeroSkin.I(ResolveBaseSkinId(skinId));
++
++        /// <summary>皮肤（含其配色变体）是否属于至尊进阶档。</summary>
++        public static bool IsSupremeSkin(int skinId) => ResolveBaseSkinCfg(skinId) is { AdvanceFromSkinID: > 0 };
++
++        /// <summary><paramref name="skinId"/> 是否等于 <paramref name="baseSkinId"/> 或属于其配色系列。</summary>
++        public static bool IsInSeries(int skinId, int baseSkinId) => baseSkinId > 0 && (skinId == baseSkinId || GetBaseSkinId(skinId) == baseSkinId);
++
+         public static List<CHeroSkinChromaCfg> GetSeries(int skinId)
+         {
+             var configs = CHeroSkinChroma.Instance?.Configs;
+
+--- client/Assets/Scripts/UI/Hero/UIHeroCardUnit.cs
++++ client/Assets/Scripts/UI/Hero/UIHeroCardUnit.cs
+@@ -274,7 +274,7 @@ namespace UI
+             {
+                 mTFWImageSkinMark.gameObject.SetActive(true);
+                 UIHelper.SetImageWithDisplayKey(mTFWImageSkinMark, skinCfg.DKCollectIcon);
+-                var supreme = skinCfg.AdvanceFromSkinID > 0;
++                var supreme = HeroSkinChromaData.IsSupremeSkin(dressHeroCfgID);
+                 mTFWTextSkinMark.text = UIHelper.GetHeroSkinTierLabel(skinCfg.CollectTxt, supreme);
+                 UIHelper.SetHeroSkinTierTextStyle(mTFWTextSkinMark, supreme);
+             }
+
+--- client/Assets/Scripts/UI/Hero/UIHeroInfo.Chroma.cs
++++ client/Assets/Scripts/UI/Hero/UIHeroInfo.Chroma.cs
+@@ -17,6 +17,19 @@ namespace UI
+     {
+         private const string ChromaRailPath = "Root/Animation/HeroSkin/HeroSkinChromaRail";
+         private HeroSkinChromaControl mChromaRail;
++        private RectTransform mChromaRailRect;
++        private bool mChromaInteractLayoutSaved;
++        private bool mChromaInteractLayoutApplied;
++        private Vector2 mChromaRailOrigAnchorMin;
++        private Vector2 mChromaRailOrigAnchorMax;
++        private Vector2 mChromaRailOrigPivot;
++        private Vector2 mChromaRailOrigAnchoredPos;
++        private Vector2 mChromaRailOrigSizeDelta;
++        private Vector2 mClubInteractOrigAnchorMin;
++        private Vector2 mClubInteractOrigAnchorMax;
++        private Vector2 mClubInteractOrigPivot;
++        private Vector2 mClubInteractOrigAnchoredPos;
++        private Vector2 mClubInteractOrigSizeDelta;
+         private GameObject mChromaUnlockHintRoot;
+         private Text mChromaUnlockHint;
+         private CanvasGroup mChromaUseButtonGroup;
+@@ -46,6 +59,7 @@ namespace UI
+                 return;
+             }
+ 
++            mChromaRailRect = rail;
+             mChromaRail = new HeroSkinChromaControl(rail, HeroSkinChromaControl.Mode.Rail);
+             var goldSource = rail.Find("HeroSkinChromaGetSource");
+             if (goldSource != null)
+@@ -104,6 +118,7 @@ namespace UI
+             mChromaRail?.Render(rows, selected, equipped, id => owned.Contains(id), SelectChroma);
+             if (rows.Count < 2)
+             {
++                RestoreChromaInteractLayout();
+                 RestoreChromaButtons();
+                 if (mChromaUnlockHint != null)
+                 {
+@@ -112,11 +127,24 @@ namespace UI
+                 return;
+             }
+ 
++            if (mShowSkinView && mGoBtnClubInteract != null && mGoBtnClubInteract.activeSelf)
++            {
++                ApplyChromaInteractLayout();
++            }
++            else
++            {
++                RestoreChromaInteractLayout();
++            }
++
+             mListDisplaySkinCfgID = selected;
+             var action = HeroSkinChromaRules.GetWearAction(selected, equipped, owned.Contains(selected));
+             if (mChromaUnlockHint != null)
+             {
+-                var hint = action == HeroSkinChromaRules.WearAction.Get ? HeroSkinChromaData.GetUnlockHint(selected) : string.Empty;
++                // 至尊本体沿用既有至尊皮肤规范：只显示「获取」按钮进至尊套装弹窗，不额外叠「集齐至尊套装后解锁」浮条
++                // （避免与配色条底部「已拥有 x/y」重叠）；仅换装色/非至尊配色保留获取来源提示。
++                var showHint = action == HeroSkinChromaRules.WearAction.Get
++                               && (!HeroSkinChromaData.IsSupremeSkin(selected) || HeroSkinChromaData.IsCosmetic(selected));
++                var hint = showHint ? HeroSkinChromaData.GetUnlockHint(selected) : string.Empty;
+                 mChromaUnlockHint.text = hint;
+                 mChromaUnlockHintRoot.SetActive(!string.IsNullOrEmpty(hint));
+             }
+@@ -284,11 +312,94 @@ namespace UI
+             }
+         }
+ 
++        private void ApplyChromaInteractLayout()
++        {
++            if (mChromaRailRect == null || mGoBtnClubInteract == null
++                || mGoBtnClubInteract.transform is not RectTransform interactRect)
++            {
++                return;
++            }
++
++            if (!mChromaInteractLayoutSaved)
++            {
++                mChromaRailOrigAnchorMin = mChromaRailRect.anchorMin;
++                mChromaRailOrigAnchorMax = mChromaRailRect.anchorMax;
++                mChromaRailOrigPivot = mChromaRailRect.pivot;
++                mChromaRailOrigAnchoredPos = mChromaRailRect.anchoredPosition;
++                mChromaRailOrigSizeDelta = mChromaRailRect.sizeDelta;
++
++                mClubInteractOrigAnchorMin = interactRect.anchorMin;
++                mClubInteractOrigAnchorMax = interactRect.anchorMax;
++                mClubInteractOrigPivot = interactRect.pivot;
++                mClubInteractOrigAnchoredPos = interactRect.anchoredPosition;
++                mClubInteractOrigSizeDelta = interactRect.sizeDelta;
++                mChromaInteractLayoutSaved = true;
++            }
++
++            var layoutElement = mGoBtnClubInteract.GetComponent<LayoutElement>();
++            if (layoutElement == null)
++            {
++                layoutElement = mGoBtnClubInteract.AddComponent<LayoutElement>();
++            }
++            layoutElement.ignoreLayout = true;
++
++            // RightUpper 中心在 (-80, -380)，将「互动」提到 (-94, -364) 与左上「传说|至尊」页签齐平且与配色条中轴 (-94) 对齐
++            interactRect.anchorMin = new Vector2(0.5f, 0.5f);
++            interactRect.anchorMax = new Vector2(0.5f, 0.5f);
++            interactRect.pivot = new Vector2(0.5f, 0.5f);
++            interactRect.anchoredPosition = new Vector2(-14f, 16f);
++
++            // 配色条锚定右上角，紧随「互动」按钮下方 (-480)，与底部 SkinInfo / 属性框保持充足间距
++            mChromaRailRect.anchorMin = new Vector2(1f, 1f);
++            mChromaRailRect.anchorMax = new Vector2(1f, 1f);
++            mChromaRailRect.pivot = new Vector2(1f, 1f);
++            mChromaRailRect.anchoredPosition = new Vector2(-24f, -480f);
++            mChromaRailRect.sizeDelta = new Vector2(250f, 565f);
++            mChromaInteractLayoutApplied = true;
++        }
++
++        private void RestoreChromaInteractLayout()
++        {
++            if (!mChromaInteractLayoutApplied || !mChromaInteractLayoutSaved)
++            {
++                return;
++            }
++            mChromaInteractLayoutApplied = false;
++
++            if (mChromaRailRect != null)
++            {
++                mChromaRailRect.anchorMin = mChromaRailOrigAnchorMin;
++                mChromaRailRect.anchorMax = mChromaRailOrigAnchorMax;
++                mChromaRailRect.pivot = mChromaRailOrigPivot;
++                mChromaRailRect.anchoredPosition = mChromaRailOrigAnchoredPos;
++                mChromaRailRect.sizeDelta = mChromaRailOrigSizeDelta;
++            }
++
++            if (mGoBtnClubInteract != null && mGoBtnClubInteract.transform is RectTransform interactRect)
++            {
++                var layoutElement = mGoBtnClubInteract.GetComponent<LayoutElement>();
++                if (layoutElement != null)
++                {
++                    layoutElement.ignoreLayout = false;
++                }
++                interactRect.anchorMin = mClubInteractOrigAnchorMin;
++                interactRect.anchorMax = mClubInteractOrigAnchorMax;
++                interactRect.pivot = mClubInteractOrigPivot;
++                interactRect.anchoredPosition = mClubInteractOrigAnchoredPos;
++                interactRect.sizeDelta = mClubInteractOrigSizeDelta;
++                if (interactRect.parent is RectTransform parentRect)
++                {
++                    LayoutRebuilder.MarkLayoutForRebuild(parentRect);
++                }
++            }
++        }
++
+         private void ResetSkinChroma()
+         {
+             mChromaPendingSkin = 0;
+             mChromaViewHero = 0;
+             EndChromaTransition(false);
++            RestoreChromaInteractLayout();
+             RestoreChromaButtons();
+         }
+     }
+
+--- client/Assets/Scripts/UI/Hero/UIHeroInfo.Skin.cs
++++ client/Assets/Scripts/UI/Hero/UIHeroInfo.Skin.cs
+@@ -396,10 +396,10 @@ namespace UI
+             {
+                 var baseSkinId = HeroSkinChromaData.GetBaseSkinId(selected);
+                 mTextSkinName.text = CHeroSkin.I(baseSkinId)?.Name ?? skinCfg.Name;
+-                // 皮肤名也跟着档位走：至尊 = 橙红渐变，传说 = 金白。
++                // 皮肤名也跟着档位走：至尊（含至尊配色）= 橙红渐变，传说 = 金白。
+                 // 判据与 UIHeroSkinUnit / AdvanceTab 一致（AdvanceFromSkinID > 0 即至尊进阶皮）。
+                 // supreme=false 时 SetHeroSkinTierTextStyle 会把渐变恢复成金白，所以切皮肤不会残留。
+-                UIHelper.SetHeroSkinTierTextStyle(mTextSkinName, skinCfg.AdvanceFromSkinID > 0);
++                UIHelper.SetHeroSkinTierTextStyle(mTextSkinName, HeroSkinChromaData.IsSupremeSkin(selected));
+                 if (HeroSkinChromaData.IsCosmetic(selected))
+                 {
+                     mUICommonAttribute.Hide();
+@@ -463,7 +463,7 @@ namespace UI
+             // 月影华裳 103402 是传说皮 + 单独配了互动（AdvanceFromSkinID == 0），
+             // 只认进阶链会把它的互动属性整段跳过 —— 与 UIHeroClub 的显示门、
+             // UIHeroInfo 的互动入口显隐同一个口径：**配置驱动，配了互动行就算有**。
+-            if ((skinCfg.AdvanceFromSkinID > 0 || HasSkinOwnInteract(skinCfg.ID)) && heroData != null)
++            if ((HeroSkinChromaData.IsSupremeSkin(skinCfg.ID) || HasSkinOwnInteract(HeroSkinChromaData.ResolveBaseSkinId(skinCfg.ID))) && heroData != null)
+             {
+                 var clubMeta = G.Player?.GetMeta<HeroClubMeta>();
+                 var interactionLabels = new[] { TID_SKIN_INTERACT_AFFIX_1, TID_SKIN_INTERACT_AFFIX_2 };
+@@ -530,11 +530,11 @@ namespace UI
+             // 档位文案（传说 / 至尊）写死在 prefab 的 Base/Txt 与 Advance/Txt 上，此处不再赋值：
+             // 皮肤配置的 CollectTxt 走 TXT_HeroSkin_CollectTxt_<ID>，缺 i18n 行就返回空串把文案清掉
+ 
+-            // 选中档底图是金面，浅色字会糊在上面，故按档位切文字色
+-            var advanceSelected = mTempHeroSkinCfgID == advancedSkinID;
++            // 选中档底图是金面，浅色字会糊在上面，故按档位切文字色（至尊配色同样归属至尊档）
++            var advanceSelected = HeroSkinChromaData.IsInSeries(mTempHeroSkinCfgID, advancedSkinID);
+             // 列表卡片呈现哪张皮肤，在这里定稿：本方法是"打开界面 / 点卡片 / 切档"三条路径的必经点，
+             // 虚拟列表绑定前先把当前档位写入卡面 ID。
+-            mListDisplaySkinCfgID = advanceSelected ? advancedSkinID : 0;
++            mListDisplaySkinCfgID = advanceSelected ? mTempHeroSkinCfgID : 0;
+             if (mTextSkinAdvanceTabBase != null)
+             {
+                 mTextSkinAdvanceTabBase.color = advanceSelected ? SkinTabTextNormalColor : SkinTabTextSelectedColor;
+@@ -549,8 +549,8 @@ namespace UI
+             }
+ 
+             // 必须在 mTempHeroSkinCfgID 更新之后再 SwitchTab：SwitchTab 走 TriggerEvent(bTouch:false) 一定会回调，
+-            // 靠 OnSkinAdvanceTabClick 里"目标 == 当前"的短路断掉"刷新→切换→回调→刷新"的递归
+-            mSkinAdvanceTab.SwitchTab(mTempHeroSkinCfgID == advancedSkinID ? SKIN_ADVANCE_TAB_INDEX : 0);
++            // 靠 OnSkinAdvanceTabClick 里"目标 == 当前（或同配色系列）"的短路断掉"刷新→切换→回调→刷新"的递归
++            mSkinAdvanceTab.SwitchTab(advanceSelected ? SKIN_ADVANCE_TAB_INDEX : 0);
+ 
+             // 锁图标自己控制显隐，不能走 ButtonState.SetStyle / RefreshButtonStyle：
+             // 本档按钮没配 noneRoot，而 ButtonState.OnInit 会把 noneRoot 退化成按钮自身(ButtonState.cs:73)，
+@@ -559,7 +559,7 @@ namespace UI
+             // 且必须放在 SwitchTab 之后：SwitchTab 会触发 ButtonState.OnInit，其中把 lockRoot 置为不可见
+             if (mGoSkinAdvanceTabLock != null)
+             {
+-                mGoSkinAdvanceTabLock.SetActive(!canUseSkinIDs.Contains(advancedSkinID));
++                mGoSkinAdvanceTabLock.SetActive(!IsChromaCardUnlocked(advancedSkinID, canUseSkinIDs));
+             }
+         }
+ 
+@@ -572,16 +572,16 @@ namespace UI
+             }
+ 
+             var target = index == SKIN_ADVANCE_TAB_INDEX ? mSkinAdvanceTargetID : mListSelectedSkinCfgID;
+-            if (index != SKIN_ADVANCE_TAB_INDEX && HeroSkinChromaData.GetBaseSkinId(mTempHeroSkinCfgID) == target)
+-            {
+-                return;
+-            }
+-            if (target <= 0 || target == mTempHeroSkinCfgID)
++            if (target <= 0 || HeroSkinChromaData.IsInSeries(mTempHeroSkinCfgID, target))
+             {
+                 return;
+             }
+ 
+-            mTempHeroSkinCfgID = target;
++            var heroData = GetHeroData();
++            var skinIDs = heroData != null ? G.Player.GetMeta<HeroMeta>().GetCanUseHeroSkin(heroData.cfgID) : null;
++            mTempHeroSkinCfgID = skinIDs != null
++                ? SelectSkinOrOwnedChroma(target, heroData.DressID, skinIDs)
++                : target;
+             RefreshSelectHeroSkinView();
+             // 列表里那张卡片跟着换外观（无参 RefreshCells 只重绑可见 cell，不动滚动位置）
+             mLoopScrollSkin.RefreshCells();
+
+--- client/Assets/Scripts/UI/Hero/UIHeroName.cs
++++ client/Assets/Scripts/UI/Hero/UIHeroName.cs
+@@ -71,12 +71,14 @@ namespace UI
+         private void RefreshSkinTierTextStyle(int dressID)
+         {
+             var skinCfg = CHeroSkin.I(dressID);
+-            var supreme = skinCfg is { AdvanceFromSkinID: > 0 };
++            var tierCfg = HeroSkinChromaData.ResolveBaseSkinCfg(dressID) ?? skinCfg;
++            var supreme = tierCfg is { AdvanceFromSkinID: > 0 };
+ 
+             if (supreme && mTFWTextHeroQuality != null)
+             {
+                 // CollectTxt 为空时 GetHeroSkinTierLabel 会回落到通用的「至尊」多语言 key
+-                mTFWTextHeroQuality.text = UIHelper.GetHeroSkinTierLabel(skinCfg.CollectTxt, true);
++                var collectTxt = !string.IsNullOrEmpty(skinCfg?.CollectTxt) ? skinCfg.CollectTxt : tierCfg.CollectTxt;
++                mTFWTextHeroQuality.text = UIHelper.GetHeroSkinTierLabel(collectTxt, true);
+             }
+ 
+             ApplySupremeTextStyle(mTFWTextHeroQuality, supreme);
+
+--- client/Assets/Scripts/UI/Hero/UIHeroSkinUnit.cs
++++ client/Assets/Scripts/UI/Hero/UIHeroSkinUnit.cs
+@@ -94,7 +94,7 @@ namespace UI
+             {
+                 mImageMark.gameObject.SetActive(true);
+                 UIHelper.SetImageWithDisplayKey(mImageMark, renderCfg.DKCollectIcon);
+-                var supreme = renderCfg.AdvanceFromSkinID > 0;
++                var supreme = HeroSkinChromaData.IsSupremeSkin(renderCfg.ID);
+                 mTextMark.text = UIHelper.GetHeroSkinTierLabel(renderCfg.CollectTxt, supreme);
+                 UIHelper.SetHeroSkinTierTextStyle(mTextMark, supreme);
+             }
+@@ -107,11 +107,12 @@ namespace UI
+             var heroData = G.Player.GetMeta<HeroMeta>().GetHeroWithCfgID(skinCfg.Group);
+             var equipped = heroData?.DressID ?? 0;
+             var skinIDs = G.Player.GetMeta<HeroMeta>().GetCanUseHeroSkin(skinCfg.Group);
+-            var series = HeroSkinChromaData.GetSeries(cfgID);
++            var series = HeroSkinChromaData.GetSeries(renderSkinCfgID);
+             var isSeries = series.Count >= 2;
+-            var equippedInSeries = HeroSkinChromaData.GetBaseSkinId(equipped) == cfgID;
++            var renderBaseId = HeroSkinChromaData.ResolveBaseSkinId(renderSkinCfgID);
++            var equippedInSeries = HeroSkinChromaData.IsInSeries(equipped, renderBaseId);
+             RefreshOnUse(HeroSkinChromaRules.IsCardEquipped(renderSkinCfgID, equipped, isSeries, equippedInSeries));
+-            var isHaveSkin = skinIDs.Contains(cfgID) || (isSeries && HeroSkinChromaRules.IsCardUnlocked(cfgID,
++            var isHaveSkin = skinIDs.Contains(cfgID) || (isSeries && HeroSkinChromaRules.IsCardUnlocked(renderBaseId,
+                 series.ConvertAll(HeroSkinChromaData.GetSkinId), id => skinIDs.Contains(id)));
+             RefreshLocked(!isHaveSkin);
+             mChromaMini?.Render(series, renderSkinCfgID, equipped, id => skinIDs.Contains(id), null);

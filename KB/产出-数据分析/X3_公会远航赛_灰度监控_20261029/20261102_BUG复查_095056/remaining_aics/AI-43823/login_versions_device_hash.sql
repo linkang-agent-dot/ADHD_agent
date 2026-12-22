@@ -1,0 +1,1 @@
+SELECT created_at,server_id,app_version,build,bundle_id,attribute4,open_udid,new_open_udid,device_id,android_id,google_aid,third_part_device_id,device_name FROM v1090.ods_user_login WHERE partition_date BETWEEN '2026-10-29' AND '2026-11-02' AND user_id='2727722' ORDER BY created_at;

@@ -7,3 +7,5 @@
 - 状态：已修正
 
 - 再犯 2026-08-25：rg 同时搜索 Display_Video.asset 和猜测的 DisplayKey\\Path_UI.asset，后者不存在导致 os error 2
+
+- 再犯 2026-11-24：ProtogenCli的csproj声明链接ProtogenCore，但直接Select-String读WT源文件时不存在

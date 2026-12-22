@@ -1,0 +1,37 @@
+// 求特效节点本地坐标：让节点在「正对岛体面片」的正交镜头里落到贴图指定像素上，深度（沿视线）保持原值。
+// SPEC: 每段 name,side(L/R/C),px,py 用 ; 分隔
+var sp = @"__SPEC__".Split(';');
+var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/Res/Unit/WorldMap/Homeland/Homeland_thanksgiving.prefab");
+var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+var inst = (UnityEngine.GameObject)UnityEngine.Object.Instantiate(prefab);
+UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(inst, scene);
+var sb = new System.Text.StringBuilder();
+try {
+  UnityEngine.Transform child = null, quad = null;
+  foreach (var tr in inst.GetComponentsInChildren<UnityEngine.Transform>(true)) {
+    if (tr.name == "GameObject") child = tr;
+    if (tr.name == "Homeland_thanksgiving" && tr.GetComponent<UnityEngine.MeshRenderer>() != null) quad = tr;
+  }
+  var fwd = child.rotation * UnityEngine.Vector3.forward;   // 镜头视线（俯角 0°：沿面片法线）
+  foreach (var seg in sp) {
+    var a = seg.Split(','); string name = a[0], side = a[1]; float px = float.Parse(a[2]), py = float.Parse(a[3]);
+    // 贴图像素 → Quad 局部（内置 Quad 局部范围 -0.5..0.5，v 向上）
+    var qLocal = new UnityEngine.Vector3(px / 512f - 0.5f, 0.5f - py / 512f, 0f);
+    var target = quad.TransformPoint(qLocal);
+    foreach (var tr in inst.GetComponentsInChildren<UnityEngine.Transform>(true)) {
+      if (tr.name != name) continue;
+      var s = side == "C" ? "C" : (tr.localPosition.x < -1f ? "L" : "R");
+      if (s != side) continue;
+      var old = tr.position;
+      var depth = UnityEngine.Vector3.Dot(old - target, fwd);
+      var nw = target + fwd * depth;
+      var loc = tr.parent.InverseTransformPoint(nw);
+      sb.Append(name).Append(',').Append(side).Append(',').Append(loc.x.ToString("F5")).Append(',').Append(loc.y.ToString("F5")).Append(',').Append(loc.z.ToString("F5"))
+        .Append(" old=").Append(tr.localPosition.ToString("F4")).Append(';');
+    }
+  }
+} finally {
+  UnityEngine.Object.DestroyImmediate(inst);
+  UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+}
+return sb.ToString();

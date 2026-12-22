@@ -1,0 +1,117 @@
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Endow;
+using HEngine;
+using Play.BI;
+
+namespace Play
+{
+    /// <summary>
+    /// 自选英雄信物（<see cref="EndowHelper.REWARD_ITEM_TYPE_TRAIN_HERO_PIECE"/>）：超值月卡、登录好礼各一个槽位，
+    /// 玩家各选各的英雄，发奖时把奖励行里的保底信物换成所选英雄的信物。与每日特惠的 dailyPackSelectedHeroID 互不影响。
+    /// </summary>
+    public partial class GiftMeta
+    {
+        /// <summary>该槽位当前所选英雄；没选过返回 0（发保底）</summary>
+        public int GetTrainHeroID(int slot)
+        {
+            return Data.trainHeroIDs.GetValueOrDefault(slot, 0);
+        }
+
+        /// <summary>自选英雄信物奖励行 → 实际发放的信物ID（保底信物取这一行的 ItemID）</summary>
+        public int ResolveTrainHeroPiece(CRewardCfg rewardCfg)
+        {
+            var slot = EndowHelper.GetTrainHeroSlot(rewardCfg);
+            return EndowHelper.ResolveTrainHeroPiece(GetTrainHeroID(slot), rewardCfg.ItemID, IsHaveTrainHero, Config.ServerID);
+        }
+
+        /// <summary>
+        /// 把列表里的自选英雄信物条目就地换成普通道具（itemID 从奖励行ID换成实际信物ID），后续入库 / BI / 收到物品弹窗都按普通道具走。
+        /// grants 非空时把「信物ID → 个数」直接累加进去：月卡传的就是卡上的发奖记录，换信物这一刻（入库前）记上（先设再加），退款按记录扣回。
+        /// </summary>
+        public void ExpandTrainHeroPieces(List<EndowItemData> items, Dictionary<int, int> grants = null)
+        {
+            if (items == null)
+            {
+                return;
+            }
+
+            foreach (var item in items)
+            {
+                if (item.itemType != EndowHelper.REWARD_ITEM_TYPE_TRAIN_HERO_PIECE)
+                {
+                    continue;
+                }
+
+                var rewardCfg = CReward.I(item.itemID);
+
+                if (rewardCfg == null)
+                {
+                    Logger.ErrorFormat("ExpandTrainHeroPieces reward cfg not found, rewardID:{0}", item.itemID);
+                    continue;
+                }
+
+                var piece = ResolveTrainHeroPiece(rewardCfg);
+                item.itemType = EndowHelper.REWARD_ITEM_TYPE_ITEM;
+                item.itemID = piece;
+
+                if (grants != null)
+                {
+                    grants[piece] = grants.GetValueOrDefault(piece, 0) + (int)item.num;
+                }
+            }
+        }
+
+        private bool IsHaveTrainHero(int heroCfgID)
+        {
+            return GetMeta<HeroMeta>().IsHaveHero(heroCfgID);
+        }
+
+
+        /// <summary>
+        /// 换月卡 / 登录好礼的自选英雄。候选：保底英雄（不用拥有）+ 名单里服务器匹配且已拥有的；海瑟也要拥有（不看名单 Have 列）。
+        /// 该槽位配置里还没有自选奖励（两步上线第一步）时拒绝，避免存下一个用不上的选择。
+        /// </summary>
+        private ErrorCode ChangeTrainHero(int slot, int heroCfgID)
+        {
+            var fallbackPiece = EndowHelper.GetTrainHeroFallbackPiece(slot);
+
+            if (fallbackPiece <= 0)
+            {
+                return ErrCode.ErrCodeInvalidDailyPackHeroID;
+            }
+
+            var cfg = CDailyPackHero.I(heroCfgID);
+
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeInvalidDailyPackHeroID;
+            }
+
+            if (cfg.PiecesID != fallbackPiece)
+            {
+                if (cfg.ServerList.Count > 0 && !cfg.ServerList.Contains(Config.ServerID))
+                {
+                    return ErrCode.ErrCodeDailyPackHeroServerNotMatch;
+                }
+
+                if (!IsHaveTrainHero(heroCfgID))
+                {
+                    return ErrCode.ErrCodeHeroNotGain;
+                }
+            }
+
+            var fromHeroID = GetTrainHeroID(slot);
+
+            if (fromHeroID == heroCfgID)
+            {
+                return ErrCodeCommon.ErrCodeSuccess;
+            }
+
+            Data.trainHeroIDs[slot] = heroCfgID;
+            BIUserHero.TrainHeroChange(Player, heroCfgID, fromHeroID, slot);
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+    }
+}

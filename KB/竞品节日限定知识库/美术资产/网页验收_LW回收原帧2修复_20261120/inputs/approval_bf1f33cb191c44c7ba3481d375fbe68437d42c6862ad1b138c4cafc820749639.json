@@ -1,0 +1,1 @@
+11-20 20:02 leader linkang-25验收通过LW修复回收原帧2：16020、16022。唯一源D:/CompetitorRender/LWLight_01a1f6a7_20261120/报审_修复回收原帧2/manifest.json，冻结SHA fa74469db09364885dcd5bac1b043033094673aa91f5e05ccf0c4ce713ffecea。只同ID媒体替换、保旧标签与媒体，不计新增。当前完整批准尾批2合为一次发布，已按推荐执行，可调。

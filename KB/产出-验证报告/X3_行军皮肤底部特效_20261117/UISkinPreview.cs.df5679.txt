@@ -1,0 +1,628 @@
+using System.Collections;
+using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
+using Game.Config;
+using GameCommon.Cfg;
+using GameCommon.Const;
+using GameCommon.DateMemory;
+using GameCommon.Mecha;
+using TFW;
+using TFW.UI;
+using GameEvent;
+using Logic;
+using Map;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI.Extensions;
+
+//第一次会自动生成.后面不会再次覆盖
+namespace UI
+{
+    public class UISkinPreviewData : UIData
+    {
+        public int useType = -1; // 物品预览类型
+        public int cfgId;
+
+        /// <summary>仅装潢图鉴套装页填写：同套装成员 (cfgId, useType)，≥2 件时弹窗左右出切换箭头。其余调用方不填，行为不变</summary>
+        public IReadOnlyList<(int cfgId, int useType)> switchItems;
+
+        /// <summary>当前显示的是 <see cref="switchItems"/> 的第几件（仅 switchItems 非空时有意义）</summary>
+        public int switchIndex;
+    }
+
+    public partial class UISkinPreview : UIBase<UISkinPreviewData>
+    {
+        protected override void OnLoad()
+        {
+            OnAutoLoad();
+            mUIPlayerAvatar = WidgetContainer.AddSingle<UIPlayerAvatar>(mGoUIPlayerAvatar);
+            mUIMemorialCardTemplate = new UIMemorialCardTemplate(mGoUIMemorialCardTemplate);
+            mUIShipAttribute = new UIShipAttribute(mGoUIShipAttribute);
+            mPlayerTitleItem = new PlayerTitleItem(mGoPlayerTitleItem);
+            mDefaultModelRot = mModelDisplayConfigModel.lookAtAngle;
+
+            // 海妖行军预览要把船展示位切到大地图视角，这里记下原值供 RestoreShipModelMarchView 还原
+            mDefaultShipModelRot = mModelDisplayConfigShipModel.lookAtAngle;
+            mDefaultShipModelDistance = mModelDisplayConfigShipModel.lookDistance;
+            mDefaultShipModelOffset = mModelDisplayConfigShipModel.lookAtOffset;
+        }
+
+        protected override void OnShown()
+        {
+            base.OnShown();
+            Refresh();
+            RefreshSwitch();
+        }
+
+        protected override void OnHidden()
+        {
+            base.OnHidden();
+            ResetModelDisplay();
+        }
+
+        private void ResetShow()
+        {
+            mGoBg.SetActive(true);
+            mGoFurnitureSkinbg.SetActive(false);
+            mPlayerTitleItem.Hide();
+            ResetModelDisplay();
+            mBtnUIBtnHeroShow.SetActive(false);
+            mGoBuy.SetActive(false);
+        }
+
+        private void Refresh()
+        {
+            ResetShow();
+            var useType = Data.useType;
+            var cfgId = Data.cfgId;
+            var showBuyRoot = true;
+            if (Data.useType == -1)
+            {
+                var itemCfg = CItem.I(Data.cfgId);
+                if (itemCfg == null)
+                {
+                    return;
+                }
+
+                useType = itemCfg.UseEffect;
+                cfgId = itemCfg.UseParameter[0];
+                showBuyRoot = false;
+            }
+
+            if (ShowTitleDic.TryGetValue(useType, out var title))
+            {
+                mTFWTextTxtTitle.text = title;
+            }
+
+            if (ShowAffixTitleDic.TryGetValue(useType, out var affixTitle))
+            {
+                mTFWTextEffectTitle.text = affixTitle;
+            }
+
+            switch (useType)
+            {
+                case ItemUseEffect.EffectTypeFrame:
+                    RefreshEffectTypeFrame(cfgId);
+                    break;
+                case ItemUseEffect.EffectTypeMemorialCard:
+                    RefreshEffectTypeMemorialCard(cfgId);
+                    break;
+                case ItemUseEffect.EffectTypeSkin:
+                    var cfg = CSkin.I(cfgId);
+                    if (cfg is { SkinType: SkinConst.SHIP_MOVE_SKIN_TYPE })
+                    {
+                        RefreshEffectTypeShipMoveSkin(cfgId);
+                    }
+                    else if (cfg is { SkinType: SkinConst.CITY_EFFECT_SKIN_TYPE })
+                    {
+                        RefreshEffectTypeCityEffect(cfg);
+                    }
+                    else
+                    {
+                        RefreshEffectTypeCitySkin(cfgId);
+                    }
+
+
+                    break;
+                case ItemUseEffect.EffectTypeShipSkin:
+                    RefreshEffectTypeShipSkin(cfgId);
+                    break;
+                case ItemUseEffect.EffectTypeMechaSkin:
+                    RefreshEffectTypeMechaSkin(cfgId);
+                    break;
+                case ItemUseEffect.EffectTypeFurniture:
+                    RefreshEffectTypeFurniture(cfgId, showBuyRoot);
+                    break;
+                case ItemUseEffect.EffectTypeFurnitureDecorateSkin:
+                    {
+                        mGoBg.SetActive(false);
+                        mGoFurnitureSkinbg.SetActive(true);
+                        RefreshEffectTypeFurnitureDecorateSkin(cfgId);
+                    }
+                    break;
+                case ItemUseEffect.EffectTypeTitle:
+                    RefreshEffectTypeTitle(cfgId);
+                    break;
+                case ItemUseEffect.EffectTypeFurnitureSkin:
+                    mGoBg.SetActive(false);
+                    mGoFurnitureSkinbg.SetActive(true);
+                    RefreshEffectTypeFurnitureSkin(cfgId, showBuyRoot);
+                    break;
+            }
+
+            if (Data.useType == -1)
+            {
+                var itemCfg = CItem.I(Data.cfgId);
+                if (itemCfg == null)
+                {
+                    return;
+                }
+
+                mTFWTextTxtName.text = itemCfg.Name;
+            }
+        }
+
+        private void ResetModelDisplay()
+        {
+            ++mShipSuitPreviewVersion;
+            mCityEffectPreview?.Dispose();
+            mModelDisplayConfigModel.DisplayKey = string.Empty;
+            mModelDisplayConfigModel.gameObject.SetActive(false);
+            mModelDisplayConfigModel.CancelAllEffect();
+            mModelDisplayConfigCityModel.DisplayKey = string.Empty;
+            mModelDisplayConfigCityModel.gameObject.SetActive(false);
+            mModelDisplayConfigCityModel.CancelAllEffect();
+            mModelDisplayConfigShipModel.DisplayKey = string.Empty;
+            mModelDisplayConfigShipModel.gameObject.SetActive(false);
+            mModelDisplayConfigShipModel.CancelAllEffect();
+            mGoUIPlayerAvatar.SetActive(false);
+            mUIPlayerAvatar.Hide();
+            mGoUIMemorialCardTemplate.SetActive(false);
+            mUIMemorialCardTemplate.Hide();
+
+            mTFWImageFurnitureSkinIcon.gameObject.SetActive(false);
+            mModelDisplayConfigModel.lookAtAngle = mDefaultModelRot;
+            mGoTips.SetActive(false);
+            RestoreShipModelMarchView();
+        }
+
+        private void RefreshEffectTypeFrame(int cfgId)
+        {
+            mGoUIPlayerAvatar.SetActive(true);
+            var basicMeta = G.Player.GetMeta<BasicMeta>();
+            mUIPlayerAvatar.Show(G.PlayerID, cfgId, basicMeta.PlayerHeadCfgId, basicMeta.CustomHeadUrl);
+            var frameCfg = CPersonalizeAvatarFrameCfg.I(cfgId);
+            mGoSpEffect.SetActive(frameCfg.AffixInfos.Count > 0);
+            mUIShipAttribute.Refresh(frameCfg.AffixInfos, true);
+            mTFWTextTxtName.text = frameCfg.Name;
+        }
+
+        private void RefreshEffectTypeMemorialCard(int cfgId)
+        {
+            mGoUIMemorialCardTemplate.SetActive(true);
+            mUIMemorialCardTemplate.Show();
+            mUIMemorialCardTemplate.BindDataByCfg(cfgId);
+            var affix = UIHelper.GetDateMemoryImprovedAffixes(cfgId, 1);
+            mGoSpEffect.SetActive(affix.Count > 0);
+            mUIShipAttribute.Refresh(affix, true);
+            mTFWTextTxtName.text = CMemorialCard.I(cfgId)?.Name ?? string.Empty;
+        }
+
+        private void RefreshEffectTypeCitySkin(int cfgId)
+        {
+            mModelDisplayConfigCityModel.gameObject.SetActive(true);
+            var cfg = CSkin.I(cfgId);
+            mModelDisplayConfigCityModel.DisplayKey = cfg.DKPrefab;
+            mGoSpEffect.SetActive(cfg.AffixInfos.Count > 0);
+            mUIShipAttribute.Refresh(cfg.AffixInfos, true);
+            mTFWTextTxtName.text = cfg.Name;
+        }
+
+        private void RefreshEffectTypeCityEffect(CSkinCfg cfg)
+        {
+            mModelDisplayConfigCityModel.gameObject.SetActive(true);
+            mCityEffectPreview ??= new CitySkinEffectPreview();
+            mCityEffectPreview.Show(mModelDisplayConfigCityModel, cfg);
+            mTFWTextTxtTitle.text = ClientText.ClientTextConst.KEY_SKIN_TAB_CITY_EFFECT;
+            mTFWTextTxtName.text = cfg.Name;
+            using var _ = GameCommon.Pool.ListPool<string>.Get(out var lines);
+            CitySkinEffectPreview.CollectDescriptionLines(cfg, lines);
+            mGoSpEffect.SetActive(lines.Count > 0);
+            mUIShipAttribute.RefreshDescriptions(lines);
+        }
+
+        private void RefreshEffectTypeShipMoveSkin(int cfgId)
+        {
+            mModelDisplayConfigShipModel.gameObject.SetActive(true);
+            var cfg = CSkin.I(cfgId);
+            mGoSpEffect.SetActive(cfg.AffixInfos.Count > 0);
+            mUIShipAttribute.Refresh(cfg.AffixInfos, true);
+            mTFWTextTxtName.text = cfg.Name;
+            mTFWTextTxtTitle.text = "Text_Skin_Title_2";
+            var shipData = G.Player.GetMeta<ShipMeta>().GetShipData(Utils.ShipUtils.CONST_FIRST_SHIP_ID);
+            if (shipData != null)
+            {
+                var cSkinCfg = CShipSkin.I(shipData.skinId);
+                var unitCfg = CUnitConfigTroop.I(cSkinCfg.UnitTroopID);
+                mModelDisplayConfigShipModel.DisplayKey = unitCfg.DKPrefab;
+                mModelDisplayConfigShipModel.CreateEffect(cfg.DKPrefab, ClientConst.EFFECT_MOVE_MOUNT);
+            }
+            else
+            {
+                mModelDisplayConfigShipModel.DisplayKey = cfg.DKPrefab;
+            }
+        }
+
+        private void RefreshEffectTypeShipSkin(int cfgId)
+        {
+            mModelDisplayConfigShipModel.gameObject.SetActive(true);
+            var cfg = CShipSkin.I(cfgId);
+            // Hulls and suit parts both preview the configured complete suit.
+            var suitCfg = ShipConst.GetSkinSuitCfgOfSkin(cfgId);
+            var modelCfg = suitCfg == null ? cfg : CShipSkin.I(suitCfg.FinalSkinID);
+            var unitTroopCfg = CUnitConfigTroop.I(modelCfg?.UnitTroopID ?? 0);
+            if (unitTroopCfg == null)
+            {
+                return;
+            }
+            mModelDisplayConfigShipModel.DisplayKey = unitTroopCfg.DKPrefab;
+            mGoSpEffect.SetActive(cfg.AffixInfos.Count > 0);
+            mUIShipAttribute.Refresh(cfg.AffixInfos, true);
+            mModelDisplayConfigShipModel.PlayAnimation(UnitAnimationState.Move);
+            if (modelCfg.FxID > 0)
+            {
+                var skinCfg = CSkin.I(modelCfg.FxID);
+                mModelDisplayConfigShipModel.CreateEffect(skinCfg.DKPrefab, ClientConst.EFFECT_MOVE_MOUNT);
+                mGoTips.SetActive(true);
+            }
+            else
+            {
+                mModelDisplayConfigShipModel.CreateEffect(DisplayKeyConfig.DK_Fx_Common_Ship_Move, ClientConst.EFFECT_MOVE_MOUNT);
+            }
+
+            mTFWTextTxtName.text = cfg.Name;
+            if (suitCfg != null)
+            {
+                ApplyCompleteShipSuitPreviewAsync(unitTroopCfg.DKPrefab, suitCfg, mShipSuitPreviewVersion).Forget();
+            }
+        }
+
+        private int mShipSuitPreviewVersion;
+
+        private async UniTaskVoid ApplyCompleteShipSuitPreviewAsync(string dk, CShipSkinSuitCfg suit, int version)
+        {
+            await UniTask.WaitUntil(() => version != mShipSuitPreviewVersion
+                || (mModelDisplayConfigShipModel.RefModelManager?.mCurModel is { } m && m.name == dk));
+            if (version != mShipSuitPreviewVersion)
+            {
+                return;
+            }
+
+            var model = mModelDisplayConfigShipModel.RefModelManager?.mCurModel;
+            if (model == null)
+            {
+                return;
+            }
+
+            using var _ = GameCommon.Pool.ListPool<Transform>.Get(out var nodes);
+            model.GetComponentsInChildren(true, nodes);
+            foreach (var names in new[] { suit.WingNodes, suit.CannonNodes, suit.EffectNodes })
+            {
+                if (names == null)
+                {
+                    continue;
+                }
+                foreach (var node in nodes)
+                {
+                    foreach (var name in names)
+                    {
+                        if (!string.IsNullOrEmpty(name) && (node.name == name || node.name == name + "_Effect"))
+                        {
+                            node.gameObject.SetActive(true);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 海妖皮肤预览：玩家旗舰 + 挂在船上的海妖一起播行军动画，还原大地图上出征时的样子。
+        /// <para>
+        /// 复用船展示位（<c>ShipModel</c> 自带水面），但把相机切到大地图口径 —— 角度取自
+        /// <c>Assets/Res/Camera/Camera.prefab</c> 的 <c>MainCamera</c>。这两个参数是展示位上的公共字段，
+        /// <b>只在本分支改</b>，由 <see cref="RestoreShipModelMarchView"/> 还原；其余预览类型不进这段代码。
+        /// </para>
+        /// <para>
+        /// 海妖按 <c>MechaRoot</c> 挂点名挂到船上（现有船 prefab 都没这个挂点，实际落在展示系统的船侧回退位），
+        /// 与出征界面 <c>UIMapCreateTroop.RefreshMechaModel</c> 同一套机制；
+        /// 尾迹按 <c>MovementComp.UpdateMoveEffect</c> 的口径取玩家已装备的航行特效皮肤。
+        /// </para>
+        /// </summary>
+        private void RefreshEffectTypeMechaSkin(int cfgId)
+        {
+            var cfg = CMechaSkin.I(cfgId);
+            if (cfg == null)
+            {
+                return;
+            }
+
+            // 皮肤名与属性加成在海妖皮肤界面上本来就有，预览弹窗里只留模型，不重复一遍
+            mGoSpEffect.SetActive(false);
+            mTFWTextTxtName.text = string.Empty;
+
+            // 先切视角再开节点：展示位在 OnEnable 里就按当前参数向 UIModelDisplayManager 注册
+            mShipModelMarchViewOverridden = true;
+            mModelDisplayConfigShipModel.lookAtAngle = MECHA_MARCH_LOOK_ANGLE;
+            mModelDisplayConfigShipModel.lookDistance = MECHA_MARCH_LOOK_DISTANCE;
+            mModelDisplayConfigShipModel.lookAtOffset = MECHA_MARCH_LOOK_OFFSET;
+            mModelDisplayConfigShipModel.gameObject.SetActive(true);
+            mModelDisplayConfigShipModel.UpdateModelParams();
+
+            // 皮肤没配 DKModel 时 GetModel 内部会回退本体皮肤那一行，取到空只可能是海妖本体也没配模型
+            var mechaDK = MechaDisplayKey.GetModel(cfg.MechaID, cfgId);
+            var shipData = G.Player?.GetMeta<ShipMeta>()?.GetShipData(Utils.ShipUtils.CONST_FIRST_SHIP_ID);
+            var shipDK = shipData == null ? string.Empty : GetShipModelDK(shipData.skinId);
+
+            if (string.IsNullOrEmpty(shipDK))
+            {
+                // 拿不到船（旗舰数据还没下发等）：退回只展示海妖，不至于对着一片空海
+                mModelDisplayConfigShipModel.DisplayKey = mechaDK;
+                mModelDisplayConfigShipModel.PlayAnimation(UnitAnimationState.Move);
+                return;
+            }
+
+            mModelDisplayConfigShipModel.DisplayKey = shipDK;
+            mModelDisplayConfigShipModel.PlayAnimation(UnitAnimationState.Move);
+            mModelDisplayConfigShipModel.CreateEffect(GetShipMoveEffectDK(shipData.moveEffectId), ClientConst.EFFECT_MOVE_MOUNT);
+
+            if (string.IsNullOrEmpty(mechaDK))
+            {
+                return;
+            }
+
+            mModelDisplayConfigShipModel.AddExtraModel(MECHA_MODEL_MARK, MechaUtils.MOUNT_POINT_MECHA_ROOT, mechaDK, null);
+            mModelDisplayConfigShipModel.GetChildModel(MECHA_MODEL_MARK)?.PlayAnimation(UnitAnimationState.Move);
+        }
+
+        /// <summary>
+        /// 撤掉海妖行军预览对船展示位做的改动（相机参数 + 挂点上的海妖）。
+        /// 没进过海妖分支时直接返回 —— 其余预览类型只多一次 bool 判断，不碰展示位。
+        /// </summary>
+        private void RestoreShipModelMarchView()
+        {
+            if (!mShipModelMarchViewOverridden)
+            {
+                return;
+            }
+
+            mShipModelMarchViewOverridden = false;
+            mModelDisplayConfigShipModel.RemoveExtraModel(mModelDisplayConfigShipModel.GetChildModel(MECHA_MODEL_MARK));
+            mModelDisplayConfigShipModel.lookAtAngle = mDefaultShipModelRot;
+            mModelDisplayConfigShipModel.lookDistance = mDefaultShipModelDistance;
+            mModelDisplayConfigShipModel.lookAtOffset = mDefaultShipModelOffset;
+        }
+
+        /// <summary>旗舰当前船皮肤对应的部队单位模型 DK（与 <see cref="RefreshEffectTypeShipMoveSkin"/> 取船的口径一致）</summary>
+        private static string GetShipModelDK(int shipSkinID)
+        {
+            var unitTroopID = CShipSkin.I(shipSkinID)?.UnitTroopID ?? 0;
+            var dk = CUnitConfigTroop.I(unitTroopID)?.DKPrefab;
+            return string.IsNullOrEmpty(dk) ? string.Empty : dk;
+        }
+
+        /// <summary>船的移动尾迹 DK：装备了航行特效皮肤就用它，没装备/配置缺失回退通用尾迹</summary>
+        private static string GetShipMoveEffectDK(int moveEffectID)
+        {
+            var dk = CSkin.I(moveEffectID)?.DKPrefab;
+            return string.IsNullOrEmpty(dk) ? DisplayKeyConfig.DK_Fx_Common_Ship_Move : dk;
+        }
+
+        private void RefreshEffectTypeTitle(int cfgId)
+        {
+            var cfg = CPlayerTitle.I(cfgId);
+            mGoSpEffect.SetActive(cfg.AffixInfos.Count > 0);
+            mUIShipAttribute.Refresh(cfg.AffixInfos, true);
+
+            // 头衔与铭牌同走 EffectTypeTitle 这条分支，但两者该展示的东西不一样：
+            // 头衔是一整块横幅牌，摆 PlayerTitleItem 正好；铭牌是聊天气泡的外框，
+            // 而 PlayerTitleItem 对铭牌「不传名字就不写字」，这里又没传，结果是一个
+            // 按横幅牌尺寸抻开的空框（2026-09-22 反馈：图鉴里程碑的预览弹窗里就是个空框）。
+            // 铭牌改用它的格子小图 —— 与装扮列表格子、投放道具图标是同一张，
+            // 借家具皮肤那个图标位展示（ResetModelDisplay 里已有复位，不必另加）。
+            var isPlate = cfg.Category == PlayerTitleConst.CATEGORY_PLATE;
+            var useItemIcon = isPlate && !string.IsNullOrEmpty(cfg.DKSmallIcon);
+
+            if (useItemIcon)
+            {
+                mTFWImageFurnitureSkinIcon.gameObject.SetActive(true);
+                UIHelper.SetImageWithDisplayKey(mTFWImageFurnitureSkinIcon, cfg.DKSmallIcon);
+            }
+            else
+            {
+                mPlayerTitleItem.Show();
+                mPlayerTitleItem.Refresh(cfgId);
+            }
+
+            // 标题：ShowTitleDic 里头衔与铭牌共用同一个 key（Text_Player_Title_Pop_Title = 头衔），
+            // 铭牌要单独改掉，复用装扮界面铭牌页签那条文案，不新增 key
+            if (isPlate)
+            {
+                mTFWTextTxtTitle.text = "Text_Dressup_tab_title_nameplate";
+            }
+
+            mTFWTextTxtName.text = cfg.Name;
+        }
+
+        private void RefreshEffectTypeFurniture(int furnitureCfgId, bool showBuyRoot)
+        {
+            mModelDisplayConfigModel.gameObject.SetActive(true);
+            var cfg = CFurnitureDecorate.I(furnitureCfgId);
+            mModelDisplayConfigModel.DisplayKey = cfg.DKPrefabs;
+            if (cfg.Type == FurnitureConst.CFurnitureWallDecorateType)
+            {
+                mModelDisplayConfigModel.lookAtAngle = mDefaultModelRot + new Vector3(0, 180, 0);
+            }
+
+            mBtnUIBtnHeroShow.SetActive(!string.IsNullOrEmpty(cfg.HeroShow));
+            mGoSpEffect.SetActive(cfg.AffixInfos.Count > 0);
+            mUIShipAttribute.Refresh(cfg.AffixInfos, true);
+            mTFWTextTxtName.text = cfg.Name;
+            var obtainItemId = CItem.Instance.ObtainFurnitureIDToItemIDMap.GetValueOrDefault(furnitureCfgId);
+            var canShow = obtainItemId > 0 && UIHelper.CanShowItemObtain(obtainItemId);
+            mGoBuy.SetActive(showBuyRoot && canShow);
+            mTFWTextTips.text = cfg.SourceDesc;
+        }
+
+        private void RefreshEffectTypeFurnitureDecorateSkin(int cfgId)
+        {
+            mModelDisplayConfigModel.gameObject.SetActive(true);
+            var cfg = CFurnitureDecorateSkin.I(cfgId);
+            mModelDisplayConfigModel.DisplayKey = cfg.SkinPfb;
+            var affixInfos = new Dictionary<int, int>();
+            affixInfos[cfg.PropType] = cfg.PropNum;
+            mGoSpEffect.SetActive(affixInfos.Count > 0);
+            mUIShipAttribute.Refresh(affixInfos, true);
+            mTFWTextTxtName.text = cfg.Name;
+            if (cfg.Lv > 0)
+            {
+                mTFWTextTxtTitle.text = "Text_Furniture_Lv_Up_Show_Title";
+            }
+        }
+
+        private void RefreshEffectTypeFurnitureSkin(int cfgId, bool showBuyRoot)
+        {
+            mTFWImageFurnitureSkinIcon.gameObject.SetActive(true);
+            var cfg = CFurnitureSkin.I(cfgId);
+            mGoSpEffect.SetActive(cfg.AffixInfos.Count > 0);
+            mUIShipAttribute.Refresh(cfg.AffixInfos, true);
+            UIHelper.SetImageWithDisplayKey(mTFWImageFurnitureSkinIcon, cfg.Icon);
+            mTFWTextTxtName.text = cfg.Name;
+            var obtainItemId = CItem.Instance.ObtainFurnitureSkinToItemIDMap.GetValueOrDefault(cfgId);
+            var canShow = obtainItemId > 0 && UIHelper.CanShowItemObtain(obtainItemId);
+            mGoBuy.SetActive(showBuyRoot && canShow);
+            mTFWTextTips.text = cfg.SourceDesc;
+        }
+
+        private void OnBtnCloseTrigger(GameObject go, PointerEventData data)
+        {
+            CloseSelf();
+        }
+
+        private void OnBtnUIBtnHeroShowTrigger(GameObject arg0, PointerEventData arg1)
+        {
+            var cfgId = Data.cfgId;
+            if (Data.useType == -1)
+            {
+                var itemCfg = CItem.I(Data.cfgId);
+                if (itemCfg == null || itemCfg.UseEffect != ItemUseEffect.EffectTypeFurniture)
+                {
+                    return;
+                }
+                cfgId = itemCfg.UseParameter[0];
+            }
+
+
+            var cfg = CFurnitureDecorate.I(cfgId);
+            if (string.IsNullOrEmpty(cfg.HeroShow))
+            {
+                return;
+            }
+
+            WndMgr.Show<FurnitureHeroShow>(new FurnitureHeroShowData() { furnitureCfgId = cfgId });
+            CloseSelf();
+        }
+
+        private void OnBtnUIBtnCommonTrigger(GameObject arg0, PointerEventData arg1)
+        {
+            if (Data.useType == -1)
+            {
+                return;
+            }
+
+            if (Data.useType == ItemUseEffect.EffectTypeFurnitureSkin)
+            {
+                var itemCfgId = CItem.Instance.ObtainFurnitureSkinToItemIDMap.GetValueOrDefault(Data.cfgId);
+                if (itemCfgId <= 0)
+                {
+                    return;
+                }
+
+                UIHelper.ShowItemObtain(itemCfgId, 1);
+                CloseSelf();
+            }
+            else if (Data.useType == ItemUseEffect.EffectTypeFurniture)
+            {
+                var itemCfgId = CItem.Instance.ObtainFurnitureIDToItemIDMap.GetValueOrDefault(Data.cfgId);
+                if (itemCfgId <= 0)
+                {
+                    return;
+                }
+
+                UIHelper.ShowItemObtain(itemCfgId, 1);
+                CloseSelf();
+            }
+        }
+
+        private UIPlayerAvatar mUIPlayerAvatar;
+        private CitySkinEffectPreview mCityEffectPreview;
+        private UIMemorialCardTemplate mUIMemorialCardTemplate;
+        private UIShipAttribute mUIShipAttribute;
+        private PlayerTitleItem mPlayerTitleItem;
+        private Vector3 mDefaultModelRot;
+
+        /// <summary>海妖子模型挂在船展示位上的标识</summary>
+        private const string MECHA_MODEL_MARK = "Mecha";
+
+        /// <summary>海妖行军预览的相机角度，取自大地图 <c>Camera.prefab</c> 的 <c>MainCamera</c></summary>
+        private static readonly Vector3 MECHA_MARCH_LOOK_ANGLE = new(48, -29, 0);
+
+        /// <summary>
+        /// 海妖行军预览的相机距离。出征界面（同为船 + 海妖同框）用 36，这里比它拉高一档：
+        /// 本弹窗的 RawImage 是 900×1086 的竖幅，36 时船身撑满、挂在船侧的海妖尾鳍被下缘裁掉，
+        /// 48 能把船 + 海妖整体收进画面并留出上下余量，同时保留大地图那个 48° 俯角不变。
+        /// </summary>
+        private const float MECHA_MARCH_LOOK_DISTANCE = 48f;
+
+        /// <summary>
+        /// 海妖行军预览的相机注视点（世界坐标，<c>CameraLookTargetTools</c> 直接加在展示位原点上）。
+        /// 现有 22 个船皮肤 prefab 都没有 <c>MechaRoot</c> 挂点，海妖实际落在 <c>UIModelDisplayManager.CopyTransform</c>
+        /// 的回退位 —— 船 <c>right</c> 方向 5 个单位，而船槽位 <c>modelEur</c> 为零，即世界 +X。
+        /// 注视点顺着 +X 挪到 3.5（海妖与船之间、偏海妖），船就沿屏幕对角被推向左上、海妖靠近画面中心，
+        /// 让这张预览以海妖为主体；y 沿用 prefab 里船槽位原本的 2。
+        /// </summary>
+        private static readonly Vector3 MECHA_MARCH_LOOK_OFFSET = new(3.5f, 2f, 0);
+
+        private Vector3 mDefaultShipModelRot;
+        private float mDefaultShipModelDistance;
+        private Vector3 mDefaultShipModelOffset;
+
+        /// <summary>本次是否进过海妖分支（进过才需要还原船展示位）</summary>
+        private bool mShipModelMarchViewOverridden;
+
+        private Dictionary<int, string> ShowTitleDic = new()
+            {
+                { ItemUseEffect.EffectTypeShipSkin, "Text_Skin_Preview_Title_Ship" },
+                { ItemUseEffect.EffectTypeSkin, "Text_Skin_Preview_Title_Hq" },
+                { ItemUseEffect.EffectTypeMemorialCard, "Text_Skin_Preview_Title_MemorialCard" },
+                { ItemUseEffect.EffectTypeFrame, "Text_Skin_Preview_Title_HeadFrame" },
+                { ItemUseEffect.EffectTypeFurniture, "Text_Skin_Preview_Title_Furniture" },
+                { ItemUseEffect.EffectTypeFurnitureDecorateSkin, "Text_Furniture_Skin_Pop_Title" },
+                { ItemUseEffect.EffectTypeTitle, "Text_Player_Title_Pop_Title" },
+                { ItemUseEffect.EffectTypeFurnitureSkin, "Text_Furniture_Skin_Pop_Title" },
+                { ItemUseEffect.EffectTypeMechaSkin, "TXT_MechaSkin_BtnMarch" },
+            };
+
+        private Dictionary<int, string> ShowAffixTitleDic = new()
+            {
+                { ItemUseEffect.EffectTypeShipSkin, "Text_Ship_Attribute_Tips" },
+                { ItemUseEffect.EffectTypeSkin, "Text_Dressup_Buff_title" },
+                { ItemUseEffect.EffectTypeMemorialCard, "Text_Dressup_Buff_title" },
+                { ItemUseEffect.EffectTypeFrame, "Text_Dressup_Buff_title" },
+                { ItemUseEffect.EffectTypeFurniture, "Text_Ship_Attribute_Tips" },
+                { ItemUseEffect.EffectTypeFurnitureDecorateSkin, "Text_Dressup_Buff_title" },
+                { ItemUseEffect.EffectTypeTitle, "Text_Dressup_Buff_title" },
+                { ItemUseEffect.EffectTypeFurnitureSkin, "Text_Dressup_Buff_title" },
+            };
+    }
+}

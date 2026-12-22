@@ -1,0 +1,67 @@
+<section id="spx">
+  <div class="sec-head"><h2><span class="sec-num">6</span>深度视差：卡面会动的立体感</h2><span class="sec-sub">12-01 新增 · 参考 <a href="%%PX_DEMO_URL%%" target="_blank" style="color:var(--gold)">X3 卡片视差陈列台 demo ↗</a></span></div>
+  <div class="studio px-studio">
+    <div class="stage px-stage" id="pxStage">
+      <div class="px-card" id="pxCard"><canvas id="pxCanvas"></canvas><img id="pxStill" alt="提亚马特 face1" hidden></div>
+      <div class="note" style="text-align:center;margin-top:12px" id="pxHint">👆 鼠标在这块区域里移动 = 手机倾斜；不动时自动轻晃</div>
+    </div>
+    <div class="ctrl">
+      <div style="font-size:16px;font-weight:700;color:var(--gold2)">同一张真卡面，多一张灰度深度图就能「看进去」</div>
+      <div class="ctrl-row"><span class="ctrl-label">看效果</span>
+        <button class="btn on" data-pxm="0">⭐ 稀有 立体折光</button><button class="btn" data-pxm="1">只折光</button>
+        <button class="btn" data-pxm="2">普通原样</button><button class="btn" data-pxm="3">看深度图</button></div>
+      <div class="ctrl-row"><span class="ctrl-label">视差强度</span><input type="range" id="pxStr" min="0" max="6" step=".1" value="3" style="width:170px;accent-color:#d1a56d"><b id="pxStrV" style="color:var(--gold2);font-size:13px">3.0%</b><span class="dim" id="pxStrHint">建议 2%~4%</span></div>
+      <div class="ctrl-row"><span class="ctrl-label">画质</span>
+        <button class="btn" data-pxq="24">旗舰 24 步</button><button class="btn on" data-pxq="12">中端 12 步</button><button class="btn" data-pxq="8">低端 8 步</button>
+        <span class="dim">FPS <b id="pxFps" style="color:var(--gold2)">—</b></span></div>
+      <div class="spec">怎么做到的：每个像素沿倾斜方向「往深处走」几步，找到被前景挡住的位置再取色；越亮 = 越近，人物和尾鳍就跟背景错开。<b>卡框在深度图里涂成焦平面灰，倾斜时框不动</b>。</div>
+      <div class="note">卡面 = 现役纪念卡 <code>Tiamat/img_memorial_card_111_face1.png</code> 原图（不分层、不抠人物）；深度图 = 本地 AI（MiDaS）30 秒出的初稿，<b>没有人工修</b>，所以头发边缘偶尔会拉丝 —— 正式版美术修过就没有了。生成工具 <code>_tools\make_depth_map.py</code>。</div>
+    </div>
+  </div>
+
+  <div class="g4">
+    <div class="rc"><h3>给谁：稀有起都会动 <span class="badge b-rec">推荐</span></h3>
+      <div class="big">稀有 = 「立体折光」（视差 + Refractor 共用一个 Shader）；传说、特卡也会动，特卡固定最强档（4%、机型允许就 24 步）。</div>
+      <ul><li>每套稀有 4 + 传说 2 = <b>6 张深度图</b>，美术量不变</li>
+        <li>普通保持原样：稀有度一眼分得开</li>
+        <li>用的是真卡面 + 深度图，<b>不是 v6 的透明人物分层</b></li></ul></div>
+    <div class="rc"><h3>备选</h3>
+      <div class="big"><b>B. 只有传说和特卡会动</b>：每套 2 张深度图，最省；但稀有和普通只差一层折光。</div>
+      <div class="big"><b>C. 不分稀有度，拿到就会动</b>：每套 12 张深度图，普通也会动，稀有度信号变弱。</div>
+      <ul><li>动态卡面（视频）播放时视差关闭，两者互斥</li></ul></div>
+    <div class="rc"><h3>在哪些界面开</h3>
+      <ul>
+        <li><span class="badge b-rec">开</span> 详情大图 <code>UIMemorialCard</code>（主战场，陀螺仪驱动）</li>
+        <li><span class="badge b-rec">开</span> 获得弹窗 <code>UIMemorialCardNew</code>（自动轻晃 2 秒，提示「倾斜手机」）</li>
+        <li><span class="badge b-rec">开</span> 个人信息页珍藏卡位（以后做展示时直接复用）</li>
+        <li><span class="badge b-warn">静态</span> 纪念卡册列表 / 卡池弹窗（<code>isSmall</code> 小图，按 demo 建议不让多卡同时跑）</li>
+        <li><span class="badge b-warn">关</span> 动态卡面（视频）播放中、iOS 审核替身卡、开包多卡结算</li></ul></div>
+    <div class="rc"><h3>美术：每张卡 +1 张深度图</h3>
+      <div class="big">AI 出初稿 30 秒 → 人工修 20~40 分钟 → 真机看一眼。<b>约 0.5 小时 / 张，一期 6 张 ≈ 半天</b>。</div>
+      <ul><li>修什么：头发 / 手指边缘、脸要比身体近一点、框统一涂焦平面灰、背景大块抹平去噪</li>
+        <li>规格：340×512 8bit 灰度 PNG（约 30 KB），越亮越近；导入关 sRGB、Clamp、Bilinear、无 Mipmap</li>
+        <li>只做 face1，第二卡面保持静态</li></ul></div>
+  </div>
+
+  <div class="tbl-wrap" style="margin-top:14px"><table>
+    <thead><tr><th>程序增量</th><th>做法（实查 <code>UIMemorialCardTemplate.cs</code>，只读）</th><th>粗估</th></tr></thead>
+    <tbody>
+      <tr><td><b>视差 Shader</b></td><td>照 demo 的射线步进 + 补洞 + 折光扫光写 uGUI Shader；保留 Stencil / <code>UNITY_UI_CLIP_RECT</code>（RectMask2D 能裁）；步数按画质传</td><td>TA ~2d</td></tr>
+      <tr><td><b>视差组件</b></td><td>在卡图 <code>Root/Animation/Img</code> 下加子节点 <code>ParallaxRoot</code>（和现有 <code>VideoRoot</code> 平级），挂一个 MaskableGraphic 组件，读同一张 face1 Sprite 的 UV + 深度图。<b>不改 Img 的材质</b>（代码注释明确警告：TFWImage 改 material 会牵连全局）</td><td>客户端 ~1.5d</td></tr>
+      <tr><td><b>倾斜输入</b></td><td>客户端目前<b>没有任何地方用陀螺仪</b>，要新写：<code>Input.gyro</code> → 加速度计兜底 → PC / 编辑器用拖拽；临界阻尼弹簧平滑（同 demo）</td><td>客户端 ~0.5d</td></tr>
+      <tr><td><b>接入卡模板</b></td><td><code>Refresh()</code> 里：非 <code>mIsSmall</code> + 新系统卡 + 稀有及以上 + 配了深度图 → 开；<code>PlayConfiguredDynamic</code> 时关、<code>StopConfiguredDynamic</code> 后再开 —— <b>和 VideoRoot 互斥，不冲突</b></td><td>客户端 ~0.5d</td></tr>
+      <tr><td><b>配置</b></td><td><code>MemorialCard</code> 加一列深度图 DK（只客户端读）+ DK 注册</td><td>配置</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="tbl-wrap" style="margin-top:14px"><table>
+    <thead><tr><th>机型档（直接用现有 <code>GameQuality.Quality</code>）</th><th>视差</th><th>每像素采样</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>VeryHigh</td><td>射线步进 24 步</td><td class="num">≤ ~50</td><td>补洞取 3 行</td></tr>
+      <tr><td>High</td><td>射线步进 12 步 <span class="badge b-rec">默认</span></td><td class="num">≤ ~33</td><td>demo 的「移动端推荐」</td></tr>
+      <tr><td>Medium</td><td>射线步进 8 步</td><td class="num">≤ ~20</td><td>demo 的「极省电」</td></tr>
+      <tr><td>Low（<code>IsLowestQuality</code>）</td><td>朴素偏移（2 次采样）或只留折光</td><td class="num">2~3</td><td>轮廓会轻微拉伸，低端机看不出</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">只在单张大图上跑：手机上一张大卡约 70~100 万像素 × 12 步，单卡一帧开销很小；省电三条：手机不动就停止重画、界面关掉就停、切到动态卡面就停。画质改了监听 <code>GameQuality.QualityChanged</code> 自动换档。合计粗估：<b>TA ~2d + 客户端 ~2.5d + 美术 0.5h / 张</b>（未请程序评估）。</p>
+</section>

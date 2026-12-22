@@ -19,3 +19,5 @@
 - 再犯 2026-08-25：即使命令仅为python ExportTable.py，tty=true仍在CreateProcessW阶段失败，脚本未启动
 
 - 再犯 2026-08-27：在 cwd 为 gdconfig 目录时用 exec_command tty=true 执行 gws auth login，CreateProcessW 对 WindowsApps pwsh 返回 OS Error -1073283067
+
+- 再犯 2026-11-19：2004奇思妙想截图预览正常，但20秒录屏2s/12s均为-10013断线弹窗；同一exec中先输出抽帧再接库，模型尚未看到结果就写入reviewed=true并生成本地页。尚未上传。

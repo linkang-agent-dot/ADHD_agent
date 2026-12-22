@@ -17,3 +17,15 @@
 - 再犯 2026-08-27：调用 tsv_edit.py set 时使用了不存在的 --field，工具要求 --col，两个 dry-run 失败。
 
 - 再犯 2026-08-27：节日分支改价时，首次set已实际落盘，随后又调用不存在的--apply导致参数错误。
+
+- 再犯 2026-08-28：调整X3翻译单元格时将文件路径放在set子命令前，argparse直接退出
+
+- 再犯 2026-08-28：对 X3 TSV 调 tsv_edit.py set 时给 --col MailID，argparse 报 invalid int value
+
+- 再犯 2026-08-31：tsv_edit.py返回invalid choice query
+
+- 再犯 2026-09-01：按 --field/--value 调用时报缺少 --col/--old/--new，配置未写入
+
+- 再犯 2026-09-01：set子命令的 --col 需要整数列号，却传了 ItemID/ItemNum 字段名。
+
+- 再犯 2026-09-07：直接用正则 ^[0-9] 读取 Hero__Hero.tsv 并按固定列号转 int，遇到多行表头/文本行报转换错误并得出错误分组统计

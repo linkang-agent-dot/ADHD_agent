@@ -1,0 +1,1 @@
+SELECT iap_id,count(*) orders,count(DISTINCT user_id) buyers,round(sum(pay_price),2) revenue,min(partition_date) first_day,max(partition_date) last_day FROM v1090.ods_user_order WHERE partition_date BETWEEN '2026-01-01' AND '2026-11-09' AND pay_status=1 AND actual_charge>0 AND iap_id IN ('19264','130197') GROUP BY 1 ORDER BY 1

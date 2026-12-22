@@ -1,0 +1,26 @@
+
+tableData = {
+	'CfgCount': 20,
+	'Configs': {
+		24241001:{'ID': 24241001, 'DisplayOrder': 1, 'DisplayKey': 15113480, 'TXTName': 'TXT_SATELLITE_satellite_master_control_room_cap', 'UbattleType': 0},
+		24241002:{'ID': 24241002, 'DisplayOrder': 15, 'DisplayKey': 15113478, 'TXTName': 'TXT_SATELLITE_legend_large_living_space_cap', 'UbattleType': 0},
+		24241003:{'ID': 24241003, 'DisplayOrder': 2, 'DisplayKey': 15113473, 'TXTName': 'TXT_SATELLITE_propulsion_engine_cap', 'UbattleType': 0},
+		24241004:{'ID': 24241004, 'DisplayOrder': 11, 'DisplayKey': 15113474, 'TXTName': 'TXT_SATELLITE_steering_engine_cap', 'UbattleType': 0},
+		24241005:{'ID': 24241005, 'DisplayOrder': 16, 'DisplayKey': 15113477, 'TXTName': 'TXT_SATELLITE_legend_small_living_space_cap', 'UbattleType': 0},
+		24241006:{'ID': 24241006, 'DisplayOrder': 13, 'DisplayKey': 15113695, 'TXTName': 'TXT_SATELLITE_gravity_tower_cap', 'UbattleType': 0},
+		24241007:{'ID': 24241007, 'DisplayOrder': 12, 'DisplayKey': 15113475, 'TXTName': 'TXT_SATELLITE_legend_authentication_cap', 'UbattleType': 0},
+		24241008:{'ID': 24241008, 'DisplayOrder': 23, 'DisplayKey': 15113484, 'TXTName': 'TXT_HORDE_rocket_cap', 'UbattleType': 0},
+		24241009:{'ID': 24241009, 'DisplayOrder': 14, 'DisplayKey': 15113476, 'TXTName': 'TXT_SATELLITE_atmosphere_tower_cap', 'UbattleType': 0},
+		24241010:{'ID': 24241010, 'DisplayOrder': 22, 'DisplayKey': 15112518, 'TXTName': 'TXT_SATELLITE_single_capsule_cap', 'UbattleType': 0},
+		24241011:{'ID': 24241011, 'DisplayOrder': 21, 'DisplayKey': 15113479, 'TXTName': 'TXT_SATELLITE_solar_charging_pile_cap', 'UbattleType': 0},
+		24242001:{'ID': 24242001, 'DisplayOrder': 101, 'DisplayKey': 15113480, 'TXTName': 'TXT_SATELLITE_satellite_master_control_room_cap', 'UbattleType': 1},
+		24242002:{'ID': 24242002, 'DisplayOrder': 15, 'DisplayKey': 15113478, 'TXTName': 'TXT_SATELLITE_legend_large_living_space_cap', 'UbattleType': 1},
+		24242003:{'ID': 24242003, 'DisplayOrder': 106, 'DisplayKey': 15113477, 'TXTName': 'TXT_SATELLITE_legend_small_living_space_cap', 'UbattleType': 1},
+		24242004:{'ID': 24242004, 'DisplayOrder': 105, 'DisplayKey': 15113475, 'TXTName': 'TXT_SATELLITE_legend_authentication_cap', 'UbattleType': 1},
+		24242005:{'ID': 24242005, 'DisplayOrder': 106, 'DisplayKey': 15117557, 'TXTName': 'TXT_SATELLITE_mecha_building_name', 'UbattleType': 1},
+		24242006:{'ID': 24242006, 'DisplayOrder': 108, 'DisplayKey': 15113484, 'TXTName': 'TXT_HORDE_rocket_cap', 'UbattleType': 1},
+		24242007:{'ID': 24242007, 'DisplayOrder': 107, 'DisplayKey': 15112518, 'TXTName': 'TXT_SATELLITE_single_capsule_cap', 'UbattleType': 1},
+		24242009:{'ID': 24242009, 'DisplayOrder': 103, 'DisplayKey': 15116787, 'TXTName': 'TXT_SATELLITE_rule_mecha_name_001', 'UbattleType': 1},
+		24242010:{'ID': 24242010, 'DisplayOrder': 104, 'DisplayKey': 15116786, 'TXTName': 'TXT_SATELLITE_rule_mecha_name_002', 'UbattleType': 1},
+	},
+}

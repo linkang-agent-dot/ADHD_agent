@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X3 十日充值签到 demo（Top Heroes 框架）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Microsoft YaHei",sans-serif;background:#1b1d24;color:#eee;display:flex;gap:28px;justify-content:center;padding:24px;min-height:100vh;flex-wrap:wrap}
+.phone{width:400px;background:#2a2118;border-radius:28px;border:8px solid #0e0f13;overflow:hidden;box-shadow:0 20px 60px #0008;position:relative}
+/* —— 终极大奖区 —— */
+.hero{height:300px;position:relative;background:radial-gradient(circle at 32% 55%,#ffd36b55,transparent 45%),linear-gradient(160deg,#3a1a5e,#8e2f62 55%,#e07a3a);overflow:hidden}
+.hero h1{position:absolute;left:14px;top:12px;font-size:22px;letter-spacing:2px;color:#fff;text-shadow:0 2px 0 #7a2a3a,0 0 14px #ffb34a;z-index:2}
+.hero .timer{position:absolute;right:12px;top:14px;font-size:12px;background:#000a;padding:4px 10px;border-radius:12px;color:#ffd36b;z-index:2}
+.rays{position:absolute;left:-60px;top:20px;width:340px;height:340px;background:repeating-conic-gradient(#ffd36b18 0 8deg,transparent 8deg 20deg);border-radius:50%;animation:spin 30s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.skin{position:absolute;left:24px;top:48px;width:176px;height:236px;border-radius:16px;background:linear-gradient(#ffffff26,#ffffff08);border:3px solid #ffd36b;box-shadow:0 0 24px #ffb34a99;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer}
+.skin .sil{font-size:150px;filter:brightness(0) drop-shadow(0 0 10px #ffd36b);opacity:.9;transition:all .8s}
+.skin.revealed .sil,.skin.peek .sil{filter:none;opacity:1}
+.skin .q{position:absolute;top:60px;font-size:64px;font-weight:900;color:#fff;text-shadow:0 0 14px #ff5;transition:opacity .4s}
+.skin.revealed .q,.skin.peek .q{opacity:0}
+.skin .ribbon{position:absolute;top:10px;left:-30px;transform:rotate(-35deg);background:#e2462f;color:#fff;font-size:11px;font-weight:bold;padding:3px 34px}
+.skin .tag{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:13px;font-weight:bold;background:linear-gradient(transparent,#000d);padding:18px 4px 8px;color:#ffd36b}
+.skin .tag small{display:block;font-size:10px;color:#fff;font-weight:normal}
+.info{position:absolute;right:12px;top:52px;width:176px;display:flex;flex-direction:column;gap:8px;align-items:center}
+.ring{width:110px;height:110px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column;background:conic-gradient(#ffd36b var(--p),#0006 0);position:relative}
+.ring::before{content:"";position:absolute;inset:9px;border-radius:50%;background:#2a1430}
+.ring b,.ring span{position:relative;z-index:1}
+.ring b{font-size:30px;color:#ffd36b;line-height:1}
+.ring span{font-size:11px;color:#ddd}
+.goal{font-size:12px;text-align:center;color:#fff;background:#0007;border-radius:10px;padding:5px 8px;line-height:1.5}
+.goal b{color:#ffd36b}
+.extra{font-size:11px;color:#ffe6b8;text-align:center}
+.peekbtn{font-size:11px;border:1px solid #ffd36b;background:#0006;color:#ffd36b;border-radius:10px;padding:3px 10px;cursor:pointer}
+/* —— 今日进度 —— */
+.today{padding:10px 12px 6px;background:#3b2c1c;border-bottom:1px solid #5a4429}
+.bar{height:18px;border-radius:9px;background:#1c140c;overflow:hidden;position:relative;border:1px solid #5a4429}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#f39c32,#ffd36b);transition:width .4s}
+.bar span{position:absolute;inset:0;text-align:center;font-size:12px;line-height:16px;color:#fff;text-shadow:0 1px 2px #000}
+.carry{font-size:11px;color:#c9a978;margin-top:4px;min-height:15px}
+/* —— 每日奖励 —— */
+.sec{display:flex;justify-content:space-between;align-items:center;padding:8px 12px 2px;font-size:13px;font-weight:bold;color:#ffd36b}
+.sec small{font-weight:normal;color:#c9a978;font-size:11px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px 10px}
+.card{background:#f6e7c8;color:#4a3420;border-radius:10px;overflow:hidden;position:relative;cursor:pointer;border:2px solid transparent}
+.card.ms{border-color:#f39c32;background:#fff1cf}
+.card .hd{display:flex;justify-content:space-between;align-items:center;background:#d9b878;color:#fff;font-size:12px;font-weight:bold;padding:3px 6px}
+.card.ms .hd{background:linear-gradient(90deg,#f39c32,#e2462f)}
+.card .hd em{font-style:normal;font-size:9px;background:#fff3;border-radius:6px;padding:0 4px}
+.items{padding:4px 5px 2px}
+.it{display:flex;align-items:center;gap:3px;font-size:10.5px;line-height:17px;white-space:nowrap;overflow:hidden}
+.it i{font-style:normal;font-size:14px;width:16px;text-align:center}
+.it b{margin-left:auto;color:#a0522d}
+.card .st{font-size:11px;margin:3px 6px 6px;border-radius:7px;padding:2px 0;background:#cdb58a;color:#fff;text-align:center}
+.card.lit .st{background:#3aa65a}
+.card.claim .st{background:#e2462f;animation:pulse 1s infinite}
+.card.got{opacity:.6}
+.card.got .st{background:#888}
+.card.today{box-shadow:0 0 0 2px #fff,0 0 12px #ffd36b}
+@keyframes pulse{50%{transform:scale(1.05)}}
+.final{margin:2px 10px 6px;border-radius:12px;background:linear-gradient(90deg,#5b2a8a,#c2456b);display:flex;align-items:center;gap:10px;padding:8px 12px;border:2px solid #ffd36b;cursor:pointer}
+.final .fi{font-size:34px;filter:brightness(0) invert(1);opacity:.75}
+.final.lit .fi{filter:none;opacity:1}
+.final .ft{flex:1;font-size:12px;line-height:1.5}
+.final .ft b{color:#ffd36b;font-size:14px}
+.final .fs{font-size:11px;background:#0006;border-radius:8px;padding:4px 8px;color:#ffd36b}
+.rule{font-size:11px;color:#c9a978;padding:4px 14px 6px;line-height:1.6}
+.packs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:4px 10px 12px}
+.packs button{border:none;border-radius:9px;padding:8px 0;background:linear-gradient(#58c46a,#2f8a43);color:#fff;font-weight:bold;cursor:pointer;font-size:13px;box-shadow:0 3px 0 #1f5e2d}
+.packs button small{display:block;font-weight:normal;font-size:10px;opacity:.85}
+.toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) scale(.8);background:#000e;border:2px solid #ffd36b;color:#ffd36b;padding:14px 18px;border-radius:14px;font-size:14px;opacity:0;pointer-events:none;transition:all .25s;text-align:center;width:82%;line-height:1.6;z-index:9}
+.toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.side{width:460px;display:flex;flex-direction:column;gap:14px}
+.box{background:#262932;border-radius:14px;padding:14px 16px;font-size:13px;line-height:1.7}
+.box h3{font-size:14px;color:#ffd36b;margin-bottom:6px}
+.ctrl button{margin:3px 4px 3px 0;padding:6px 10px;border-radius:8px;border:1px solid #555;background:#333845;color:#eee;cursor:pointer;font-size:12px}
+.ctrl button:hover{background:#444a5a}
+.log{max-height:210px;overflow:auto;font-size:12px;color:#bbb;background:#1c1e25;border-radius:8px;padding:8px;font-family:Consolas,monospace;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+td,th{border-bottom:1px solid #3a3d48;padding:4px 6px;text-align:left}
+th{color:#aaa;font-weight:normal}
+.hl{color:#ffd36b}
+.dim{color:#888;font-size:12px}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="hero">
+    <div class="rays"></div>
+    <h1>挚礼 · 十日签到</h1>
+    <div class="timer" id="timer">剩余 14天</div>
+    <div class="skin" id="skin" onclick="peek()"><div class="ribbon">终极大奖</div><div class="sil">💃</div><div class="q">?</div><div class="tag">私密皮肤 · 「夜之挚礼」<small>点亮 10 天解锁 · 点我预览</small></div></div>
+    <div class="info">
+      <div class="ring" id="ring" style="--p:0%"><b id="litN">0</b><span>/ 10 天</span></div>
+      <div class="goal">再点亮 <b id="left">10</b> 天<br>即可领取私密皮肤</div>
+      <div class="extra">另含：皮肤专属互动 + 钻石×2000</div>
+      <button class="peekbtn" onclick="peek()">👁 预览皮肤</button>
+    </div>
+  </div>
+  <div class="today">
+    <div class="bar"><i id="barFill" style="width:0"></i><span id="barTxt">当前进度 $0 / $50</span></div>
+    <div class="carry" id="carry">未满 $50 的金额会一直保留，满 $50 点亮当天</div>
+  </div>
+  <div class="sec">每日奖励 <small>点亮 1 天领 1 份 · 第 3/6/9 天是里程碑</small></div>
+  <div class="grid" id="grid"></div>
+  <div class="final" id="final" onclick="peek()"><div class="fi">💃</div><div class="ft"><b>第 10 天 · 终极大奖</b><br>私密皮肤「夜之挚礼」+ 专属互动 + 钻石×2000</div><div class="fs" id="fs">未达成</div></div>
+  <div class="rule">
+    ① 累计充值满 <b>$50</b> 点亮 1 天，每天最多点亮 1 天；② 没满 $50 的金额<b>不清零</b>，跨天继续累计，点亮后清 0；③ 活动期内任意 10 天点亮即可（不要求连续）。
+  </div>
+  <div class="packs">
+    <button onclick="pay(4.99)">$4.99<small>补给包</small></button>
+    <button onclick="pay(9.99)">$9.99<small>加速包</small></button>
+    <button onclick="pay(19.99)">$19.99<small>英雄包</small></button>
+    <button onclick="pay(49.99)">$49.99<small>今日推荐</small></button>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="side">
+  <div class="box ctrl">
+    <h3>演示操作</h3>
+    <button onclick="nextDay()">⏭ 进入下一天</button>
+    <button onclick="sim('daily50')">模拟：每天 $49.99</button>
+    <button onclick="sim('small')">模拟：每天 $19.99（看结转）</button>
+    <button onclick="sim('lump')">模拟：第 1 天一次 $400</button>
+    <button onclick="reset()">↺ 重置</button>
+    <div class="log" id="log"></div>
+  </div>
+  <div class="box">
+    <h3>规则（12-10 定）</h3>
+    框架照 Top Heroes 官网「Top-Up Check-In」：状态行（已达成天数 / 今日 $x/$门槛 / 倒计时）+ 奖励卡 + 进度条 + 终奖角色剪影。<br>
+    改动：5 天 $10 → <span class="hl">10 天 $50</span>；未满金额<span class="hl">跨天累计</span>（用户原话「当天只有做完累计才会清 0，如果没做完可以一直累计」）。<br>
+    <span class="dim">待拍：点亮当天超出 $50 的部分、以及点亮后当天再充的钱，demo 按「不计入」处理；若改成结转到次日，达成人数见右下回放 B 行。</span>
+  </div>
+  <div class="box">
+    <h3>黑五回放（白名单 333 iap，1,756 付费人）</h3>
+    <table><tr><th>规则（门槛 $50，10 天）</th><th>10 天达成</th><th>7-9 天</th><th>5-6 天</th></tr>
+<tr><td>旧：总累充 $800</td><td>90</td><td colspan=2 class="dim">—</td></tr>
+<tr><td>单日 ≥$50（上一版）</td><td>24</td><td>21</td><td>32</td></tr>
+<tr><td class="hl">跨天累计 · 点亮清 0（现规则）</td><td class="hl">42</td><td class="hl">31</td><td class="hl">54</td></tr>
+<tr><td>跨天累计 · 溢出结转次日</td><td>80</td><td>52</td><td>68</td></tr></table>
+<div class="dim" style="margin-top:6px">现规则 42 人达成，其中 41 人旧规则也达成 → 比旧规则少 48 人，仍是「现在达不成、有提升空间」。门槛 $30 时为 64 人。来源 route_sim2_output.txt</div>
+  </div>
+  <div class="box">
+    <h3>参考</h3>
+    Top Heroes Top-Up Check-In：每日 ≥$10，任意 5 天领全部，Day5 新角色；宣传图 8 张剪影问号卡逐期揭开。<br>
+    <span class="dim">图：KB\竞品参考库\卡片\_图_累充按天路线_20261210\网络\03 / 09</span>
+  </div>
+</div>
+
+<script>
+const N=10,DAYS=14,GATE=50;
+const R=[
+ {it:[["💎","钻石",300],["⏩","1h加速",5]]},
+ {it:[["📦","资源自选箱",3],["⏩","1h加速",5]]},
+ {ms:1,it:[["🎖️","英雄自选碎片",20],["💎","钻石",500],["⏩","3h加速",5]]},
+ {it:[["💎","钻石",300],["🍖","体力",100]]},
+ {it:[["📦","资源自选箱",5],["⏩","1h加速",10]]},
+ {ms:1,it:[["🌟","装扮碎片",30],["💎","钻石",800],["📜","互动卷轴",1]]},
+ {it:[["💎","钻石",500],["⏩","3h加速",5]]},
+ {it:[["🎖️","英雄自选碎片",10],["📦","资源自选箱",5]]},
+ {ms:1,it:[["🌟","装扮碎片",50],["💎","钻石",1000],["🎁","高级自选箱",1]]},
+ {final:1,it:[["💃","私密皮肤「夜之挚礼」",1],["💞","专属互动",1],["💎","钻石",2000]]}];
+let S;
+function reset(){S={day:1,bucket:0,lit:[],litToday:false,claimed:new Set(),spent:0};document.getElementById('log').innerHTML='';log('活动开始。');render()}
+function log(t){const l=document.getElementById('log');l.innerHTML=`<div>D${S.day} · ${t}</div>`+l.innerHTML}
+function toast(t){const e=document.getElementById('toast');e.innerHTML=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1500)}
+function pay(a){
+  if(S.day>DAYS){toast('活动已结束');return}
+  S.spent+=a;
+  if(S.litToday){log(`充值 $${a.toFixed(2)}（今日已点亮，不计入进度）`);toast('今天已点亮 ✔<br><small>明天再来点亮下一天</small>');render();return}
+  if(S.lit.length>=N){log(`充值 $${a.toFixed(2)}（10 天已全部点亮）`);render();return}
+  S.bucket+=a;
+  if(S.bucket>=GATE){
+    const over=S.bucket-GATE;S.lit.push(S.day);S.litToday=true;S.bucket=0;
+    log(`充值 $${a.toFixed(2)} → 累计满 $50，点亮第 ${S.lit.length} 天`+(over>0.01?`（超出 $${over.toFixed(2)} 不计入）`:''));
+    toast(S.lit.length==N?'🎉 10 天全部点亮！<br>私密皮肤已解锁':`✨ 点亮第 ${S.lit.length} 天`);
+  }else log(`充值 $${a.toFixed(2)} → 进度 $${S.bucket.toFixed(2)} / $50（保留到明天）`);
+  render();
+}
+function nextDay(){
+  if(S.day>=DAYS){S.day=DAYS+1;log('活动结束');render();return}
+  S.day++;S.litToday=false;
+  log(S.bucket>0?`新的一天，上期未满 $${S.bucket.toFixed(2)} 保留`:'新的一天');render()
+}
+function claim(k){
+  if(k<S.lit.length&&!S.claimed.has(k)){S.claimed.add(k);toast(`领取第 ${k+1} 天奖励<br>`+R[k].it.map(x=>x[0]+x[1]+'×'+x[2]).join('<br>'));log(`领取第 ${k+1} 天奖励`);render()}
+}
+function sim(m){
+  reset();
+  const plan={daily50:()=>[49.99,4.99],small:()=>[19.99],lump:d=>d==1?[49.99,49.99,49.99,49.99,49.99,49.99,49.99,49.99]:[]}[m];
+  let d=1;(function step(){
+    if(d>DAYS)return;
+    plan(d).forEach(a=>pay(a));
+    if(d<DAYS){nextDay();d++;setTimeout(step,120)}else d++;
+  })();
+}
+function peek(){const s=document.getElementById('skin');if(S.lit.length>=N){toast('私密皮肤「夜之挚礼」已解锁');return}s.classList.add('peek');toast('预览：私密皮肤「夜之挚礼」<br><small>点亮 10 天即可永久获得</small>');setTimeout(()=>s.classList.remove('peek'),1600)}
+function render(){
+  const lit=S.lit.length;
+  document.getElementById('litN').textContent=lit;
+  document.getElementById('left').textContent=Math.max(0,N-lit);
+  document.getElementById('ring').style.setProperty('--p',(lit/N*100)+'%');
+  document.getElementById('timer').textContent=S.day>DAYS?'已结束':`第 ${S.day} 天 · 剩余 ${DAYS-S.day+1} 天`;
+  const p=S.litToday?100:Math.min(100,S.bucket/GATE*100);
+  document.getElementById('barFill').style.width=p+'%';
+  document.getElementById('barTxt').textContent=S.litToday?'今日已点亮 ✔ 明天继续':`当前进度 $${S.bucket.toFixed(2)} / $50`;
+  document.getElementById('carry').textContent=S.litToday?'点亮后进度已清 0，当天再充值不计入':(S.bucket>0?`未满的 $${S.bucket.toFixed(2)} 会保留，明天接着累计`:'未满 $50 的金额会一直保留，满 $50 点亮当天');
+  document.getElementById('skin').classList.toggle('revealed',lit>=N);
+  const nextK=lit<N?lit:-1;
+  document.getElementById('grid').innerHTML=R.slice(0,9).map((r,k)=>{
+    const st=k<lit?(S.claimed.has(k)?'got':'claim'):'';
+    const txt=k<lit?(S.claimed.has(k)?'已领取':'领取'):(k==nextK?'下一个点亮':'未达成');
+    return `<div class="card ${r.ms?'ms':''} ${k<lit?'lit':''} ${st} ${k==nextK?'today':''}" onclick="claim(${k})"><div class="hd">第 ${k+1} 天${r.ms?'<em>里程碑</em>':''}</div><div class="items">${r.it.map(x=>`<div class="it"><i>${x[0]}</i>${x[1]}<b>×${x[2]}</b></div>`).join('')}</div><div class="st">${txt}</div></div>`}).join('');
+  const f=document.getElementById('final');f.classList.toggle('lit',lit>=N);
+  document.getElementById('fs').textContent=lit>=N?(S.claimed.has(9)?'已领取':'可领取'):`还差 ${N-lit} 天`;
+  f.onclick=()=>lit>=N&&!S.claimed.has(9)?claim(9):peek();
+}
+reset();
+</script>
+</body>
+</html>

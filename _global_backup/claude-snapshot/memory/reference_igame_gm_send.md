@@ -1,6 +1,6 @@
 ---
 name: reference_igame_gm_send
-description: iGame GM 命令下发 skill(igame-gm-send) 的链路、鉴权双文件坑与刷新法
+description: iGame GM 命令下发 skill(igame-gm-send) 的链路、鉴权双文件坑与刷新法；含查活动线上实际开关时间(activity/config_list/getList)与提单后核 responses 下发结果、BaseActvID 互斥 1017011
 metadata: 
   node_type: memory
   type: reference
@@ -42,7 +42,10 @@ iGame 后台发 GM 指令走 skill `igame-gm-send`，脚本 `C:\Users\linkang\.c
 **🔴 下线「服务器活动」两条 GM 的选择（2026-07-24 冠军之路案）**：
 - `GMRemoveServerActivityByCfgId <cfgId>`(按配置号)：内部先 `CActvOnline.I(cfgId)`——**cfg 为 null(即 IsOn=0 被导表过滤)时直接返 "config not found" 啥也不删**。所以**下 IsOn=0 活动的残留实例它无效**（"下活动GM没生效"的真因之一）。
 - `ForceRemoveServerActivity <activityId>`(按**运行时雪花 id** 强删,GMForceRemoveServerActivity@ActivityMgr.Ark.cs:366)：`DeleteActivity(activityId)`+entity 兜底，**绕过 cfg 查找**→ IsOn=0/cfg=null 的残留实例也能删。操作对象=服务器(不带 playerIds)。**下已 IsOn=0 的活动残留必用它**。
-- **拿雪花 activityId**：`GMPrintServerActivityByCfgId <cfgId>` 的 returnInfo（读 `mCid2Ids[cfgId]`，**不查 cfg→IsOn=0 也能列出实例雪花 id**；输出 `cfgId=,count=N` + `id:<雪花> cfg: start: end:`）。⚠️**每服雪花不同**，要逐服 GMPrint(各自审批)。**数仓消耗日志拿不到雪花**(2026-07-24 全字段实证:ods_user_asset 只有 `reason_sub_id={contentId}_{option}` 如"3_1"、asset/change_count，**无 activity 实例 id 字段**)；雪花只能 GMPrint 或 prod Mongo ServerActivity._id。
+- **拿雪花 activityId**：`GMPrintServerActivityByCfgId <cfgId>` 的 returnInfo（读 `mCid2Ids[cfgId]`，**不查 cfg→IsOn=0 也能列出实例雪花 id**；输出 `cfgId=,count=N` + `id:<雪花> cfg: start: end:`）。⚠️**每服雪花不同**，要逐服 GMPrint(各自审批)。🟢🟢**纠正(2026-09-08)：每服活动雪花 id 数仓能直接拿到——查 `v1090.ods_user_activity.activity_id`**（原说法"数仓拿不到"只对 `ods_user_asset` 成立，那张表 activity_id 整列为空）。取法＝
+`SELECT activity_id,count(*),count(DISTINCT user_id),min(created_at) FROM v1090.ods_user_activity WHERE partition_date='<D0>' AND server_id='<服>' AND activity_type='5' GROUP BY 1 ORDER BY 2 DESC`
+（BP 类 activity_type=5，首行时间＝活动开服时刻，取流量最大那个）。**两条自检必做**：①同一 SQL 打在已知雪花的服上要能命中已知值；②同批部署的雪花号**按服号等差**（2026-09-04 周年福箱 BP 实测：每 10 号服 +2,621,440，45/46 段吻合），外推值与数仓命中值一致才敢用。2026-09-08 靠这套补出清单里缺的 2600 服 = `7681283348670447617`，无需 GMPrint/Mongo。
+**旧说法（保留备查）**：ods_user_asset 消耗日志拿不到雪花(2026-07-24 全字段实证:ods_user_asset 只有 `reason_sub_id={contentId}_{option}` 如"3_1"、asset/change_count，**无 activity 实例 id 字段**)；雪花只能 GMPrint 或 prod Mongo ServerActivity._id。
 
 **🟢 GMReduceItems 批量扣道具/资源（res+item 通吃·2026-07-24 冠军之路案实证）**：
 - **一条命令扣多资产**：`GMReduceItems(string itemInfoStr)`@`StorageMeta.cs:1592`，args=**单个字符串** `"cfgid,量;cfgid,量;..."`（逗号分隔 id/量、分号分隔多资产）。iGame operateType=3 时 **cmd=`reduceitems`（无需gm前缀，服务端补）、args 数组必须是单元素 `[itemInfoStr]`**（含逗号分号不能被拆散——send_gm.py 的 `--args` 按逗号拆会毁掉它，故批量扣走专用脚本）。
@@ -90,3 +93,134 @@ python C:/Users/linkang/.claude/skills/igame-gm-send/scripts/send_gm.py --server
 **常用**：加 10 万钻石 `--server 402 --players 123456 --cmd paddassets --args 11151001,100000`；multicmd `--cmd multicmd --args d2`；全服指令不填 `--players`。生产风险指令(删号/清档/重置)先跟用户确认。
 
 相关：[[reference_jira]]
+
+## ☠ iGame GM 单的 `cmd` = 代码方法名**去 `GM` 前缀 + 全小写**（2026-09-11 被用户纠正两次）
+
+代码里叫 `GMForceRemoveServerActivity` / `GMPrintServerActivityByCfgId`，
+**提单时 `cmd` 要写 `forceremoveserveractivity` / `printserveractivitybycfgid`**。
+直接抄代码里的大写驼峰名匹配不上，整批单白提、白占审批队列。
+
+    {"serverIds": "1350", "cmd": "forceremoveserveractivity", "playerIds": "", "args": ["7681290224585408516"]}
+
+## ☠ `playerIds` 填不填，看那个 GM 方法**定义在哪个类**
+
+| 方法所在 | 作用域 | `playerIds` |
+|---|---|---|
+| `ActivityMeta`（如 `GMRemoveServerActivityByCfgId`、`GMPrintServerActivityByCfgId`） | player-scope，telnet 要 `!gm @<uid> …` | **必填**，每服取一个活跃 uid |
+| `ActivityMgr`（Module，如 `GMForceRemoveServerActivity` @ `ActivityMgr.Ark.cs:366`） | server-scope | **留空 `""`** |
+
+判据 = 去代码里看方法挂在 `XxxMeta` 还是 `XxxMgr/XxxModule` 上。
+
+## 🔴 删活动实例：按 cfgId 删 vs 按雪花 id 删，选错会误删
+
+| GM | 参数 | 行为 |
+|---|---|---|
+| `removeserveractivitybycfgid` | cfgId | 删该 cfg 在该服的**全部实例** —— 同 cfg 多实例时会把要保留的一起删掉 |
+| **`forceremoveserveractivity`** | **雪花 activityId** | 精确删一个实例 ✅ 多实例场景只能用它 |
+
+雪花 id 从数仓拿（见 [[reference_x3_datain_asset_query]]「数仓能直接查活动实例的雪花 activityId」）。
+
+## prod GM 的实际成本（2026-09-11 实测）
+`success:true` 只是**登记进审批队列**（返回 `data.id` = 操作 id），不是执行完。
+**连只读的 print 都要人审**，29 个可审批人。所以：
+- 批量操作前先算清条数（雪花 id 每服不同，没法一条命令覆盖多服）
+- **先发 1 条金丝雀验 cmd 名/参数格式**，通了再发余量 —— 名字错一个字，整批作废重来
+- 能用数仓替代的查询类 GM 一律别提（省掉的是整轮审批）
+
+## ☠ GM `cmd` 要**小写、不带 `gm` 前缀**（2026-09-11 用户纠正）
+服务端会自己 lower + 补 `gm` 前缀，所以写 `removeserveractivitybycfgid`，**不要**写 `GMRemoveServerActivityByCfgId`。
+
+## ★ 查活动实例雪花 id：走数仓，别发 192 条 print GM（2026-09-11）
+`iceberg.v1090.ods_user_activity` 就有 `activity_id`（雪花）+ `server_id` + `activity_start_time/end_time`，
+**`attribute1` 是 JSON**：`{"activityCfgID":100702}` ⇒ 用 `json_extract_scalar(attribute1,'$.activityCfgID')` 过滤：
+```sql
+SELECT server_id, activity_id, min(activity_start_time) st, max(activity_end_time) et, count(*) n
+FROM iceberg.v1090.ods_user_activity
+WHERE partition_date >= '<日期>' AND json_extract_scalar(attribute1,'$.activityCfgID') = '<cfgId>'
+GROUP BY server_id, activity_id
+```
+- **跨服活动全服共用同一个 `activity_id`**（Center 统一创建）⇒ 100702 实测 117 个服只有 1 个雪花，
+  删它**一条 `removeserveractivitybycfgid` 就够**（该 GM 内部识别跨服、转发 Center 下推各服），不必逐服发。
+- ⚠️ `removeserveractivitybycfgid` 定义在 `ActivityMeta.Gm.cs`（**player-scope**）⇒ **`playerIds` 不能留空**，
+  空了会掉进服务器级分支、返回 `uid:100 entity is not existed`。要 server-scope 的只有
+  `forceremoveserveractivity <雪花id>`（`ActivityMgr.Ark.cs:366`）。
+- 删跨服榜活动前掂量代价：`100702` 有 `RankID=147|148` 双榜，删＝玩家当期积分/排名清空且不结算发奖。
+
+## ★ 精确下掉「一个」跨服实例：Center 的 `forceremoveglobalactivity <雪花>`（2026-09-16 酒馆争霸误开案）
+同一 cfg 同时有「误开的全服实例」和「合法的 iGame 新服单实例」时，**按 cfgId 删会一锅端**：
+| GM | 挂在 | 作用域 | 行为 |
+|---|---|---|---|
+| `forceremoveglobalactivity` | Center `CrossActivityMgr.Ark.cs:331`（Module，可经 GameServer 转发派发） | **Center，`playerIds` 留空** | `DeleteActivityAsync(id, notify:true)` —— **只删这一个实例**，下推各服清镜像+玩家数据+客户端界面 ✅ |
+| `removecrossserveractivitybycfgid` | Center `CenterService.Gm.cs:121` | Center | 删该 cfgId **全部**实例（本案会连 4 张合法新服单一起删，得重新提单）❌ |
+| `forceremoveserveractivity` | GameServer `ActivityMgr.Ark.cs:447`（"强制删除**单服**活动"） | 本服 | 跨服实例删了会被 Center 同步回来，**不适用跨服** |
+| `removeserveractivitybycfgid` | `ActivityMeta.Gm.cs`（player-scope，`playerIds` 必填） | 玩家 | 内部对跨服/Center托管类型转发 Center 的 by-cfgId 版 ⇒ 同样一锅端 |
+提单格式（`serverIds` 只是路由，任一活服都行）：
+    {"serverIds":"1170","cmd":"forceremoveglobalactivity","playerIds":"","args":["<雪花id>"]}
+⚠️ 删跨服榜活动 = 玩家当期积分/排名**清空且不结算发奖**；本案 25,198 人 ⇒ 删 vs 等自然结束要先拍板。
+
+## 11-24 补：prod GM 别拆成多轮审批
+- 本账号(linkang)不在 X3 prod GM 审批名单(姚元超/张力/龚亮等)，每提一次就要找人批一次。
+- 先只读查基线、再提执行这种两段式会让审批次数翻倍(2803199 退款:querydebt 14832 单独卡了一晚)。做法:执行命令+事后核查命令同批提交，一次审批；基线改用数仓资产流水对账。
+- X3 prod 审批名单不同：GM=姚元超/张力/龚亮；邮件=姚元超/蒋华亮/邹翰翎/龚亮。GM+邮件同批时找交集(姚元超/龚亮)一次批完；邮件不必等 GM 执行再提交(用户11-24认可)。
+
+**正式服批量下发玩家级 GM 的做法（2026-11-24，双倍券残留预占 60 人实测）**：按名单循环调用 `send_gm.py --env prod`，每人一单，把单号和玩家的对应存成 json；然后用 `scripts/poll_gm_detail.py <单号...>` 后台轮询，returnInfo 出来就汇总。59 单提交后约 5 分钟就被批完并执行。☠ 释放类 GM 返回 `released=0` 不算失败，只是这个玩家当时没有可释放的东西，汇总时要和报错（errCode≠0）分开统计。案例见 `KB/_自动流水/BUG排查/20261124_双倍券残留预占GM释放/`。
+
+
+---
+
+# iGame 活动部署单查询 / 提单后核下发（合并自 reference_igame_gm_send，2026-12-01）
+
+
+## ★查「某活动线上到底几点开/几点关」——只能查 iGame，别信排期表（2026-09-09 首次打通） (原 x3_igame_gm_send)
+配置里 X3 节日活动 **TC 全 0**，真实窗口只存在 iGame 部署单里。台账/排期 HTML 的日期是**计划值**，
+2026-09-09 实测与线上差了 3 天（推算 W1 到 09-10，实际到 **09-13 23:59:59**），还有活动被排到完全不同的周
+（许愿池 105015 排期表写 W3、实际 D0 就上了）。⇒ **凡回答「什么时候开/结束」，必须查 iGame。**
+
+### 查法（走 igame-skill，别自己写脚本）
+```powershell
+# 1) token 过期先重新认证（约 10 天过期）。X3 gameId=1090
+node C:\Users\linkang\.claude\skills\igame-skill\scripts\auth-auto.js 1090
+# ☠ 第一次跑常拿到「登录过程中的临时 token」，接口仍回 401「请登录」——再跑一次就好，别急着排查别的
+# 2) 拉活动部署列表（总数看 total，pageSize 上限 300，要翻页）
+$p = @{pageIndex=1; pageSize=300} | ConvertTo-Json -Compress
+node C:\Users\linkang\.claude\skills\igame-skill\scripts\igame-query.js read "activity/config_list/getList" $p
+```
+- 接口 = `activity/config_list/getList` → `GET /ark/activity/list`（**不是** SKILL.md 速查表里写的 `activity/activityList/getList`，那条不存在）。
+- 关键字段：`activityConfigId` / `id`(单号) / `status` / `startTime` / `endTime`（**毫秒**）/ `servers`(二维数组) / `name`(iGame 单名，常带 D0-D9 这种真排期信息)。
+
+### ☠ 判哪张单真生效
+同一个 cfg 常有多张单（改过就重提）。判据：
+- **`status=19` 且 `createdAt == updatedAt` 且 `responses` 为空 ＝ 作废单**（大富翁 102806 就有 3 张作废的）
+- **`status` 5/7/9 且 `responses` 里有 `{"activityId":...,"update":"success","serverId":...}` ＝ 真生效**
+- 只按 status 数字猜没用（5/7/9/10/19/4 都出现过），**看有没有 workflow responses 才准**。
+
+### 顺带能查出的两类问题
+1. **同一活动服务器批次不一致**：有的 cfg 是 96 服 + 121 服两单都生效，有的只有 96 服一单 ⇒ 少的那批玩家看不到。
+2. **单独提单 × GS 绑定撞车**：某活动既被单独提单、又有 `ActvGroupSchedule` 绑定 ⇒ 线上两个实例、窗口还不一样
+   （周年庆 100604/103904 实证：单独提单 09-07~09-13 + 绑定带出 09-11~09-21，重叠三天）。
+   查法＝把 iGame 单的 cfg 拿去比 `ActvOnline__ActvGroupSchedule.tsv` 的子活动列。
+
+## ★★ iGame 提单后必查「实际下发了没」——网关 success ≠ 部署成功（2026-09-10 实证，9 张单挂了 1 张） (原 x3_igame_gm_send)
+`deploy_xxx.py` 打印「提交: 成功 9/9」**只代表网关收单**。真下发结果在 `activity/config_list/getList` 返回的
+**`responses`** 字段里，逐服一条：
+```json
+{"activityId":"7683878036888879104","deployMsg":"","id":14787,"activityConfigId":"101037",
+ "serverId":"1420","status":4,"deploy":"success"}
+```
+**判据 = 数 `deploy=="success"` 的条数是否等于报的服数**；`requests` 只是回放你提的参数，不能拿它当凭证。
+- **status 语义（本次实证）**：`4`＝下发成功；**`14`＝下发失败**；`2`＝待审批（历史情形）；`19`＝作废单。
+  ⚠️ 2026-09-10 这批**没有卡审批**，`status` 直接到 4 —— 与早前记的「林康号必卡 status=2」不同，**别默认一定要人审**。
+- 失败时 `deployMsg` 常为空，真正的原因在 `deploy` 字段里的错误码（如 `1017011`）。
+
+### ☠ 头号失败原因：`BaseActvID` 互斥**按提单当刻的 `now` 判，不看你填的窗口**
+`ActivityMgr.cs:977 IsServerActivityBaseActvMutexBlocked`：
+```csharp
+if (activity.StartTime > now || now >= activity.EndTime) continue;   // 只看"此刻在跑的"
+if ((CActvOnline.I(activity.CfgId)?.BaseActvID ?? 0) == baseActvID) return true;
+```
+→ `CreateNewServerActivity` 返回 null → `ActivityMgr.Ark.cs:173` 抛
+**`1017011 ErrCodeActivityCreateFailedServerNotSupported`**。
+- **实证**：周年庆大富翁四期共享 `BaseActvID=102803`。09-10 提 W2 的 `102805`（窗口 09-16~09-20，与 W1 完全不重叠），
+  但那一刻 W1 的 `102806` 正开着（到 09-13） ⇒ **96 个服全部 deploy 失败**，单 `14792` 落到 `status=14`。
+- ⇒ **同 BaseActvID 的下一期，必须等上一期结束之后才能提单**，提前提一定失败。排期时要把「提单时机」和「活动开启时间」分开考虑。
+- 只与**本服**活动互斥（合服迁入的 `activity.ServerId != Config.ServerID` 会跳过）。

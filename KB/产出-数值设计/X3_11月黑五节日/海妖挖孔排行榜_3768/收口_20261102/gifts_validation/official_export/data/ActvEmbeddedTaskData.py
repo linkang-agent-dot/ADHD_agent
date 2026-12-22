@@ -1,0 +1,25 @@
+
+tableData = {
+	'CfgCount': 19,
+	'Configs': {
+		1:{'ID': 1, 'IsOn': True, 'HostActvID': 100602, 'ChildActvID': 103902, 'SortOrder': 0, 'HideChildEntry': True},
+		2:{'ID': 2, 'IsOn': True, 'HostActvID': 100601, 'ChildActvID': 103903, 'SortOrder': 0, 'HideChildEntry': True},
+		3:{'ID': 3, 'IsOn': True, 'HostActvID': 100604, 'ChildActvID': 103904, 'SortOrder': 0, 'HideChildEntry': True},
+		4:{'ID': 4, 'IsOn': True, 'HostActvID': 100621, 'ChildActvID': 103904, 'SortOrder': 0, 'HideChildEntry': True},
+		5:{'ID': 5, 'IsOn': True, 'HostActvID': 100622, 'ChildActvID': 103904, 'SortOrder': 0, 'HideChildEntry': True},
+		6:{'ID': 6, 'IsOn': True, 'HostActvID': 100623, 'ChildActvID': 103904, 'SortOrder': 0, 'HideChildEntry': True},
+		7:{'ID': 7, 'IsOn': True, 'HostActvID': 101039, 'ChildActvID': 103905, 'SortOrder': 0, 'HideChildEntry': True},
+		8:{'ID': 8, 'IsOn': True, 'HostActvID': 101040, 'ChildActvID': 103906, 'SortOrder': 0, 'HideChildEntry': True},
+		9:{'ID': 9, 'IsOn': True, 'HostActvID': 100614, 'ChildActvID': 103907, 'SortOrder': 0, 'HideChildEntry': True},
+		10:{'ID': 10, 'IsOn': True, 'HostActvID': 100646, 'ChildActvID': 103908, 'SortOrder': 0, 'HideChildEntry': True},
+		11:{'ID': 11, 'IsOn': True, 'HostActvID': 100647, 'ChildActvID': 103908, 'SortOrder': 0, 'HideChildEntry': True},
+		12:{'ID': 12, 'IsOn': True, 'HostActvID': 100648, 'ChildActvID': 103908, 'SortOrder': 0, 'HideChildEntry': True},
+		13:{'ID': 13, 'IsOn': True, 'HostActvID': 100649, 'ChildActvID': 103908, 'SortOrder': 0, 'HideChildEntry': True},
+		15:{'ID': 15, 'IsOn': True, 'HostActvID': 100652, 'ChildActvID': 103912, 'SortOrder': 0, 'HideChildEntry': True},
+		16:{'ID': 16, 'IsOn': True, 'HostActvID': 10072106, 'ChildActvID': 10072109, 'SortOrder': 0, 'HideChildEntry': False},
+		20:{'ID': 20, 'IsOn': True, 'HostActvID': 100653, 'ChildActvID': 103911, 'SortOrder': 0, 'HideChildEntry': True},
+		21:{'ID': 21, 'IsOn': True, 'HostActvID': 100654, 'ChildActvID': 103911, 'SortOrder': 0, 'HideChildEntry': True},
+		22:{'ID': 22, 'IsOn': True, 'HostActvID': 100655, 'ChildActvID': 103911, 'SortOrder': 0, 'HideChildEntry': True},
+		23:{'ID': 23, 'IsOn': True, 'HostActvID': 100656, 'ChildActvID': 103911, 'SortOrder': 0, 'HideChildEntry': True},
+	},
+}

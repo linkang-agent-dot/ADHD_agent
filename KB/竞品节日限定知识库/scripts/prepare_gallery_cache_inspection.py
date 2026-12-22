@@ -1,0 +1,6 @@
+import json
+from pathlib import Path
+A=Path(__file__).resolve().parent.parent/'美术资产';E=A/'网页验收_媒体缓存迁移_20261120'
+d=json.loads((A/'网页验收_LW第二批7_20261119/inspection.json').read_text(encoding='utf-8'))
+d['nodes'].append({'path':'resource-data.image_pool -> media/<key>/<SHA>','parent_chain':['html','#resource-data','image_pool','media URL','D:/.../demo/media junction','C:/ADHD_agent/KB/竞品节日限定知识库/美术资产/网页媒体缓存_01a1ef08/media'],'layout_owner':'No CSS, HTML or metadata changes; existing contained images read identical bytes through a junction.','layout':{'public_URL':'unchanged','original_D_trees':'renamed to media_before_C_backing_20261120, no deletion','C_backing':'1645 copied files byte-SHA verified before alias','post_alias':'reverify all SHA and local/online browser cases'},'binding_review':'Original source GIF/MP4/JSON never moved or edited. Only the gallery served-media cache gets a C copy and stable D aliases; preserve existing two D trees intact. This independent storage operation does not approve the pending56/48 publication scope.'})
+(E/'inspection.json').write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding='utf-8');p=E/'gui-evidence.json';g=json.loads(p.read_text(encoding='utf-8'));g['inspection']=str(E/'inspection.json');p.write_text(json.dumps(g,ensure_ascii=False,indent=2),encoding='utf-8')

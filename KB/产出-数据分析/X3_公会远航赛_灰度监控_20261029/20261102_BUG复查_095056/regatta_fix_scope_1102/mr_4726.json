@@ -1,0 +1,117 @@
+{
+  "id": 234020,
+  "iid": 4726,
+  "project_id": 2859,
+  "title": "X3NEW-regatta-startup-fix 远航赛提前投放后重启/热更公会侧误判已结束：启动清理只保留未开始的远航赛+热更自动恢复",
+  "description": "## 问题\n远航赛提前投放（开始时间在未来）后，如果在开赛前重启或热更，公会侧的启动清理会把这期远航赛标成已结束（actvFinish）。有榜活动结束后会留一个展示壳，开赛时这个壳不会被替换，所以公会侧一直判活动已结束，玩家无法登船、无法加分。\n\n## 改动\n1. `UnionActivityMeta.cs` 启动清理：还没开始的活动，只有远航赛（ActvType=93）会保留；已过结束时间的照旧清理。其他公会活动的清理行为不变。\n2. `ServerActivityGuildRegattaMeta.cs`\n   - 实现 `IReloadEvent`：热更后清掉 CopyFields 带过来的在途标记，重挂 5 分钟兜底计时器，并立即回拉一次。\n   - 回拉时 `unionIds` 传空列表，让 Center 返回本服全部公会，不再被损坏或漏报的本地 `reportedUnionIds` 卡住。\n   - 旧 Meta 的迟到回包直接丢弃；回包 activityId 不一致时也不处理。\n   - Center 处于 Racing 阶段时，对本服每个公会调用恢复逻辑。只有 Preview 阶段才触发强制重报，Racing 阶段的漏报由恢复逻辑处理。\n3. `UnionActivityMeta.GuildRegatta.cs` 新增 `GuildRegattaRecoverRunningActivity`：只在 Center 确认本期正在比赛、且活动在有效窗口内时才处理。它纠正被误置的 actvFinish；条目缺失时补建；Center 没有这个公会时补报名。不清已有进度，不重新分组。\n\n## 验证\n- GameServer.Hotfix 编译 0 错误。\n- 新增 `UnionActivityStartupWindowTest`、`GuildRegattaReloadRecoveryTest` 两组，共 38 条用例，全部通过。用例直接执行生产方法源码，覆盖重启、热更、在途回拉、失败重试，以及不能复活的各种情况（Preview、Settled、过期、未开始、已删除、配置或时间不一致、已结算等）；另有非远航赛维持原清理的回归用例。\n- 玩家侧核过，不需要改：玩家登录不会把未开始的远航赛标成结束；玩家镜像和客户端都不读公会条目的 actvFinish。\n\n## 已知遗留（下一个 MR 处理）\n合服后，被合并进来的公会在 Center 里记的是旧服号。回拉按 serverId 筛选，结算阶段这些公会会拿不到结算结果；比赛阶段能靠恢复逻辑重报自愈。\n\n## 发布\n只改服务端 Hotfix，走 Hotfix 热更，客户端不动。",
+  "state": "merged",
+  "created_at": "2026-10-30T11:31:47.898+08:00",
+  "updated_at": "2026-10-30T14:02:33.873+08:00",
+  "merged_by": {
+    "id": 1518,
+    "name": "zhangli",
+    "username": "zhangli",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/zhangli"
+  },
+  "merged_at": "2026-10-30T13:33:55.944+08:00",
+  "closed_by": null,
+  "closed_at": null,
+  "target_branch": "master",
+  "source_branch": "feature/regatta-startup-fix-20261030",
+  "user_notes_count": 1,
+  "upvotes": 0,
+  "downvotes": 0,
+  "assignee": null,
+  "author": {
+    "id": 1021,
+    "name": "linkang",
+    "username": "linkang",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://git.tap4fun.com/linkang"
+  },
+  "assignees": [],
+  "source_project_id": 2859,
+  "target_project_id": 2859,
+  "labels": [],
+  "work_in_progress": false,
+  "milestone": null,
+  "merge_when_pipeline_succeeds": false,
+  "merge_status": "can_be_merged",
+  "sha": "8c5b585251a905d91a92a780dab6567931825f79",
+  "merge_commit_sha": "061e4819bf21cbf047a01e4937a73ac78b30d23a",
+  "squash_commit_sha": null,
+  "discussion_locked": null,
+  "should_remove_source_branch": null,
+  "force_remove_source_branch": null,
+  "reference": "!4726",
+  "references": {
+    "short": "!4726",
+    "relative": "!4726",
+    "full": "x3/x3-project!4726"
+  },
+  "web_url": "https://git.tap4fun.com/x3/x3-project/-/merge_requests/4726",
+  "time_stats": {
+    "time_estimate": 0,
+    "total_time_spent": 0,
+    "human_time_estimate": null,
+    "human_total_time_spent": null
+  },
+  "squash": false,
+  "task_completion_status": {
+    "count": 0,
+    "completed_count": 0
+  },
+  "has_conflicts": false,
+  "blocking_discussions_resolved": true,
+  "subscribed": true,
+  "changes_count": "5",
+  "head_pipeline": {
+    "id": 66743,
+    "sha": "8c5b585251a905d91a92a780dab6567931825f79",
+    "ref": "feature/regatta-startup-fix-20261030",
+    "status": "success",
+    "created_at": "2026-10-30T11:37:14.005+08:00",
+    "updated_at": "2026-10-30T11:37:14.122+08:00",
+    "web_url": "https://git.tap4fun.com/x3/x3-project/pipelines/66743",
+    "before_sha": "0000000000000000000000000000000000000000",
+    "tag": false,
+    "yaml_errors": null,
+    "user": {
+      "id": 991,
+      "name": "chenxiaoli",
+      "username": "chenxiaoli",
+      "state": "active",
+      "avatar_url": null,
+      "web_url": "https://git.tap4fun.com/chenxiaoli"
+    },
+    "started_at": null,
+    "finished_at": "2026-10-30T11:37:14.121+08:00",
+    "committed_at": null,
+    "duration": null,
+    "coverage": null,
+    "detailed_status": {
+      "icon": "status_success",
+      "text": "passed",
+      "label": "passed",
+      "group": "success",
+      "tooltip": "passed",
+      "has_details": true,
+      "details_path": "/x3/x3-project/pipelines/66743",
+      "illustration": null,
+      "favicon": "/assets/ci_favicons/favicon_status_success-8451333011eee8ce9f2ab25dc487fe24a8758c694827a582f17f42b0a90446a2.png"
+    }
+  },
+  "diff_refs": {
+    "base_sha": "8fdb7e6b6b3ed6065afb288acf86308e2379e3d3",
+    "head_sha": "8c5b585251a905d91a92a780dab6567931825f79",
+    "start_sha": "b9130e1dda45a2dc8ee562cdaf4b9b7f8c00fc40"
+  },
+  "merge_error": null,
+  "first_contribution": false,
+  "user": {
+    "can_merge": false
+  }
+}

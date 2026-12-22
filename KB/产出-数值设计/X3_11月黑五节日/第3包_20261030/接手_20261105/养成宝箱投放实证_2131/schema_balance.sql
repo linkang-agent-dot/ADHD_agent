@@ -1,0 +1,1 @@
+SHOW COLUMNS FROM v1090.dl_active_user_asset_balance_d

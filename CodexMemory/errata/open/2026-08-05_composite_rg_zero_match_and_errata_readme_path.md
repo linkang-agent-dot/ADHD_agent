@@ -216,3 +216,49 @@
 - 再犯 2026-08-26：git stash apply stash@{0} 报 unknown switch e
 
 - 再犯 2026-08-26：尝试 Resolve-Path 用户点名的失败 worktree 时路径已不存在，命令报错
+
+- 再犯 2026-08-27：Select-String 扫描 Editor.log 编译关键词时内存不足
+
+- 再犯 2026-08-28：bootstrap 从 C:\x3-project 运行被 cwd_not_project_root 拒绝，preflight_check.py 传入不支持的 --platform 参数
+
+- 再犯 2026-08-31：用户要求把 dev_festival 合到 qa，却按 dev→qa 做了差异预演和合并尝试
+
+- 再犯 2026-09-01：用Get-FileHash对比交付工作树时，HeroSupremeSet新图在提交中存在但稀疏工作树未展开，导致路径不存在
+
+- 再犯 2026-09-03：列出 Unity 配置文件时再次把 -g 写在路径参数后，被 lint gate 拦截。
+
+- 再犯 2026-09-04：服务端 GiftMeta 修复 MR 显示数百个 README、x3-media 等无关文件被删除
+
+- 再犯 2026-09-15：在 PowerShell 命令末尾使用 || exit 1 做静态检索兜底，导致命令报 exit 不是 cmdlet。
+
+- 再犯 2026-10-30：git ls-files已查询ServerUnion.cs位置的同一批命令里仍先按猜测Entity/Union/ServerUnion.cs读取而失败
+
+- 再犯 2026-10-31：未验证画像文件就读取且capabilities传editor触发KeyError
+
+- 再犯 2026-11-05：直接输出Editor日志尾时包含PackageManager临时鉴权字段
+
+- 再犯 2026-11-06：rg指定第3包_20261030/README.md不存在，独立读取仍成功但该检索报错
+
+- 再犯 2026-11-11：2026-11-11老虎机验收，bootstrap --platform editor自动requested_play_mode，产生域重载使HTTP和TCP桥短时均离线。
+
+- 再犯 2026-11-12：直接读取家目录x3-local-server与DebugUtils/references/bootstrap.md报不存在
+
+- 再犯 2026-11-13：退Unity后63个特效材质新变脏，受控record拦截
+
+- 再犯 2026-11-14：解析sprite GUID后继续匹配节点路径，输出资源名为空
+
+- 再犯 2026-11-19：按另一窗README简称拼lw_half_stage.py报文件不存在
+
+- 再犯 2026-11-21：双倍券排查曾把不存在的Scripts/Common加入搜索；bootstrap从仓库根运行返回cwd_not_project_root。
+
+- 再犯 2026-11-24：新增资源meta脚本对稀疏未检出的Editor.meta和Res.meta等误建新GUID
+
+- 再犯 2026-12-02：直接按文件系统读取已跟踪的 UGUI .meta 时发现稀疏区未展开；一次把路径尾通配符传给 Windows rg 出现错误 123
+
+- 再犯 2026-12-07：repo 根启动 bootstrap 返回 cwd_not_project_root
+
+- 再犯 2026-12-08：git ls-files -g 报 unknown switch
+
+- 再犯 2026-12-10：在 X3 仓库根跑 Editor bootstrap 返回 cwd_not_project_root
+
+- 再犯 2026-12-14：worktree 离线编译通过，叠加到共享 Unity 后报 CS0117

@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>html,body,#map{height:100%;margin:0;background:#101010}.leaflet-container{font-family:"Microsoft YaHei",sans-serif}.legend{background:rgba(12,12,12,.9);color:#eee;padding:10px 12px;border:1px solid #555;font-size:12px;line-height:1.8}.line{display:inline-block;width:28px;height:3px;margin-right:7px;vertical-align:middle}.out{background:#3d7fff}.back{background:#f1b84b}.day-icon{background:#111;border:2px solid #fff;border-radius:50%;color:#fff;text-align:center;font:bold 12px/25px Consolas;width:25px;height:25px}.km-label{display:inline-block;background:#23395f;border:1px solid #79a8ff;color:#fff;padding:3px 7px;white-space:nowrap;font:bold 12px Consolas;box-shadow:0 1px 5px #000}.km-label.return{background:#4d3714;border-color:#f1b84b}.leaflet-tooltip{background:#111;color:#eee;border:1px solid #555;box-shadow:none;font-weight:700}</style>
+</head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
+const map=L.map('map',{zoomControl:false,attributionControl:false,zoomSnap:.25}).setView([29.75,102.15],7);
+window.geoReady=false;
+fetch('https://geo.datav.aliyun.com/areas_v3/bound/510000_full.json').then(r=>r.json()).then(data=>{L.geoJSON(data,{style:{color:'#454545',weight:1,fillColor:'#151515',fillOpacity:1}}).addTo(map).bringToBack();window.geoReady=true;}).catch(()=>{window.geoReady=true;});
+const p={chengdu:[30.5728,104.0668],luding:[29.9141,102.2347],kangding:[30.0493,101.9625],yajiang:[30.0321,101.0144],litang:[29.9960,100.2698],daocheng:[29.0379,100.2983],shangri:[28.4140,100.3360],yading:[28.3730,100.3230],xinduqiao:[30.0400,101.4940],tagong:[30.3200,101.5300],danba:[30.8790,101.8900],siguniang:[31.0010,102.8400]};
+const outbound=[p.chengdu,p.luding,p.kangding,p.yajiang,p.litang,p.daocheng,p.shangri,p.yading];
+const returning=[p.yading,p.shangri,p.daocheng,p.litang,p.yajiang,p.xinduqiao,p.tagong,p.danba,p.siguniang,p.chengdu];
+L.polyline(outbound,{color:'#3d7fff',weight:7,opacity:.88}).addTo(map);
+L.polyline(returning,{color:'#f1b84b',weight:4,opacity:.95,dashArray:'11 8'}).addTo(map);
+const kms=[['D1 约 420 公里',[30.37,103.10],''],['D2 约 360 公里',[29.25,100.62],''],['D5 约 450 公里',[29.58,100.92],'return'],['D6 约 300 公里',[30.58,101.62],'return'],['D7 约 220 公里',[30.86,103.42],'return']];
+kms.forEach(([text,ll,type])=>L.marker(ll,{interactive:false,icon:L.divIcon({className:'',html:`<div class="km-label ${type}">${text}</div>`,iconAnchor:[48,12]})}).addTo(map));
+const stops=[['成都',p.chengdu,'起终点'],['雅江',p.yajiang,'D1'],['香格里拉镇',p.shangri,'D2—D4'],['稻城亚丁',p.yading,'核心'],['新都桥',p.xinduqiao,'D5'],['塔公',p.tagong,'途经'],['丹巴',p.danba,'途经'],['四姑娘山',p.siguniang,'D6—D7']];
+stops.forEach(([name,ll,day],i)=>{const icon=L.divIcon({className:'',html:`<div class="day-icon">${i===0?'C':i}</div>`,iconSize:[25,25],iconAnchor:[12,12]});L.marker(ll,{icon}).addTo(map).bindTooltip(`${name} · ${day}`,{permanent:true,direction:i%2?'left':'right',offset:[i%2?-10:10,0]});});
+const legend=L.control({position:'topright'});legend.onAdd=()=>{const d=L.DomUtil.create('div','legend');d.innerHTML='<b>成都自驾往返 · 约 1,750 公里</b><br><span class="line out"></span>去程：G318 / G227<br><span class="line back"></span>返程：原路至新都桥后转 G248';return d};legend.addTo(map);
+map.fitBounds(L.latLngBounds([...outbound,...returning]),{padding:[55,55]});
+</script></body></html>

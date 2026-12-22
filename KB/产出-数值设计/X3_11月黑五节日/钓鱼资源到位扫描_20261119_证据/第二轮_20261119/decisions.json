@@ -1,0 +1,67 @@
+{
+  "headline": "上线前必须修 2 项：补15语文案、补收存钱罐两张图；可以不管 5 项。",
+  "counting": "2个必须修问题组+5个非阻断问题组，不是文件数量；必须补收2张图，另1张备用图不阻断",
+  "must_fix": [
+    {
+      "id": "M1",
+      "title": "补齐25条记录的15语文案",
+      "detail": "覆盖29个键：皮肤名/道具说明、纪念卡名称/描述/标题、16句回忆对白。两分支仅中文。15语共375格草稿已放KB交审，尚未入仓。",
+      "minimum_fix": "审核草稿后再写入同一批Text记录，并走项目正常配置发布。现在只交草稿。",
+      "source": "gdconfig/tsv/i18n/Text__Text.tsv（原报告缺译表保留物理行）"
+    },
+    {
+      "id": "M2",
+      "title": "存钱罐猪图和底座图未被打包收集",
+      "detail": "文件在仓，但两张图都无DK、无预制体/图集引用，也不在PathLoaded收集规则中。主界面入口和存钱罐弹窗会按裸路径读图；按当前收集规则，正式包无法取得这两张图，替换会失败并保留/回退通用旧图。",
+      "minimum_fix": "只需在AssetBundleCollect/Tools/Tools.cs的PathLoadedAssetFiles增加两条现有PNG路径，再重新生成BuildConfig及对应资源包。不用重做图片、不用新增DK。只加校验白名单不能让图片进包。",
+      "source": "UIActivityFishGame.WebLayout.cs:16/64；UIMonopolyPigBanck.FishingGame.cs:197—214、622—623；Tools.cs:154—202/251—279/477—525"
+    }
+  ],
+  "can_ignore": [
+    {
+      "id": "I1",
+      "title": "结果页粒子旧模型GUID：不会因这个槽显示坏图",
+      "detail": "Fx_ui_item_flare.prefab的ParticleSystemRenderer：m_Enabled=0，m_RenderMode=0（Billboard）。缺的是m_Mesh模型槽，当前不按Mesh渲染。相关运行脚本未见切到Mesh或给此槽动态赋值，结论为闲置模型槽，可不恢复。",
+      "source": "client/Assets/Res/UI/ActvAC/Prefab/Fx_ui_item_flare.prefab:14447（组件）、14487（渲染模式）、14505（模型引用）",
+      "guid": "985358949ca17e3419f7af9bebbd7bd5"
+    },
+    {
+      "id": "I2",
+      "title": "鲸船水母粒子旧模型GUID：不会因这个槽显示坏图",
+      "detail": "该ParticleSystemRenderer启用，但m_RenderMode=0（Billboard），m_Mesh仅是遗留模型槽；没有第二处活跃Mesh/Shape引用同GUID，也未找到相关动态切换到Mesh的代码。可不恢复模型。",
+      "source": "client/Assets/Res/Effect/JuneSkin2025/Common/Fx_zhucheng_6yue_v2_shuimu_Bone035.prefab:43593、43634、43654",
+      "guid": "7291f8f9485e9a845ae3c1c46a963e65"
+    },
+    {
+      "id": "I3",
+      "title": "鲸船旧_DissolutionTex引用：不会因这个槽显示坏图",
+      "detail": "材质保存了旧_DissolutionTex，但当前shader既未声明也未读取这个属性。真正使用的_dissloveTex指向已有Vein_8820_rjn.tga，_MainTex指向已有Vein_8824_rjn.png。旧属性不参与当前渲染，可不恢复贴图。",
+      "source": "Vein_8824_rjn_1b.mat:47、75—76；FX_AddBlend_DistortionDissolve_Flow_New.shader:27—28、146—150及片元采样",
+      "guid": "4dd239c67e4ea904cb55d583983d5576"
+    },
+    {
+      "id": "I4",
+      "title": "倍数按钮备用图未收集：当前可以不管（可调）",
+      "detail": "img_fishing_multi_btn.png确实未进显式收集，但只是mMultiplierFallback。当前X1/X5/X10三档Approved主图均有DK，进入构建集合，所在Spirits目录为INSTALL常驻；正常三档用主图，不依赖该兜底图。它不是当前按钮缺图。后续若完善容错，可把备用图也登记。",
+      "source": "UIActivityFishGame.BottomBar.cs:40—50、76—80、162；三档DK元数据见首轮DK表",
+      "guid": ""
+    },
+    {
+      "id": "I5",
+      "title": "7项旧船尾参考资源：可以不管",
+      "detail": "已被11-17扶桑花版替代，旧文件和DK仍在两分支。无需重新补、无需为上线恢复旧造型。第一轮25项皮肤清单仍保留作对照。",
+      "source": "4d0c2980a76；UIActivityFishGame.cs:543、616—619；CatchFlow.cs:31、126",
+      "guid": ""
+    }
+  ],
+  "pins": {
+    "df": "e72133eba54ac5abba867689e20a010dd5cc77df",
+    "audit": "4c1d969709cb2ee037d57feeeb3fc64450700851"
+  },
+  "translation_records": 25,
+  "translation_keys": 29,
+  "draft_cells": 375,
+  "scope": "只读仓库，无Unity/改配置/提交/删除",
+  "ready_for_release_now": false,
+  "launch_recommendation": "先审并发布15语文案，补收存钱罐两图后再按11-25上线；三处闲置GUID不作为放行条件（可调）。"
+}

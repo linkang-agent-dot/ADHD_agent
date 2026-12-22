@@ -1,0 +1,154 @@
+{
+  "schema_version": "1.0.0",
+  "title": "X3 圣诞「异族大富翁」《圣夜猎雪》完整回合有限状态机与动效规范",
+  "fps_target": 60,
+  "skip_animation_mode": {
+    "enabled_by_default": false,
+    "toggle_button": "左下角【跳过动画】开关",
+    "behavior": "开启后：S1 骰子压缩至 120ms，S2 棋子直接瞬移至落点(120ms 淡影)，S3/S4 合并飘字与血条扣减(180ms)，S5 BOSS反击/技能压缩至 180ms；仅保留魔骰/复活/击杀结算弹窗的交互确认态。"
+  },
+  "states": [
+    {
+      "id": "S0_IDLE",
+      "name": "待机可操作态",
+      "duration_ms": 0,
+      "ui_locked": false,
+      "animations": [
+        "3D 艾琳娜呼吸待机：scaleY 1.00 <-> 1.03 周期 1800ms easeInOutSine；落脚格下方微弱金光呼吸环",
+        "中央 3D BOSS 悬浮待机：translateY 0 <-> -6px 周期 2200ms easeInOutSine",
+        "封格冰罩（若有）：alpha 0.85 <-> 1.00 寒光脉动",
+        "底部主按钮【掷骰出击】蓝色高亮可点；右侧【银月定向骰】红点角标可点"
+      ],
+      "next_states": ["S1_ROLL_DICE", "S1B_FIXED_DICE_PICK"]
+    },
+    {
+      "id": "S1B_FIXED_DICE_PICK",
+      "name": "银月定向骰选点弹窗",
+      "duration_ms": 220,
+      "easing": "cubic-bezier(0.22, 1, 0.36, 1)",
+      "ui_locked": true,
+      "animations": [
+        "背景压暗 rgba(8,14,28,0.72)，弹出 1~6 点银月水晶选点卡",
+        "鼠标/手指悬停某点数 N 时，棋盘上对应目标格 (pos + N) % 16 亮起高光预览圈与预计触发效果提示（如：壁炉火炮 Lv.3 · 预计 -18）",
+        "点选确认后扣减 dice_fixed -= 1，直接进入 S1_ROLL_DICE（强制定格为所选点数）"
+      ],
+      "next_states": ["S1_ROLL_DICE", "S0_IDLE"]
+    },
+    {
+      "id": "S1_ROLL_DICE",
+      "name": "掷圣诞星骰滚动定格",
+      "duration_ms": 600,
+      "easing": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "ui_locked": true,
+      "animations": [
+        "底部主按钮切换为灰态【攻击结算中...】，星骰库存实时 -1（若是定向骰则在 S1B 已扣）",
+        "0~420ms：屏幕中下部（(540, 1140)）出现圣诞星骰快速 3D 翻滚缩放（0.4 -> 1.18 -> 1.00）并伴随金红星尘",
+        "420~600ms：骰子定格并弹出金色描边字【掷出 N 点！】（scale 1.35 -> 1.00 弹性回弹）"
+      ],
+      "sfx_cue": "sfx_dice_roll_and_land",
+      "next_states": ["S2_PAWN_HOP"]
+    },
+    {
+      "id": "S2_PAWN_HOP",
+      "name": "3D 艾琳娜沿 16 格斜菱形逐格跳跃",
+      "duration_ms_per_step": 220,
+      "easing": "ease-in-out",
+      "ui_locked": true,
+      "animations": [
+        "沿顺时针索引逐格跳动：每步 220ms，水平线性插值 x0->x1，垂直叠加抛物线高度 -46 * sin(pi * t)",
+        "落地瞬间（t=1.0）：落脚格底座轻微下压回弹（translateY +5px -> 0, 90ms）+ 绽放雪花光圈",
+        "根据移动方向自动水平翻转艾琳娜朝向（向右半圈面朝左/中，向左半圈面朝右/中）"
+      ],
+      "sfx_cue": "sfx_pawn_step_snow",
+      "next_states": ["S3_RESOLVE_TILE_AND_ATTACK"]
+    },
+    {
+      "id": "S3_RESOLVE_TILE_AND_ATTACK",
+      "name": "骰子普攻 + 落点机关触发",
+      "duration_ms": 650,
+      "easing": "cubic-bezier(0.25, 1, 0.5, 1)",
+      "ui_locked": true,
+      "rules": [
+        "1) 无论落点类型，每次掷骰均先发动 1 次基础普攻（base_dice_attack = 6，受 BOSS 物抗 -50% 影响 → 抗性时 ceil/floor 见交接书公式）",
+        "2) 若落点处于【极寒封格】状态：跳过格子机关效果，冰罩震颤并飘蓝字【已冰封·失效】",
+        "3) 否则触发落点效果：",
+        "   - fire_attack / ice_attack / weapon_attack：艾琳娜切换为 hero_elina_atk.png 拉弓姿态，发射对应 VFX 弹道（vfx_fire_ball / vfx_ice_shard / vfx_silver_arrow）在 280ms 内沿抛物线飞向 BOSS 胸口 (540, 810)",
+        "   - recover / recover_special：棋子脚下升起翠绿星光粒子，飘绿字【+HP】（圣树额外飘金字【血上限 +6!】）",
+        "   - upgrade：向盘面所有目标类格子飞出金色齿轮光束，目标格弹出【Lv.UP!】金光与等级刷新",
+        "   - magic_dice：暂停直接转入 S3B_MAGIC_DICE_MODAL 弹出 7 档极光魔骰转盘"
+      ],
+      "next_states": ["S3B_MAGIC_DICE_MODAL", "S4_BOSS_HIT_AND_STAGE_CHEST"]
+    },
+    {
+      "id": "S3B_MAGIC_DICE_MODAL",
+      "name": "极光奇迹星阵 · 7 档魔骰转盘弹窗",
+      "duration_ms": 1400,
+      "easing": "cubic-bezier(0.12, 0.88, 0.2, 1)",
+      "ui_locked": true,
+      "animations": [
+        "弹出极光紫金弹窗，中央展示 dice_magic.png 旋转发光，外环 7 格高光跑马灯由快到慢停在随机结果档",
+        "定格后高亮展示奖励文案（支持调试模式开关降低空转率），点击【收下祝福】或 900ms 后自动应用 Buff/升级效果并继续进入 S4"
+      ],
+      "next_states": ["S4_BOSS_HIT_AND_STAGE_CHEST"]
+    },
+    {
+      "id": "S4_BOSS_HIT_AND_STAGE_CHEST",
+      "name": "BOSS 受击闪白、飘字与跨血线爆宝箱",
+      "duration_ms": 500,
+      "easing": "ease-out",
+      "ui_locked": true,
+      "animations": [
+        "弹道命中瞬间：在 BOSS 胸口绽放 vfx_hit_burst.png（scale 0.3 -> 1.35 -> 0, 320ms）",
+        "BOSS 受击反馈：brightness(2.2) 闪白 110ms + 水平高频震动(±10px, 240ms) + 全局轻微震屏(±5px, 160ms)",
+        "飘字错峰弹出：左侧金白字【骰子攻击 -6】，右侧大号火红/冰蓝/紫金真伤字【火炮 Lv.3 -18】或【破防真伤 -15!】；若遇抗性则附注小标签【抗性减半】",
+        "顶部 BOSS 血条平滑扣减（含延迟半透明白底残影条 300ms），底部【累计伤害】进度条同步推进并在跨档时点亮里程碑奖励",
+        "若本次伤害跨越 75% / 50% / 25% 血线：对应血条下方阶段宝箱放大闪烁金光，飞出 2~3 个 vfx_gift_box.png 抛物线弹射并直接入账勋章/奖励！"
+      ],
+      "branching": "若 boss.hp <= 0 -> 直接跳 S6_BOSS_KILL_AND_SETTLE；否则进入 S5_BOSS_TURN",
+      "next_states": ["S6_BOSS_KILL_AND_SETTLE", "S5_BOSS_TURN"]
+    },
+    {
+      "id": "S5_BOSS_TURN",
+      "name": "BOSS 反击(CD=2) 与 技能释放(CD=6)",
+      "duration_ms": 700,
+      "easing": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+      "ui_locked": true,
+      "rules": [
+        "1) 回合末结算：已存在封格倒计时 -1（归零解封）；免伤护盾/封禁 BOSS 技倒计时 -1",
+        "2) BOSS counter_cd -= 1、skill_cd -= 1",
+        "3) 若 skill_cd == 0 且未被【封禁 BOSS 技】：重置 skill_cd = 6，按权重 500/300/200 释放技能：",
+        "   - 寒霜重击(500)：BOSS 前冲蓄力 260ms，飞出重击波命中艾琳娜，扣 6 HP（若免伤护盾激活则飘【免疫!】）",
+        "   - 盗礼回春(300)：BOSS 脚下泛起绿金治疗阵，恢复 ceil(max_hp * 0.10) HP 并飘绿字",
+        "   - 极寒封格(200)：BOSS 挥舞铜铃，冰蓝锁链飞向 1 个随机未封攻击/回血格，落下 tile_lock_ice.png 冰牢罩（持续 3 回合）",
+        "4) 否则若 counter_cd == 0：重置 counter_cd = 2，BOSS 发动常规反击造成 2 点伤害（免伤护盾时免疫）"
+      ],
+      "branching": "若 pawn.hp <= 0 -> 切换 hero_elina_dizzy.png 并进入 S5B_PAWN_REBIRTH；否则恢复 hero_elina_idle.png 返回 S0_IDLE",
+      "next_states": ["S5B_PAWN_REBIRTH", "S0_IDLE"]
+    },
+    {
+      "id": "S5B_PAWN_REBIRTH",
+      "name": "棋子倒地眩晕 & 复活弹窗",
+      "duration_ms": 800,
+      "ui_locked": true,
+      "animations": [
+        "艾琳娜切换为 hero_elina_dizzy.png，小幅度跌落弹跳 + 头顶金星旋转",
+        "延迟 350ms 弹出【重整旗鼓 · 圣夜复活】弹窗（对应 P2 RebirthDice）：展示消耗 1 枚圣诞星骰投掷圣夜复活骰，随机获得 3 档恢复（50%血+10勋章 / 100%满血+20勋章 / 100%满血+2回合护盾+30勋章）",
+        "玩家点击【掷骰复活】后播放恢复光效，切回 hero_elina_idle.png 返回 S0_IDLE（若星骰不足 0，Demo 允许免费救援或点顶部调试条补骰）"
+      ],
+      "next_states": ["S0_IDLE"]
+    },
+    {
+      "id": "S6_BOSS_KILL_AND_SETTLE",
+      "name": "BOSS 击杀爆礼、结算弹窗与换盘",
+      "duration_ms": 1000,
+      "easing": "cubic-bezier(0.22, 1, 0.36, 1)",
+      "ui_locked": true,
+      "animations": [
+        "0~550ms：BOSS 连续 3 次金白受击爆裂，喷射 6~8 个 vfx_gift_box.png 向四周弹飞，BOSS 缩小淡出",
+        "550~1000ms：弹出对齐 X3 原生 UIItemReceive 风格的【首领击破 · 恭喜获得】结算弹窗（顶部 crest_victory.png 旋转金光射线、4 格奖励展示：击杀返骰 + 勋章 + 阶段奖 + 若达 1800 档高亮《猎月之约》×2）",
+        "玩家点击绿键【领取并开启下一盘】：所有奖励入账，棋盘解除全部封格、按 boss_queue 切换下一档 3D BOSS（Lv1 雪怪 → Lv2 胡桃夹子 → Lv3 霜角坎卜斯 → Lv4 三抗坎卜斯王循环），新 BOSS 从上方 3D 降落祭坛（bounce 360ms），艾琳娜保留或重置起点，返回 S0_IDLE"
+      ],
+      "next_states": ["S0_IDLE"]
+    }
+  ]
+}

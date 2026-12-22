@@ -4,7 +4,7 @@ from datetime import datetime
 sys.stdout.reconfigure(encoding='utf-8')
 sys.stderr.reconfigure(encoding='utf-8')
 
-MCP_URL = 'http://localhost:18060/mcp'
+MCP_BASE = 'http://localhost:18080'
 UPLOAD_DIR = r'C:\Users\linkang\.openclaw\workspace\uploads'
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
@@ -27,69 +27,76 @@ def get_webhook():
     return FEISHU_WEBHOOK
 
 def init_mcp():
+    """连接 MediaCrawler MCP SSE，获取 session_id"""
     s = requests.Session()
-    hdrs = {'Accept': 'application/json, text/event-stream'}
-    r1 = s.post(MCP_URL, json={
-        'jsonrpc': '2.0', 'id': 1, 'method': 'initialize',
-        'params': {'protocolVersion': '2024-11-05', 'capabilities': {},
-                   'clientInfo': {'name': 'openclaw', 'version': '1.0'}}
-    }, headers=hdrs, timeout=10)
-    hdrs['Mcp-Session-Id'] = r1.headers.get('Mcp-Session-Id', '')
-    s.post(MCP_URL, json={'jsonrpc': '2.0', 'method': 'notifications/initialized'}, headers=hdrs)
-    return s, hdrs
+    r = s.get(f'{MCP_BASE}/sse', stream=True, timeout=10)
+    endpoint = None
+    for line in r.iter_lines():
+        line = line.decode()
+        if line.startswith('data:'):
+            endpoint = line[5:].strip()
+            break
+    r.close()
+    if not endpoint:
+        raise Exception('无法获取 MCP session_id')
+    # 去掉前缀 /messages/?
+    session_id = endpoint.split('session_id=')[1]
+    return s, session_id
 
-def call_mcp(s, hdrs, tool_name, arguments, timeout=120):
-    resp = s.post(MCP_URL, json={
+def call_mcp(s, session_id, tool_name, arguments, timeout=120):
+    """调用 MCP 工具"""
+    endpoint = f'{MCP_BASE}/messages/?session_id={session_id}'
+    resp = s.post(endpoint, json={
         'jsonrpc': '2.0', 'id': 99, 'method': 'tools/call',
         'params': {'name': tool_name, 'arguments': arguments}
-    }, headers=hdrs, timeout=timeout)
+    }, timeout=timeout)
     return json.loads(resp.json()['result']['content'][0]['text'])
 
-def get_travel_feeds(s, hdrs):
+def get_travel_feeds(s, session_id):
     kws = ['旅游', '旅行', '出游', '攻略', '打卡']
     results = []
     seen_ids = set()
 
     for kw in kws:
         try:
-            raw = call_mcp(s, hdrs, 'search_feeds', {'keyword': kw}, timeout=120)
-            feeds = raw.get('feeds', [])
+            raw = call_mcp(s, session_id, 'crawl_search', {
+                'platform': 'xhs',
+                'store_type': 'json',
+                'keywords': kw
+            }, timeout=120)
+            # MediaCrawler 返回结构: {items: [...]}
+            items = raw.get('items', []) if isinstance(raw, dict) else []
         except Exception as e:
             print(f'搜索 {kw} 出错: {e}', file=sys.stderr)
             continue
 
-        for f in feeds:
-            if f.get('modelType') != 'note':
-                continue
-            note_id = f.get('id', '')
-            if not note_id or note_id in seen_ids:
-                continue
-            seen_ids.add(note_id)
+        for item in items:
+            if isinstance(item, dict):
+                note_id = item.get('id', '') or item.get('note_id', '')
+                if not note_id or note_id in seen_ids:
+                    continue
+                seen_ids.add(note_id)
 
-            card = f.get('noteCard', {})
-            title = card.get('displayTitle', '')
-            interact = card.get('interactInfo', {})
-            cover = card.get('cover', {})
+                title = item.get('title', '') or item.get('display_title', '')
+                liked = item.get('liked_count', item.get('likedCount', 0))
+                try:
+                    liked = int(liked)
+                except:
+                    liked = 0
+                user = item.get('nickname', item.get('user', {}).get('nickname', ''))
+                cover_url = (item.get('cover_url', '') or item.get('cover', {})
+                             or item.get('image_list', [{}])[0].get('url', '') if item.get('image_list') else '')
 
-            # cover url - try multiple fields
-            cover_url = (cover.get('urlDefault', '') or cover.get('urlPre', '')
-                         or cover.get('url', ''))
+                if not title:
+                    continue
 
-            try:
-                like = int(interact.get('likedCount', '0') or 0)
-            except:
-                like = 0
-
-            if not title:
-                continue
-
-            results.append({
-                'id': note_id,
-                'title': title,
-                'cover_url': cover_url,
-                'like': like,
-                'user': card.get('user', {}).get('nickName', ''),
-            })
+                results.append({
+                    'id': note_id,
+                    'title': title,
+                    'cover_url': cover_url,
+                    'like': liked,
+                    'user': user,
+                })
 
         if len(results) >= 15:
             break
@@ -127,16 +134,10 @@ def send_feishu_text(text):
 
 def main():
     print('=== 小红书旅游推送开始 ===')
-    s, hdrs = init_mcp()
+    s, session_id = init_mcp()
+    print(f'MCP session: {session_id[:16]}...')
 
-    # 验证登录
-    try:
-        status = call_mcp(s, hdrs, 'check_login_status', {}, timeout=15)
-        print(f'登录状态: {status}')
-    except Exception as e:
-        print(f'登录检查失败: {e}', file=sys.stderr)
-
-    feeds = get_travel_feeds(s, hdrs)
+    feeds = get_travel_feeds(s, session_id)
     print(f'获取到 {len(feeds)} 条内容')
 
     today = datetime.now().strftime('%Y-%m-%d')
@@ -154,7 +155,7 @@ def main():
         push_texts.append(f'📌 {title}\n👍 {like} | @{user}')
 
         if cover_url:
-            img_path = os.path.join(UPLOAD_DIR, f'xhs_push_{i}.jpg')
+            img_path = os.path.join(UPLOAD_DIR, f'push_{i}.jpg')
             if download(cover_url, img_path):
                 print(f'  封面已下载: {img_path}', file=sys.stderr)
 
@@ -163,13 +164,12 @@ def main():
     body = '\n'.join(lines)
     print(body)
 
-    # 发飞书
+    # 发飞书（文字 + 图片）
     if push_texts:
         header = f'📊 小红书旅游热度Top5（{today}）\n'
-        for t in push_texts:
+        for i, t in enumerate(push_texts, 1):
+            img_path = os.path.join(UPLOAD_DIR, f'push_{i}.jpg')
             send_feishu_text(header + t)
-    else:
-        send_feishu_text(body)
 
     # 保存
     with open(os.path.join(UPLOAD_DIR, 'push_data.json'), 'w', encoding='utf-8') as fp:

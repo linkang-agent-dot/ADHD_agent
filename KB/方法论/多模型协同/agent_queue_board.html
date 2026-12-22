@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="15">
+<title>X3 多 Agent 排队与防撞监控看板</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --fg:#e6edf3; --muted:#8b949e;
+          --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--fg);
+         font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:1240px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:16px;
+           border-bottom:1px solid var(--line); padding-bottom:14px; margin-bottom:18px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:22px; letter-spacing:.3px; }
+  .meta { color:var(--muted); font-size:12px; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+  .pill { padding:5px 11px; border-radius:999px; font-size:12px; border:1px solid var(--line); background:var(--card); }
+  .pill.ok { border-color:rgba(63,185,80,.45); color:#7ee787; }
+  .pill.warn { border-color:rgba(210,153,34,.55); color:#f2cc60; }
+  .pill.info { border-color:rgba(88,166,255,.45); color:#79c0ff; }
+  .pill.muted { color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:18px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .kpi .num { font-size:28px; font-weight:700; margin-top:4px; }
+  .kpi .lbl { font-size:12px; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; margin-bottom:16px; overflow:hidden; }
+  .card h2 { margin:0; padding:12px 16px; font-size:15px; border-bottom:1px solid var(--line); background:#1c2128; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:10px 14px; border-bottom:1px solid #21262d; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  tr:last-child td { border-bottom:none; }
+  code { background:#21262d; padding:2px 6px; border-radius:5px; font-size:12px; color:#79c0ff; }
+  .mono { font-family:Consolas,monospace; font-size:12px; color:var(--muted); white-space:nowrap; }
+  .empty { text-align:center; color:var(--muted); padding:20px; }
+  .badge { display:inline-block; padding:1px 7px; border-radius:5px; font-size:11px; font-weight:700; margin-right:6px; }
+  .rt-claude { background:rgba(217,119,6,.22); color:#fbbf24; border:1px solid rgba(251,191,36,.35); }
+  .rt-codex  { background:rgba(16,185,129,.22); color:#34d399; border:1px solid rgba(52,211,153,.35); }
+  .rt-agy    { background:rgba(99,102,241,.25); color:#a5b4fc; border:1px solid rgba(165,180,252,.4); }
+  .rt-other  { background:rgba(139,148,158,.2); color:#c9d1d9; border:1px solid var(--line); }
+  .path-chip { display:inline-block; background:#21262d; border:1px solid #30363d; color:#d2a8ff;
+               font:12px Consolas,monospace; padding:1px 7px; border-radius:4px; margin:2px 4px 2px 0; }
+  .path-chip.excl { color:#ffa657; border-color:rgba(255,166,87,.35); }
+  .src-tag { font-size:10px; background:#30363d; color:#8b949e; padding:1px 5px; border-radius:4px; margin-left:4px; }
+  .h-ok { color:var(--ok); font-weight:600; }
+  .h-warn { color:var(--warn); font-weight:600; }
+  .h-bad { color:var(--bad); font-weight:700; }
+  .sub { font-size:11px; color:var(--muted); margin-top:2px; }
+  .cmdbox { background:#0b0f14; border:1px solid var(--line); border-radius:8px; padding:12px 14px;
+            font:12px/1.6 Consolas,monospace; color:#c9d1d9; overflow-x:auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>X3 多 Agent 排队与防撞监控看板（Claude · Codex · Agy）</h1>
+      <div class="meta">更新时间：2026-12-22 20:00:15 ｜ 每 15s 自动刷新（运行 <code>x3_agent_queue.py watch</code> 可持续推送最新状态）</div>
+    </div>
+    <div class="meta">状态真源：<code>C:\ADHD_agent\KB\方法论\多模型协同\agent_queue_state.json</code></div>
+  </header>
+
+  <div class="pills"><span class="pill ok">Unity 桥接 :21891 · Play=True · Compile=False</span> <span class="pill muted">3080 本机服未监听</span> <span class="pill info">主仓 local/df-20261221 @c9c843af6e6e · dirty=297</span> <span class="pill warn">磁盘剩余 C:15.7G / D:2.3G / E:31.5G</span></div>
+
+  <div class="grid">
+    <div class="kpi"><div class="lbl">当前占用锁</div><div class="num">1</div></div>
+    <div class="kpi"><div class="lbl">排队等待中</div><div class="num">0</div></div>
+    <div class="kpi"><div class="lbl">异常/挂死预警</div><div class="num">1</div></div>
+  </div>
+
+  <div class="card">
+    <h2>🔒 当前占用（Active Leases）</h2>
+    <table>
+      <thead><tr><th>资源</th><th>占用方</th><th>锁定路径范围</th><th>任务说明</th><th>已占用</th><th>健康/心跳</th></tr></thead>
+      <tbody><tr><td><code>unity</code> <span class="src-tag">legacy</span></td><td><span class="badge rt-other">OTHER</span> <b>本人查看-C042</b></td><td><span class="path-chip excl">全量独占 (*)</span></td><td>W3 巡检结束，留给本人查看（叠加态=主仓df c9c843af6e6，Play中，本地服3080在跑）</td><td>24h57m</td><td><span class="h-bad">☠ 疑似挂死 (&gt;6h)</span><div class="sub">心跳 24h57m 前</div></td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>⏳ 排队队列（FIFO Wait Queues）</h2>
+    <table>
+      <thead><tr><th>资源 / 顺位</th><th>排队方</th><th>申请路径范围</th><th>任务说明</th><th>已等</th><th>状态 / 阻塞方</th></tr></thead>
+      <tbody><tr><td colspan="6" class="empty">当前排队队列为空</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>📜 最近交接记录（Recent Handoffs）</h2>
+    <table>
+      <thead><tr><th>时间</th><th>资源</th><th>动作</th><th>执行方</th><th>说明</th></tr></thead>
+      <tbody><tr><td class="mono">2026-12-21 19:03:00</td><td><code>main_repo</code></td><td>release</td><td><span class="badge rt-agy">AGY</span> <b>T0024</b></td><td>release</td></tr><tr><td class="mono">2026-12-21 19:03:00</td><td><code>unity</code></td><td>release</td><td><span class="badge rt-agy">AGY</span> <b>T0024</b></td><td>release</td></tr><tr><td class="mono">2026-12-21 18:00:21</td><td><code>main_repo</code></td><td>acquire</td><td><span class="badge rt-agy">AGY</span> <b>T0024</b></td><td>C042 W3 Unity巡检(喂配置/本地服)</td></tr><tr><td class="mono">2026-12-21 18:00:19</td><td><code>unity</code></td><td>acquire</td><td><span class="badge rt-agy">AGY</span> <b>T0024</b></td><td>C042 W3 Unity巡检</td></tr><tr><td class="mono">2026-12-21 17:58:58</td><td><code>main_repo</code></td><td>release</td><td><span class="badge rt-claude">CLAUDE</span> <b>主仓升级-1221</b></td><td>release</td></tr><tr><td class="mono">2026-12-21 17:58:57</td><td><code>unity</code></td><td>release</td><td><span class="badge rt-claude">CLAUDE</span> <b>主仓升级-1221</b></td><td>release</td></tr><tr><td class="mono">2026-12-21 17:12:25</td><td><code>unity</code></td><td>acquire</td><td><span class="badge rt-claude">CLAUDE</span> <b>主仓升级-1221</b></td><td>主仓升级：停Play+等重导入编译</td></tr><tr><td class="mono">2026-12-21 17:12:25</td><td><code>main_repo</code></td><td>acquire</td><td><span class="badge rt-claude">CLAUDE</span> <b>主仓升级-1221</b></td><td>林康12-21授权：主仓升级到 origin/dev_festival tip</td></tr><tr><td class="mono">2026-12-21 15:41:01</td><td><code>main_repo</code></td><td>release</td><td><span class="badge rt-codex">CODEX</span> <b>XmasDelta1221</b></td><td>release</td></tr><tr><td class="mono">2026-12-21 15:37:05</td><td><code>main_repo</code></td><td>acquire</td><td><span class="badge rt-codex">CODEX</span> <b>XmasDelta1221</b></td><td>复查DF新提交</td></tr><tr><td class="mono">2026-12-21 15:25:58</td><td><code>main_repo</code></td><td>release</td><td><span class="badge rt-codex">CODEX</span> <b>XmasQA1221</b></td><td>release</td></tr><tr><td class="mono">2026-12-21 15:13:05</td><td><code>main_repo</code></td><td>acquire</td><td><span class="badge rt-codex">CODEX</span> <b>XmasQA1221</b></td><td>复核MR最新提交和打包依据</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>⚡ 常用命令速查（Claude / Codex / Agy 通用）</h2>
+    <div style="padding:14px">
+      <div class="cmdbox"># 1. 开工前先看看板（不撞车）
+python C:\ADHD_agent\KB\方法论\tools\x3_agent_queue.py board
+
+# 2. 申请路径级防撞锁（不重叠可并行，重叠自动入队返回 exit 2）
+python C:\ADHD_agent\KB\方法论\tools\x3_agent_queue.py acquire --who &lt;会话ID&gt; --runtime &lt;claude|codex|agy&gt; --resource main_repo --paths "client/Assets/Scripts/UI/CollectCard" --why "做什么" --auto-queue
+
+# 3. 申请 Unity / 3080 独占锁（自动联动旧共享 Unity 登记表）
+python C:\ADHD_agent\KB\方法论\tools\x3_agent_queue.py acquire --who &lt;会话ID&gt; --runtime &lt;claude|codex|agy&gt; --resource unity --why "实机验收" --auto-queue
+
+# 4. 阻塞等待直到轮到自己自动拿锁 / 收工立刻释放并通知下一位
+python C:\ADHD_agent\KB\方法论\tools\x3_agent_queue.py wait --who &lt;会话ID&gt; --runtime &lt;claude|codex|agy&gt; --resource unity --why "实机验收"
+python C:\ADHD_agent\KB\方法论\tools\x3_agent_queue.py release --who &lt;会话ID&gt; --resource all --note "已完成"</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

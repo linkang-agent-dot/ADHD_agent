@@ -1,0 +1,1 @@
+SELECT partition_date d, count(DISTINCT user_id) dau FROM v1090.ods_user_login WHERE partition_date BETWEEN '2026-11-13' AND '2026-11-19' AND created_at<TIMESTAMP '2026-11-19 08:00:00' GROUP BY 1 ORDER BY 1

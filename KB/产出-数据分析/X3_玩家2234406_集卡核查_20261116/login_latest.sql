@@ -1,0 +1,1 @@
+SELECT * FROM iceberg.v1090.ods_user_login WHERE partition_date='2026-11-16' AND user_id='2234406' ORDER BY created_at DESC LIMIT 1

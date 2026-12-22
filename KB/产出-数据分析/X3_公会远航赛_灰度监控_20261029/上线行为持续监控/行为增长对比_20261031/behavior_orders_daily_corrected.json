@@ -1,0 +1,366 @@
+{
+  "query": "WITH participants AS (SELECT DISTINCT t.user_id FROM v1090.ods_user_activity t WHERE t.partition_date BETWEEN '2026-10-29' AND '2026-10-31' AND t.created_at>=TIMESTAMP '2026-10-29 07:00:00' AND t.created_at<TIMESTAMP '2026-10-31 10:00:00' AND t.server_id IN ('1170','1270','1310','1350','1390','1420','1440','1460','1510','1530','1560','1590','1610','1620','1640','1660','1710','1760','1810','1860','1900','1910','1930','1960','1980','2000','2010','2030','2040','2050','2060','2080','2100','2110','2120','2140','2160','2180','2190','2200','2220','2240','2260','2280','2290','2300','2320','2340','2360','2370','2380','2400','2420','2430','2440','2450','2460','2470','2480','2490','2500','2510','2520','2530','2540','2550','2560','2570','2580','2590','2600','2610','2620','2630','2640','2650','2660','2670','2680','2690','2700','2710','2720','2730','2740','2750','2760','2770','2780','2790','2800','2810','2820','2830','2840','2850','2860','2870','2880','2890','2900','2910','2920','2930','2940','2950','2960','2970') AND t.user_id<>'2105947' AND t.activity_type='20' AND json_extract_scalar(t.attribute1,'$.activityCfgID')='109401'), e AS (SELECT CAST(o.created_at AS date) day,o.user_id,'购买4.99美元以上礼包' metric,CAST(1 AS double) quantity,CASE WHEN hour(o.created_at)<10 THEN CAST(1 AS double) ELSE 0 END early_quantity FROM v1090.ods_user_order o WHERE o.partition_date BETWEEN '2026-10-22' AND '2026-10-31' AND o.created_at>=TIMESTAMP '2026-10-22 00:00:00' AND o.created_at<TIMESTAMP '2026-10-31 10:00:00' AND o.server_id IN ('1170','1270','1310','1350','1390','1420','1440','1460','1510','1530','1560','1590','1610','1620','1640','1660','1710','1760','1810','1860','1900','1910','1930','1960','1980','2000','2010','2030','2040','2050','2060','2080','2100','2110','2120','2140','2160','2180','2190','2200','2220','2240','2260','2280','2290','2300','2320','2340','2360','2370','2380','2400','2420','2430','2440','2450','2460','2470','2480','2490','2500','2510','2520','2530','2540','2550','2560','2570','2580','2590','2600','2610','2620','2630','2640','2650','2660','2670','2680','2690','2700','2710','2720','2730','2740','2750','2760','2770','2780','2790','2800','2810','2820','2830','2840','2850','2860','2870','2880','2890','2900','2910','2920','2930','2940','2950','2960','2970') AND o.user_id<>'2105947' AND o.pay_status=1 AND o.actual_charge>0 AND o.pay_price>=4.99 UNION ALL SELECT CAST(o.created_at AS date) day,o.user_id,'4.99美元以上礼包付费额' metric,CAST(o.pay_price AS double) quantity,CASE WHEN hour(o.created_at)<10 THEN CAST(o.pay_price AS double) ELSE 0 END early_quantity FROM v1090.ods_user_order o WHERE o.partition_date BETWEEN '2026-10-22' AND '2026-10-31' AND o.created_at>=TIMESTAMP '2026-10-22 00:00:00' AND o.created_at<TIMESTAMP '2026-10-31 10:00:00' AND o.server_id IN ('1170','1270','1310','1350','1390','1420','1440','1460','1510','1530','1560','1590','1610','1620','1640','1660','1710','1760','1810','1860','1900','1910','1930','1960','1980','2000','2010','2030','2040','2050','2060','2080','2100','2110','2120','2140','2160','2180','2190','2200','2220','2240','2260','2280','2290','2300','2320','2340','2360','2370','2380','2400','2420','2430','2440','2450','2460','2470','2480','2490','2500','2510','2520','2530','2540','2550','2560','2570','2580','2590','2600','2610','2620','2630','2640','2650','2660','2670','2680','2690','2700','2710','2720','2730','2740','2750','2760','2770','2780','2790','2800','2810','2820','2830','2840','2850','2860','2870','2880','2890','2900','2910','2920','2930','2940','2950','2960','2970') AND o.user_id<>'2105947' AND o.pay_status=1 AND o.actual_charge>0 AND o.pay_price>=4.99), u AS (SELECT day,user_id,metric,sum(quantity) quantity,sum(early_quantity) early_quantity FROM e GROUP BY 1,2,3) SELECT u.day,c.cohort,u.metric,count_if(u.quantity>0) users,sum(u.quantity) quantity,count_if(u.early_quantity>0) early_users,sum(u.early_quantity) early_quantity FROM u LEFT JOIN participants p ON p.user_id=u.user_id CROSS JOIN UNNEST(IF(p.user_id IS NULL,ARRAY['all'],ARRAY['all','participants'])) c(cohort) GROUP BY 1,2,3",
+  "queried_at": "2026-10-31T11:29:00.254927+08:00",
+  "rows": [
+    {
+      "day": "2026-10-26",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 429,
+      "quantity": 25488.999999999996,
+      "early_users": 276,
+      "early_quantity": 14396.829999999994
+    },
+    {
+      "day": "2026-10-28",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 927,
+      "quantity": 2439.0,
+      "early_users": 494,
+      "early_quantity": 1093.0
+    },
+    {
+      "day": "2026-10-27",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 391,
+      "quantity": 1121.0,
+      "early_users": 216,
+      "early_quantity": 462.0
+    },
+    {
+      "day": "2026-10-30",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 513,
+      "quantity": 1609.0,
+      "early_users": 281,
+      "early_quantity": 671.0
+    },
+    {
+      "day": "2026-10-23",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 468,
+      "quantity": 1278.0,
+      "early_users": 242,
+      "early_quantity": 507.0
+    },
+    {
+      "day": "2026-10-24",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 439,
+      "quantity": 1325.0,
+      "early_users": 261,
+      "early_quantity": 654.0
+    },
+    {
+      "day": "2026-10-28",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 452,
+      "quantity": 24216.370000000006,
+      "early_users": 252,
+      "early_quantity": 11037.679999999995
+    },
+    {
+      "day": "2026-10-23",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 468,
+      "quantity": 23381.219999999994,
+      "early_users": 242,
+      "early_quantity": 9327.929999999998
+    },
+    {
+      "day": "2026-10-31",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 571,
+      "quantity": 1435.0,
+      "early_users": 571,
+      "early_quantity": 1435.0
+    },
+    {
+      "day": "2026-10-23",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 978,
+      "quantity": 2442.0,
+      "early_users": 494,
+      "early_quantity": 1023.0
+    },
+    {
+      "day": "2026-10-25",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 395,
+      "quantity": 21172.820000000007,
+      "early_users": 229,
+      "early_quantity": 9770.79
+    },
+    {
+      "day": "2026-10-24",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 958,
+      "quantity": 54979.1599999999,
+      "early_users": 557,
+      "early_quantity": 27473.489999999965
+    },
+    {
+      "day": "2026-10-31",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 571,
+      "quantity": 33166.64999999995,
+      "early_users": 571,
+      "early_quantity": 33166.64999999995
+    },
+    {
+      "day": "2026-10-29",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 909,
+      "quantity": 40432.65999999995,
+      "early_users": 514,
+      "early_quantity": 17583.709999999977
+    },
+    {
+      "day": "2026-10-29",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 909,
+      "quantity": 2234.0,
+      "early_users": 514,
+      "early_quantity": 1029.0
+    },
+    {
+      "day": "2026-10-23",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 978,
+      "quantity": 43073.57999999992,
+      "early_users": 494,
+      "early_quantity": 17261.769999999982
+    },
+    {
+      "day": "2026-10-24",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 958,
+      "quantity": 2584.0,
+      "early_users": 557,
+      "early_quantity": 1251.0
+    },
+    {
+      "day": "2026-10-25",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 833,
+      "quantity": 2148.0,
+      "early_users": 455,
+      "early_quantity": 980.0
+    },
+    {
+      "day": "2026-10-22",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 419,
+      "quantity": 24811.67,
+      "early_users": 239,
+      "early_quantity": 12384.189999999997
+    },
+    {
+      "day": "2026-10-24",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 439,
+      "quantity": 28813.75,
+      "early_users": 261,
+      "early_quantity": 15105.460000000001
+    },
+    {
+      "day": "2026-10-28",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 452,
+      "quantity": 1363.0,
+      "early_users": 252,
+      "early_quantity": 632.0
+    },
+    {
+      "day": "2026-10-26",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 429,
+      "quantity": 1300.0,
+      "early_users": 276,
+      "early_quantity": 717.0
+    },
+    {
+      "day": "2026-10-28",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 927,
+      "quantity": 42930.609999999935,
+      "early_users": 494,
+      "early_quantity": 19438.069999999978
+    },
+    {
+      "day": "2026-10-30",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 949,
+      "quantity": 2674.0,
+      "early_users": 484,
+      "early_quantity": 1080.0
+    },
+    {
+      "day": "2026-10-31",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 327,
+      "quantity": 17943.319999999992,
+      "early_users": 327,
+      "early_quantity": 17943.319999999992
+    },
+    {
+      "day": "2026-10-27",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 814,
+      "quantity": 35071.37999999995,
+      "early_users": 427,
+      "early_quantity": 14158.439999999984
+    },
+    {
+      "day": "2026-10-26",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 870,
+      "quantity": 44993.79999999993,
+      "early_users": 549,
+      "early_quantity": 24578.19999999997
+    },
+    {
+      "day": "2026-10-30",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 513,
+      "quantity": 25869.91000000001,
+      "early_users": 281,
+      "early_quantity": 10534.29
+    },
+    {
+      "day": "2026-10-29",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 476,
+      "quantity": 1274.0,
+      "early_users": 271,
+      "early_quantity": 586.0
+    },
+    {
+      "day": "2026-10-26",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 870,
+      "quantity": 2420.0,
+      "early_users": 549,
+      "early_quantity": 1280.0
+    },
+    {
+      "day": "2026-10-29",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 476,
+      "quantity": 22462.26,
+      "early_users": 271,
+      "early_quantity": 9847.139999999996
+    },
+    {
+      "day": "2026-10-25",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 395,
+      "quantity": 1118.0,
+      "early_users": 229,
+      "early_quantity": 521.0
+    },
+    {
+      "day": "2026-10-22",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 874,
+      "quantity": 42667.77999999994,
+      "early_users": 496,
+      "early_quantity": 20120.20999999998
+    },
+    {
+      "day": "2026-10-27",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 814,
+      "quantity": 2062.0,
+      "early_users": 427,
+      "early_quantity": 856.0
+    },
+    {
+      "day": "2026-10-31",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 327,
+      "quantity": 868.0,
+      "early_users": 327,
+      "early_quantity": 868.0
+    },
+    {
+      "day": "2026-10-25",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 833,
+      "quantity": 42506.51999999994,
+      "early_users": 455,
+      "early_quantity": 18804.19999999998
+    },
+    {
+      "day": "2026-10-30",
+      "cohort": "all",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 949,
+      "quantity": 46254.259999999944,
+      "early_users": 484,
+      "early_quantity": 19529.19999999998
+    },
+    {
+      "day": "2026-10-22",
+      "cohort": "all",
+      "metric": "购买4.99美元以上礼包",
+      "users": 874,
+      "quantity": 2322.0,
+      "early_users": 496,
+      "early_quantity": 1079.0
+    },
+    {
+      "day": "2026-10-27",
+      "cohort": "participants",
+      "metric": "4.99美元以上礼包付费额",
+      "users": 391,
+      "quantity": 18551.790000000008,
+      "early_users": 216,
+      "early_quantity": 7232.38
+    },
+    {
+      "day": "2026-10-22",
+      "cohort": "participants",
+      "metric": "购买4.99美元以上礼包",
+      "users": 419,
+      "quantity": 1233.0,
+      "early_users": 239,
+      "early_quantity": 581.0
+    }
+  ]
+}

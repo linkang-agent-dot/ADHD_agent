@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>猜酒杯动效方案</title>
+<style>{{CSS}}</style>
+</head>
+<body style="{{FRAMEVARS}};{{ASSETVARS}}">
+<main>
+<header>
+  <h1>猜酒杯（船长的酒窖）动效优化方案 v3 · 实机版</h1>
+  <p class="sub">2026-10-16 · 依据：代码逐条审计 34 个玩家时刻（origin/dev_festival）+ 本地服实机帧。v2：横幅、勾叉、飞溅、星光、火漆印全部换成实际出图（透明底、图里不带字，多语言由程序叠字）。</p>
+  <div class="kpis">
+    <div><b>4</b><span>P0 核心循环手感</span></div>
+    <div><b>4</b><span>P1 反馈与到账</span></div>
+    <div><b>4</b><span>P2 外围与音效</span></div>
+    <div><b>≈6d</b><span>程序合计；美术件 6 张已出，只差 5 个音效</span></div>
+  </div>
+</header>
+
+<section>
+  <h2>一句话结论</h2>
+  <p>猜酒杯的入场、提示、船长反应都已经在动，<b>最弱的是「出结果」这一拍</b>：所有杯子同一帧出结果、通关和猜对一部分看起来一样、切关是硬切、奖励不飞。先做 P0 四条（逐杯开奖 / 通关横幅 / 切关过场 / 倒酒液面），约 2.5 人日，玩家每一关都会感受到。你已认可的：通关横幅、关卡数字滚动、满段印章（A1）。</p>
+</section>
+
+<section>
+  <h2>实机验证（P0 已落地，Unity Play + 本地服，真实倒酒提交）</h2>
+  <p class="sub">10-16 晚：P0 四条已写进客户端（未提交），在本地服 3080 按真实流程倒酒、提交、通关，连拍逐帧回放如下。拖进度条可逐帧看。⚠ 连拍本身会拖慢游戏，帧间隔比真机稍长。</p>
+  <div class="demos">{{REAL}}</div>
+  <h3>实测抓到并已修的 BUG</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>#</th><th>现象</th><th>原因</th><th>修法</th></tr></thead>
+    <tbody>
+      <tr><td>①</td><td>全对通关时横幅、下沉整段没播，上一关的火漆勾留到了下一关</td><td>取不到 CanvasGroup 时 Unity 返回「假 null」，<code>??</code> / <code>is {}</code> 判不出来，抛异常中断了演出</td><td>改成显式 <code>!= null</code> 判空再 AddComponent；演出段再包一层 try，出错只记日志、不卡结算</td></tr>
+      <tr><td>②</td><td>一轮结束后猜对的杯子掉到桌面下 60 像素</td><td>复位用了模板的 localPosition，模板根和克隆体根 rect 大小不同</td><td>统一用 anchoredPosition 复位/下沉</td></tr>
+      <tr><td>③</td><td>倒酒灌液时杯子一闪只剩杯脚</td><td>酒液图是「整只盛酒的杯子」，竖直填充时底下的空杯图被刷新逻辑藏掉了</td><td>灌酒期间空杯图一直垫着，涨满后再收</td></tr>
+      <tr><td>④</td><td>红酒飞溅压在杯子上，太重</td><td>位置偏低</td><td>挪到横幅正后方、缩小一档</td></tr>
+    </tbody>
+  </table></div>
+  <h3>文本</h3>
+  <p>横幅两行都走现有多语言：「第 N 关」= <code>TXT_ActvWineCup_Level</code>，「已通关」= 现成的 <code>Text_HeroUpRoute_Level_Finish</code>（英文 Cleared），<b>不用新增文案、不用提配置</b>。</p>
+  <h3>还没验到 / 没做</h3>
+  <ul>
+    <li>通关奖励弹窗的时机：本地测试号的弹窗队列被一个旧的「补签到」窗卡住（与本次改动无关），这里看不到，需要换号或真机确认（演出拉长约 1.6s，奖励窗会在横幅收起后弹）。</li>
+    <li>「倒酒本地先播、失败再回滚」没做：牵涉网络回滚，单独评估。</li>
+    <li>P1 / P2（扣券 -1、奖励飞木牌、星光等）未开工，等你过完这版。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>方案演示（CSS 示意）</h2>
+  <div class="demos">{{DEMOS}}</div>
+  <p class="note">底图是实机帧，叠上去的件都是这次出的图；节奏与时长按下表参数做，正式版用 DOTween 实现。</p>
+</section>
+
+<section>
+  <h2>本次出的美术件（6 张，透明底，可直接进工程）</h2>
+  <div class="assets">{{ASSETS}}</div>
+  <p class="note">源文件：<code>_生成源/assets/</code>。横幅中间的椭圆盖板是留给程序叠字的位置。</p>
+</section>
+
+<section>
+  <h2>改动清单（按优先级）</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>级</th><th>时刻</th><th>现状（审计）</th><th>新版动效</th><th>工作量</th></tr></thead>
+    <tbody>{{ROWS}}</tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>不做</h2>
+  <ul class="notdo">{{NOTDO}}</ul>
+</section>
+
+<section>
+  <h2>落地顺序</h2>
+  <ol>
+    <li><b>第一批（P0，≈2.5d）</b>：逐杯开奖 → 通关横幅 → 切关过场 → 倒酒液面。做完录一段实机对比给你看。</li>
+    <li><b>第二批（P1，≈1.7d）</b>：扣券 -1、奖励飞向木牌、放大镜赠送达成、木牌翻牌。</li>
+    <li><b>第三批（P2，≈1.4d）</b>：蜕变入口提醒、蜕变页金粉（印章代码已接）、全部通关、音效位。</li>
+  </ol>
+  <p class="note">另：审计确认 <code>Fx_Ui_21201635_Soup</code> 已注册但没有任何地方使用，可作红酒飞溅的粒子备选；<code>LOCKED_BOTTLE_ALPHA</code> 常量未生效（用空瓶图替代了），不影响。</p>
+</section>
+</main>
+<script>
+(function(){(window.RP||[]).forEach(function(fr,i){if(!fr)return;var img=document.getElementById('rp'+i),r=document.querySelector('[data-r="'+i+'"]'),b=document.querySelector('[data-p="'+i+'"]'),t=document.querySelector('[data-t="'+i+'"]');var k=0,play=true,timer=null;
+function show(n){k=n;img.src=fr[k][1];r.value=k;t.textContent=(fr[k][0]/1000).toFixed(2)+'s';}
+function step(){if(!play)return;var n=(k+1)%fr.length;var d=n===0?900:Math.max(60,fr[n][0]-fr[k][0]);show(n);timer=setTimeout(step,d);}
+r.addEventListener('input',function(){play=false;b.textContent='▶';clearTimeout(timer);show(+r.value);});
+b.addEventListener('click',function(){play=!play;b.textContent=play?'⏸':'▶';clearTimeout(timer);if(play)step();});
+show(0);timer=setTimeout(step,300);});})();
+</script>
+</body>
+</html>

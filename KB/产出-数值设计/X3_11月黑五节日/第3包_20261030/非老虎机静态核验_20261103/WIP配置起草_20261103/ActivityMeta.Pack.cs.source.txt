@@ -1,0 +1,141 @@
+using cspb;
+using GameCommon;
+using GameCommon.Cfg;
+using GameCommon.Endow;
+
+namespace Play
+{
+    public enum ActivityProgressPackDayStatus
+    {
+        Lock,   // 锁定
+        UnLock, // 解锁
+        Bought  // 已购买
+    }
+    
+    public sealed partial class ActivityMeta
+    {
+        public ActivityProgressPackDayItem GetProgressPackPackDayItem(long activityId, int packId)
+        {
+            var activityData = GetActivityData(activityId); 
+            if (activityData is { progressPackData: not null })
+            {
+                if (activityData.progressPackData.dayItems.TryGetValue(packId, out var packDayItem))
+                {
+                    return packDayItem;
+                }
+            }
+
+            return null;
+        }
+
+        public ActivityProgressPackDayItem GetProgressPackPackDayItemByDay(long activityId, int day)
+        {
+            var activityData = GetActivityData(activityId); 
+            if (activityData is { progressPackData: not null })
+            {
+                foreach (var packDayItem in activityData.progressPackData.dayItems.Values)
+                {
+                    if (packDayItem.day == day)
+                    {
+                        return packDayItem;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        public ActivityProgressPackDayStatus GetProgressPackDayStatus(long activityId, int packId)
+        {
+            var packDayItem = GetProgressPackPackDayItem(activityId, packId);
+            if (packDayItem == null)
+            {
+                return ActivityProgressPackDayStatus.Lock;
+            }
+
+            var startTime = GetActivityStartTime(activityId);
+            var startDate = GameTime.GetUtcDateTime(startTime);
+            var nowDate = GameTime.GetUtcDateTime();
+            var passDay = (nowDate - startDate).Days;
+            if (packDayItem.day > passDay)
+            {
+                return ActivityProgressPackDayStatus.Lock;
+            }
+
+            var giftData = GetMeta<GiftMeta>().GetGiftInfoByID(packDayItem.giftId);
+            if (giftData is { purchaseNum: > 0 })
+            {
+                return ActivityProgressPackDayStatus.Bought;
+            }
+
+            return ActivityProgressPackDayStatus.UnLock;
+        }
+        
+        private ErrorCode ReceiveFinalReward(long activityId)
+        {
+            var activityData = GetActivityData(activityId);
+            if (activityData == null)
+            {
+                return ErrCode.ActivityDataNotFound;
+            }
+            
+            var progressPackData = activityData.progressPackData;
+            if (progressPackData == null)
+            {
+                return ErrCode.ActivityProgressPackDataNotFound;
+            }
+
+            if (progressPackData.finalRewardReceived)
+            {
+                return ErrCode.ActivityProgressPackFinalRewardAlreadyReceived;
+            }
+            
+            var cfg = GetActivityCfg(activityId);
+            if (cfg == null)
+            {
+                return ErrCode.ErrCodeActivityCfgNotFound;
+            }
+
+            if (CActvPack.I(cfg.ContentID) is not {} aPackCfg)
+            {
+                return ErrCode.ErrCodeActivityActvPackCfgNotFound;
+            }
+
+            var boughtCount = 0;
+            foreach (var packId in aPackCfg.PackList)
+            {
+                var status = GetProgressPackDayStatus(activityId, packId);
+                if (status == ActivityProgressPackDayStatus.Bought)
+                {
+                    boughtCount++;
+                }
+            }
+
+            if (boughtCount < aPackCfg.PackList.Count)
+            {
+                return ErrCode.ActivityProgressPackNotAllBought;
+            }
+
+            var code = GetMeta<StorageMeta>().EndowReward(aPackCfg.FinalReward, true, SysOpReason.ITEM_OP_ACTIVITY_PROGRESS_PACK_FINAL_REWARD, needShowTip: true);
+            if (code != ErrCodeCommon.ErrCodeSuccess)
+            {
+                return code;
+            }
+
+            progressPackData.finalRewardReceived = true;
+
+            return ErrCodeCommon.ErrCodeSuccess;
+        }
+        
+        [MsgHandler]
+        private void OnReceiveActivityProgressPackFinalRewardReq(ReceiveActivityProgressPackFinalRewardReq req)
+        {
+            var ack = new ReceiveActivityProgressPackFinalRewardAck()
+            {
+                activityId = req.activityId,
+            };
+            using var _ = Defer.DeferCall(() => SendMsgToClient(ack));
+            ack.errCode = ReceiveFinalReward(req.activityId);
+        }
+    }
+}

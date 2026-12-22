@@ -1,0 +1,1564 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>我的一天开发：一个人带多模型 AI 团队</title>
+  <style>:root {
+  color-scheme: light;
+  --canvas: #ebe6dd;
+  --paper: #faf7f2;
+  --ink: #171c26;
+  --muted: #525c6e;
+  --line: #c7bfb1;
+  --soft: #f1ece3;
+  --signal: #c24124;
+  --signal-text: #ffffff;
+  --ok: #146354;
+  --ok-bg: #dff0ea;
+  --warn: #8c4a0d;
+  --warn-bg: #fae8cf;
+  --danger: #9e2424;
+  --danger-bg: #fadede;
+  --m-claude: #c24124;
+  --m-claude-bg: #fbe5df;
+  --m-codex: #146354;
+  --m-codex-bg: #dff0ea;
+  --m-gemini: #28559a;
+  --m-gemini-bg: #e1ebfa;
+  --m-human: #232a3a;
+  --m-human-bg: #e6e2da;
+  --hero-bg: #141926;
+  --hero-ink: #f7f4ee;
+  --hero-muted: #b7c0d4;
+  --hero-line: #36415c;
+  --hero-accent: #f5b841;
+  --sans: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0f131b;
+  --paper: #171d29;
+  --ink: #f2efe9;
+  --muted: #a9b4c9;
+  --line: #333e55;
+  --soft: #202838;
+  --signal: #f5b841;
+  --signal-text: #141926;
+  --ok: #6be3c3;
+  --ok-bg: #173832;
+  --warn: #ffcb80;
+  --warn-bg: #3e2e1a;
+  --danger: #ff9c9c;
+  --danger-bg: #452126;
+  --m-claude: #ff9e80;
+  --m-claude-bg: #3f221d;
+  --m-codex: #6be3c3;
+  --m-codex-bg: #173832;
+  --m-gemini: #8cb8ff;
+  --m-gemini-bg: #1b2c4a;
+  --m-human: #f2efe9;
+  --m-human-bg: #2c3448;
+  --hero-bg: #0e131e;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-width: 0;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p, ol, ul, dl, dd { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+a { color: inherit; }
+button, a { touch-action: manipulation; }
+button { cursor: pointer; font: inherit; color: inherit; }
+button:disabled { cursor: default; opacity: .45; }
+:is(a, button):focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+code, kbd, .tag, .eyebrow, .bench strong, .position, .event-log li::before, .clock-chip, .m-pill { font-family: var(--mono); }
+code { font-size: .9em; background: var(--soft); padding: .08em .32em; border: 1px solid var(--line); }
+
+.bar {
+  width: min(1280px, calc(100% - 64px));
+  margin-inline: auto;
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.wordmark i {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--signal);
+  position: relative;
+  display: inline-block;
+}
+.wordmark i::before {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: var(--signal);
+  bottom: 2px;
+  right: 2px;
+}
+.wordmark-tail { color: var(--muted); font-weight: 400; }
+.tools, .paging { display: flex; align-items: center; gap: 7px; }
+.tools button, .paging button, .close-dialog, .quiet {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  min-height: 38px;
+  font-size: 13.5px;
+  white-space: nowrap;
+  transition: box-shadow .12s ease, border-color .12s ease;
+}
+.tools button:hover, .paging button:not(:disabled):hover, .close-dialog:hover, .quiet:hover {
+  box-shadow: inset 0 -2px 0 var(--signal);
+  border-color: var(--signal);
+}
+kbd { color: var(--muted); margin-inline-start: 4px; font-size: 11px; }
+
+#stage {
+  width: min(1280px, calc(100% - 64px), calc((100svh - 130px) * 16 / 9));
+  max-width: 100%;
+  margin: auto;
+  container-type: inline-size;
+  touch-action: pan-y pinch-zoom;
+}
+.slide {
+  aspect-ratio: 16 / 9;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgba(15, 20, 32, .10);
+  outline: none;
+  position: relative;
+  overflow: hidden;
+}
+.slide-body {
+  height: 100%;
+  padding: 3.7cqw 4.8cqw 3.3cqw;
+  display: flex;
+  flex-direction: column;
+}
+.eyebrow {
+  color: var(--signal);
+  font-size: 1.16cqw;
+  font-weight: 700;
+  letter-spacing: .06em;
+  display: flex;
+  align-items: center;
+  gap: .65em;
+}
+.clock-chip {
+  background: var(--soft);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: .12em .52em;
+  font-size: .92em;
+  font-weight: 700;
+}
+.opening .clock-chip, .ending .clock-chip {
+  background: rgba(245, 184, 65, .14);
+  color: var(--hero-accent);
+  border-color: var(--hero-line);
+}
+.eyebrow .pill-live {
+  background: var(--signal);
+  color: var(--signal-text);
+  padding: .15em .55em;
+  font-size: .85em;
+  letter-spacing: .04em;
+}
+.slide h2 {
+  font-size: 3.95cqw;
+  font-weight: 800;
+  letter-spacing: -.045em;
+  line-height: 1.14;
+  margin-block: .95cqw .68cqw;
+}
+.phrase { white-space: nowrap; }
+.lead {
+  color: var(--muted);
+  font-size: 1.5cqw;
+  line-height: 1.5;
+  max-width: 97%;
+}
+.tag {
+  display: inline-block;
+  font-size: 1.12cqw;
+  color: var(--signal);
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+/* Model badges */
+.m-pill {
+  display: inline-block;
+  padding: .14em .48em;
+  font-size: .86em;
+  font-weight: 700;
+  vertical-align: baseline;
+  margin-inline-end: .25em;
+}
+.m-claude { color: var(--m-claude); background: var(--m-claude-bg); }
+.m-codex  { color: var(--m-codex);  background: var(--m-codex-bg); }
+.m-gemini { color: var(--m-gemini); background: var(--m-gemini-bg); }
+.m-human  { color: var(--m-human);  background: var(--m-human-bg); }
+
+/* Dark Hero Opening & Ending */
+.opening, .ending {
+  color: var(--hero-ink);
+  background:
+    radial-gradient(65% 80% at 92% 14%, rgba(245, 184, 65, .13), transparent 60%),
+    radial-gradient(45% 60% at 8% 90%, rgba(194, 65, 36, .16), transparent 62%),
+    var(--hero-bg);
+  border-color: var(--hero-line);
+}
+.opening-body, .ending-body { justify-content: center; }
+.opening .eyebrow, .ending .eyebrow { color: var(--hero-accent); }
+.opening-grid {
+  display: grid;
+  grid-template-columns: 1fr 31%;
+  align-items: end;
+  gap: 3cqw;
+  margin-block-start: 1.1cqw;
+}
+.opening h1, .ending h2 {
+  font-size: 4.8cqw;
+  font-weight: 800;
+  letter-spacing: -.05em;
+  line-height: 1.14;
+}
+.hero-period { color: var(--hero-accent); }
+.opening-question {
+  font-size: 1.56cqw;
+  color: var(--hero-muted);
+  line-height: 1.56;
+  margin-top: 1.35cqw;
+}
+.bench {
+  align-self: stretch;
+  padding: .15cqw 0 0 1.45cqw;
+  border-left: 1px solid var(--hero-line);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.bench .tag { color: var(--hero-accent); }
+.bench-item { display: grid; margin-top: .65cqw; }
+.bench strong {
+  font-weight: 800;
+  font-size: 2.35cqw;
+  line-height: 1.08;
+  font-variant-numeric: tabular-nums;
+  color: var(--hero-ink);
+}
+.bench span {
+  color: var(--hero-muted);
+  font-size: 1.08cqw;
+  line-height: 1.44;
+  margin-top: .16cqw;
+}
+
+/* Day Timeline */
+.timeline {
+  --t-line: var(--line);
+  --t-muted: var(--muted);
+  --t-focus: var(--ok-bg);
+  --t-focus-ink: var(--ok);
+  margin-top: 2.4cqw;
+  font-size: 1.38cqw;
+  line-height: 1.35;
+}
+.opening .timeline {
+  --t-line: var(--hero-line);
+  --t-muted: var(--hero-muted);
+  --t-focus: var(--hero-accent);
+  --t-focus-ink: #141926;
+}
+.timeline-axis, .timeline-row {
+  display: grid;
+  grid-template-columns: 7.4em repeat(4, minmax(0, 1fr));
+}
+.timeline-axis {
+  color: var(--t-muted);
+  border-bottom: 1px solid var(--t-line);
+  font-size: .92em;
+}
+.timeline-axis span { padding: .48em .52em; }
+.timeline-row > * { padding: .74em .52em; border-bottom: 1px solid var(--t-line); }
+.timeline-row > span { border-left: 1px solid var(--t-line); }
+.timeline-focus { background: var(--t-focus); color: var(--t-focus-ink); font-weight: 700; }
+.timeline-dim { background: rgba(255, 255, 255, .04); color: var(--hero-muted); }
+
+.opening-foot { margin-top: 1.75cqw; display: flex; gap: 1cqw; align-items: center; flex-wrap: wrap; }
+.hero-link, .replay {
+  padding: .66cqw 1.02cqw;
+  text-decoration: none;
+  color: var(--hero-ink);
+  border: 1px solid var(--hero-line);
+  font-size: 1.32cqw;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  transition: border-color .12s ease, color .12s ease, opacity .12s ease;
+}
+.hero-link:hover, .replay:hover { border-color: var(--hero-accent); color: var(--hero-accent); }
+.hero-link.solid { background: var(--hero-accent); color: #141926; border-color: var(--hero-accent); }
+.hero-link.solid:hover { opacity: .92; color: #141926; }
+
+/* 4-column schedule cards */
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.3cqw;
+  margin-top: 2.3cqw;
+  flex: 1;
+}
+.card {
+  border: 1px solid var(--line);
+  background: var(--soft);
+  padding: 1.15cqw 1.15cqw;
+  display: flex;
+  flex-direction: column;
+  gap: .48cqw;
+}
+.card.t-signal { border-top: 3px solid var(--signal); }
+.card.t-ok     { border-top: 3px solid var(--ok); }
+.card.t-warn   { border-top: 3px solid var(--warn); }
+.card.t-ink    { border-top: 3px solid var(--ink); background: transparent; }
+.card strong { font-size: 1.78cqw; line-height: 1.22; }
+.card p { color: var(--muted); font-size: 1.28cqw; line-height: 1.48; }
+.card .card-foot {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: .52cqw;
+  font-size: 1.14cqw;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+/* Slide 03: Detailed 6-row Multi-Model Matrix + Anti-patterns strip */
+.matrix {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1.45cqw;
+  font-size: 1.23cqw;
+  line-height: 1.38;
+}
+.matrix th, .matrix td {
+  text-align: start;
+  padding: .56cqw .72cqw;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.matrix thead th {
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 1.12cqw;
+  font-weight: 700;
+  border-top: 1px solid var(--line);
+}
+.matrix tbody th {
+  white-space: nowrap;
+  font-weight: 800;
+  color: var(--ink);
+  width: 15%;
+}
+.matrix td:last-child { color: var(--muted); font-size: 1.15cqw; width: 25%; }
+.dont-band {
+  margin-top: auto;
+  padding: .82cqw 1.2cqw;
+  background: var(--soft);
+  border-left: 3px solid var(--danger);
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.2cqw;
+  font-size: 1.16cqw;
+  line-height: 1.4;
+}
+.dont-band strong { color: var(--danger); display: block; margin-bottom: .12cqw; }
+.dont-band span { color: var(--muted); }
+
+/* Slide 04: Interactive Multi-Model Handoff Chain Explorer */
+.chain-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65cqw;
+  margin-top: 1.55cqw;
+}
+.chain-tabs button {
+  padding: .5cqw .92cqw;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 1.26cqw;
+  font-weight: 700;
+  color: var(--muted);
+}
+.chain-tabs button[aria-selected="true"] {
+  background: var(--signal);
+  color: var(--signal-text);
+  border-color: var(--signal);
+}
+.chain-tabs button:hover:not([aria-selected="true"]) {
+  border-color: var(--signal);
+  color: var(--ink);
+}
+.chain-stage {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.1cqw;
+  margin-top: 1.45cqw;
+  flex: 1;
+}
+.hop {
+  border: 1px solid var(--line);
+  background: var(--soft);
+  padding: 1.05cqw 1.05cqw;
+  display: flex;
+  flex-direction: column;
+  gap: .45cqw;
+  position: relative;
+}
+.hop-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4cqw;
+}
+.hop-num { font: 700 1.08cqw var(--mono); color: var(--muted); }
+.hop strong { font-size: 1.54cqw; line-height: 1.24; }
+.hop p { font-size: 1.22cqw; color: var(--muted); line-height: 1.45; }
+.hop-artifact {
+  margin-top: auto;
+  border-top: 1px dashed var(--line);
+  padding-top: .5cqw;
+  font-size: 1.12cqw;
+  line-height: 1.38;
+}
+.hop-artifact span { display: block; font: 700 1.02cqw var(--mono); color: var(--signal); margin-bottom: .12cqw; }
+.chain-foot {
+  margin-top: 1.2cqw;
+  padding: .78cqw 1.15cqw;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ok);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.4cqw;
+  font-size: 1.22cqw;
+}
+.chain-foot strong { color: var(--ok); white-space: nowrap; }
+.chain-foot span { color: var(--muted); flex: 1; }
+
+/* 3-col strong lanes */
+.flow-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2cqw;
+  margin-top: 2.5cqw;
+  flex: 1;
+}
+.flow-3 li {
+  border-top: 2.5px solid var(--signal);
+  padding-top: .85cqw;
+  display: flex;
+  flex-direction: column;
+}
+.flow-3 strong { display: block; font-size: 1.92cqw; line-height: 1.24; margin-block: .32cqw .4cqw; }
+.flow-3 p { color: var(--muted); font-size: 1.36cqw; line-height: 1.48; }
+.flow-3 .gate-rule {
+  margin-top: auto;
+  padding-top: .65cqw;
+  border-top: 1px solid var(--line);
+  font-size: 1.22cqw;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+/* Split flow map (Left -> Right) */
+.split-map {
+  display: grid;
+  grid-template-columns: 1.02fr 7% 1.12fr;
+  gap: .5cqw;
+  margin-top: 2.3cqw;
+  align-items: stretch;
+  flex: 1;
+}
+.stack-box, .right-stack > div {
+  padding: 1.05cqw 1.2cqw;
+  border: 1px solid var(--line);
+  background: var(--soft);
+}
+.stack-box { display: flex; flex-direction: column; justify-content: space-between; }
+.stack-box > div {
+  display: grid;
+  grid-template-columns: 23% 1fr;
+  align-items: start;
+  gap: .55cqw;
+  padding: .62cqw 0;
+  border-top: 1px solid var(--line);
+  font-size: 1.3cqw;
+  line-height: 1.42;
+}
+.stack-box strong { font-size: inherit; }
+.stack-box span { color: var(--muted); }
+.map-arrow {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .42cqw;
+  color: var(--signal);
+  font-size: 1.15cqw;
+  font-weight: 700;
+}
+.map-arrow i { position: relative; border-top: 1.5px solid var(--line); width: 100%; }
+.map-arrow i::after {
+  content: "";
+  position: absolute;
+  width: .55cqw;
+  height: .55cqw;
+  right: 0;
+  top: -.34cqw;
+  border: solid var(--signal);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.right-stack { display: grid; gap: .85cqw; }
+.right-stack > div:last-child { background: transparent; border-style: dashed; }
+.right-stack strong { display: block; font-size: 1.66cqw; margin-block: .22cqw .28cqw; }
+.right-stack p { color: var(--muted); font-size: 1.28cqw; line-height: 1.46; }
+
+/* Interactive Simulators (Slides 05 & 09) */
+.sim-grid {
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  gap: 2.3cqw;
+  margin-top: 2cqw;
+  align-items: start;
+  flex: 1;
+}
+.sim-board { border: 1px solid var(--line); background: var(--soft); }
+.board-head, .sim-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7cqw;
+  padding: .68cqw .95cqw;
+  border-bottom: 1px solid var(--line);
+}
+.board-head { font-size: 1.36cqw; font-weight: 700; }
+.quiet { padding: .22cqw .68cqw; min-height: 0; font-size: 1.12cqw; }
+.sim-rows dt, .sim-rows dd { font-size: 1.22cqw; line-height: 1.4; }
+.sim-rows dd { padding: .16cqw .48cqw; font-weight: 700; text-align: end; white-space: nowrap; }
+[data-tone="ok"] { color: var(--ok); background: var(--ok-bg); }
+[data-tone="warn"] { color: var(--warn); background: var(--warn-bg); }
+[data-tone="danger"] { color: var(--danger); background: var(--danger-bg); }
+[data-tone="neutral"] { color: var(--muted); }
+.board-caption { padding: .68cqw .95cqw; font-size: 1.18cqw; color: var(--muted); line-height: 1.46; }
+.sim-console { display: flex; flex-direction: column; }
+.sim-prompt { min-height: 7.4cqw; padding: .65cqw 0 .95cqw; border-top: 2.5px solid var(--signal); }
+.sim-prompt strong { font-size: 1.9cqw; line-height: 1.28; display: block; }
+.sim-prompt p { color: var(--muted); font-size: 1.38cqw; margin-top: .38cqw; line-height: 1.46; }
+.sim-actions { display: flex; flex-wrap: wrap; gap: .6cqw; margin-top: .35cqw; }
+.sim-actions button {
+  padding: .52cqw .86cqw;
+  min-height: max(34px, 3cqw);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 1.3cqw;
+  font-weight: 700;
+}
+.sim-actions button:first-child, .paging .primary {
+  background: var(--signal);
+  color: var(--signal-text);
+  border-color: var(--signal);
+}
+.sim-actions button:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.event-log {
+  border-top: 1px solid var(--line);
+  margin-top: 1.05cqw;
+  padding-top: .55cqw;
+  display: grid;
+  gap: .2cqw;
+}
+.event-log li { display: flex; gap: .65cqw; color: var(--muted); font-size: 1.18cqw; line-height: 1.38; }
+.event-log li::before { content: attr(data-step); color: var(--signal); font-size: 1.05cqw; padding-top: .08cqw; }
+.print-practice { display: none; }
+
+/* Slide 10 Evening 2x2 grid */
+.grid-2x2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25cqw;
+  margin-top: 2.1cqw;
+  flex: 1;
+}
+.grid-2x2 > div {
+  border: 1px solid var(--line);
+  background: var(--soft);
+  padding: 1.1cqw 1.3cqw;
+  display: flex;
+  flex-direction: column;
+  gap: .36cqw;
+}
+.grid-2x2 strong { font-size: 1.62cqw; line-height: 1.24; }
+.grid-2x2 p { color: var(--muted); font-size: 1.28cqw; line-height: 1.46; }
+
+/* Slide 11 Closing 3-step strip */
+.starter-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5cqw;
+  margin-top: 2.3cqw;
+  border-top: 1px solid var(--hero-line);
+  padding-top: 1.35cqw;
+}
+.starter-strip strong { display: block; font-size: 1.48cqw; color: var(--hero-accent); margin-bottom: .3cqw; }
+.starter-strip p { font-size: 1.22cqw; color: var(--hero-muted); line-height: 1.46; }
+.closing-actions { display: flex; gap: 1cqw; margin-top: 2.4cqw; flex-wrap: wrap; }
+
+/* Footer & Dialogs */
+.foot { min-height: 60px; }
+.position { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+progress { appearance: none; width: 92px; height: 4px; background: var(--line); border: 0; }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--signal); }
+progress::-moz-progress-bar { background: var(--signal); }
+
+dialog {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  width: min(680px, calc(100% - 24px));
+  max-height: 86svh;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 28px);
+}
+dialog::backdrop { background: rgba(14, 18, 28, .65); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.dialog-head h2 { font-size: 22px; }
+.outline-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.outline-links a {
+  display: block;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  padding: 9px 11px;
+  font-size: 14.5px;
+  min-height: 44px;
+}
+.outline-links a:hover, .outline-links a[aria-current="page"] { background: var(--soft); border-color: var(--signal); }
+.outline-links a span { display: block; color: var(--signal); font: 700 12px var(--mono); margin-bottom: 2px; }
+#notes-for { font-size: 13px; margin-block: 6px 10px; }
+#notes-copy { font-size: 16.5px; line-height: 1.7; }
+
+/* Responsive Mobile Stack */
+@media screen and (max-width: 780px), screen and (max-height: 520px) {
+  .bar { width: calc(100% - 24px); min-height: 54px; gap: 7px; }
+  .wordmark-tail, kbd { display: none; }
+  .tools button, .paging button { padding: 5px 8px; min-height: 36px; font-size: 13px; }
+  #stage { width: min(660px, calc(100% - 20px)); margin-block: 4px auto; }
+  .slide { aspect-ratio: auto; min-height: 0; overflow: visible; }
+  .slide-body { height: auto; padding: 24px 18px; }
+  .eyebrow, .tag { font-size: 12.5px; }
+  .slide h2, .opening h1, .ending h2 { font-size: clamp(26px, 7.6vw, 42px); margin-block: 10px 8px; }
+  .lead, .opening-question { font-size: 15.5px; max-width: 100%; }
+  .opening-grid, .grid-4, .dont-band, .chain-stage, .flow-3, .split-map, .sim-grid, .grid-2x2, .starter-strip {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .chain-foot { flex-direction: column; gap: 4px; font-size: 13.5px; }
+  .chain-tabs button { font-size: 13.5px; padding: 6px 10px; }
+  .matrix { font-size: 12.5px; display: block; overflow-x: auto; }
+  .bench { border-left: 0; border-block: 1px solid var(--hero-line); padding: 10px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .bench strong { font-size: 21px; }
+  .bench span { font-size: 12px; }
+  .timeline { font-size: 13px; margin-top: 14px; }
+  .timeline-axis, .timeline-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .timeline-axis span:first-child { display: none; }
+  .timeline-label { grid-column: 1 / -1; }
+  .timeline-row > :nth-child(2) { border-left: 0; }
+  .card strong, .hop strong, .flow-3 strong, .right-stack strong, .sim-prompt strong, .grid-2x2 strong, .starter-strip strong { font-size: 18px; }
+  .card p, .hop p, .flow-3 p, .right-stack p, .sim-prompt p, .grid-2x2 p, .starter-strip p { font-size: 14.5px; }
+  .sim-rows dt, .sim-rows dd, .board-caption, .event-log li, .stack-box > div, .hop-artifact, .dont-band { font-size: 13px; }
+  .sim-actions button { font-size: 14px; padding: 7px 10px; }
+  .map-arrow { display: none; }
+  .hero-link, .replay { font-size: 14px; padding: 8px 12px; }
+  .outline-links { grid-template-columns: 1fr; }
+}
+
+/* Crisp 16:9 Print-to-PDF */
+@media print {
+  @page { size: 320mm 180mm; margin: 0; }
+  :root, :root[data-theme="dark"] {
+    --paper: #ffffff;
+    --ink: #171c26;
+    --line: #c7bfb1;
+    --muted: #525c6e;
+    --soft: #f5f2eb;
+    --ok-bg: #dff0ea;
+    --signal: #c24124;
+    --hero-bg: #ffffff;
+    --hero-ink: #171c26;
+    --hero-muted: #525c6e;
+    --hero-accent: #c24124;
+    --hero-line: #c7bfb1;
+    print-color-adjust: exact;
+  }
+  body { display: block; min-height: 0; background: #fff; }
+  .bar, dialog, .sim-grid, .opening-foot, .closing-actions { display: none !important; }
+  #stage { width: 320mm; max-width: none; margin: 0; }
+  .slide, .slide[hidden] {
+    display: block !important;
+    width: 320mm;
+    height: 180mm;
+    border: 0;
+    box-shadow: none;
+    break-after: page;
+    break-inside: avoid;
+    background: #fff !important;
+  }
+  .slide:last-child { break-after: auto; }
+  .print-practice { display: block; margin-top: 3.2cqw; }
+  .print-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.8cqw; font-size: 1.55cqw; line-height: 1.5; }
+  .print-steps li { border-top: 2px solid var(--signal); padding-top: .8cqw; }
+  .print-steps p { margin-top: .6cqw; color: var(--muted); }
+}
+</style>
+</head>
+<body>
+  <header class="bar">
+    <a class="wordmark" href="#opening" aria-label="回到封面"><i aria-hidden="true"></i><span>我的一天开发<span class="wordmark-tail"> / 多模型 AI 协同实战</span></span></a>
+    <nav class="tools" aria-label="演示工具">
+      <button id="open-outline" type="button" aria-haspopup="dialog" aria-keyshortcuts="G">目录 <kbd>G</kbd></button>
+      <button id="open-notes" type="button" aria-haspopup="dialog" aria-keyshortcuts="N">讲者备注 <kbd>N</kbd></button>
+      <button id="theme" type="button" aria-label="切换亮暗主题">主题 <span id="theme-mark" aria-hidden="true">◐</span></button>
+      <button id="print" type="button">打印 / PDF</button>
+    </nav>
+  </header>
+
+  <main id="stage" aria-label="幻灯片">
+    <!-- 01 OPENING -->
+    <section class="slide opening" id="opening" aria-labelledby="title-opening" tabindex="-1">
+      <div class="slide-body opening-body">
+        <p class="eyebrow"><span class="clock-chip">09:00 → 21:00</span> 01 / 我真实的一天开发</p>
+        <div class="opening-grid">
+          <div>
+            <h1 id="title-opening">早上还没坐下，<br>AI 已经替我干完两小时活<span class="hero-period">。</span></h1>
+            <p class="opening-question">今天要落一个完整的「节日主题新活动」：界面、服务端、配置表、视觉资产全套上线。我不再是一个人写完再求 AI 改，而是顺着一天的时间线，带着 Claude、Codex、Gemini 三端编队接力并行。</p>
+          </div>
+          <aside class="bench" aria-label="一天实测账单">
+            <p class="tag">真实一天账单</p>
+            <div class="bench-item"><strong>09:00</strong><span>4 份晨报与看板巡检自动落盘</span></div>
+            <div class="bench-item"><strong>3 端协同</strong><span>Claude 控全局 × Codex 落地深审 × Gemini 方案视觉</span></div>
+            <div class="bench-item"><strong>80+ Skill</strong><span>+ 458 个工具脚本，把重复与校验全自动化</span></div>
+          </aside>
+        </div>
+        <div class="timeline" role="group" aria-label="一天时间线：我在干什么 vs AI 编队在干什么">
+          <div class="timeline-axis"><span>时间 →</span><span>09:00 晨间</span><span>10:15 – 12:30 上午</span><span>14:30 – 17:30 下午</span><span>19:00 – 21:00 收口</span></div>
+          <div class="timeline-row">
+            <strong class="timeline-label">我在做</strong>
+            <span class="timeline-dim">5 分钟看完早报拍板</span><span class="timeline-focus">定方案 · 按工种放行</span><span class="timeline-focus">审对比页 · 看实机录屏</span><span class="timeline-dim">合入下班，不写日报</span>
+          </div>
+          <div class="timeline-row">
+            <strong class="timeline-label">AI 编队</strong>
+            <span>自动出雷达/数据/Top-3</span><span>三端按接力协议+路径锁并行</span><span>跨模型深审 + 后台离屏录屏</span><span>补接管文档 + 自动日报</span>
+          </div>
+        </div>
+        <div class="opening-foot">
+          <a class="hero-link solid" href="#morning">从 09:00 打开电脑开始 <span aria-hidden="true">→</span></a>
+          <a class="hero-link" href="#handoff">直接看三端模型怎么交接 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 09:00 MORNING -->
+    <section class="slide" id="morning" aria-labelledby="title-morning" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow"><span class="clock-chip">09:00 – 10:00</span> 02 / 还没敲一行字</p>
+        <h2 id="title-morning">打开电脑，<wbr><span class="phrase">桌面已经摆好四份晨报。</span></h2>
+        <p class="lead">以前每天上班前 1 小时全耗在翻群、拉数据、回忆昨天卡在哪。现在全部走本地定时脚本，到点自动更新，我喝口咖啡 5 分钟就能定出今天打哪几仗。</p>
+        <div class="grid-4">
+          <article class="card t-signal">
+            <span class="tag">09:00 · 竞品雷达</span>
+            <strong>竞品与行业动态</strong>
+            <p>自动抓取竞品新活动、界面线索与更新动态，直接生成带图单页弹进浏览器。</p>
+            <div class="card-foot">不用人肉刷商店和社区</div>
+          </article>
+          <article class="card t-ok">
+            <span class="tag">09:10 · 数据监控</span>
+            <strong>核心指标自动刷新</strong>
+            <p>定时拉取最新线上数据重绘曲线与对比基线，异常波动一眼标红。</p>
+            <div class="card-foot">纯脚本直跑，0 token 消耗</div>
+          </article>
+          <article class="card t-warn">
+            <span class="tag">09:30 · 状态板巡检</span>
+            <strong>在途案子自动对账</strong>
+            <p>对照代码仓库合入记录和入口文档，自动把已合入标绿、超期卡死标红。</p>
+            <div class="card-foot">告别十几个窗口挨个翻进度</div>
+          </article>
+          <article class="card t-ink">
+            <span class="tag">10:00 · 今日优先</span>
+            <strong>Top-3 + 挂账滚动</strong>
+            <p>读全局进度表，按封包/上线倒计时排出今日必做 3 件事，昨日未消卡点天数自动 +1。</p>
+            <div class="card-foot">附新鲜度校验，静默失败必报警</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 10:15 MULTI-MODEL MATRIX -->
+    <section class="slide" id="dispatch" aria-labelledby="title-dispatch" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow"><span class="clock-chip">10:15</span> 03 / 领到需求，按 6 类工种拆给不同模型</p>
+        <h2 id="title-dispatch">一个模型硬扛会崩，<wbr><span class="phrase">每类活都有固定组合。</span></h2>
+        <p class="lead"><strong>Claude 当总指挥</strong>（拆活、派活、终审），不再包揽体力活；<strong>Codex (GPT) 啃工程与深审</strong>；<strong>Gemini 管方案、视觉与定位</strong>。不同工种走固定三人组合：</p>
+        <table class="matrix" aria-label="六大工种多模型分工矩阵">
+          <thead>
+            <tr><th scope="col">工作模块</th><th scope="col">出方案 / 主导定位</th><th scope="col">动手落地执行</th><th scope="col">独立审查 / 验收</th><th scope="col">为什么要这么拆</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">客户端界面</th>
+              <td><span class="m-pill m-gemini">Gemini</span>交互方案与布局</td>
+              <td><span class="m-pill m-codex">Codex</span>写代码、拼预制体</td>
+              <td><span class="m-pill m-claude">Claude</span>审绑定与实机</td>
+              <td>省总指挥额度；方案发散与严谨写码分离</td>
+            </tr>
+            <tr>
+              <th scope="row">服务端 / 核心逻辑</th>
+              <td><span class="m-pill m-claude">Claude</span>定接口契约与边界</td>
+              <td><span class="m-pill m-codex">Codex</span>写成块逻辑与单测</td>
+              <td><span class="m-pill m-codex">独立GPT窗</span>深审阻断项</td>
+              <td>碰钱/存档/权限必须深审，写与审分窗口</td>
+            </tr>
+            <tr>
+              <th scope="row">配置表与数值</th>
+              <td><span class="m-pill m-claude">Claude</span>定数值 +<span class="m-pill m-gemini">Gemini</span>盲测</td>
+              <td><span class="m-pill m-codex">Codex</span>批量改宽表与导表</td>
+              <td><span class="m-pill m-claude">Claude</span>审敞口与引用</td>
+              <td>批量机械改表稳，经济风险由总指挥兜底</td>
+            </tr>
+            <tr>
+              <th scope="row">线上 BUG 排查</th>
+              <td><span class="m-pill m-gemini">Gemini</span>顺日志定根因与复现</td>
+              <td><span class="m-pill m-codex">Codex</span>精准改代码打补丁</td>
+              <td><span class="m-pill m-gemini">Gemini</span>按复现链验闭环</td>
+              <td>定位靠多角度假设，修复靠克制精准改码</td>
+            </tr>
+            <tr>
+              <th scope="row">数据分析 / 回归</th>
+              <td><span class="m-pill m-codex">Codex</span>拉数跑脚本出初稿</td>
+              <td><span class="m-pill m-codex">Codex</span>算指标、出图成稿</td>
+              <td><span class="m-pill m-claude">Claude</span>+<span class="m-pill m-gemini">Gemini</span>双审</td>
+              <td>双模型独立复核口径，防单一视角算错账</td>
+            </tr>
+            <tr>
+              <th scope="row">美术与音视频</th>
+              <td><span class="m-pill m-gemini">Gemini</span>定风格锚点与分镜</td>
+              <td><span class="m-pill m-gemini">Gemini</span>编排生成 + 三底抽帧</td>
+              <td><span class="m-pill m-human">我自己</span>肉眼看图拍板</td>
+              <td>多模态视觉把关强，大幅减少返工</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="dont-band" aria-label="踩坑换来的三条反面红线">
+          <div><strong>红线 1 · 不让 Gemini 当总指挥</strong><span>长链路工程工具容错弱，适合当参谋、视觉与排障专家，不负责全局编排。</span></div>
+          <div><strong>红线 2 · 不让 Claude 包揽大块写码</strong><span>高推理额度贵且易撑爆上下文，留给拆单、审查与兜底回报率最高。</span></div>
+          <div><strong>红线 3 · 绝不给 GPT 做审美向出图</strong><span>代码逻辑极稳，但视觉审美与风格锁控不如专用视觉路线。</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 10:35 INTERACTIVE HANDOFF CHAINS -->
+    <section class="slide practice" id="handoff" aria-labelledby="title-handoff" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow"><span class="clock-chip">10:35</span> 04 / 三个模型不在一个软件里，怎么传接力棒？ <span class="pill-live">可以点</span></p>
+        <h2 id="title-handoff">不靠人肉复制聊天，<wbr><span class="phrase">靠磁盘契约与固定接力链。</span></h2>
+        <p class="lead">Claude、Codex、Gemini 共读同一份规则与知识库，但绝不把整坨对话甩给下一棒——只传<strong>最小契约产物</strong>。点下面 4 条我每天真在跑的协同链路：</p>
+        <div class="chain-tabs" role="tablist" aria-label="切换四条多模型接力链路" id="chain-tabs"></div>
+        <div class="chain-stage" id="chain-stage" aria-live="polite"></div>
+        <div class="chain-foot" id="chain-foot">
+          <strong>关键防呆</strong>
+          <span id="chain-why"></span>
+        </div>
+        <div class="print-practice">
+          <ol class="print-steps">
+            <li><strong>新功能接力链</strong><p>Claude 写派单契约 → Gemini 出交互视觉 → 人拍板 → Codex 按契约写码与配置 → Claude 终审。</p></li>
+            <li><strong>重大方案盲测链</strong><p>Claude 与 Gemini 各自基于原始需求独立出方案（不互看草稿防锚定）→ Claude 合并写采纳理由交人定。</p></li>
+            <li><strong>跨模型深审 &amp; BUG 链</strong><p>独立 GPT 审查窗只读 diff 抓阻断项（最多 2 轮）；线上异常由 Gemini 定根因、Codex 修补、Gemini 复验。</p></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 11:00 INTERACTIVE SIM 1: QUEUE & PATH LOCK -->
+    <section class="slide practice" id="parallel" aria-labelledby="title-parallel" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow"><span class="clock-chip">11:00</span> 05 / 五个窗口同时开工，怎么不打架？ <span class="pill-live">可以点</span></p>
+        <h2 id="title-parallel">三端同时动一个项目，<wbr><span class="phrase">靠路径锁和排队防撞。</span></h2>
+        <p class="lead">上午 11 点并发最高：Claude、Codex、Gemini 都在改同一个项目。我们用三端通用队列锁：<strong>不同目录放行并行，同目录自动拦住排队，共享 Unity 独占先到先得</strong>。现场点一遍。</p>
+        <div class="sim-grid" id="queue-sim">
+          <div class="sim-board">
+            <div class="board-head"><span>11:00 实时防撞看板</span><button type="button" class="quiet" id="q-reset">重来</button></div>
+            <dl class="sim-rows">
+              <div><dt>主仓 · UI 目录锁</dt><dd id="q-ui" data-tone="ok">空闲</dd></div>
+              <div><dt>主仓 · 服务端目录锁</dt><dd id="q-svr" data-tone="ok">空闲</dd></div>
+              <div><dt>共享 Unity（独占）</dt><dd id="q-unity" data-tone="ok">空闲</dd></div>
+              <div><dt>等待队列</dt><dd id="q-wait" data-tone="neutral">空</dd></div>
+            </dl>
+            <p class="board-caption" id="q-caption">上午 11:00，三条线拿到派单，准备同时动手。</p>
+          </div>
+          <div class="sim-console">
+            <div class="sim-prompt" role="status" aria-atomic="true">
+              <strong id="q-title">开工第一步：先看看板，再报路径申锁。</strong>
+              <p id="q-detail">先让 Claude 申请修改 <code>UI/活动弹窗</code> 目录的锁。</p>
+            </div>
+            <div class="sim-actions" id="q-actions" aria-label="防撞锁演练"></div>
+            <ol class="event-log" id="q-events" aria-label="实时日志"></ol>
+          </div>
+        </div>
+        <div class="print-practice">
+          <ol class="print-steps">
+            <li><strong>路径不重叠 → 并行</strong><p>UI 目录与服务端目录前缀无交集，Claude 与 Codex 同时拿锁开工。</p></li>
+            <li><strong>路径重叠 → 拦截入队</strong><p>第三个窗口想碰同一 UI 目录时，立刻返回 exit 2 自动排队，零覆盖。</p></li>
+            <li><strong>共享引擎 → 独占交棒</strong><p>Unity 一次只给一个窗口，带心跳续期，收工释放立刻解阻队首。</p></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 12:30 LUNCH & BACKGROUND GUARDIANS -->
+    <section class="slide" id="lunch" aria-labelledby="title-lunch" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow"><span class="clock-chip">12:30 – 14:00</span> 06 / 我去吃午饭了</p>
+        <h2 id="title-lunch">人离桌吃饭，后台还在跑，<wbr><span class="phrase">出状况会自动喊我。</span></h2>
+        <p class="lead">以前挂着多个窗口去吃饭最焦虑两件事：要么某个窗口早停在那里问问题白等一小时，要么临时产物悄悄把 C 盘写爆。现在有三个后台哨兵替我盯着。</p>
+        <ol class="flow-3">
+          <li>
+            <span class="tag">每 5 分钟 · 窗口哨兵</span>
+            <strong>谁停了 / 谁在等我拍板</strong>
+            <p>纯 Python 自动扫描三端会话日志：跑完停住超 10 分钟、或者卡在向我提问时，直接推一条消息到手机。</p>
+            <div class="gate-rule">不用人肉轮着切 6 个窗口看进度</div>
+          </li>
+          <li>
+            <span class="tag">每小时 · 三档清盘</span>
+            <strong>闲置工作树与垃圾自动清</strong>
+            <p>闲置超 2 小时的临时工作树与过期过程稿分三档处置：确定无用的直删、可疑的先备份再删、拿不准的列清单等我定。</p>
+            <div class="gate-rule">C/D 盘再也不怕跑着跑着突然爆红</div>
+          </li>
+          <li>
+            <span class="tag">每 5 分钟 · 异常巡检</span>
+            <strong>突发线上 BUG 先查再报</strong>
+            <p>午休时如果冒出新工单，后台先查代码与日志给出根因定位和修复建议发我私聊——我不点确认绝不擅自改线上。</p>
+            <div class="gate-rule">吃顿饭回来，方案已经摆在桌上了</div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 07 15:00 REVIEW GATES -->
+    <section class="slide" id="review" aria-labelledby="title-review" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow"><span class="clock-chip">15:00</span> 07 / 下午第一批产出交卷</p>
+        <h2 id="title-review">AI 说“做好了”，<wbr><span class="phrase">必须先过三道硬闸。</span></h2>
+        <p class="lead">下午 3 点，代码、配置和视觉资源陆续交卷。我从不听一句“全部完成，0 报错”就直接合入——不同工种对应不同的机械 + 跨模型把关。</p>
+        <ol class="flow-3">
+          <li>
+            <span class="tag">第一闸 · 提交前机检</span>
+            <strong>机器先把低级错拦死</strong>
+            <p>配置引用完整度、资源图集注册、本地导表、离线 C# 编译全走脚本自动跑；不过直接拦提交，禁绕过钩子。</p>
+            <div class="gate-rule">能用程序 3 秒算完的，绝不靠眼睛扫</div>
+          </li>
+          <li>
+            <span class="tag">第二闸 · 跨模型深审</span>
+            <strong>独立 GPT 专抓阻断项</strong>
+            <p>代码 MR 推完后交给常驻审查窗口：只拦算错账、丢存档、越权、崩溃和老版本不兼容，且必须给出触发路径，最多 2 轮防扯皮。</p>
+            <div class="gate-rule">运动员和裁判分开，专治自写自审盲区</div>
+          </li>
+          <li>
+            <span class="tag">第三闸 · 视觉三底验真</span>
+            <strong>看真图、看抽帧、看对比</strong>
+            <p>所有 UI 资产自动拼出白底/黑底/棋盘格质检页，动态视频抽首中尾帧与面部特写——我扫一眼网页就能直接定稿或打回。</p>
+            <div class="gate-rule">不凭“生成接口返回 200”盲信美术质量</div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 08 16:30 BACKGROUND OFFLINE VERIFICATION -->
+    <section class="slide" id="verify" aria-labelledby="title-verify" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow"><span class="clock-chip">16:30</span> 08 / 进引擎验实机，还不卡我电脑</p>
+        <h2 id="title-verify">后台离屏录屏：<wbr><span class="phrase">不抢前台，眼睛看到才算数。</span></h2>
+        <p class="lead">代码审过不代表游戏里真能点开、特效真看得清。但开着 Unity 在前台乱点会让我什么都干不了——所以我们把实机验证彻底做进了后台。</p>
+        <div class="split-map">
+          <div class="stack-box">
+            <p class="tag">后台验证怎么做到的？</p>
+            <div><strong>01 拿锁</strong><span>先向队列拿共享 Unity 独占锁，并记下主仓原始文件哈希基线</span></div>
+            <div><strong>02 离屏</strong><span>最小化放后台，全程走 Editor Bridge 调 C#，零键鼠模拟、不抢焦点</span></div>
+            <div><strong>03 真录</strong><span>直接读离屏 RenderTexture 逐帧合成 MP4（左真实画面 + 右步骤标注）</span></div>
+            <div><strong>04 还原</strong><span>录完自动清理临时叠加文件，核对哈希回基线后立刻释放 Unity 锁</span></div>
+          </div>
+          <div class="map-arrow" aria-hidden="true"><span>交付产物</span><i></i></div>
+          <div class="right-stack">
+            <div>
+              <span class="tag">交付给同事 / 验收方</span>
+              <strong>单文件自包含 HTML 验收页</strong>
+              <p>把实机 MP4、改前改后并排对比图、状态数据全部 base64 内嵌进一个 HTML——发给任何人双击就能直接播视频，不用装环境、不会缺图。</p>
+            </div>
+            <div>
+              <span class="tag">严守进度诚实度</span>
+              <strong>编译、实机、录屏、合入分开记账</strong>
+              <p>绝不把“编译 0 错”报成“功能通过”，也绝不拼几张静图冒充连续交互流程。没录到的点明写“未核”，交 QA 补验。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 09 17:30 INTERACTIVE SIM 2: TURN TODAY'S BUG INTO L3 GUARD -->
+    <section class="slide practice" id="incident" aria-labelledby="title-incident" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow"><span class="clock-chip">17:30</span> 09 / 下午真踩了个坑，顺手焊死它 <span class="pill-live">可以点</span></p>
+        <h2 id="title-incident">修完问题多走一步：<wbr><span class="phrase">别靠记忆，升成物理拦截。</span></h2>
+        <p class="lead">开发不可能零踩坑，关键是<strong>同一个坑绝不踩第二次</strong>。每次踩到高代价事故，我们不在文档里多写十个感叹号，而是顺着 <code>L0 → L3</code> 往上焊。挑一个真实事故点点看。</p>
+        <div class="sim-grid" id="ladder-sim">
+          <div class="sim-board">
+            <div class="board-head"><span>防复发护栏强度</span><button type="button" class="quiet" id="l-reset">换个坑</button></div>
+            <dl class="sim-rows">
+              <div><dt>下午踩的坑</dt><dd id="l-case" data-tone="neutral">未选择</dd></div>
+              <div><dt>当前拦截级别</dt><dd id="l-level" data-tone="danger">L0 · 靠嘴记</dd></div>
+              <div><dt>换窗口复发率</dt><dd id="l-risk" data-tone="danger">高（聊久必忘）</dd></div>
+              <div><dt>落地载体</dt><dd id="l-impl" data-tone="neutral">文档 / 提示词</dd></div>
+            </dl>
+            <p class="board-caption" id="l-caption">从右边挑一个真实踩过的开发事故，看我们怎么把它升到 L3。</p>
+          </div>
+          <div class="sim-console">
+            <div class="sim-prompt" role="status" aria-atomic="true">
+              <strong id="l-title">点一个下午可能撞上的高代价坑：</strong>
+              <p id="l-detail">修好业务问题只是前半场；把教训焊进清单、脚本或 Hook，系统明天才会比今天更稳。</p>
+            </div>
+            <div class="sim-actions" id="l-actions" aria-label="防复发升级演练"></div>
+            <ol class="event-log" id="l-events" aria-label="升级过程"></ol>
+          </div>
+        </div>
+        <div class="print-practice">
+          <ol class="print-steps">
+            <li><strong>L0 文档 → L1 清单</strong><p>从“写在提示词靠记得读”升到 Skill 必检清单，审查子代理逐条打勾。</p></li>
+            <li><strong>L2 脚本默认做对</strong><p>把易错参数、宽表按列名定位、图片内嵌封成脚本，调工具就不出错。</p></li>
+            <li><strong>L3 Hook 物理拦截</strong><p>高危命令执行前直接被钩子拦下并提示正确用法，想犯错都犯不了。</p></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10 19:00-21:00 EVENING HANDOVER & WEEKLY LOOP -->
+    <section class="slide" id="evening" aria-labelledby="title-evening" tabindex="-1" hidden>
+      <div class="slide-body">
+        <p class="eyebrow"><span class="clock-chip">19:00 – 21:00</span> 10 / 下班收口，给明天留好接力棒</p>
+        <h2 id="title-evening">按时合入下班，<wbr><span class="phrase">新窗口明天 30 秒就能接手。</span></h2>
+        <p class="lead">很多人用 AI 最累的是“每天都在重复交代背景”。我们把收口做成固定动作，让今天的所有决策变成明天三个模型都能直接接管的资产。</p>
+        <div class="grid-2x2">
+          <div>
+            <span class="tag">19:00 · 接管化归纳（默认自动做）</span>
+            <strong>不写时间线流水账，只留“接管三件套”</strong>
+            <p>① 按模块记「为什么选 A、否决了什么 B」；② 标清骨 vs 皮（下次换题材改哪几处）；③ 标出 FINAL 与废弃产物。判据：明天开个空窗口，30 秒能不能直接干活。</p>
+          </div>
+          <div>
+            <span class="tag">主记忆瘦身 · 严控 200 行内</span>
+            <strong>首页只留铁律与指针，三端共读一套脑子</strong>
+            <p>详细踩坑与方案全放进知识库独立目录，主记忆死守字符上限防截断；Claude、Codex、Gemini 开工都先读同一套入口，绝不各自失忆。</p>
+          </div>
+          <div>
+            <span class="tag">21:00 · 自动日报回写进度表</span>
+            <strong>今晚写完，明早 10:00 的 Top-3 就读它</strong>
+            <p>每晚自动扫描当天各窗口实际干完的事，生成工作日报并回写全局进度与截止日表——早上与晚上首尾闭环，我不用手写日报。</p>
+          </div>
+          <div>
+            <span class="tag">每周五 16:00 – 17:00 · 周度进化</span>
+            <strong>错题自动蒸馏 + 新增知识清单把关</strong>
+            <p>每周自动扫描各窗口错题本：同类错出现 2 次提炼新规则，再犯 3 次建议升 L3 拦截；附本周模型用量与新增知识清单，我只需 5 分钟扫一眼把关。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11 ENDING -->
+    <section class="slide ending" id="takeaway" aria-labelledby="title-takeaway" tabindex="-1" hidden>
+      <div class="slide-body ending-body">
+        <p class="eyebrow"><span class="clock-chip">收工复盘</span> 11 / 回到这一天的体感</p>
+        <h2 id="title-takeaway">一天推完四条线，<br>我其实只做了三件事<span class="hero-period">。</span></h2>
+        <p class="opening-question"><strong>定方向、做取舍、看实证。</strong>其余的查资料、写代码、改宽表、跑校验、跨模型互审、后台录屏、清垃圾、写日报，全部交给这套多模型编队和脚本系统去扛。</p>
+        <div class="starter-strip" aria-label="给同学的明天起步三步">
+          <div><strong>明天上午 · 第一步</strong><p>写一页项目规则说明 + 一张在途任务清单，先解决“每次重开窗口都要重讲背景”。</p></div>
+          <div><strong>明天下午 · 第二步</strong><p>把“干活窗口”和“审查窗口”拆成两个不同模型，干完活必须交运行输出或录屏再审。</p></div>
+          <div><strong>本周末 · 第三步</strong><p>把重复做过 3 次的事封成脚本 + Skill；把最痛的 1 个踩坑写成自动检查命令。</p></div>
+        </div>
+        <div class="closing-actions">
+          <a id="download" class="hero-link solid" href="#takeaway" download="my-ai-dev-day-handbook.md">下载《我的一天 AI 开发手册》(.md) <span aria-hidden="true">↓</span></a>
+          <a class="replay" href="#handoff">再看 4 条模型接力链 <span aria-hidden="true">↗</span></a>
+          <a class="replay" href="#parallel">再玩 11:00 防撞锁 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bar foot">
+    <div class="position">
+      <span id="counter" aria-live="polite">01 / 11</span>
+      <progress id="progress" value="1" max="11" aria-label="演示进度"></progress>
+    </div>
+    <nav class="paging" aria-label="幻灯片翻页">
+      <button type="button" id="prev" aria-keyshortcuts="ArrowLeft" disabled><span aria-hidden="true">←</span> 上一页</button>
+      <button type="button" id="next" class="primary" aria-keyshortcuts="ArrowRight Space">下一页 <span aria-hidden="true">→</span></button>
+    </nav>
+  </footer>
+
+  <dialog id="outline" aria-labelledby="outline-title">
+    <div class="dialog-head"><h2 id="outline-title">一天时间线目录</h2><button type="button" class="close-dialog">关闭</button></div>
+    <ol id="outline-links" class="outline-links"></ol>
+  </dialog>
+
+  <dialog id="notes" aria-labelledby="notes-title">
+    <div class="dialog-head"><h2 id="notes-title">讲者备注（给同学口播提示）</h2><button type="button" class="close-dialog">关闭</button></div>
+    <p id="notes-for" class="eyebrow"></p>
+    <p id="notes-copy"></p>
+  </dialog>
+
+  <script type="application/json" id="handbook-data">"# 我的一天：一个人带多模型 AI 团队怎么做开发（多模型协同细化版）\n\n> 按真实时间线 `09:00 → 21:00` 展开的 AI 工程化开发实录（脱敏通用版）。重点拆清「Claude、Codex/GPT、Gemini 三个模型怎么按工种配合、怎么传接力棒、怎么避免打架和盲区」。\n\n## 一、一天全景时间线\n\n| 时间 | 我在做什么 | AI 编队与自动化系统在做什么 |\n|---|---|---|\n| **09:00 – 10:00** | 泡杯咖啡，花 5 分钟看晨报拍板今日重点 | 竞品雷达、核心指标监控、在途案子巡检、今日 Top-3 与挂账 +1 自动汇总 |\n| **10:15** | 领今天核心需求，定方案方向与验收口径 | 总指挥（Claude）按 6 类工种把大需求拆给 Gemini 与 Codex 并行开跑 |\n| **10:35** | 只在关键交接点拍板，不做人肉搬运工 | 三端按固定接力协议交接文件（派单稿 / 独立盲测稿 / 只读 diff 审查报告） |\n| **11:00** | 盯多线进度，处理阻塞拍板 | 三端统一队列锁：目录不重叠直接并行，重叠自动 `exit 2` 入队，Unity 独占抢锁 |\n| **12:30 – 14:00** | 离桌吃饭、午休 | 每 5 分钟扫窗口停摆/待反馈推消息；每小时三档清盘；线上异常先查再报 |\n| **15:00** | 看审查结论与视觉对比页，做取舍 | 提交前机检 → 常驻独立 GPT 审查窗抓阻断项（最多 2 轮）→ 视觉白黑双底验真 |\n| **16:30** | 前台照常干别的，电脑不卡 | 后台离屏渲染录屏（禁模拟键鼠、不抢焦点），验完按哈希基线逐字节还原 |\n| **17:30** | 遇真实踩坑，顺手定拦截级别 | 修 BUG 同一轮把教训沿 `L0 文档 → L1 清单 → L2 工具 → L3 Hook 物理拦截` 往上焊 |\n| **19:00 – 21:00** | 合入收工，按时下班 | 补齐案子接管三件套（决策/复用/真源）、21:00 自动日报回写进度表、周五错题蒸馏 |\n\n## 二、六大工种 × 多模型真实分工表\n\n为什么不靠一个模型硬扛？单模型包打天下有两个硬伤：**上下文与额度顶不住**，且**自写自审存在天然盲区**。\n\n| 工种 | 出方案 / 主导 | 落地执行 | 审查 / 验收 | 这样拆的原因 |\n|---|---|---|---|---|\n| **客户端界面** | Gemini 出交互与视觉方案 | Codex (GPT) 写代码、拼界面 | Claude 审绑定/生命周期 + 实机对比 | 省 Claude 额度；Gemini 交互点子多，Codex 严谨落地 |\n| **服务端 / 核心逻辑** | Claude 定接口契约与边界 | Codex (GPT) 写成块代码与单测 | 独立 GPT 审查窗深审阻断项 | 碰钱/存档/权限必须深审，且写和审拆开窗口 |\n| **配置表与数值** | Claude 定数值方案（大事让 Gemini 盲出第二份） | Codex (GPT) 批量配表与导出 | Claude 审经济敞口与跨表引用 | 宽表批量改交给严谨模型，经济风险由总指挥兜底 |\n| **线上 BUG 排查** | Gemini 主导顺日志定位根因 | Codex (GPT) 精准打补丁修复 | Gemini 复验闭环 | 定位靠发散推理与多角度假设，修复靠稳健编码 |\n| **数据分析与回归** | Codex (GPT) 拉数跑脚本出初稿 | Codex (GPT) 算口径与画图 | **Claude 与 Gemini 各审一份** | 交叉复核指标口径与统计偏差，防单一视角误判 |\n| **美术与音视频** | Gemini 统筹风格锚点与多媒体编排 | Gemini 驱动生成 + 抽帧三底自检 | 人类最终审美拍板（**☠ 不给 GPT 做美术**） | 多模态视觉鉴赏差距明显，避免劣质素材返工 |\n\n### 三条踩坑换来的反面结论\n1. **不让 Gemini 当总指挥**：长链路工程工具调用稳定性不如 Claude，适合当参谋、视觉主控和定位专家，不适合管全局调度。\n2. **不让 Claude 包揽大块客户端/配置体力活**：高推理模型额度贵，用来拆单、把关、终审 ROI 最高。\n3. **不让 GPT 做审美向美术出图**：代码和逻辑极强，但视觉审美与风格一致性远不如专用路线。\n\n## 三、三端模型怎么“传接力棒”？（4 条实跑交接链）\n\n三个模型跑在不同客户端/终端里，靠**磁盘上的结构化契约文件 + 统一知识库 + 原子队列锁**接力，而不是靠人肉复制一大段聊天记录：\n\n1. **新功能并行研发链**：Claude 写派单文件（明确改哪几个目录 + 接口契约 + 完成证据）→ Gemini 出界面方案 → 人拍板 → Codex 按契约写代码/配置 → 各自回报产物路径与校验退出码 → Claude 终审合入。\n2. **重大方案「独立盲测」链**：遇到关键产品/数值决策时，Claude 写一份方案，**同时只把用户原话和背景（绝不给 Claude 草稿！）喂给 Gemini** 让它独立出第二份，避免锚定偏见；最后由 Claude 合并对比，逐条写明采纳/不采纳理由交人拍板。\n3. **跨模型 MR 深审链**：执行窗口提 MR → 自动机检过关 → 常驻 Codex 审查窗通过 API 只读拉取 diff（不切主仓）→ 仅对「算错钱、丢数据、越权、崩溃、老版本不兼容」标**阻断**且必给触发路径（最多 2 轮，过不去交人定）→ 报告写盘给总指挥，无阻断才放行合并。\n4. **线上 BUG 接力修复链**：后台巡检抓到异常 → Gemini 顺日志与代码定位根因并写出复现链 → 移交 Codex 在隔离稀疏工作树修复并跑离线编译/单测 → Gemini 按复现链复验通过 → 附前后证据汇报合入。\n\n## 四、多窗口不打架 + 不复犯 + 不失忆\n\n- **防撞车**：三端共用同一把原子队列锁（目录路径不重叠放行并行，重叠返回 `exit 2` 入队；Unity / 测试服独占抢锁 + 心跳续期）。\n- **防复犯（L0 → L3）**：高代价踩坑从 `L0 写文档` 升级到 `L1 审查清单 → L2 包装脚本 → L3 Hook 物理拦截`。\n- **防失忆**：主记忆严控 200 行内只放铁律与指针 + 在途状态板 + 每个案子留「决策记录 / 复用清单 / FINAL 标注」三件套，换任何模型冷启动 30 秒就能接棒。\n"</script>
+  <script>"use strict";
+
+const byId = id => document.getElementById(id);
+const slides = Array.from(document.querySelectorAll(".slide"));
+const speakerNotes = ["一上来直接跟同学说：别听抽象概念了，我按 09:00 到 21:00 的真实时间线，带你走一遍我怎么带三个不同的 AI 模型把一个大活动做完。重点看下面两条轨道：我只在关键节点拍板和看证据，大部分执行、校验、巡检和收口都是 AI 编队并行干完的。", "09:00 到 10:00 是最爽的一小时。我还没坐下，四个定时脚本已经把竞品雷达、数据监控、案子状态板巡检和今日 Top-3（连带昨日挂账自动 +1）铺在桌面了。以前早上翻群查表要 1 小时，现在喝口咖啡 5 分钟直接定今天打哪几仗。", "10:15 领到今天的核心需求后，重点给同学看这张真实分工表：我们不是拍脑袋乱分，而是按长板拆了 6 类工种——比如客户端是 Gemini 出方案、Codex 写、Claude 审；数据分析是 Codex 做、Claude 和 Gemini 各审一份；下面还有三条真踩出来的反面红线，告诉他哪些活千万别交错模型。", "这一页是整份分享最干货的一页，可以直接点四个场景切换！很多同学好奇“三个模型不在一个软件里，难道靠我天天复制粘贴传话吗？”点一遍四条真实接力链，带他看怎么靠派单文件、盲测防锚定、只读 diff 审查报告和共用知识库把接力棒传顺。", "上午 11:00 五个窗口同时开工时，最怕两件事：改同一份文件互相覆盖，或者同时抢一台 Unity 把工程搞崩。这页直接带同学点一遍三端路径锁演练——目录不重叠直接并行，重叠自动 exit 2 入队，独占 Unity 先到先得，点完他立刻懂工程化协作和裸开多窗口的区别。", "12:30 我离桌吃午饭了，但后台三个哨兵还在盯着：每 5 分钟扫窗口停摆或待提问自动发手机提醒；每小时三档清盘防 C 盘写爆；线上有小异常先自动查根因和方案私聊我，我点头才动。吃顿饭回来节奏一点没断。", "15:00 第一批产出交卷了。用 AI 开发最大的坑就是“它口头说做好了，你信了”。我们定死三道硬闸：先过脚本机检，再由独立 GPT 审查窗专抓算错钱/丢数据/崩溃这类阻断项（最多 2 轮防扯皮），视觉资源还要过白黑双底和首中尾抽帧，人只看验过真货的对比页。", "16:30 进了实机验收。传统做法开着 Unity 在前台点，电脑卡死什么都干不了。我们改成全程后台离屏验证：禁模拟键鼠、不抢焦点，后台 RenderTexture 直接合成带步骤标注的 MP4，录完按哈希基线把共享工程逐字节还原，再打成单文件自包含 HTML 发给同事双击就能播。", "17:30 下午真踩了个坑怎么办？这页也能现场点！带同学看我们最核心的「越用越稳」机制：修完问题绝不只在提示词里多写十个感叹号，而是当场决定把这条教训从 L0 写文档，一步步焊成 L1 清单、L2 脚本，直到 L3 Hook 物理拦截——让明天的任何新窗口想犯错都犯不了。", "19:00 到 21:00 是收口。很多人用 AI 越用越累是因为换窗口就失忆。我们靠收工补齐「接管三件套」、主记忆严控 200 行内、21:00 自动日报回写进度表（明早 10:00 的今日优先就读它），外加每周五自动错题蒸馏和知识把关，形成完整正循环。", "最后回到一句话：这一天同时推完四条线，其实我真正做的只有三件事——定方向、做取舍、看实证。右下角可以直接下载脱敏版的《我的一天 AI 开发手册（含六工种分工表与四条接力协议）》，照着明天起步三步他马上就能试起来。"];
+
+const outline = byId("outline");
+const notes = byId("notes");
+const outlineLinks = slides.map((slide, index) => {
+  const link = document.createElement("a");
+  const number = document.createElement("span");
+  const title = slide.querySelector("h1, h2");
+  const chip = slide.querySelector(".clock-chip");
+  const words = Array.from(title.childNodes, node => node.nodeName === "BR" ? " " : node.textContent);
+  number.textContent = String(index + 1).padStart(2, "0") + (chip ? " · " + chip.textContent : "");
+  link.href = "#" + slide.id;
+  link.append(number, words.join(""));
+  const item = document.createElement("li");
+  item.append(link);
+  byId("outline-links").append(item);
+  link.addEventListener("click", () => outline.close());
+  return link;
+});
+
+let slideIndex = -1;
+function showRoute(focusSlide) {
+  const hash = location.hash.slice(1);
+  const selected = slides.findIndex(slide => slide.id === hash);
+  const nextIndex = Math.max(0, selected);
+  if (selected === -1 && hash) history.replaceState(null, "", "#" + slides[0].id);
+  if (nextIndex === slideIndex) return;
+
+  slideIndex = nextIndex;
+  slides.forEach((slide, index) => {
+    slide.hidden = index !== slideIndex;
+    if (slide.hidden) outlineLinks[index].removeAttribute("aria-current");
+    else outlineLinks[index].setAttribute("aria-current", "page");
+  });
+  byId("counter").textContent = String(slideIndex + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
+  byId("progress").value = slideIndex + 1;
+  byId("prev").disabled = slideIndex === 0;
+  byId("next").disabled = slideIndex === slides.length - 1;
+  byId("notes-for").textContent = slides[slideIndex].querySelector(".eyebrow").textContent.replace("可以点", "").trim();
+  byId("notes-copy").textContent = speakerNotes[slideIndex];
+  if (focusSlide) {
+    slides[slideIndex].focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+}
+
+function moveSlide(delta) {
+  const target = slides[slideIndex + delta];
+  if (!target) return;
+  location.hash = target.id;
+  showRoute(true);
+}
+
+window.addEventListener("hashchange", () => showRoute(true));
+byId("prev").addEventListener("click", () => moveSlide(-1));
+byId("next").addEventListener("click", () => moveSlide(1));
+byId("open-outline").addEventListener("click", () => outline.showModal());
+byId("open-notes").addEventListener("click", () => notes.showModal());
+byId("print").addEventListener("click", () => window.print());
+
+for (const dialog of [outline, notes]) {
+  dialog.querySelector(".close-dialog").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) {
+      const box = dialog.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+    }
+  });
+}
+
+document.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || outline.open || notes.open) return;
+  const key = event.key.toLowerCase();
+  if (event.target.closest("input, select, textarea, [contenteditable]")) return;
+  if (key === " " && event.target.closest("button, a")) return;
+  const action = {
+    arrowright: () => moveSlide(1),
+    arrowleft: () => moveSlide(-1),
+    " ": () => moveSlide(1),
+    g: () => outline.showModal(),
+    n: () => notes.showModal()
+  }[key];
+  if (typeof action === "function") {
+    event.preventDefault();
+    action();
+  }
+});
+
+let swipeStart = null;
+byId("stage").addEventListener("touchstart", event => {
+  if (event.touches.length !== 1 || event.target.closest("button, a")) { swipeStart = null; return; }
+  const pt = event.touches[0];
+  swipeStart = { x: pt.clientX, y: pt.clientY };
+}, { passive: true });
+byId("stage").addEventListener("touchcancel", () => { swipeStart = null; }, { passive: true });
+byId("stage").addEventListener("touchend", event => {
+  if (!swipeStart) return;
+  const pt = event.changedTouches[0];
+  const dx = pt.clientX - swipeStart.x;
+  const dy = pt.clientY - swipeStart.y;
+  swipeStart = null;
+  if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.6) moveSlide(dx < 0 ? 1 : -1);
+}, { passive: true });
+
+const colorPreference = matchMedia("(prefers-color-scheme: dark)");
+let manualTheme;
+try { manualTheme = localStorage.getItem("devday-deck-theme"); } catch {}
+function applyTheme() {
+  const theme = manualTheme || (colorPreference.matches ? "dark" : "light");
+  document.documentElement.dataset.theme = theme;
+  byId("theme-mark").textContent = theme === "dark" ? "☾" : "◐";
+  byId("theme").setAttribute("aria-label", theme === "dark" ? "切换到亮色主题" : "切换到暗色主题");
+}
+colorPreference.addEventListener("change", applyTheme);
+byId("theme").addEventListener("click", () => {
+  manualTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("devday-deck-theme", manualTheme); } catch {}
+  applyTheme();
+});
+
+const handbook = JSON.parse(byId("handbook-data").textContent);
+byId("download").href = URL.createObjectURL(new Blob([handbook], { type: "text/markdown;charset=utf-8" }));
+
+/* ===== SLIDE 04: Interactive Multi-Model Handoff Chains ===== */
+const CHAINS = [
+  {
+    id: "feature",
+    label: "① 新功能研发接力",
+    why: "每棒只交「派单 md / 对比 HTML / MR 号与退出码」，绝不把几万字聊天记录硬塞给下一个模型。",
+    hops: [
+      { who: "Claude", cls: "m-claude", title: "定边界 + 写派单", desc: "先查配置号段与依赖链，把大需求拆成不重叠的子任务写进派单 md。", art: "drafts/派单.md（含目录锁与完成判据）" },
+      { who: "Gemini", cls: "m-gemini", title: "出交互方案 + 视觉件", desc: "按派单出 2~3 套备选方向与白黑双底视觉验收页，让我快速选版。", art: "单文件 HTML 方案对比页 + 成品资源" },
+      { who: "Codex", cls: "m-codex", title: "写代码 + 配宽表", desc: "拿定稿契约在稀疏工作树写前后端与配置表，跑离线编译和本地导表。", art: "非 Draft MR + 离线编译/导表 0 错日志" },
+      { who: "Claude + 我", cls: "m-human", title: "跨审 + 实机合入", desc: "等独立 GPT 审无阻断、看后台离屏录屏无误后，统一放行合入并刷新看板。", art: "实机 MP4 验收页 + 看板更新" }
+    ]
+  },
+  {
+    id: "blind",
+    label: "② 重大方案「独立盲测」",
+    why: "绝不把 Claude 的草稿发给 Gemini 改！一旦看了初稿，第二个模型就会被锚定，失去独立视角。",
+    hops: [
+      { who: "我自己", cls: "m-human", title: "抛原始问题与约束", desc: "只给背景、核心目标、红线约束，不做细节预设。", art: "一段干净的需求原话与边界" },
+      { who: "Claude", cls: "m-claude", title: "独立出方案 A", desc: "偏向工程落地稳健、系统复用和数值安全，给出完整方案 A。", art: "方案 A（含风控与依赖分析）" },
+      { who: "Gemini", cls: "m-gemini", title: "盲态独立出方案 B", desc: "完全不看方案 A，只拿原始需求从玩家体验和视觉创意出发另出方案 B。", art: "方案 B（完全独立视角）" },
+      { who: "Claude → 我", cls: "m-claude", title: "合并对照 + 写采纳理由", desc: "Claude 逐项对比两份方案，写清“采纳哪条、否决哪条及理由”，交我 3 分钟拍板。", art: "A/B 对照决策表（同时进案子决策记录）" }
+    ]
+  },
+  {
+    id: "bug",
+    label: "③ 线上 BUG 接力修复",
+    why: "Gemini 擅长顺线索发散排错、快速复现；Codex 擅长克制精准改代码、不顺手改坏别处——拆开成功率翻倍。",
+    hops: [
+      { who: "后台哨兵", cls: "m-human", title: "5 分钟抓新工单", desc: "定时扫异常与客服单，按玩家版本号先核是否已含旧修复。", art: "初筛工单摘要 + 版本号核对" },
+      { who: "Gemini", cls: "m-gemini", title: "定位根因 + 复现链", desc: "顺客户端/服务端日志与代码定位真因，写出确定复现步骤与修复方向。", art: "根因诊断单（精确到文件行号与触发条件）" },
+      { who: "Codex", cls: "m-codex", title: "隔离打补丁 + 回归", desc: "在独立稀疏工作树按诊断单最小改动修复，跑离线编译、单测并提交 MR。", art: "最小 diff MR + 编译/单测证据" },
+      { who: "Gemini", cls: "m-gemini", title: "按复现链实证闭环", desc: "切回现场按原复现步骤验证修复生效，录屏留证并把教训登记到 L0→L3 台账。", art: "复验通过证据 + 防复发规则提案" }
+    ]
+  },
+  {
+    id: "codereview",
+    label: "④ 跨模型常驻 MR 深审",
+    why: "专门开一个常驻 Codex 审查窗只读拉 diff：最多审 2 轮防扯皮，只拦高危阻断项，其余当建议不拖慢交付。",
+    hops: [
+      { who: "执行窗口", cls: "m-claude", title: "提非 Draft MR", desc: "自检通过（引用检查、导表、离线编译 0 错）后推分支并开 MR。", art: "MR 号 + 本地校验回执" },
+      { who: "自动机审", cls: "m-human", title: "第一轮规则扫描", desc: "Webhook 触发自动代码审查与兼容门禁，拦截明显语法/空指针/协议破坏。", art: "机审通过 / 需处理清单" },
+      { who: "常驻GPT审", cls: "m-codex", title: "只读拉 diff 深审", desc: "通过队列脚本直拉 MR diff（不碰本地仓），碰钱/存档/权限自动拉高推理深度。", art: "gpt_review/<MR>.md（仅判阻断/通过）" },
+      { who: "Claude 总控", cls: "m-claude", title: "双绿放行 / 2 轮兜底", desc: "机审无问题且 GPT 无阻断才合入；若有争议最多拉锯 2 轮，第 3 轮直接交我拍板。", art: "合并提交 SHA + 通知原窗口" }
+    ]
+  }
+];
+
+function renderChain(activeIdx) {
+  const tabs = byId("chain-tabs");
+  tabs.replaceChildren(...CHAINS.map((c, idx) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.role = "tab";
+    b.setAttribute("aria-selected", idx === activeIdx ? "true" : "false");
+    b.textContent = c.label;
+    b.addEventListener("click", () => renderChain(idx));
+    return b;
+  }));
+  const chain = CHAINS[activeIdx];
+  const stage = byId("chain-stage");
+  stage.replaceChildren(...chain.hops.map((h, i) => {
+    const card = document.createElement("article");
+    card.className = "hop";
+    card.innerHTML =
+      `<div class="hop-top"><span class="m-pill ${h.cls}">${h.who}</span><span class="hop-num">STEP 0${i + 1}</span></div>` +
+      `<strong>${h.title}</strong>` +
+      `<p>${h.desc}</p>` +
+      `<div class="hop-artifact"><span>交接产物 →</span>${h.art}</div>`;
+    return card;
+  }));
+  byId("chain-why").textContent = chain.why;
+}
+
+function setCell(id, text, tone) {
+  const el = byId(id);
+  el.textContent = text;
+  if (tone) el.dataset.tone = tone;
+}
+
+function renderButtons(container, actions, moveFocus) {
+  const btns = actions.map(([id, label, cb]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.action = id;
+    b.textContent = label;
+    b.addEventListener("click", cb);
+    return b;
+  });
+  container.replaceChildren(...btns);
+  if (moveFocus && btns.length) btns[0].focus({ preventScroll: true });
+}
+
+function renderLog(listEl, events) {
+  const recent = events.slice(-3).map((text, idx, arr) => {
+    const li = document.createElement("li");
+    li.dataset.step = String(events.length - arr.length + idx + 1).padStart(2, "0");
+    li.textContent = text;
+    return li;
+  });
+  listEl.replaceChildren(...recent);
+  listEl.hidden = recent.length === 0;
+}
+
+/* ===== SIM 1: 11:00 Multi-Window Queue & Path Lock ===== */
+const qState = {};
+function resetQueue(moveFocus = false) {
+  Object.assign(qState, { ui: "", svr: "", unity: "", wait: [], events: [] });
+  qRender("开工第一步：先看看板，再报路径申锁。", "上午 11:00，三个窗口同时拿到派单。先让 Claude 锁住 UI 活动弹窗目录。", [
+    ["claude-ui", "Claude 申请锁 UI 目录", qClaudeUi]
+  ], "", "上午 11:00，三条线拿到派单，准备同时动手。", moveFocus);
+}
+function qRender(title, detail, actions, logText = "", caption = "", moveFocus = true) {
+  if (logText) qState.events.push(logText);
+  setCell("q-ui", qState.ui ? qState.ui + " 占用中" : "空闲", qState.ui ? "warn" : "ok");
+  setCell("q-svr", qState.svr ? qState.svr + " 占用中" : "空闲", qState.svr ? "warn" : "ok");
+  setCell("q-unity", qState.unity ? qState.unity + " 独占中" : "空闲", qState.unity ? "warn" : "ok");
+  setCell("q-wait", qState.wait.length ? qState.wait.join("、") : "空", qState.wait.length ? "danger" : "neutral");
+  if (caption) byId("q-caption").textContent = caption;
+  byId("q-title").textContent = title;
+  byId("q-detail").textContent = detail;
+  renderLog(byId("q-events"), qState.events);
+  renderButtons(byId("q-actions"), actions, moveFocus);
+}
+function qClaudeUi() {
+  qState.ui = "Claude";
+  qRender("Claude 拿到 UI 目录锁（exit 0）。", "同一时间 Codex 要改服务端逻辑，目录完全不重叠。试着让 Codex 同时开工。", [
+    ["codex-svr", "Codex 申请锁服务端目录", qCodexSvr]
+  ], "11:02 Claude 锁定 UI/活动弹窗目录。", "UI 目录已被锁定，其他目录保持开放。");
+}
+function qCodexSvr() {
+  qState.svr = "Codex";
+  qRender("目录不重叠，直接放行并行！", "Claude 改前端、Codex 写服务端互不干扰。现在让 Gemini 也来改同一个 UI 目录试试。", [
+    ["gemini-collide", "Gemini 申请改同一 UI 目录", qGeminiCollide]
+  ], "11:03 Codex 锁定 Server/逻辑目录，两线并行。", "路径前缀无交集，并行施工中。");
+}
+function qGeminiCollide() {
+  qState.wait = ["Gemini(等 UI)"];
+  qRender("路径重叠！立刻拦截（exit 2）并自动入队。", "绝不让 Gemini 硬写把 Claude 的界面改动冲掉。接着模拟 Codex 写完要进 Unity 后台录屏。", [
+    ["unity-race", "Codex 申请独占 Unity", qUnityClaim]
+  ], "11:08 Gemini 撞上 UI 目录锁，exit 2 入队。", "冲突在命令层拦住，零文件覆盖风险。");
+}
+function qUnityClaim() {
+  qState.unity = "Codex";
+  qState.wait = ["Gemini(等 UI & Unity)"];
+  qRender("Codex 拿到共享 Unity 独占锁，定时发心跳。", "同一台编辑器只放行一个窗口；Gemini 排队等交棒，期间我可以放心去干别的。", [
+    ["release-all", "Claude 与 Codex 收工释放锁", qReleaseAll]
+  ], "11:25 Codex 独占 Unity 后台离屏录屏。", "看板实时广播当前占用与心跳时间。");
+}
+function qReleaseAll() {
+  qState.ui = "";
+  qState.svr = "";
+  qState.unity = "";
+  qState.wait = [];
+  qRender("锁已释放，队首 Gemini 自动解阻接棒！", "零覆盖、零崩溃、每步带 JSON 回执留底——这就是一上午同时推 5 条线不打架的原因。", [
+    ["q-again", "再演练一次", () => resetQueue(true)]
+  ], "11:45 释放全部锁，自动解阻下一位 Gemini。", "所有资源回归空闲，准备迎接下午验收。");
+}
+
+/* ===== SIM 2: 17:30 L0 -> L3 Rule Ladder ===== */
+const LADDER_CASES = {
+  oldrepo: {
+    name: "读错废弃旧仓库",
+    steps: [
+      { level: "L0 · 靠嘴记", risk: "高（换窗口易忘）", impl: "文档里写一句提醒", tone: "danger",
+        title: "L0：只在文档里写「千万别读旧目录」。",
+        detail: "两周后新开一个窗口做导表，还是顺手敲了旧命令，把过时配置导了进去。",
+        btn: "升到 L1 · 加进审查清单" },
+      { level: "L1 · 审查清单", risk: "中（审完才发现）", impl: "Skill 自检必查项", tone: "warn",
+        title: "L1：把「核对来源仓」放进审查子代理清单。",
+        detail: "能抓出来，但属于事后补救——前面已经白干了十几分钟。",
+        btn: "升到 L2 · 封进包装脚本" },
+      { level: "L2 · 工具兜底", risk: "低（调脚本不错）", impl: "脚本默认强制传新参", tone: "warn",
+        title: "L2：把正确参数写死在统一导表包装脚本里。",
+        detail: "走工具稳了，但如果某个新窗口绕开脚本直接敲老命令，还是会踩雷。",
+        btn: "升到 L3 · Hook 物理拦截" },
+      { level: "L3 · 物理封死", risk: "极低（想错都错不了）", impl: "PreToolUse 钩子硬拦", tone: "ok",
+        title: "L3：命令执行前 Hook 扫到旧命令直接拒绝执行！",
+        detail: "并自动打印正确脚本路径。全新窗口完全不知道历史也踩不了这个坑，从此零复发。",
+        btn: null }
+    ]
+  },
+  disk: {
+    name: "全量建树写爆 C 盘",
+    steps: [
+      { level: "L0 · 靠嘴记", risk: "高（一天连爆两次）", impl: "口头提醒用稀疏检出", tone: "danger",
+        title: "L0：提醒窗口“开工作树记得加稀疏参数”。",
+        detail: "实测同一天两个不同窗口接连忘加，一次检出吃掉 18 GB，C 盘直接报警。",
+        btn: "升到 L1 · 写进派单红线" },
+      { level: "L1 · 审查清单", risk: "中（占上下文仍会漏）", impl: "每次派单贴红线提醒", tone: "warn",
+        title: "L1：每张派单都复制粘贴一段“禁止全量检出”。",
+        detail: "派单越来越啰嗦，紧急修 BUG 时子代理一紧张还是会漏掉参数。",
+        btn: "升到 L2 · 自动化清盘 + 建树脚本" },
+      { level: "L2 · 工具兜底", risk: "低（盘满前自动清理）", impl: "建树脚本 + 每小时三档清盘", tone: "warn",
+        title: "L2：脚本自动加稀疏检出，并按小时三档清理过期临时文件。",
+        detail: "绝大部分情况稳了，但挡不住窗口手敲原始 git worktree 命令。",
+        btn: "升到 L3 · Hook 物理拦截" },
+      { level: "L3 · 物理封死", risk: "极低（想错都错不了）", impl: "rule_gate.py 拦截裸命令", tone: "ok",
+        title: "L3：Hook 检测到不带稀疏参数的建树命令，直接拦截报错！",
+        detail: "从上线那天起，全量工作树写爆系统盘的事故彻底归零。",
+        btn: null }
+    ]
+  },
+  reward: {
+    name: "宽表算错发奖翻倍",
+    steps: [
+      { level: "L0 · 靠嘴记", risk: "高（人眼看漏列号）", impl: "肉眼数几十列宽表", tone: "danger",
+        title: "L0：靠眼睛数第几列检查奖励数量。",
+        detail: "宽表串一列或看岔单价，上线就是几千万级游戏货币超发事故，补救成本极高。",
+        btn: "升到 L1 · 强制算总敞口清单" },
+      { level: "L1 · 审查清单", risk: "中（独立复算拦截）", impl: "审查 Skill 必算单价×人数", tone: "warn",
+        title: "L1：审查必须逐行算出「单价 × 数量 × 可领人数 = 总敞口」。",
+        detail: "不再只查语法格式，独立子代理必须复算经济价值，大额超发立刻暴露。",
+        btn: "升到 L2 · 按列名读写 + 自动引用机检" },
+      { level: "L2 · 工具兜底", risk: "低（机器全表反查）", impl: "列名定位脚本 + 跨表引用校验", tone: "warn",
+        title: "L2：禁止数“第几列”，一律按字段名读写，提交前自动跑引用校验。",
+        detail: "串列、断链、超上限在提交前全部标红。",
+        btn: "升到 L3 · 隔离钩子 + 提交门禁" },
+      { level: "L3 · 门禁封死", risk: "极低（多层拦截）", impl: "配置防撞钩子 + pre-commit 门禁", tone: "ok",
+        title: "L3：配置隔离钩子防多窗口互冲 + 提交门禁不过直接拒提交！",
+        detail: "把数值事故死死拦在本地发版之前，晚上才能安心下班。",
+        btn: null }
+    ]
+  }
+};
+
+const lState = { key: null, step: 0, events: [] };
+function resetLadder(moveFocus = false) {
+  lState.key = null;
+  lState.step = 0;
+  lState.events = [];
+  setCell("l-case", "未选择", "neutral");
+  setCell("l-level", "待选事故", "neutral");
+  setCell("l-risk", "—", "neutral");
+  setCell("l-impl", "—", "neutral");
+  byId("l-caption").textContent = "从右边挑一个真实踩过的开发事故，看我们怎么把它升到 L3。";
+  byId("l-title").textContent = "点一个下午可能撞上的高代价坑：";
+  byId("l-detail").textContent = "修好业务问题只是前半场；把教训焊进清单、脚本或 Hook，系统明天才会比今天更稳。";
+  renderLog(byId("l-events"), []);
+  renderButtons(byId("l-actions"), [
+    ["c-oldrepo", "事故 A：读错旧仓库", () => selectCase("oldrepo")],
+    ["c-disk", "事故 B：写爆 C 盘", () => selectCase("disk")],
+    ["c-reward", "事故 C：宽表发奖算错", () => selectCase("reward")]
+  ], moveFocus);
+}
+function selectCase(key) {
+  lState.key = key;
+  lState.step = 0;
+  lState.events = [];
+  renderLadderStep(true);
+}
+function advanceLadder() {
+  lState.step += 1;
+  renderLadderStep(true);
+}
+function renderLadderStep(moveFocus) {
+  const c = LADDER_CASES[lState.key];
+  const s = c.steps[lState.step];
+  lState.events.push(s.level + " → " + s.impl);
+  setCell("l-case", c.name, "neutral");
+  setCell("l-level", s.level, s.tone);
+  setCell("l-risk", s.risk, s.tone);
+  setCell("l-impl", s.impl, s.tone === "ok" ? "ok" : "neutral");
+  byId("l-caption").textContent = lState.step === 3 ? "已封死：文档变薄，系统变硬，明天下班更稳。" : "点下方按钮继续把这条教训往上焊一层。";
+  byId("l-title").textContent = s.title;
+  byId("l-detail").textContent = s.detail;
+  renderLog(byId("l-events"), lState.events);
+  const actions = s.btn
+    ? [["next-lvl", s.btn, advanceLadder]]
+    : [["try-other", "换另一个事故试试", () => resetLadder(true)]];
+  renderButtons(byId("l-actions"), actions, moveFocus);
+}
+
+byId("q-reset").addEventListener("click", () => resetQueue(true));
+byId("l-reset").addEventListener("click", () => resetLadder(true));
+applyTheme();
+renderChain(0);
+resetQueue();
+resetLadder();
+showRoute(false);
+</script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+// 仅在leader交接共享Editor后执行。本脚本不进Play、不写.cs、不换DLL、不Refresh。
+const long C_STOP_BYTES = 1610612736L; // 1.5 GiB；leader 11-25 14:56硬阈值。
+void RequireDiskBudget() {
+    var drive = new System.IO.DriveInfo("C:/");
+    if (drive.AvailableFreeSpace < C_STOP_BYTES)
+        throw new System.Exception("C drive below 1.5 GiB; stop and report, do not import or clean files.");
+}
+RequireDiskBudget();
+if (!string.Equals(UnityEngine.Application.dataPath.Replace('\\','/').TrimEnd('/'), "C:/x3-project/client/Assets", System.StringComparison.OrdinalIgnoreCase))
+    throw new System.Exception("Unexpected shared Editor project; stop before asset writes.");
+if (UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode || UnityEditor.EditorApplication.isCompiling || UnityEditor.EditorApplication.isUpdating)
+    throw new System.Exception("Need an idle Edit Mode handoff; no automatic mode switch.");
+const string STAGING = "Assets/_MonsterMonopolyPreview/M3_01a20dac_20261125.prefab";
+const string OUT = "D:/CodexEvidence/MonsterMonopoly_20261125/M3/preview/native-v1";
+if (UnityEditor.AssetDatabase.LoadMainAssetAtPath(STAGING) != null || System.IO.File.Exists(STAGING))
+    throw new System.Exception("Staging already exists; inspect ownership, never overwrite.");
+var originalScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+bool originalDirty = originalScene.isDirty;
+var assembly = System.Reflection.Assembly.Load(System.IO.File.ReadAllBytes("D:/CodexEvidence/MonsterMonopoly_20261125/M3/editor_compile/MonsterMonopolyWindowBuilder.dll"));
+var builder = assembly.GetType("MonsterMonopolyWindowBuilder", true);
+RequireDiskBudget();
+builder.GetMethod("Save").Invoke(null, new object[] { STAGING });
+RequireDiskBudget();
+var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>(STAGING);
+if (prefab == null || prefab.GetComponent<UnityEngine.Canvas>() == null)
+    throw new System.Exception("Actual prefab root Canvas missing.");
+var data = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText("D:/CodexEvidence/MonsterMonopoly_20261125/M3/preview/preview-fixture.json"));
+System.IO.Directory.CreateDirectory(OUT);
+UnityEngine.Transform Find(UnityEngine.Transform root, string path) {
+    var value = root.Find(path); if (value == null) throw new System.Exception("Missing node: " + path); return value;
+}
+void Text(UnityEngine.Transform root, string path, string value) {
+    var node = Find(root, path);
+    foreach (var component in node.GetComponents<UnityEngine.Component>()) {
+        if (component == null) continue;
+        var property = component.GetType().GetProperty("text");
+        if (property != null && property.PropertyType == typeof(string) && property.CanWrite) { property.SetValue(component, value); return; }
+    }
+    throw new System.Exception("Not a text node: " + path);
+}
+string Name(string value) {
+    switch (value) {
+        case "Start": return "起点"; case "MagicDice": return "魔骰"; case "IceAttack": return "冰攻";
+        case "FireAttack": return "火攻"; case "WeaponAttack": return "武器"; case "Recover": return "回复";
+        case "RecoverSpecial": return "祝福"; case "Upgrade": return "升级"; default: return "—";
+    }
+}
+string MagicName(string value) {
+    switch(value) {
+        case "FullRecover": return "恢复全部生命"; case "UpgradeIceAndFire": return "冰火格升级";
+        case "UpgradeWeapon": return "武器格升级"; case "UpgradeRecover": return "回复格升级";
+        case "ImmuneAllAttack": return "免疫攻击"; case "IneffectiveMonsterSkill": return "首领技能无效"; default: return "本次无效果";
+    }
+}
+var screens = new[] { "main", "specific", "combat", "stages", "dead", "recovered", "reconnect", "magic" };
+var states = new[] { "Before", "Before", "After", "StageAfter", "Dead", "Recovered", "After", "MagicAfter" };
+for (int screen = 0; screen < screens.Length; screen++) {
+    RequireDiskBudget();
+    var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+    UnityEngine.RenderTexture target = null;
+    UnityEngine.Texture2D png = null;
+    var previousRT = UnityEngine.RenderTexture.active;
+    try {
+        var window = (UnityEngine.GameObject)UnityEngine.Object.Instantiate(prefab);
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(window, scene);
+        foreach (var component in window.GetComponentsInChildren<UnityEngine.Behaviour>(true)) {
+            if (component == null) continue;
+            if (component is UnityEngine.UI.CanvasScaler || component.GetType().Name == "UISafeArea" || component.GetType().Name == "RectTransformScaler") component.enabled = false;
+        }
+        var rect = window.GetComponent<UnityEngine.RectTransform>();
+        rect.anchorMin = rect.anchorMax = new UnityEngine.Vector2(0.5f,0.5f); rect.sizeDelta = new UnityEngine.Vector2(1080,1920);
+        rect.localScale = UnityEngine.Vector3.one; rect.position = UnityEngine.Vector3.zero;
+        var canvas = window.GetComponent<UnityEngine.Canvas>(); canvas.renderMode = UnityEngine.RenderMode.WorldSpace;
+        canvas.additionalShaderChannels = (UnityEngine.AdditionalCanvasShaderChannels)31;
+        foreach (var child in window.GetComponentsInChildren<UnityEngine.Transform>(true)) child.gameObject.layer = 5;
+        var state = data[states[screen]];
+        const string R = "Root/Monster/";
+        Text(window.transform,R+"Header/Title","圣夜猎雪"); Text(window.transform,R+"Header/Desc","掷骰前进，挑战异族首领");
+        Text(window.transform,R+"Header/Time","6天 23:55:34"); Find(window.transform,R+"Header/Close").gameObject.SetActive(false);
+        Text(window.transform,R+"BossHUD/Name","首领 · Lv.3"); Text(window.transform,R+"Board/BossLabel","首领");
+        int hp=(int)state["MonsterHP"], max=(int)state["MonsterInitialHP"], pos=(int)state["Position"];
+        Text(window.transform,R+"BossHUD/Hp","HP "+System.Math.Max(0,hp)+" / "+max);
+        Text(window.transform,R+"BossHUD/Skills","火抗50% · 物抗50%");
+        Find(window.transform,R+"BossHUD/Health/Fill").GetComponent<UnityEngine.UI.Image>().fillAmount=(float)hp/max;
+        Text(window.transform,R+"Board/Piece/Hp","HP "+System.Math.Max(0,(int)state["PieceHP"])+" / "+state["PieceMaxHP"]);
+        Text(window.transform,R+"Bottom/TotalDamage","累计伤害  "+state["TotalDamage"]);
+        Text(window.transform,R+"Bottom/Roll/Label","掷骰出击"); Text(window.transform,R+"Bottom/Specific/Label","定向骰");
+        Text(window.transform,R+"Bottom/Recover/Label","复活"); Text(window.transform,R+"Bottom/Retry/Label","重试");
+        Text(window.transform,R+"Bottom/Skip/Label","跳过动画");
+        Text(window.transform,R+"Bottom/Roll/Cost","—"); Text(window.transform,R+"Bottom/Specific/Cost","—"); Text(window.transform,R+"Bottom/Recover/Cost","—");
+        bool dead=(int)state["PieceHP"]<0;
+        Find(window.transform,R+"Bottom/Recover").gameObject.SetActive(dead);
+        Find(window.transform,R+"Bottom/Roll").gameObject.SetActive(!dead); Find(window.transform,R+"Bottom/Specific").gameObject.SetActive(!dead);
+        Find(window.transform,R+"Bottom/Retry").gameObject.SetActive(screens[screen]=="reconnect");
+        Text(window.transform,R+"Bottom/Status",screens[screen]=="reconnect"?"请重试以同步活动":screens[screen]=="combat"?"战斗结算中…":"");
+        Text(window.transform,R+"Board/Feedback",screens[screen]=="combat"?"-9":screens[screen]=="stages"?"50%阶段奖励":"");
+        for(int i=0;i<16;i++) {
+            var square=state["Squares"][i]; string cell=R+"Board/Cells/"+i;
+            var cfg=data["Squares"][(string)square["ID"]];
+            Text(window.transform,cell+"/Label",Name((string)cfg["Type"])); Text(window.transform,cell+"/Level","Lv."+square["Level"]);
+            Find(window.transform,cell+"/Icon").gameObject.SetActive(false);
+            Find(window.transform,cell+"/Selected").gameObject.SetActive(i==pos);
+            Find(window.transform,cell+"/Lock").gameObject.SetActive(false);
+        }
+        ((UnityEngine.RectTransform)Find(window.transform,R+"Board/Piece")).anchoredPosition=((UnityEngine.RectTransform)Find(window.transform,R+"Board/Cells/"+pos)).anchoredPosition+new UnityEngine.Vector2(0,65);
+        for(int i=1;i<=4;i++) Find(window.transform,R+"BossHUD/Stages/"+i+"/Claimed").gameObject.SetActive((int)state["RewardedStage"]>=i);
+        Find(window.transform,R+"Modal").gameObject.SetActive(screens[screen]=="specific" || screens[screen]=="magic");
+        Find(window.transform,R+"Modal/DicePicker").gameObject.SetActive(screens[screen]=="specific");
+        Find(window.transform,R+"Modal/Magic").gameObject.SetActive(screens[screen]=="magic");
+        if(screens[screen]=="magic") {
+            var choices=Find(window.transform,R+"Modal/Magic/Choices");
+            var template=Find(window.transform,R+"Modal/Magic/Choices/Template");
+            var draws=new System.Collections.Generic.List<int>();
+            foreach(var evt in data["MagicEvents"]) if((string)evt["Type"]=="MagicRoll") foreach(var id in evt["IDs"]) draws.Add((int)id);
+            Text(window.transform,R+"Modal/Magic/Title","奇迹魔骰");
+            string result="";
+            foreach(var cfg in data["Magic"]) {
+                int id=(int)cfg["ID"]; string label=MagicName((string)cfg["Type"]);
+                var choice=UnityEngine.Object.Instantiate(template.gameObject,choices); choice.name="Effect_"+id; choice.SetActive(true);
+                Find(choice.transform,"Image").gameObject.SetActive(false);
+                Text(choice.transform,"Label",label);
+                if(draws.Contains(id)) { result=label; choice.GetComponent<UnityEngine.UI.Image>().color=new UnityEngine.Color(0.8f,0.66f,0.25f,1); }
+            }
+            Text(window.transform,R+"Modal/Magic/Result",result);
+        }
+        var cameraGO=new UnityEngine.GameObject("MonsterPreviewCamera"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(cameraGO,scene);
+        var camera=cameraGO.AddComponent<UnityEngine.Camera>(); camera.scene=scene; camera.orthographic=true; camera.orthographicSize=960;
+        camera.transform.position=new UnityEngine.Vector3(0,0,-50); camera.clearFlags=UnityEngine.CameraClearFlags.SolidColor;
+        camera.backgroundColor=new UnityEngine.Color(0.05f,0.09f,0.15f,1); camera.nearClipPlane=0.1f; camera.farClipPlane=200; camera.cullingMask=1<<5;
+        target=new UnityEngine.RenderTexture(1080,1920,24,UnityEngine.RenderTextureFormat.ARGB32); camera.targetTexture=target;
+        for(int pass=0;pass<4;pass++) {
+            UnityEngine.Canvas.ForceUpdateCanvases();
+            foreach(var group in window.GetComponentsInChildren<UnityEngine.UI.LayoutGroup>(true)) UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate((UnityEngine.RectTransform)group.transform);
+        }
+        camera.Render(); UnityEngine.RenderTexture.active=target; png=new UnityEngine.Texture2D(1080,1920,UnityEngine.TextureFormat.RGBA32,false);
+        png.ReadPixels(new UnityEngine.Rect(0,0,1080,1920),0,0); png.Apply();
+        System.IO.File.WriteAllBytes(OUT+"/"+screens[screen]+".png",UnityEngine.ImageConversion.EncodeToPNG(png));
+        var observations=new System.Collections.Generic.List<object>();
+        foreach(var text in window.GetComponentsInChildren<UnityEngine.UI.Text>()) {
+            var corners=new UnityEngine.Vector3[4]; text.rectTransform.GetWorldCorners(corners);
+            var left=camera.WorldToScreenPoint(corners[0]); var right=camera.WorldToScreenPoint(corners[2]);
+            observations.Add(new { node=text.name,text=text.text,width=text.rectTransform.rect.width,height=text.rectTransform.rect.height,preferredHeight=text.preferredHeight,fontSize=text.fontSize,x0=left.x,y0=left.y,x1=right.x,y1=right.y });
+        }
+        System.IO.File.WriteAllText(OUT+"/"+screens[screen]+".layout.json",Newtonsoft.Json.JsonConvert.SerializeObject(observations,Newtonsoft.Json.Formatting.Indented));
+    } finally {
+        UnityEngine.RenderTexture.active=previousRT;
+        if(png!=null) UnityEngine.Object.DestroyImmediate(png);
+        if(target!=null) { target.Release(); UnityEngine.Object.DestroyImmediate(target); }
+        UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+    }
+}
+if (originalScene.isDirty != originalDirty) throw new System.Exception("Active scene dirty state changed; stop and report, do not save it.");
+return "Native static previews saved to "+OUT+"; staging retained for approved copy/restore. This is not runtime or live protocol evidence.";

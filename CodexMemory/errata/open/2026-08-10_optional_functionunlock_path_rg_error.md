@@ -12,3 +12,5 @@
 - 再犯 2026-08-20：直接读取tsv/HeroSkin__HeroSkin.tsv，实际文件名不同导致rg IO error
 
 - 再犯 2026-08-20：已知工作树根但把Hero__HeroSkin.tsv误猜为tsv\Hero\子目录，查询失败
+
+- 再犯 2026-08-28：rg同时搜索Hero TSV和猜测的Mecha__Mecha.tsv，后者不存在导致os error 2。
